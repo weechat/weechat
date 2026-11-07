@@ -1090,6 +1090,46 @@ irc_color_ansi_next_color (const char **ptr_param, const char *ptr_end)
 }
 
 /*
+ * Reset state of ANSI colors: no attribute and default colors (like an IRC
+ * client at the beginning of a message or after "^O").
+ */
+
+void
+irc_color_decode_ansi_reset_state (struct t_irc_color_ansi_state *ansi_state)
+{
+    irc_color_formatting_init (&ansi_state->formatting);
+    ansi_state->formatting.fg = IRC_COLOR_DEFAULT;
+    ansi_state->formatting.bg = IRC_COLOR_DEFAULT;
+    ansi_state->irc_fg = IRC_COLOR_DEFAULT;
+    ansi_state->irc_bg = IRC_COLOR_DEFAULT;
+    ansi_state->fg_only = 0;
+    ansi_state->new_line = 0;
+}
+
+/*
+ * Check if the formatting of ANSI colors is the default one: no attribute and
+ * default colors (see function irc_color_decode_ansi_reset_state).
+ *
+ * Return:
+ *   1: default formatting
+ *   0: at least one attribute or color is set
+ */
+
+int
+irc_color_decode_ansi_is_default (
+    const struct t_irc_color_formatting *formatting)
+{
+    return (!formatting->bold
+            && !formatting->reverse
+            && !formatting->italic
+            && !formatting->strikethrough
+            && !formatting->underline
+            && !formatting->monospace
+            && (formatting->fg == IRC_COLOR_DEFAULT)
+            && (formatting->bg == IRC_COLOR_DEFAULT)) ? 1 : 0;
+}
+
+/*
  * Set an attribute of ANSI state: if it changes, the IRC code of the
  * attribute (which toggles it) is added in output.
  */
@@ -1109,6 +1149,9 @@ irc_color_decode_ansi_set_attr (char **output, char *attribute, int value,
  * Convert a normalized ANSI escape sequence (parameters between "\33[" and
  * "m", see modifier "color_normalize_ansi") to IRC colors, using and updating
  * the state of ANSI colors.
+ *
+ * On a new line where the formatting must be sent again before the text, only
+ * the state is updated.
  */
 
 void
@@ -1116,12 +1159,32 @@ irc_color_decode_ansi_sequence (char **output,
                                 struct t_irc_color_ansi_state *ansi_state,
                                 const char *params, int length)
 {
-    struct t_irc_color_formatting *formatting;
+    struct t_irc_color_formatting *formatting, formatting_start;
     const char *ptr_param, *ptr_end;
-    char str_color[32];
-    int value, color;
+    char **codes;
+    int value, color, fg_only, ansi_fg, ansi_bg, colors_set;
+    int new_line;
+
+    codes = weechat_string_dyn_alloc (32);
+    if (!codes)
+        return;
 
     formatting = &ansi_state->formatting;
+    new_line = ansi_state->new_line;
+
+    /*
+     * Formatting before this sequence, with the colors displayed by the IRC
+     * client (to send only colors which change).
+     */
+    formatting_start = *formatting;
+    formatting_start.fg = ansi_state->irc_fg;
+    formatting_start.bg = ansi_state->irc_bg;
+
+    /* Used to know if the sequence sets a color. */
+    ansi_fg = formatting->fg;
+    ansi_bg = formatting->bg;
+    formatting->fg = IRC_COLOR_FORMATTING_NONE;
+    formatting->bg = IRC_COLOR_FORMATTING_NONE;
 
     ptr_param = params;
     ptr_end = params + length;
@@ -1130,42 +1193,44 @@ irc_color_decode_ansi_sequence (char **output,
         switch (value)
         {
             case 0: /* Reset */
-                weechat_string_dyn_concat (output, IRC_COLOR_RESET_STR, -1);
-                irc_color_formatting_init (formatting);
+                weechat_string_dyn_concat (codes, IRC_COLOR_RESET_STR, -1);
+                irc_color_decode_ansi_reset_state (ansi_state);
+                /* Colors are reset in IRC clients too. */
+                formatting_start = *formatting;
                 break;
             case 1: /* Bold */
-                irc_color_decode_ansi_set_attr (output, &formatting->bold, 1,
+                irc_color_decode_ansi_set_attr (codes, &formatting->bold, 1,
                                                 IRC_COLOR_BOLD_STR);
                 break;
             case 2: /* Remove bold */
             case 21:
             case 22:
-                irc_color_decode_ansi_set_attr (output, &formatting->bold, 0,
+                irc_color_decode_ansi_set_attr (codes, &formatting->bold, 0,
                                                 IRC_COLOR_BOLD_STR);
                 break;
             case 3: /* Italic */
-                irc_color_decode_ansi_set_attr (output, &formatting->italic, 1,
+                irc_color_decode_ansi_set_attr (codes, &formatting->italic, 1,
                                                 IRC_COLOR_ITALIC_STR);
                 break;
             case 4: /* Underline */
-                irc_color_decode_ansi_set_attr (output, &formatting->underline,
+                irc_color_decode_ansi_set_attr (codes, &formatting->underline,
                                                 1, IRC_COLOR_UNDERLINE_STR);
                 break;
             case 9: /* Strikethrough */
-                irc_color_decode_ansi_set_attr (output,
+                irc_color_decode_ansi_set_attr (codes,
                                                 &formatting->strikethrough, 1,
                                                 IRC_COLOR_STRIKETHROUGH_STR);
                 break;
             case 23: /* Remove italic */
-                irc_color_decode_ansi_set_attr (output, &formatting->italic, 0,
+                irc_color_decode_ansi_set_attr (codes, &formatting->italic, 0,
                                                 IRC_COLOR_ITALIC_STR);
                 break;
             case 24: /* Remove underline */
-                irc_color_decode_ansi_set_attr (output, &formatting->underline,
+                irc_color_decode_ansi_set_attr (codes, &formatting->underline,
                                                 0, IRC_COLOR_UNDERLINE_STR);
                 break;
             case 29: /* Remove strikethrough */
-                irc_color_decode_ansi_set_attr (output,
+                irc_color_decode_ansi_set_attr (codes,
                                                 &formatting->strikethrough, 0,
                                                 IRC_COLOR_STRIKETHROUGH_STR);
                 break;
@@ -1177,11 +1242,7 @@ irc_color_decode_ansi_sequence (char **output,
             case 35:
             case 36:
             case 37:
-                snprintf (str_color, sizeof (str_color),
-                          "%c%02d",
-                          IRC_COLOR_COLOR_CHAR,
-                          irc_color_term2irc[value - 30]);
-                weechat_string_dyn_concat (output, str_color, -1);
+                formatting->fg = irc_color_term2irc[value - 30];
                 break;
             case 38: /* Text color */
             case 48: /* Background color */
@@ -1193,19 +1254,14 @@ irc_color_decode_ansi_sequence (char **output,
                     irc_color_convert_term2irc (color);
                 if (color >= 0)
                 {
-                    snprintf (str_color, sizeof (str_color),
-                              "%c%s%02d",
-                              IRC_COLOR_COLOR_CHAR,
-                              (value == 38) ? "" : ",",
-                              color);
-                    weechat_string_dyn_concat (output, str_color, -1);
+                    if (value == 38)
+                        formatting->fg = color;
+                    else
+                        formatting->bg = color;
                 }
                 break;
             case 39: /* Default text color */
-                snprintf (str_color, sizeof (str_color),
-                          "%c15",
-                          IRC_COLOR_COLOR_CHAR);
-                weechat_string_dyn_concat (output, str_color, -1);
+                formatting->fg = IRC_COLOR_DEFAULT;
                 break;
             case 40: /* Background color */
             case 41:
@@ -1215,17 +1271,10 @@ irc_color_decode_ansi_sequence (char **output,
             case 45:
             case 46:
             case 47:
-                snprintf (str_color, sizeof (str_color),
-                          "%c,%02d",
-                          IRC_COLOR_COLOR_CHAR,
-                          irc_color_term2irc[value - 40]);
-                weechat_string_dyn_concat (output, str_color, -1);
+                formatting->bg = irc_color_term2irc[value - 40];
                 break;
             case 49: /* Default background color */
-                snprintf (str_color, sizeof (str_color),
-                          "%c,01",
-                          IRC_COLOR_COLOR_CHAR);
-                weechat_string_dyn_concat (output, str_color, -1);
+                formatting->bg = IRC_COLOR_DEFAULT;
                 break;
             case 90: /* Text color (bright) */
             case 91:
@@ -1235,11 +1284,7 @@ irc_color_decode_ansi_sequence (char **output,
             case 95:
             case 96:
             case 97:
-                snprintf (str_color, sizeof (str_color),
-                          "%c%02d",
-                          IRC_COLOR_COLOR_CHAR,
-                          irc_color_term2irc[value - 90 + 8]);
-                weechat_string_dyn_concat (output, str_color, -1);
+                formatting->fg = irc_color_term2irc[value - 90 + 8];
                 break;
             case 100: /* Background color (bright) */
             case 101:
@@ -1249,14 +1294,220 @@ irc_color_decode_ansi_sequence (char **output,
             case 105:
             case 106:
             case 107:
-                snprintf (str_color, sizeof (str_color),
-                          "%c,%02d",
-                          IRC_COLOR_COLOR_CHAR,
-                          irc_color_term2irc[value - 100 + 8]);
-                weechat_string_dyn_concat (output, str_color, -1);
+                formatting->bg = irc_color_term2irc[value - 100 + 8];
                 break;
         }
     }
+
+    colors_set = ((formatting->fg != IRC_COLOR_FORMATTING_NONE)
+                  || (formatting->bg != IRC_COLOR_FORMATTING_NONE));
+    if (formatting->fg == IRC_COLOR_FORMATTING_NONE)
+        formatting->fg = ansi_fg;
+    if (formatting->bg == IRC_COLOR_FORMATTING_NONE)
+        formatting->bg = ansi_bg;
+
+    if (new_line)
+    {
+        ansi_state->new_line = 1;
+        weechat_string_dyn_free (codes, 1);
+        return;
+    }
+
+    /*
+     * A sequence with only attributes does not change the colors (they can be
+     * set by IRC codes in text).
+     *
+     * Send colors only if they have changed, and the background only if it
+     * has changed: "^Cfg" keeps the background (and the remapped colors with
+     * the default background in option irc.color.mirc_remap still apply);
+     * the foreground is always sent with a background, because "^C,bg" is a
+     * color reset followed by text ",bg".
+     */
+    fg_only = 0;
+    if (colors_set)
+    {
+        fg_only = irc_color_formatting_transition (
+            codes, &formatting_start, formatting,
+            1);
+        ansi_state->irc_fg = formatting->fg;
+        ansi_state->irc_bg = formatting->bg;
+    }
+
+    /*
+     * Text after a foreground only ("^Cfg") may need a separator; the state
+     * is not changed if this sequence adds nothing.
+     */
+    if ((*codes)[0])
+    {
+        weechat_string_dyn_concat (output, *codes, -1);
+        ansi_state->fg_only = fg_only;
+    }
+    weechat_string_dyn_free (codes, 1);
+}
+
+/*
+ * Add text without newline (not an ANSI escape sequence) in output of
+ * irc_color_decode_ansi.
+ *
+ * If the last color code added has only a foreground ("^Cfg"), "^B^B" is
+ * added before the text if needed, otherwise the text would be read as a
+ * background of the color code (see function
+ * irc_color_formatting_add_separator).
+ *
+ * IRC codes in text change the state of the IRC client: a reset ("^O") resets
+ * attributes and colors, like a new line (sent in another message; those of
+ * ANSI escape sequences, which a terminal keeps on the next line, are sent
+ * again after it), and a color code ("^C" or "^D") changes the colors
+ * displayed by the IRC client (but not the ANSI colors), so that the next ANSI
+ * colors are sent according to them.
+ */
+
+void
+irc_color_decode_ansi_add_line (char **output, const char *text, int length,
+                                struct t_irc_color_ansi_state *ansi_state)
+{
+    struct t_irc_color_ansi_state ansi_state_reset;
+    int i, size, fg, bg;
+
+    if (length <= 0)
+        return;
+
+    if (ansi_state->new_line)
+    {
+        /* Text on a new line: send formatting of ANSI sequences again. */
+        weechat_string_dyn_concat (output, IRC_COLOR_RESET_STR, -1);
+        irc_color_decode_ansi_reset_state (&ansi_state_reset);
+        ansi_state->fg_only = irc_color_formatting_transition (
+            output, &ansi_state_reset.formatting, &ansi_state->formatting, 0);
+        ansi_state->irc_fg = ansi_state->formatting.fg;
+        ansi_state->irc_bg = ansi_state->formatting.bg;
+        ansi_state->new_line = 0;
+    }
+
+    irc_color_formatting_add_separator (output, ansi_state->fg_only, text,
+                                        length);
+    weechat_string_dyn_concat (output, text, length);
+    ansi_state->fg_only = 0;
+
+    for (i = 0; i < length; i++)
+    {
+        switch (text[i])
+        {
+            case IRC_COLOR_RESET_CHAR:
+                irc_color_decode_ansi_reset_state (ansi_state);
+                break;
+            case IRC_COLOR_COLOR_CHAR:
+            case IRC_COLOR_HEX_COLOR_CHAR:
+                /*
+                 * Colors of the code (a code without color resets the colors,
+                 * a text color alone keeps the background); the code ends
+                 * before the next escape sequence.
+                 */
+                size = irc_color_code_parse (text + i, &fg, &bg);
+                irc_color_formatting_set_colors (&ansi_state->irc_fg,
+                                                 &ansi_state->irc_bg, fg, bg,
+                                                 IRC_COLOR_DEFAULT);
+                if (size > 1)
+                    i += size - 1;
+                break;
+        }
+    }
+}
+
+/*
+ * Add text (not an ANSI escape sequence) in output of irc_color_decode_ansi,
+ * line by line.
+ *
+ * Attributes and colors of ANSI escape sequences, which a terminal keeps on
+ * the next line, are sent again before the next text on a new line (nothing is
+ * added in lines without text). They start with a reset ("^O"): attributes and
+ * colors are default in IRC clients on a new line sent in another message, but
+ * they are kept if the lines are sent in the same multiline message (and
+ * attribute codes are toggles).
+ *
+ * If there is only the formatting of IRC codes in text, nothing is sent again,
+ * and the colors displayed by IRC clients on the new line are then unknown.
+ */
+
+void
+irc_color_decode_ansi_add_text (char **output, const char *text, int length,
+                                struct t_irc_color_ansi_state *ansi_state)
+{
+    const char *pos;
+
+    while ((length > 0) && ((pos = memchr (text, '\n', length)) != NULL))
+    {
+        irc_color_decode_ansi_add_line (output, text, pos - text, ansi_state);
+        weechat_string_dyn_concat (output, "\n", -1);
+        length -= pos + 1 - text;
+        text = pos + 1;
+
+        ansi_state->fg_only = 0;
+        if (!irc_color_decode_ansi_is_default (&ansi_state->formatting))
+        {
+            ansi_state->new_line = 1;
+        }
+        else if ((ansi_state->irc_fg != IRC_COLOR_DEFAULT)
+                 || (ansi_state->irc_bg != IRC_COLOR_DEFAULT))
+        {
+            ansi_state->irc_fg = IRC_COLOR_FORMATTING_UNKNOWN;
+            ansi_state->irc_bg = IRC_COLOR_FORMATTING_UNKNOWN;
+        }
+    }
+
+    irc_color_decode_ansi_add_line (output, text, length, ansi_state);
+}
+
+/*
+ * Separate the IRC color codes in a string from the text after an ANSI escape
+ * sequence (or char SO): when a color code which can be continued by digits
+ * or "," (for example "^C4" or "^C04") is followed by a sequence, "^B^B" (empty
+ * bold) is added before the sequence, otherwise the text after it could be
+ * read as a part of the color code if the sequence is removed.
+ *
+ * Note: result must be freed after use.
+ */
+
+char *
+irc_color_ansi_separate_codes (const char *string)
+{
+    char **output;
+    const char *ptr_string, *pos;
+    int length, max_length;
+
+    output = weechat_string_dyn_alloc (strlen (string) + 1);
+    if (!output)
+        return NULL;
+
+    ptr_string = string;
+    pos = strpbrk (string, IRC_COLOR_COLOR_STR IRC_COLOR_HEX_COLOR_STR);
+    while (pos)
+    {
+        /* Longest codes: "^C" + "04,05" and "^D" + "ff8800,000080". */
+        if (pos[0] == IRC_COLOR_COLOR_CHAR)
+        {
+            max_length = 5;
+            length = strspn (pos + 1, "0123456789,");
+        }
+        else
+        {
+            max_length = 13;
+            length = strspn (pos + 1, "0123456789abcdefABCDEF,");
+        }
+        pos += 1 + length;
+        if ((length < max_length)
+            && ((pos[0] == '\33') || (pos[0] == '\16')))
+        {
+            weechat_string_dyn_concat (output, ptr_string, pos - ptr_string);
+            weechat_string_dyn_concat (output, IRC_COLOR_BOLD_STR, -1);
+            weechat_string_dyn_concat (output, IRC_COLOR_BOLD_STR, -1);
+            ptr_string = pos;
+        }
+        pos = strpbrk (pos, IRC_COLOR_COLOR_STR IRC_COLOR_HEX_COLOR_STR);
+    }
+    weechat_string_dyn_concat (output, ptr_string, -1);
+
+    return weechat_string_dyn_free (output, 0);
 }
 
 /*
@@ -1298,7 +1549,7 @@ char *
 irc_color_decode_ansi (const char *string, int keep_colors)
 {
     struct t_irc_color_ansi_state ansi_state;
-    char *normalized, **output;
+    char *separated, *normalized, **output;
     const char *ptr_string, *ptr_text;
     int size;
 
@@ -1309,9 +1560,14 @@ irc_color_decode_ansi (const char *string, int keep_colors)
     if (!strchr (string, '\33'))
         return strdup (string);
 
+    separated = irc_color_ansi_separate_codes (string);
+    if (!separated)
+        return NULL;
+
     normalized = weechat_hook_modifier_exec ("color_normalize_ansi",
                                              (keep_colors) ? "1" : "0",
-                                             string);
+                                             separated);
+    free (separated);
     if (!normalized || !keep_colors)
         return normalized;
 
@@ -1322,7 +1578,7 @@ irc_color_decode_ansi (const char *string, int keep_colors)
         return NULL;
     }
 
-    irc_color_formatting_init (&ansi_state.formatting);
+    irc_color_decode_ansi_reset_state (&ansi_state);
 
     ptr_text = normalized;
     ptr_string = strchr (normalized, '\33');
@@ -1331,15 +1587,17 @@ irc_color_decode_ansi (const char *string, int keep_colors)
         size = irc_color_ansi_sequence_size (ptr_string);
         if (size > 0)
         {
-            weechat_string_dyn_concat (output, ptr_text,
-                                       ptr_string - ptr_text);
+            irc_color_decode_ansi_add_text (output, ptr_text,
+                                            ptr_string - ptr_text,
+                                            &ansi_state);
             irc_color_decode_ansi_sequence (output, &ansi_state,
                                             ptr_string + 2, size - 3);
             ptr_text = ptr_string + size;
         }
         ptr_string = strchr (ptr_string + ((size > 0) ? size : 1), '\33');
     }
-    weechat_string_dyn_concat (output, ptr_text, -1);
+    irc_color_decode_ansi_add_text (output, ptr_text, strlen (ptr_text),
+                                    &ansi_state);
 
     free (normalized);
 
