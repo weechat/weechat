@@ -182,9 +182,7 @@ gui_color_decode_ansi_cb (void *data, const char *text)
                                 {
                                     snprintf (
                                         str_color, sizeof (str_color),
-                                        "|%d",
-                                        gui_color_convert_rgb_to_term (rgb,
-                                                                       256));
+                                        "|#%06x", rgb);
                                     strcat (output,
                                             gui_color_get_custom (str_color));
                                 }
@@ -233,9 +231,7 @@ gui_color_decode_ansi_cb (void *data, const char *text)
                                 {
                                     snprintf (
                                         str_color, sizeof (str_color),
-                                        "|,%d",
-                                        gui_color_convert_rgb_to_term (rgb,
-                                                                       256));
+                                        "|,#%06x", rgb);
                                     strcat (output,
                                             gui_color_get_custom (str_color));
                                 }
