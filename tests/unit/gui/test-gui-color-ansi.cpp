@@ -896,6 +896,10 @@ TEST(GuiColorAnsi, EncodeAnsi)
     WEE_CHECK_ENCODE_ANSI("test_" "\x1B[38;5;22m" "bar_delim", string);
     config_file_option_set (config_color_chat_delimiters, "lightred", 1);
     WEE_CHECK_ENCODE_ANSI("test_" "\x1B[91m" "bar_delim", string);
+    config_file_option_set (config_color_chat_delimiters, "red", 1);
+    WEE_CHECK_ENCODE_ANSI("test_" "\x1B[31m" "bar_delim", string);
+    config_file_option_set (config_color_chat_delimiters, "*green", 1);
+    WEE_CHECK_ENCODE_ANSI("test_" "\x1B[1m" "\x1B[32m" "bar_delim", string);
     config_file_option_set (config_color_chat_delimiters, "default", 1);
     WEE_CHECK_ENCODE_ANSI("test_" "\x1B[39m" "bar_delim", string);
     config_file_option_reset (config_color_chat_delimiters, 1);
