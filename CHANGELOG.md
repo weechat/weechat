@@ -161,6 +161,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: keep attributes when decoding ANSI code 39 (default text color), like other text colors
 - **breaking:** core: fix ANSI code 22 (normal intensity), remove both bold and dim when decoding ANSI colors, use it instead of 21 (double underline) to remove bold when encoding ANSI colors
 - core: keep light colors displayed with bold (terminal with less than 16 colors or option weechat.look.color_basic_force_bold) when the bold attribute is removed, and remove this bold when another color is used
 - core, irc: ignore underline color in ANSI colors (SGR 58), instead of decoding its arguments as other attributes
