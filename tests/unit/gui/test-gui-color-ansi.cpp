@@ -61,10 +61,6 @@ TEST_GROUP(GuiColorAnsi)
 TEST(GuiColorAnsi, ConvertAnsiRgb)
 {
     /* Invalid components */
-    LONGS_EQUAL(-1, gui_color_convert_ansi_rgb (NULL, "0", "0"));
-    LONGS_EQUAL(-1, gui_color_convert_ansi_rgb ("0", NULL, "0"));
-    LONGS_EQUAL(-1, gui_color_convert_ansi_rgb ("0", "0", NULL));
-    LONGS_EQUAL(-1, gui_color_convert_ansi_rgb ("", "0", "0"));
     LONGS_EQUAL(-1, gui_color_convert_ansi_rgb ("abc", "0", "0"));
     LONGS_EQUAL(-1, gui_color_convert_ansi_rgb ("-1", "0", "0"));
     LONGS_EQUAL(-1, gui_color_convert_ansi_rgb ("0", "-1", "0"));
@@ -76,6 +72,9 @@ TEST(GuiColorAnsi, ConvertAnsiRgb)
     LONGS_EQUAL(-1, gui_color_convert_ansi_rgb ("4294967295", "0", "0"));
 
     /* Valid components */
+    LONGS_EQUAL(0x000000, gui_color_convert_ansi_rgb (NULL, NULL, NULL));
+    LONGS_EQUAL(0x000000, gui_color_convert_ansi_rgb ("", "", ""));
+    LONGS_EQUAL(0xFF00FF, gui_color_convert_ansi_rgb ("255", "", "255"));
     LONGS_EQUAL(0x000000, gui_color_convert_ansi_rgb ("0", "0", "0"));
     LONGS_EQUAL(0x010203, gui_color_convert_ansi_rgb ("1", "2", "3"));
     LONGS_EQUAL(0xFF0000, gui_color_convert_ansi_rgb ("255", "0", "0"));
@@ -291,6 +290,56 @@ TEST(GuiColorAnsi, DecodeAnsi)
                           "test_" "\x1B[38;2;99999;0;0;1m" "bold", 1);
     WEE_CHECK_DECODE_ANSI(string,
                           "test_" "\x1B[48;2;99999;0;0;1m" "bold", 1);
+
+    /* Empty parameters (reset) */
+    WEE_CHECK_DECODE_ANSI("AXB", "A" "\x1B[1m" "X" "\x1B[;m" "B", 0);
+    snprintf (string, sizeof (string),
+              "A" "%s" "X" "%s" "%s" "B",
+              gui_color_get_custom ("bold"),
+              gui_color_get_custom ("reset"),
+              gui_color_get_custom ("reset"));
+    WEE_CHECK_DECODE_ANSI(string, "A" "\x1B[1m" "X" "\x1B[;m" "B", 1);
+    WEE_CHECK_DECODE_ANSI("AB", "A" "\x1B[;1m" "B", 0);
+    snprintf (string, sizeof (string),
+              "A" "%s" "%s" "B",
+              gui_color_get_custom ("reset"),
+              gui_color_get_custom ("bold"));
+    WEE_CHECK_DECODE_ANSI(string, "A" "\x1B[;1m" "B", 1);
+    WEE_CHECK_DECODE_ANSI("AB", "A" "\x1B[1;;4m" "B", 0);
+    snprintf (string, sizeof (string),
+              "A" "%s" "%s" "%s" "B",
+              gui_color_get_custom ("bold"),
+              gui_color_get_custom ("reset"),
+              gui_color_get_custom ("underline"));
+    WEE_CHECK_DECODE_ANSI(string, "A" "\x1B[1;;4m" "B", 1);
+    WEE_CHECK_DECODE_ANSI("AB", "A" "\x1B[1;m" "B", 0);
+    snprintf (string, sizeof (string),
+              "A" "%s" "%s" "B",
+              gui_color_get_custom ("bold"),
+              gui_color_get_custom ("reset"));
+    WEE_CHECK_DECODE_ANSI(string, "A" "\x1B[1;m" "B", 1);
+
+    /* Empty arguments in text/background colors (0) */
+    WEE_CHECK_DECODE_ANSI("test_0", "test_" "\x1B[38;5;m" "0", 0);
+    snprintf (string, sizeof (string),
+              "test_" "%s" "0",
+              gui_color_get_custom ("|0"));
+    WEE_CHECK_DECODE_ANSI(string, "test_" "\x1B[38;5;m" "0", 1);
+    snprintf (string, sizeof (string),
+              "test_" "%s" "%s" "0",
+              gui_color_get_custom ("|,0"),
+              gui_color_get_custom ("bold"));
+    WEE_CHECK_DECODE_ANSI(string, "test_" "\x1B[48;5;;1m" "0", 1);
+    WEE_CHECK_DECODE_ANSI("test_13", "test_" "\x1B[38;2;255;;255m" "13", 0);
+    snprintf (string, sizeof (string),
+              "test_" "%s" "13",
+              gui_color_get_custom ("|#ff00ff"));
+    WEE_CHECK_DECODE_ANSI(string, "test_" "\x1B[38;2;255;;255m" "13", 1);
+    snprintf (string, sizeof (string),
+              "test_" "%s" "%s" "bg_13",
+              gui_color_get_custom ("|,#ff00ff"),
+              gui_color_get_custom ("underline"));
+    WEE_CHECK_DECODE_ANSI(string, "test_" "\x1B[48;2;255;;255;4m" "bg_13", 1);
 }
 
 /*
