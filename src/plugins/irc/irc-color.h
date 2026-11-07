@@ -60,6 +60,7 @@
 
 /* Colors of IRC formatting which are not a color */
 #define IRC_COLOR_FORMATTING_NONE    -1 /* no color code                    */
+#define IRC_COLOR_FORMATTING_UNKNOWN -2 /* color not known                  */
 
 /* Macros for WeeChat core and IRC colors */
 
@@ -127,7 +128,15 @@ struct t_irc_color_formatting
 /* State of ANSI colors converted to IRC colors */
 struct t_irc_color_ansi_state
 {
-    struct t_irc_color_formatting formatting; /* IRC formatting sent        */
+    struct t_irc_color_formatting formatting; /* formatting of ANSI colors  */
+                                       /* (like on a terminal), colors are  */
+                                       /* IRC_COLOR_DEFAULT (99) by default */
+    int irc_fg;                        /* colors displayed by IRC client:   */
+    int irc_bg;                        /* also changed by IRC codes in text */
+    char fg_only;                      /* last code has only a fg:          */
+                                       /* 1 = "^Cfg", 2 = "^Dfg" (hex)      */
+    char new_line;                     /* 1 if formatting must be sent      */
+                                       /* again before text (new line)      */
 };
 
 extern int irc_color_char_size (const char *string);
