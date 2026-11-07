@@ -227,11 +227,22 @@ char *
 gui_color_ansi_parse_sequence (const char *sequence,
                                t_gui_color_ansi_param_cb *callback)
 {
-    char *text2, **items, **sub_params, **output;
+    char *text2, **items, **sub_params, **output, *result;
     int i, length, num_items, num_sub_params, value, color;
 
     if (!sequence || !sequence[0])
         return strdup ("");
+
+    /* DEL is ignored inside a control sequence. */
+    if (strchr (sequence, '\177'))
+    {
+        text2 = string_replace (sequence, "\177", "");
+        result = (text2) ?
+            gui_color_ansi_parse_sequence (text2, callback) :
+            strdup ("");
+        free (text2);
+        return result;
+    }
 
     /*
      * Only SGR sequences are used: "\33[" + parameters + "m", where parameters
@@ -543,6 +554,9 @@ gui_color_ansi_regexec (regex_t *regex, const char *string, size_t length,
  * the output of the callback called for each of its parameters (if
  * keep_colors is 1), the other escape sequences are removed.
  *
+ * The WeeChat color codes "remove attribute" (char ESC and a char for the
+ * attribute) are kept as-is.
+ *
  * The char SI (shift in) is kept if keep_shift_in is 1 (it is also the IRC
  * reset code), otherwise it is removed; the char SO (shift out) is always
  * removed.
@@ -612,6 +626,21 @@ gui_color_ansi_replace (const char *string, int keep_colors,
            && (regex_match.rm_eo > regex_match.rm_so))
     {
         string_dyn_concat (output, ptr_string, regex_match.rm_so);
+        if ((regex_match.rm_eo - regex_match.rm_so == 1)
+            && (ptr_string[regex_match.rm_so] == GUI_COLOR_REMOVE_ATTR_CHAR)
+            && (ptr_string[regex_match.rm_eo] >= GUI_COLOR_ATTR_BOLD_CHAR)
+            && (ptr_string[regex_match.rm_eo] <= GUI_COLOR_ATTR_DIM_CHAR))
+        {
+            /*
+             * WeeChat color code "remove attribute" (same char as the
+             * beginning of an escape sequence): kept as-is.
+             */
+            string_dyn_concat (output, ptr_string + regex_match.rm_so, 2);
+            ptr_string += regex_match.rm_eo + 1;
+            ptr_ascii += regex_match.rm_eo + 1;
+            length -= regex_match.rm_eo + 1;
+            continue;
+        }
         if ((ptr_string[regex_match.rm_so] == '\16')
             || (ptr_string[regex_match.rm_so] == '\17'))
         {
