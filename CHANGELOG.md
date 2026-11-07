@@ -117,6 +117,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - **breaking:** build: rename CMake options: ENABLE_xxx to BUILD_xxx for interfaces, documentation, tests and fuzzers, ENABLE_xxx to BUILD_PLUGIN_xxx for plugins, ENABLE_DOC_INCOMPLETE to BUILD_DOC_ALLOW_INCOMPLETE, ENABLE_SCRIPTS to BUILD_SCRIPTING_PLUGINS, ENABLE_ENCHANT to USE_ENCHANT
 - **breaking:** guile, javascript, lua, perl, python, ruby, tcl: accept a number or a string with a number as integer data in function hook_signal_send, return an error if the data is not a valid integer
 - **breaking:** guile, javascript, lua, perl, python, ruby, tcl: swap arguments "ip_address" and "error" in callback of function hook_connect, to match the C API and the documentation
+- **breaking:** irc: keep the RGB value of hex colors (`^D`) (color code "@#rrggbb") instead of using the nearest terminal color ([#1364](https://github.com/weechat/weechat/issues/1364))
 - **breaking:** irc: rename options irc.color.item_tls_version_ok, irc.color.item_tls_version_deprecated and irc.color.item_tls_version_insecure to irc.color.item_tls_modern, irc.color.item_tls_acceptable and irc.color.item_tls_insecure
 - irc: send self typing status "done" if signal "typing_self_typing" is not received for 6 seconds
 - irc: allow spaces around commas in server option tls_fingerprint
