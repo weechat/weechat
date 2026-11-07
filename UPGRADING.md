@@ -530,7 +530,17 @@ now matches all ANSI control sequences, following the ECMA-48 grammar (parameter
 intermediate bytes and final byte), for example the cursor style `\e[2 q`, and also
 operating system commands (OSC, for example window title and hyperlinks), device control
 strings (DCS) and other escape sequences like `\e7`, and the chars SI and SO (shift in/out);
-only SGR sequences (ending with `m`) are colors.
+unterminated or cancelled sequences and a lone ESC are matched too (only the first two
+chars of an unterminated string). Only SGR sequences (ending with `m`) are colors.
+
+The WeeChat color codes which set and remove an attribute start with chars that can be
+matched: `\x1A` (at the end of a cancelled sequence) and `\x1B` (a lone ESC), followed by
+a char between `\x01` and `\x06`. Scripts which remove the text matched in a string with
+WeeChat color codes must keep `\x1A` and a lone ESC followed by one of these chars.
+
+For the same reason, the string given to modifier `irc_color_decode_ansi` must not contain
+WeeChat color codes any more: the codes which set and remove an attribute can be damaged
+(modifier `color_decode_ansi` keeps them).
 
 ## Version 4.10.0
 
