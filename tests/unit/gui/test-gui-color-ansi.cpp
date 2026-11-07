@@ -30,6 +30,7 @@ extern int gui_color_use_term_colors;
 extern int gui_color_num_pairs;
 extern int gui_color_term_colors;
 extern int gui_color_term_direct_colors;
+extern int gui_color_term_direct_indexed;
 extern int gui_color_pairs_used_max;
 extern int gui_color_term_has_colors;
 extern int gui_color_get_pair (int fg, int bg);
@@ -49,6 +50,25 @@ extern int gui_color_rgb_to_number (int rgb);
 TEST_GROUP(GuiColorAnsi)
 {
 };
+
+/*
+ * Test functions:
+ *   gui_color_ansi_is_indexed
+ */
+
+TEST(GuiColorAnsi, AnsiIsIndexed)
+{
+    LONGS_EQUAL(0, gui_color_ansi_is_indexed (NULL));
+    LONGS_EQUAL(1, gui_color_ansi_is_indexed (""));
+    LONGS_EQUAL(1, gui_color_ansi_is_indexed ("\x1B[37m"));
+    LONGS_EQUAL(1, gui_color_ansi_is_indexed ("\x1B[97m"));
+    LONGS_EQUAL(1, gui_color_ansi_is_indexed ("\x1B[38;5;255m"));
+    LONGS_EQUAL(0, gui_color_ansi_is_indexed ("\x1B[38:2::0:0:255m"));
+    LONGS_EQUAL(0, gui_color_ansi_is_indexed ("\x1B[38:2:0:0:255m"));
+    LONGS_EQUAL(0, gui_color_ansi_is_indexed ("\x1B[38;2;0;0;255m"));
+    LONGS_EQUAL(0, gui_color_ansi_is_indexed ("\x1B[48:2::0:0:255m"));
+    LONGS_EQUAL(0, gui_color_ansi_is_indexed ("\x1B[48;2;0;0;255m"));
+}
 
 /*
  * Test functions:
@@ -300,6 +320,7 @@ TEST(GuiColorAnsi, EncodeAnsi)
 {
     char string[256], expected[256], *encoded;
     int pair, fg, bg, old_pairs_used_max, old_term_colors, old_direct_colors;
+    int old_direct_indexed;
 
     /* NULL/empty string */
     STRCMP_EQUAL(NULL, gui_color_encode_ansi (NULL));
@@ -618,6 +639,8 @@ TEST(GuiColorAnsi, EncodeAnsi)
      * A palette color displayed as a RGB color (color 9 with 8 palette
      * colors) and this RGB color use the same pair: the RGB color is saved.
      */
+    old_direct_indexed = gui_color_term_direct_indexed;
+    gui_color_term_direct_indexed = 8;
     pair = gui_color_get_pair (gui_color_rgb_to_number (0x123456), 9);
     CHECK(pair > 0);
     LONGS_EQUAL(1, gui_color_get_pair_colors (pair, &fg, &bg));
@@ -629,6 +652,7 @@ TEST(GuiColorAnsi, EncodeAnsi)
                     gui_color_rgb_to_number (gui_color_term256[9])));
     LONGS_EQUAL(1, gui_color_get_pair_colors (pair, &fg, &bg));
     LONGS_EQUAL(gui_color_term256[9] | GUI_COLOR_PAIR_RGB_FLAG, bg);
+    gui_color_term_direct_indexed = old_direct_indexed;
     gui_color_term_direct_colors = old_direct_colors;
     /* Pair used before a reset of pairs: colors unknown. */
     gui_color_reset_pairs ();

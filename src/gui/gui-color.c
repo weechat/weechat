@@ -706,20 +706,22 @@ gui_color_convert_rgb_to_term_display (int rgb, int limit)
  * Convert a terminal color (0-255) to a color for a terminal with direct
  * colors (like "xterm-direct", where COLORS is 16777216).
  *
- * With such terminals, colors 0-7 are the basic ANSI colors and any other
- * value is a RGB color (0xRRGGBB).
+ * With such terminals, the first "num_indexed" colors are palette colors
+ * (8 with "xterm-direct", 16 with "xterm-direct16", 256 with
+ * "xterm-direct256") and any other value is a RGB color (0xRRGGBB).
  *
  * Return:
- *   - color unchanged if < 8 (including -1 for default color) or > 255
+ *   - color unchanged if < num_indexed (including -1 for default color)
+ *     or > 255
  *   - RGB value of color otherwise (see function gui_color_rgb_to_direct)
  */
 
 int
-gui_color_convert_term_to_direct (int color)
+gui_color_convert_term_to_direct (int color, int num_indexed)
 {
     int rgb;
 
-    if ((color < 8) || (color > 255))
+    if ((color < num_indexed) || (color > 255))
         return color;
 
     rgb = gui_color_term256[color];
