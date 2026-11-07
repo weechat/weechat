@@ -32,6 +32,7 @@ struct t_gui_color_ansi_state
 
 /* ANSI color functions */
 
+extern int gui_color_ansi_is_indexed (const char *sequence);
 extern char *gui_color_decode_ansi (const char *string, int keep_colors);
 extern char *gui_color_encode_ansi_rgb (const char *string, int rgb_colors);
 extern char *gui_color_encode_ansi (const char *string);
