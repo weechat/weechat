@@ -407,8 +407,60 @@ TEST(GuiColorAnsi, DecodeAnsi)
                           "\xC3\xA9" "\x1B]0;t\xC3\xAFtle\x07" "\xE9"
                           "\x1B" "7" "\xC3\xA9",
                           1);
-    /* Unterminated OSC: only "\33]" is removed. */
+    /* Unterminated or cancelled sequences (removed). */
+    WEE_CHECK_DECODE_ANSI("a1", "a1" "\x1B[1;2", 1);
+    WEE_CHECK_DECODE_ANSI("X", "\x1B[123" "\x1B" "9X", 1);
+    WEE_CHECK_DECODE_ANSI("AB", "\x1B[12" "\x18" "AB", 1);
+    WEE_CHECK_DECODE_ANSI("AB", "\x1B]12" "\x1A" "AB", 0);
+    WEE_CHECK_DECODE_ANSI("X", "\x1BPHello" "\x07" "X", 1);
+    WEE_CHECK_DECODE_ANSI("", "\x1B(" "\x1B)Z", 1);
+    WEE_CHECK_DECODE_ANSI("A" "\xC3\xA9", "A" "\x1B(" "\xC3\xA9", 1);
+    WEE_CHECK_DECODE_ANSI("A\nB", "A" "\x1B(" "\nB", 1);
+    /* Unterminated string: only its first two chars are removed. */
     WEE_CHECK_DECODE_ANSI("A0;title", "A" "\x1B]0;title", 1);
+    WEE_CHECK_DECODE_ANSI("SomethingX", "\x1B]Something" "\x1B" "9X", 1);
+    WEE_CHECK_DECODE_ANSI("A0;title\nB\nC", "A" "\x1B]0;title" "\nB\nC", 1);
+    WEE_CHECK_DECODE_ANSI("Aq\nB", "A" "\x1BPq" "\nB", 1);
+    WEE_CHECK_DECODE_ANSI(" see you at 10", "\x1B_ see you at 10", 1);
+    WEE_CHECK_DECODE_ANSI(" see you at 10", "\x1B^ see you at 10", 0);
+    /* A terminated string can contain newlines (and BEL if not OSC). */
+    WEE_CHECK_DECODE_ANSI("AB",
+                          "A" "\x1B]1337;File=inline=1:QUJD\nREVG\x07" "B", 1);
+    WEE_CHECK_DECODE_ANSI("AB", "A" "\x1B]0;a\nb\x1B\\B", 0);
+    WEE_CHECK_DECODE_ANSI("AB", "A" "\x1BP" "ab\x07" "cd\nef\x1B\\B", 1);
+    WEE_CHECK_DECODE_ANSI("A0;title\nBC", "A" "\x1B]0;title\nB\x1B]0;x\x07" "C", 1);
+    WEE_CHECK_DECODE_ANSI("ab", "a" "\x1B(" "\x18" "b", 1);
+    WEE_CHECK_DECODE_ANSI("ab", "a" "\x1B" "\x1A" "b", 0);
+    /* WeeChat color codes "remove attribute" are kept */
+    WEE_CHECK_DECODE_ANSI("\x1A\x01" "bold" "\x1B\x01" "plain",
+                          "\x1A\x01" "bold" "\x1B\x01" "plain", 1);
+    /* WeeChat color codes "set attribute" are kept after a cut sequence */
+    WEE_CHECK_DECODE_ANSI("\x1A\x01" "bold", "\x1B[1" "\x1A\x01" "bold", 1);
+    WEE_CHECK_DECODE_ANSI("0;t" "\x1A\x06" "dim",
+                          "\x1B]0;t" "\x1A\x06" "dim", 0);
+    WEE_CHECK_DECODE_ANSI(" see you at 10 " "\x1A\x01" "bold",
+                          "\x1B_ see you at 10 " "\x1A\x01" "bold", 1);
+    WEE_CHECK_DECODE_ANSI("t" "\x1A\x01" "bold",
+                          "\x1B\x7F\x7FPt" "\x1A\x01" "bold", 1);
+    WEE_CHECK_DECODE_ANSI("t" "\x1B\x01" "plain",
+                          "\x1B^t" "\x1B\x01" "plain", 1);
+    WEE_CHECK_DECODE_ANSI("a" "\x1B\x06" "b" "\x1B\x02",
+                          "a" "\x1B\x06" "b" "\x1B[0m" "\x1B\x02", 0);
+    WEE_CHECK_DECODE_ANSI("a" "\x07" "b", "a" "\x1B" "\x07" "b", 1);
+
+    /* DEL is ignored inside a control sequence (removed). */
+    WEE_CHECK_DECODE_ANSI("X", "\x1B[12" "\x7F" "3mX", 1);
+    snprintf (string, sizeof (string),
+              "%s" "X", gui_color_get_custom ("bold"));
+    WEE_CHECK_DECODE_ANSI(string, "\x1B[1" "\x7F" "mX", 1);
+    WEE_CHECK_DECODE_ANSI(string, "\x1B" "\x7F" "[1mX", 1);
+    WEE_CHECK_DECODE_ANSI("a1", "a1" "\x1B" "\x7F", 1);
+
+    /* Lone ESC (removed). */
+    WEE_CHECK_DECODE_ANSI("a1", "a1" "\x1B", 1);
+    snprintf (string, sizeof (string),
+              "a1" "%s" "a2", gui_color_get_custom ("bold"));
+    WEE_CHECK_DECODE_ANSI(string, "a1" "\x1B" "\x1B[1m" "a2", 1);
 
     /* Control sequence ending with "m" with intermediate bytes (removed) */
     WEE_CHECK_DECODE_ANSI("AB", "A" "\x1B[1 m" "B", 0);

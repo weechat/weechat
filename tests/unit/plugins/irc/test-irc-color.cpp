@@ -1508,6 +1508,20 @@ TEST(IrcColor, DecodeAnsi)
     WEE_CHECK_DECODE_ANSI("\x03" "05A\x03" "04B\x02" "C\x0F" "D",
                           "\x1B[31mA\x03" "04B\x1B[1mC\x1B[0mD", 1);
 
+    /* Unterminated or cancelled sequences, lone ESC (removed). */
+    WEE_CHECK_DECODE_ANSI("a10;title", "a1\x1B]0;title", 1);
+    WEE_CHECK_DECODE_ANSI("a1", "a1\x1B[1;2", 1);
+    WEE_CHECK_DECODE_ANSI("AB", "\x1B[12\x18" "AB", 1);
+    WEE_CHECK_DECODE_ANSI("A\x02" "bold", "A\x1B\x02" "bold", 1);
+    WEE_CHECK_DECODE_ANSI("A\x03" "04red", "A\x1B\x03" "04red", 1);
+    WEE_CHECK_DECODE_ANSI("X", "\x1BPHello\x07X", 1);
+    WEE_CHECK_DECODE_ANSI("A\xC3\xA9", "A\x1B(" "\xC3\xA9", 1);
+    snprintf (string, sizeof (string), "%sX", IRC_COLOR_BOLD_STR);
+    WEE_CHECK_DECODE_ANSI(string, "\x1B[1\x7F" "mX", 1);
+    WEE_CHECK_DECODE_ANSI(string, "\x1B\x7F" "[1mX", 1);
+    snprintf (string, sizeof (string), "a1%sa2", IRC_COLOR_BOLD_STR);
+    WEE_CHECK_DECODE_ANSI(string, "a1\x1B\x1B[1ma2", 1);
+
     /* Other escape sequences: OSC, DCS, ESC + char (removed) */
     WEE_CHECK_DECODE_ANSI("AB", "A\x1B]0;title\x07" "B", 1);
     WEE_CHECK_DECODE_ANSI("AlinkB",

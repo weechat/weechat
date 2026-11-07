@@ -103,7 +103,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - core: save secured data in sec.conf and display them on secured data buffer sorted by name
 - **breaking:** core: use the current date/time with microseconds as line identifier, replace buffer property "next_line_id" by "lines_last_id_assigned"
 - **breaking:** core: remove fields "date_printed" and "date_usec_printed" in lines, replaced by the line identifier
-- **breaking:** api: info "color_ansi_regex" matches all ANSI control sequences and other escape sequences (for example OSC and DCS strings) and the chars SI and SO, not only colors
+- **breaking:** api: info "color_ansi_regex" matches all ANSI control sequences and other escape sequences (for example OSC and DCS strings), also unterminated or cancelled, and the chars SI and SO, not only colors
 - **breaking:** api: add optional argument "digits" in info "totp_validate" (6 by default), the one-time password must have exactly this number of digits
 - api: check completion pointer in functions completion_search, completion_get_string, completion_set, completion_list_add, completion_free, hook_completion_get_string and hook_completion_list_add to prevent a crash when a freed completion is used
 - api: check bar and bar item pointers in functions bar_set, bar_remove and bar_item_remove to prevent a crash when a removed bar or bar item is used
@@ -124,6 +124,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - **breaking:** build: rename CMake options: ENABLE_xxx to BUILD_xxx for interfaces, documentation, tests and fuzzers, ENABLE_xxx to BUILD_PLUGIN_xxx for plugins, ENABLE_DOC_INCOMPLETE to BUILD_DOC_ALLOW_INCOMPLETE, ENABLE_SCRIPTS to BUILD_SCRIPTING_PLUGINS, ENABLE_ENCHANT to USE_ENCHANT
 - **breaking:** guile, javascript, lua, perl, python, ruby, tcl: accept a number or a string with a number as integer data in function hook_signal_send, return an error if the data is not a valid integer
 - **breaking:** guile, javascript, lua, perl, python, ruby, tcl: swap arguments "ip_address" and "error" in callback of function hook_connect, to match the C API and the documentation
+- **breaking:** irc: string given to modifier "irc_color_decode_ansi" must not contain WeeChat color codes: they can be damaged because lone ESC chars are removed
 - **breaking:** irc: keep the RGB value of hex colors (`^D`) (color code "@#rrggbb") instead of using the nearest terminal color ([#1364](https://github.com/weechat/weechat/issues/1364))
 - **breaking:** irc: rename options irc.color.item_tls_version_ok, irc.color.item_tls_version_deprecated and irc.color.item_tls_version_insecure to irc.color.item_tls_modern, irc.color.item_tls_acceptable and irc.color.item_tls_insecure
 - irc: send self typing status "done" if signal "typing_self_typing" is not received for 6 seconds
@@ -162,6 +163,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core, irc: remove unterminated or cancelled ANSI escape sequences and lone ESC chars when decoding ANSI colors
 - core, irc: remove chars SI and SO (shift in/out) when decoding ANSI colors, except SI on IRC, which is the IRC reset: the attributes and colors are now sent again after it (for example with `TERM=screen`, in output of `tput`)
 - core: decode ANSI rapid blink (code 6) as blink
 - core, irc: remove ANSI escape sequences containing bytes which are not valid UTF-8 when decoding ANSI colors, for example a window title in ISO-8859-1

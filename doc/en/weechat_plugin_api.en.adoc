@@ -13972,7 +13972,8 @@ List of modifiers defined by WeeChat and plugins that can be used:
 
 | [[hook_modifier_irc_color_decode_ansi]] irc_color_decode_ansi | 1.0
 | "1" to keep colors, "0" to remove colors
-| Any string.
+| Any string without WeeChat color codes (they can be damaged: some of
+  them contain the char ESC).
 | String with ANSI colors converted to IRC colors (or ANSI colors removed).
 
 | [[hook_modifier_irc_command_auth]] irc_command_auth | 0.4.1
@@ -14010,7 +14011,8 @@ List of modifiers defined by WeeChat and plugins that can be used:
 
 | [[hook_modifier_color_normalize_ansi]] color_normalize_ansi | 5.0.0
 | "1" to keep colors, "0" to remove colors
-| Any string.
+| Any string without WeeChat color codes (they can be damaged: some of
+  them contain the char ESC).
 | String with normalized ANSI escape sequences: each SGR sequence (`+ESC[...m+`)
   has only the parameters used, separated by `;`, with colors `38;5;N`,
   `48;5;N` (terminal color) or `38;2;R;G;B`, `48;2;R;G;B` (RGB color); other

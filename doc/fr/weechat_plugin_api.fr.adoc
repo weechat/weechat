@@ -14293,7 +14293,8 @@ utilisés :
 
 | [[hook_modifier_irc_color_decode_ansi]] irc_color_decode_ansi | 1.0
 | "1" pour garder les couleurs, "0" pour les supprimer
-| Toute chaîne.
+| Toute chaîne sans codes couleur WeeChat (ils peuvent être endommagés :
+  certains contiennent le caractère ESC).
 | Chaîne avec les couleurs ANSI converties en couleurs IRC (ou avec les couleurs
   ANSI supprimées).
 
@@ -14334,7 +14335,8 @@ utilisés :
 // TRANSLATION MISSING
 | [[hook_modifier_color_normalize_ansi]] color_normalize_ansi | 5.0.0
 | "1" to keep colors, "0" to remove colors
-| Any string.
+| Any string without WeeChat color codes (they can be damaged: some of
+  them contain the char ESC).
 | String with normalized ANSI escape sequences: each SGR sequence (`+ESC[...m+`)
   has only the parameters used, separated by `;`, with colors `38;5;N`,
   `48;5;N` (terminal color) or `38;2;R;G;B`, `48;2;R;G;B` (RGB color); other

@@ -14249,9 +14249,11 @@ WeeChat とプラグインが定義する修飾子のリスト:
 | 任意の文字列
 | IRC 色コードを含む (または IRC 色コードを削除された) 文字列
 
+// TRANSLATION MISSING
 | [[hook_modifier_irc_color_decode_ansi]] irc_color_decode_ansi | 1.0
 | 色を保持する場合は "1"、削除する場合は "0"
-| 任意の文字列
+| Any string without WeeChat color codes (they can be damaged: some of
+  them contain the char ESC).
 | IRC 色コードに変換された ANSI 色コードを含む (または ANSI 色コードを削除された) 文字列
 
 | [[hook_modifier_irc_command_auth]] irc_command_auth | 0.4.1
@@ -14293,7 +14295,8 @@ WeeChat とプラグインが定義する修飾子のリスト:
 // TRANSLATION MISSING
 | [[hook_modifier_color_normalize_ansi]] color_normalize_ansi | 5.0.0
 | "1" to keep colors, "0" to remove colors
-| Any string.
+| Any string without WeeChat color codes (they can be damaged: some of
+  them contain the char ESC).
 | String with normalized ANSI escape sequences: each SGR sequence (`+ESC[...m+`)
   has only the parameters used, separated by `;`, with colors `38;5;N`,
   `48;5;N` (terminal color) or `38;2;R;G;B`, `48;2;R;G;B` (RGB color); other
