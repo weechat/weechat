@@ -12,6 +12,7 @@
 
 extern "C"
 {
+#include <stdlib.h>
 #include <string.h>
 #include "src/core/core-config.h"
 #include "src/core/core-config-file.h"
