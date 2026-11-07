@@ -2623,9 +2623,10 @@ TEST(RelayRemoteEventWithRemote, SyncWithRemote)
     CHECK(peer_recv () > 0);
     snprintf (str_expected, sizeof (str_expected),
               "[{\"request\":\"GET /api/buffers?lines=-1000&lines_free=%d"
-              "&nicks=true&colors=weechat\",\"request_id\":\"initial_sync\"},"
+              "&nicks=true&colors=weechat&rgb_colors=true\","
+              "\"request_id\":\"initial_sync\"},"
               "{\"request\":\"POST /api/sync\","
-              "\"body\":{\"colors\":\"weechat\"}}]",
+              "\"body\":{\"colors\":\"weechat\",\"rgb_colors\":true}}]",
               INT_MAX);
     STRCMP_EQUAL(str_expected, data_sent);
 
@@ -2635,9 +2636,11 @@ TEST(RelayRemoteEventWithRemote, SyncWithRemote)
     CHECK(peer_recv () > 0);
     snprintf (str_expected, sizeof (str_expected),
               "[{\"request\":\"GET /api/buffers?lines=-1000&lines_free=%d"
-              "&nicks=true&colors=weechat\",\"request_id\":\"initial_sync\"},"
+              "&nicks=true&colors=weechat&rgb_colors=true\","
+              "\"request_id\":\"initial_sync\"},"
               "{\"request\":\"POST /api/sync\","
-              "\"body\":{\"colors\":\"weechat\",\"typing\":true}}]",
+              "\"body\":{\"colors\":\"weechat\",\"rgb_colors\":true,"
+              "\"typing\":true}}]",
               INT_MAX);
     STRCMP_EQUAL(str_expected, data_sent);
     run_cmd_quiet ("/mute /unset typing.look.enabled_nicks");
@@ -2648,9 +2651,10 @@ TEST(RelayRemoteEventWithRemote, SyncWithRemote)
     CHECK(peer_recv () > 0);
     snprintf (str_expected, sizeof (str_expected),
               "[{\"request\":\"GET /api/buffers?lines=-0&lines_free=%d"
-              "&nicks=true&colors=weechat\",\"request_id\":\"initial_sync\"},"
+              "&nicks=true&colors=weechat&rgb_colors=true\","
+              "\"request_id\":\"initial_sync\"},"
               "{\"request\":\"POST /api/sync\","
-              "\"body\":{\"colors\":\"weechat\"}}]",
+              "\"body\":{\"colors\":\"weechat\",\"rgb_colors\":true}}]",
               INT_MAX);
     STRCMP_EQUAL(str_expected, data_sent);
     run_cmd_quiet ("/mute /unset relay.api.remote_get_lines");

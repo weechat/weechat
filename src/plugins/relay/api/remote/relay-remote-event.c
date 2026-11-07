@@ -2041,7 +2041,7 @@ relay_remote_event_sync_with_remote (struct t_relay_remote *remote)
     {
         snprintf (url, sizeof (url),
                   "GET /api/buffers?lines=-%d&lines_free=%d&nicks=true"
-                  "&colors=weechat",
+                  "&colors=weechat&rgb_colors=true",
                   weechat_config_integer (relay_config_api_remote_get_lines),
                   INT_MAX);
         relay_json_object_add (json_req1, "request",
@@ -2067,6 +2067,8 @@ relay_remote_event_sync_with_remote (struct t_relay_remote *remote)
         }
         relay_json_object_add (json_body, "colors",
                                relay_json_new_string ("weechat"));
+        relay_json_object_add (json_body, "rgb_colors",
+                               relay_json_new_bool (1));
         ptr_option = weechat_config_get ("typing.look.enabled_nicks");
         if (ptr_option && weechat_config_boolean (ptr_option))
         {
