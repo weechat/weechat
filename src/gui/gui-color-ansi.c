@@ -39,6 +39,26 @@ char *gui_color_ansi[16] =
 
 
 /*
+ * Check if an ANSI escape sequence (for example built with terminfo
+ * capability "setaf") sets a terminal palette color, and not a RGB color.
+ *
+ * Return:
+ *   1: sequence sets a palette color (for example "\e[97m" or "\e[38;5;214m")
+ *   0: sequence sets a RGB color (for example "\e[38:2::0:0:255m") or is NULL
+ */
+
+int
+gui_color_ansi_is_indexed (const char *sequence)
+{
+    if (!sequence)
+        return 0;
+
+    return (strstr (sequence, "38:2") || strstr (sequence, "38;2")
+            || strstr (sequence, "48:2") || strstr (sequence, "48;2")) ?
+        0 : 1;
+}
+
+/*
  * Convert the components of an ANSI RGB color (strings with a decimal number
  * between 0 and 255) to an RGB color (between 0x000000 and 0xFFFFFF).
  *

@@ -226,7 +226,7 @@ extern int gui_color_convert_term_to_rgb (int color);
 extern int gui_color_palette_rgb (int color, int limit);
 extern int gui_color_convert_rgb_to_term (int rgb, int limit);
 extern int gui_color_convert_rgb_to_term_display (int rgb, int limit);
-extern int gui_color_convert_term_to_direct (int color);
+extern int gui_color_convert_term_to_direct (int color, int num_indexed);
 extern int gui_color_rgb_to_direct (int rgb);
 extern int gui_color_rgb_parse_exact (const char *string);
 extern unsigned long long gui_color_hash_key_cb (struct t_hashtable *hashtable,
