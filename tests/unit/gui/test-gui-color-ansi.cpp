@@ -732,4 +732,27 @@ TEST(GuiColorAnsi, EncodeAnsi)
         "\x1B[0m" "b"
         "\x1B[0m" "\x1B[38;2;255;136;0m" "\x1B[48;2;0;0;128m" "c",
         string);
+
+    /* option color and bar delimiter with RGB colors */
+    config_file_option_set (config_color_chat_nick_self, "#ff8800", 1);
+    config_file_option_set (config_color_chat_delimiters, "#00ff80", 1);
+    snprintf (string, sizeof (string), "%s" "nick" "%c%c%c" "delim",
+              GUI_COLOR(GUI_COLOR_CHAT_NICK_SELF),
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_BAR_CHAR, GUI_COLOR_BAR_DELIM_CHAR);
+    encoded = gui_color_encode_ansi (string);
+    CHECK(strstr (encoded, "\x1B[38;2;255;136;0m"));
+    CHECK(strstr (encoded, "\x1B[38;2;0;255;128m" "delim"));
+    CHECK(!strstr (encoded, ";5;1000"));
+    free (encoded);
+    encoded = gui_color_encode_ansi_rgb (string, 0);
+    snprintf (expected, sizeof (expected), "\x1B[38;5;%dm",
+              gui_color_convert_rgb_to_term_display (0xff8800, 256));
+    CHECK(strstr (encoded, expected));
+    snprintf (expected, sizeof (expected), "\x1B[38;5;%dm" "delim",
+              gui_color_convert_rgb_to_term_display (0x00ff80, 256));
+    CHECK(strstr (encoded, expected));
+    CHECK(!strstr (encoded, ";2;"));
+    free (encoded);
+    config_file_option_reset (config_color_chat_nick_self, 1);
+    config_file_option_reset (config_color_chat_delimiters, 1);
 }

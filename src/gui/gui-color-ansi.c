@@ -352,6 +352,36 @@ gui_color_weechat_to_ansi (int color)
 }
 
 /*
+ * Build an ANSI color code for a RGB color (if "rgb" >= 0) or a terminal
+ * color "term" (0-255), for foreground or background.
+ *
+ * If "rgb_colors" is 0, a RGB color is replaced by the nearest color of the
+ * 256-color palette (otherwise a 24-bit ANSI color code is used).
+ */
+
+void
+gui_color_encode_ansi_rgb_term (char *buffer, int size, int rgb, int term,
+                                int background, int rgb_colors)
+{
+    if ((rgb >= 0) && rgb_colors)
+    {
+        snprintf (buffer, size,
+                  "\x1B[%d;2;%d;%d;%dm",
+                  (background) ? 48 : 38,
+                  (rgb >> 16) & 0xFF,
+                  (rgb >> 8) & 0xFF,
+                  rgb & 0xFF);
+    }
+    else
+    {
+        snprintf (buffer, size,
+                  "\x1B[%d;5;%dm",
+                  (background) ? 48 : 38,
+                  (rgb >= 0) ? gui_color_downgrade_rgb_term (rgb) : term);
+    }
+}
+
+/*
  * Convert a WeeChat color number at the beginning of "string" to an ANSI
  * color, and add it to "output": as foreground color with attributes if
  * "foreground" is 1, otherwise as background color. A RGB color "@#rrggbb"
@@ -400,27 +430,10 @@ gui_color_encode_ansi_number (char **output, const char *string,
 
     value = color & GUI_COLOR_EXTENDED_MASK;
 
-    if ((rgb >= 0) && !rgb_colors)
+    if ((rgb >= 0) || (color & GUI_COLOR_EXTENDED_FLAG))
     {
-        snprintf (str_concat, sizeof (str_concat),
-                  "\x1B[%d;5;%dm",
-                  (foreground) ? 38 : 48,
-                  gui_color_downgrade_rgb_term (rgb));
-    }
-    else if (rgb >= 0)
-    {
-        snprintf (str_concat, sizeof (str_concat),
-                  "\x1B[%d;2;%d;%d;%dm",
-                  (foreground) ? 38 : 48,
-                  (rgb >> 16) & 0xFF,
-                  (rgb >> 8) & 0xFF,
-                  rgb & 0xFF);
-    }
-    else if (color & GUI_COLOR_EXTENDED_FLAG)
-    {
-        snprintf (str_concat, sizeof (str_concat),
-                  (foreground) ? "\x1B[38;5;%dm" : "\x1B[48;5;%dm",
-                  value);
+        gui_color_encode_ansi_rgb_term (str_concat, sizeof (str_concat),
+                                        rgb, value, !foreground, rgb_colors);
     }
     else
     {
@@ -601,6 +614,23 @@ gui_color_ansi_state_restore (char **output,
 }
 
 /*
+ * Build an ANSI color code for a terminal color (0-255) or a RGB color
+ * number (24-bit ANSI color code), for foreground or background.
+ *
+ * If "rgb_colors" is 0, a RGB color is replaced by the nearest color of the
+ * 256-color palette.
+ */
+
+void
+gui_color_encode_ansi_color (char *buffer, int size, int color,
+                             int background, int rgb_colors)
+{
+    gui_color_encode_ansi_rgb_term (buffer, size,
+                                    gui_color_rgb_from_number (color), color,
+                                    background, rgb_colors);
+}
+
+/*
  * Add an ANSI color code for a color of a color pair (see function
  * gui_color_get_pair_colors), text color or background: a terminal color
  * (0-255), -1 for the default color, or a RGB color with flag
@@ -778,9 +808,10 @@ gui_color_encode_ansi_rgb (const char *string, int rgb_colors)
                                 color = CONFIG_COLOR(config_color_chat_delimiters);
                                 if (color & GUI_COLOR_EXTENDED_FLAG)
                                 {
-                                    snprintf (str_concat, sizeof (str_concat),
-                                              "\x1B[38;5;%dm",
-                                              color & GUI_COLOR_EXTENDED_MASK);
+                                    gui_color_encode_ansi_color (
+                                        str_concat, sizeof (str_concat),
+                                        color & GUI_COLOR_EXTENDED_MASK, 0,
+                                        rgb_colors);
                                 }
                                 else
                                 {
@@ -842,9 +873,9 @@ gui_color_encode_ansi_rgb (const char *string, int rgb_colors)
                             }
                             else
                             {
-                                snprintf (str_concat, sizeof (str_concat),
-                                          "\x1B[38;5;%dm",
-                                          fg);
+                                gui_color_encode_ansi_color (
+                                    str_concat, sizeof (str_concat), fg, 0,
+                                    rgb_colors);
                                 string_dyn_concat (out, str_concat, -1);
                             }
                             if (bg < 0)
@@ -853,9 +884,9 @@ gui_color_encode_ansi_rgb (const char *string, int rgb_colors)
                             }
                             else
                             {
-                                snprintf (str_concat, sizeof (str_concat),
-                                          "\x1B[48;5;%dm",
-                                          bg);
+                                gui_color_encode_ansi_color (
+                                    str_concat, sizeof (str_concat), bg, 1,
+                                    rgb_colors);
                                 string_dyn_concat (out, str_concat, -1);
                             }
                         }

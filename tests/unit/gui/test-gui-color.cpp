@@ -393,6 +393,7 @@ TEST(GuiColor, ConvertTermToDirect)
  *   gui_color_rgb_to_number
  *   gui_color_rgb_from_number
  *   gui_color_rgb_to_term_cached
+ *   gui_color_extended_string
  */
 
 TEST(GuiColor, Rgb)
@@ -443,11 +444,18 @@ TEST(GuiColor, Rgb)
                 gui_color_rgb_to_term_cached (number1, 16));
     LONGS_EQUAL(gui_color_convert_rgb_to_term (0x123456, 256),
                 gui_color_rgb_to_term_cached (number1, 256));
+
+    /* string for an extended color */
+    STRCMP_EQUAL("00000", gui_color_extended_string (0));
+    STRCMP_EQUAL("00214", gui_color_extended_string (214));
+    STRCMP_EQUAL("#123456", gui_color_extended_string (number1));
+    STRCMP_EQUAL("#654321", gui_color_extended_string (number2));
 }
 
 /*
  * Test functions:
  *   gui_color_rgb_to_number
+ *   gui_color_rgb_to_number_option
  *   gui_color_rgb_display_reset
  *   gui_color_hash_key_cb
  */
@@ -455,7 +463,14 @@ TEST(GuiColor, Rgb)
 TEST(GuiColor, RgbTables)
 {
     struct t_hashtable *hashtable;
-    int number_display, i, number, key1, key2, old_term_colors;
+    int number_option, number_display, i, number, key1, key2, old_term_colors;
+
+    /* RGB color in option: number never changes, reused for display */
+    number_option = gui_color_rgb_to_number_option (0x111111);
+    CHECK(number_option >= GUI_COLOR_RGB_OPTIONS_FIRST);
+    CHECK(number_option < GUI_COLOR_RGB_DISPLAY_FIRST);
+    LONGS_EQUAL(number_option, gui_color_rgb_to_number_option (0x111111));
+    LONGS_EQUAL(number_option, gui_color_rgb_to_number (0x111111));
 
     /* RGB color for display */
     number_display = gui_color_rgb_to_number (0x222222);
@@ -463,9 +478,10 @@ TEST(GuiColor, RgbTables)
     CHECK(number_display <= GUI_COLOR_RGB_LAST);
     LONGS_EQUAL(0x222222, gui_color_rgb_from_number (number_display));
 
-    /* reset of RGB colors for display */
+    /* reset of RGB colors for display (options are kept) */
     gui_color_rgb_display_reset ();
     LONGS_EQUAL(-1, gui_color_rgb_from_number (number_display));
+    LONGS_EQUAL(0x111111, gui_color_rgb_from_number (number_option));
     LONGS_EQUAL(0, gui_color_rgb_display.count);
 
     /*
@@ -483,9 +499,9 @@ TEST(GuiColor, RgbTables)
     LONGS_EQUAL(GUI_COLOR_RGB_DISPLAY_FIRST + 99, number);
     LONGS_EQUAL(100, gui_color_rgb_display.count);
     LONGS_EQUAL(0, gui_color_rgb_display_reset_needed);
-    LONGS_EQUAL(gui_color_convert_rgb_to_term_display (0xff8800,
+    LONGS_EQUAL(gui_color_convert_rgb_to_term_display (0xabc123,
                                                        gui_color_term_colors),
-                gui_color_rgb_to_number (0xff8800));
+                gui_color_rgb_to_number (0xabc123));
     LONGS_EQUAL(1, gui_color_rgb_display_reset_needed);
     /*
      * terminal with 88 colors: nearest color of the 88-color palette, colors
@@ -670,6 +686,89 @@ TEST(GuiColor, CodeSizeNumberRgb)
     LONGS_EQUAL(gui_color_rgb_to_number (0x123456) | GUI_COLOR_EXTENDED_FLAG,
                 number);
     LONGS_EQUAL(8, gui_color_code_size_number ("@#123456", 0, NULL));
+}
+
+/*
+ * Test functions:
+ *   gui_color_get_custom (RGB colors)
+ *   gui_color_assign (RGB colors)
+ *   gui_color_get_name (RGB colors)
+ */
+
+TEST(GuiColor, GetCustomAssignRgb)
+{
+    char string[64];
+    int color, count, old_max;
+
+    /* foreground */
+    snprintf (string, sizeof (string), "%c%c%c#ff8800",
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_FG_CHAR,
+              GUI_COLOR_EXTENDED_CHAR);
+    STRCMP_EQUAL(string, gui_color_get_custom ("#ff8800"));
+    STRCMP_EQUAL(string, gui_color_get_custom ("#FF8800"));
+
+    /* foreground with attributes */
+    snprintf (string, sizeof (string), "%c%c%c*_#ff8800",
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_FG_CHAR,
+              GUI_COLOR_EXTENDED_CHAR);
+    STRCMP_EQUAL(string, gui_color_get_custom ("*_#ff8800"));
+
+    /* too many attributes (the color code would be truncated): no color */
+    STRCMP_EQUAL("",
+                 gui_color_get_custom ("*_/!%.|*_/!%.|*_/!%.|*_/#ff8800"));
+    STRCMP_EQUAL("",
+                 gui_color_get_custom ("*_/!%.|*_/!%.|*_/!%.|*_/!%.|*_214"));
+
+    /* background */
+    snprintf (string, sizeof (string), "%c%c%c#000080",
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_BG_CHAR,
+              GUI_COLOR_EXTENDED_CHAR);
+    STRCMP_EQUAL(string, gui_color_get_custom (",#000080"));
+
+    /* foreground + background (RGB and mixed) */
+    snprintf (string, sizeof (string), "%c%c%c#ff8800~%c#000080",
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_FG_BG_CHAR,
+              GUI_COLOR_EXTENDED_CHAR, GUI_COLOR_EXTENDED_CHAR);
+    STRCMP_EQUAL(string, gui_color_get_custom ("#ff8800,#000080"));
+    snprintf (string, sizeof (string), "%c%c%c00214~%c#000080",
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_FG_BG_CHAR,
+              GUI_COLOR_EXTENDED_CHAR, GUI_COLOR_EXTENDED_CHAR);
+    STRCMP_EQUAL(string, gui_color_get_custom ("214,#000080"));
+
+    /* invalid RGB colors */
+    STRCMP_EQUAL("", gui_color_get_custom ("#ff88"));
+    STRCMP_EQUAL("", gui_color_get_custom ("#ff880000"));
+
+    /* assign / get name */
+    color = 0;
+    LONGS_EQUAL(1, gui_color_assign (&color, "#ff8800"));
+    CHECK(color & GUI_COLOR_EXTENDED_FLAG);
+    LONGS_EQUAL(0xff8800,
+                gui_color_rgb_from_number (color & GUI_COLOR_EXTENDED_MASK));
+    STRCMP_EQUAL("#ff8800", gui_color_get_name (color));
+    LONGS_EQUAL(1, gui_color_assign (&color, "*_#FF8800"));
+    CHECK(color & GUI_COLOR_EXTENDED_BOLD_FLAG);
+    CHECK(color & GUI_COLOR_EXTENDED_UNDERLINE_FLAG);
+    STRCMP_EQUAL("*_#ff8800", gui_color_get_name (color));
+    LONGS_EQUAL(0, gui_color_assign (&color, "#ff88"));
+    LONGS_EQUAL(0, gui_color_assign (&color, "#ff880000"));
+
+    /* RGB colors in strings are not added to the table of RGB colors */
+    count = gui_color_rgb_display.count;
+    gui_color_get_custom ("#abcdef,#fedcba");
+    LONGS_EQUAL(count, gui_color_rgb_display.count);
+
+    /* RGB colors in options: table of options */
+    LONGS_EQUAL(1, gui_color_assign (&color, "#123abc"));
+    CHECK((color & GUI_COLOR_EXTENDED_MASK) >= GUI_COLOR_RGB_OPTIONS_FIRST);
+    CHECK((color & GUI_COLOR_EXTENDED_MASK) < GUI_COLOR_RGB_DISPLAY_FIRST);
+
+    /* table of options full: error */
+    old_max = gui_color_rgb_options.max;
+    gui_color_rgb_options.max = gui_color_rgb_options.count;
+    LONGS_EQUAL(1, gui_color_assign (&color, "#123abc"));
+    LONGS_EQUAL(0, gui_color_assign (&color, "#cba321"));
+    gui_color_rgb_options.max = old_max;
 }
 
 /*
