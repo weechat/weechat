@@ -151,6 +151,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix read and write out of bounds in table of color pairs on terminals without colors (for example `TERM=vt100`)
 - core: remove colors and control chars from title sent to the terminal
 - core: fix type of variable "tags_array" in hdata "hook_line" and "hook_print"
 - core: fix crash when reading an array variable of hdata with an index out of bounds or an array not allocated
