@@ -145,6 +145,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix read and write out of bounds in table of color pairs on terminals without colors (for example `TERM=vt100`)
 - core: fix memory leak when WeeChat colors are built again, for example when a color option is changed
 - core: fix use of uninitialized data in function exec_on_files when the path of a file is too long
 - core: fix error displayed when command line option `-d` (`--dir`) is an empty string
