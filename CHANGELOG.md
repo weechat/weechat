@@ -12,6 +12,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Added
 
+- core: add RGB color codes `@#rrggbb` in strings with WeeChat colors, displayed as-is on terminals with direct colors (for example with `TERM=xterm-direct256` or `TERM=tmux-direct`) and with the nearest terminal color otherwise ([#1364](https://github.com/weechat/weechat/issues/1364))
 - core: add signal "buffer_line_removed", sent when the last line of a buffer with free content is removed
 - core: add option weechat.look.save_config_changed_only to save only options with a value different from default ([#19](https://github.com/weechat/weechat/issues/19))
 - core: add colors "save" and "restore" to save and restore color and attributes (stack of 32 levels)
@@ -63,6 +64,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Changed
 
+- core: accept only numbers between 0 and 99999 in palette options (weechat.palette.*), greater numbers are used for RGB colors
 - core: display CMake option BUILD_FUZZERS in output of command line option `--build-info`
 - core, plugins: use plural forms or reword messages displaying a count
 - core: close file descriptors faster when running in background with option `--daemon` in headless mode

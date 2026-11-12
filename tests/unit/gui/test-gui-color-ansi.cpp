@@ -13,6 +13,7 @@ extern "C"
 #include <stdio.h>
 #include <string.h>
 #include "src/core/core-config.h"
+#include "src/core/core-config-file.h"
 #include "src/core/core-string.h"
 #include "src/gui/gui-color.h"
 #include "src/gui/gui-color-ansi.h"
@@ -25,9 +26,11 @@ extern void gui_color_ansi_state_restore (char **output,
 extern int gui_color_use_term_colors;
 extern int gui_color_num_pairs;
 extern int gui_color_term_colors;
+extern int gui_color_term_direct_colors;
 extern int gui_color_pairs_used_max;
 extern int gui_color_term_has_colors;
 extern int gui_color_get_pair (int fg, int bg);
+extern int gui_color_rgb_to_number (int rgb);
 }
 
 #define WEE_CHECK_DECODE_ANSI(__result, __string, __keep_colors)        \
@@ -253,6 +256,13 @@ TEST(GuiColorAnsi, AnsiState)
     STRCMP_EQUAL("105", state.bg);
     LONGS_EQUAL(1 << 1, state.attrs);
 
+    /* RGB colors. */
+    gui_color_ansi_state_update (&state,
+                                 "\x1B[38;2;255;136;0m\x1B[48;2;0;0;128m");
+    STRCMP_EQUAL("38;2;255;136;0", state.fg);
+    STRCMP_EQUAL("48;2;0;0;128", state.bg);
+    gui_color_ansi_state_update (&state, "\x1B[38;5;214;105m");
+
     /* Restore. */
     output = string_dyn_alloc (64);
     gui_color_ansi_state_restore (NULL, &state);
@@ -286,7 +296,7 @@ TEST(GuiColorAnsi, AnsiState)
 TEST(GuiColorAnsi, EncodeAnsi)
 {
     char string[256], expected[256], *encoded;
-    int pair, fg, bg, old_pairs_used_max, old_term_colors;
+    int pair, fg, bg, old_pairs_used_max, old_term_colors, old_direct_colors;
 
     /* NULL/empty string */
     STRCMP_EQUAL(NULL, gui_color_encode_ansi (NULL));
@@ -584,6 +594,54 @@ TEST(GuiColorAnsi, EncodeAnsi)
     WEE_CHECK_ENCODE_ANSI(expected, string);
     gui_color_use_term_colors = 0;
 
+    /* Color pair with a RGB color (terminal with direct colors). */
+    old_direct_colors = gui_color_term_direct_colors;
+    gui_color_term_direct_colors = 1;
+    pair = gui_color_get_pair (gui_color_rgb_to_number (0x123456), 5);
+    CHECK(pair > 0);
+    LONGS_EQUAL(1, gui_color_get_pair_colors (pair, &fg, &bg));
+    LONGS_EQUAL(0x123456 | GUI_COLOR_PAIR_RGB_FLAG, fg);
+    LONGS_EQUAL(5, bg);
+    snprintf (string, sizeof (string), "a" "\x19" "@%05d" "b", pair);
+    WEE_CHECK_ENCODE_ANSI("a" "\x1B[38;2;18;52;86m" "\x1B[48;5;5m" "b",
+                          string);
+    /*
+     * A palette color displayed as a RGB color (color 9 with 8 palette
+     * colors) and this RGB color use the same pair: the RGB color is saved.
+     */
+    pair = gui_color_get_pair (gui_color_rgb_to_number (0x123456), 9);
+    CHECK(pair > 0);
+    LONGS_EQUAL(1, gui_color_get_pair_colors (pair, &fg, &bg));
+    LONGS_EQUAL(0x123456 | GUI_COLOR_PAIR_RGB_FLAG, fg);
+    LONGS_EQUAL(gui_color_term256[9] | GUI_COLOR_PAIR_RGB_FLAG, bg);
+    LONGS_EQUAL(pair,
+                gui_color_get_pair (
+                    gui_color_rgb_to_number (0x123456),
+                    gui_color_rgb_to_number (gui_color_term256[9])));
+    LONGS_EQUAL(1, gui_color_get_pair_colors (pair, &fg, &bg));
+    LONGS_EQUAL(gui_color_term256[9] | GUI_COLOR_PAIR_RGB_FLAG, bg);
+    gui_color_term_direct_colors = old_direct_colors;
+    /* Pair used before a reset of pairs: colors unknown. */
+    gui_color_reset_pairs ();
+    LONGS_EQUAL(0, gui_color_get_pair_colors (pair, &fg, &bg));
+
+    /*
+     * Terminal with 88 colors: a color after the 16 basic colors is not the
+     * same color in the 256-color palette, its RGB value is used.
+     */
+    old_term_colors = gui_color_term_colors;
+    gui_color_term_colors = 88;
+    pair = gui_color_get_pair (72, 5);
+    CHECK(pair > 0);
+    LONGS_EQUAL(1, gui_color_get_pair_colors (pair, &fg, &bg));
+    LONGS_EQUAL(0xffcd00 | GUI_COLOR_PAIR_RGB_FLAG, fg);
+    LONGS_EQUAL(5, bg);
+    snprintf (string, sizeof (string), "a" "\x19" "@%05d" "b", pair);
+    WEE_CHECK_ENCODE_ANSI("a" "\x1B[38;2;255;205;0m" "\x1B[48;5;5m" "b",
+                          string);
+    gui_color_reset_pairs ();
+    gui_color_term_colors = old_term_colors;
+
     /* Multiple colors/attributes */
     snprintf (string, sizeof (string),
               "%s" "hello, " "%s" "this is" "%s %s" "blink" "%s %s" "dim"
@@ -619,4 +677,32 @@ TEST(GuiColorAnsi, EncodeAnsi)
     WEE_CHECK_ENCODE_ANSI("test_x :end", "test_" "\x19" "1x :end");
     WEE_CHECK_ENCODE_ANSI("test_ :end", "test_" "\x1A" " :end");
     WEE_CHECK_ENCODE_ANSI("test_ :end", "test_" "\x1B" " :end");
+
+    /* RGB colors (incomplete: only the valid prefix is a color code) */
+    WEE_CHECK_ENCODE_ANSI("test_#12ab :end", "test_" "\x19" "F@#12ab :end");
+    WEE_CHECK_ENCODE_ANSI("test_#123456", "test_" "\x19" "@#123456");
+    snprintf (string, sizeof (string),
+              "test_%sfg%sbg%sfg_bg_end",
+              "\x19" "F@*#ff8800",
+              "\x19" "B@#000080",
+              "\x19" "*@#ff8800~@#000080");
+    WEE_CHECK_ENCODE_ANSI("test_"
+                          "\x1B[1m" "\x1B[38;2;255;136;0m" "fg"
+                          "\x1B[48;2;0;0;128m" "bg"
+                          "\x1B[38;2;255;136;0m" "\x1B[48;2;0;0;128m"
+                          "fg_bg_end",
+                          string);
+
+    /* RGB colors: save/restore */
+    snprintf (string, sizeof (string),
+              "%s" "a" "%s" "%s" "b" "%s" "c",
+              "\x19" "*@#ff8800~@#000080",
+              gui_color_get_custom ("save"),
+              gui_color_get_custom ("reset"),
+              gui_color_get_custom ("restore"));
+    WEE_CHECK_ENCODE_ANSI(
+        "\x1B[38;2;255;136;0m" "\x1B[48;2;0;0;128m" "a"
+        "\x1B[0m" "b"
+        "\x1B[0m" "\x1B[38;2;255;136;0m" "\x1B[48;2;0;0;128m" "c",
+        string);
 }

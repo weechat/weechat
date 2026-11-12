@@ -88,6 +88,7 @@ short *gui_color_term_color_content = NULL; /* content of colors (r/b/g)    */
 /* Pairs */
 int gui_color_num_pairs = 63;            /* number of pairs used by WeeChat */
 short *gui_color_pairs = NULL;           /* table with pair for each fg+bg  */
+struct t_hashtable *gui_color_pairs_direct = NULL; /* pairs with RGB colors */
 int *gui_color_pairs_colors = NULL;      /* fg + bg of each pair allocated  */
 int gui_color_pairs_colors_size = 0;     /* number of pairs in this table   */
 int gui_color_pairs_used = 0;            /* number of pairs currently used  */
@@ -442,6 +443,28 @@ gui_color_init_pair (int number, int fg, int bg)
 }
 
 /*
+ * Get a valid terminal color: if the color is not supported by the terminal,
+ * return the nearest color (for colors 0-255) or -1 (default color).
+ */
+
+int
+gui_color_get_valid_term_color (int color)
+{
+    if (color < gui_color_term_colors)
+        return color;
+
+    /* Find nearest color. */
+    if ((color >= 0) && (color <= 255))
+    {
+        return gui_color_convert_rgb_to_term (gui_color_term256[color],
+                                              gui_color_term_colors);
+    }
+
+    /* Fallback to default color. */
+    return -1;
+}
+
+/*
  * Allocate the table with the colors of each pair (see function
  * gui_color_set_pair_colors), or reset it if it is already allocated.
  */
@@ -472,8 +495,8 @@ gui_color_pairs_colors_reset (void)
 
 /*
  * Save the colors of a pair allocated, to get them with the pair number (see
- * function gui_color_get_pair_colors): a terminal color, or -1 for the
- * default color.
+ * function gui_color_get_pair_colors): a terminal color, -1 for the default
+ * color, or a RGB color with flag GUI_COLOR_PAIR_RGB_FLAG.
  */
 
 void
@@ -487,7 +510,161 @@ gui_color_set_pair_colors (int pair, int fg, int bg)
 }
 
 /*
+ * Get the color of a pair saved (see function gui_color_set_pair_colors) for
+ * a color of a terminal with direct colors (see function
+ * gui_color_get_direct_color): a palette color of the terminal, -1 for the
+ * default color, or a RGB color with flag GUI_COLOR_PAIR_RGB_FLAG.
+ *
+ * The color saved depends only on the color displayed, so that it is the same
+ * for all the colors that use the same pair.
+ */
+
+int
+gui_color_get_pair_saved_color (int direct_color)
+{
+    if (direct_color < 8)
+        return direct_color;
+
+    return (direct_color & 0xFFFFFF) | GUI_COLOR_PAIR_RGB_FLAG;
+}
+
+/*
+ * Get a color of a pair as a color of the 256-color palette (for function
+ * gui_color_get_pair_colors): on a terminal with 88 colors, a color after the
+ * 16 basic colors is not the same color in the 256-color palette, so its RGB
+ * value is returned, with flag GUI_COLOR_PAIR_RGB_FLAG.
+ */
+
+int
+gui_color_get_pair_color_256 (int color)
+{
+    int rgb;
+
+    if ((gui_color_term_colors != 88) || (color < 16)
+        || (color & GUI_COLOR_PAIR_RGB_FLAG))
+    {
+        return color;
+    }
+
+    rgb = gui_color_palette_rgb (color, 88);
+
+    return (rgb >= 0) ? rgb | GUI_COLOR_PAIR_RGB_FLAG : color;
+}
+
+/*
+ * Allocate a new pair number (the pair is not initialized).
+ *
+ * Return the pair number, 0 if all pairs are already used.
+ */
+
+int
+gui_color_alloc_pair (void)
+{
+    if (gui_color_pairs_used >= gui_color_num_pairs)
+    {
+        /* Oh no, no more pair available! */
+        if (!gui_color_warning_pairs_full
+            && (CONFIG_INTEGER(config_look_color_pairs_auto_reset) < 0))
+        {
+            /* Display a warning if auto reset of pairs is disabled. */
+            hook_timer (NULL, 1, 0, 1,
+                        &gui_color_timer_warning_pairs_full, NULL, NULL);
+            gui_color_warning_pairs_full = 1;
+        }
+        return 0;
+    }
+
+    gui_color_pairs_used++;
+    if (gui_color_pairs_used > gui_color_pairs_used_max)
+        gui_color_pairs_used_max = gui_color_pairs_used;
+    if ((gui_color_num_pairs > 1) && !gui_color_pairs_auto_reset_pending
+        && (CONFIG_INTEGER(config_look_color_pairs_auto_reset) >= 0)
+        && (gui_color_num_pairs - gui_color_pairs_used <= CONFIG_INTEGER(config_look_color_pairs_auto_reset)))
+    {
+        gui_color_pairs_auto_reset = 1;
+    }
+    gui_color_buffer_refresh_needed = 1;
+
+    return gui_color_pairs_used;
+}
+
+/*
+ * Convert a color (terminal color or RGB color number) to a color for
+ * init_extended_pair on a terminal with direct colors.
+ */
+
+int
+gui_color_get_direct_color (int color)
+{
+    int rgb;
+
+    rgb = gui_color_rgb_from_number (color);
+    if (rgb >= 0)
+        return gui_color_rgb_to_direct (rgb);
+
+    return gui_color_convert_term_to_direct (
+        gui_color_get_valid_term_color (color));
+}
+
+/*
+ * Get a pair with given foreground/background colors on a terminal with
+ * direct colors, when at least one color is a RGB color.
+ *
+ * Return a value between 1 and COLOR_PAIRS-1.
+ */
+
+int
+gui_color_get_pair_direct (int fg, int bg)
+{
+#if defined(NCURSES_EXT_COLORS) && (NCURSES_EXT_COLORS >= 20180127)
+    long long key;
+    int *ptr_pair, pair;
+
+    fg = gui_color_get_direct_color (fg);
+    bg = gui_color_get_direct_color (bg);
+
+    if (!gui_color_pairs_direct)
+    {
+        gui_color_pairs_direct = hashtable_new (1024,
+                                                WEECHAT_HASHTABLE_LONGLONG,
+                                                WEECHAT_HASHTABLE_INTEGER,
+                                                &gui_color_hash_key_cb, NULL);
+        if (!gui_color_pairs_direct)
+            return 1;
+    }
+
+    key = (((long long)(fg + 1)) << 32) | (long long)(bg + 1);
+
+    ptr_pair = hashtable_get (gui_color_pairs_direct, &key);
+    if (ptr_pair)
+        return *ptr_pair;
+
+    pair = gui_color_alloc_pair ();
+    if (pair == 0)
+        return 1;
+
+    init_extended_pair (pair, fg, bg);
+    hashtable_set (gui_color_pairs_direct, &key, &pair);
+    gui_color_set_pair_colors (pair,
+                               gui_color_get_pair_saved_color (fg),
+                               gui_color_get_pair_saved_color (bg));
+
+    return pair;
+#else
+    /* Direct colors are never used without extended colors in ncurses. */
+    (void) fg;
+    (void) bg;
+
+    return 1;
+#endif /* NCURSES_EXT_COLORS >= 20180127 */
+}
+
+/*
  * Get a pair with given foreground/background colors.
+ *
+ * Colors can be terminal colors or RGB colors (see GUI_COLOR_RGB_FIRST):
+ * on a terminal with direct colors, RGB colors are used as-is, otherwise the
+ * nearest terminal color is used.
  *
  * If no pair is found for fg/bg, a new pair is created.
  *
@@ -497,40 +674,28 @@ gui_color_set_pair_colors (int pair, int fg, int bg)
 int
 gui_color_get_pair (int fg, int bg)
 {
-    int index;
+    int index, pair, rgb_fg, rgb_bg;
 
     /* Only one color when displaying terminal colors */
     if (gui_color_use_term_colors)
         return COLOR_WHITE;
 
+    /* RGB colors */
+    rgb_fg = gui_color_rgb_from_number (fg);
+    rgb_bg = gui_color_rgb_from_number (bg);
+    if ((rgb_fg >= 0) || (rgb_bg >= 0))
+    {
+        if (gui_color_term_direct_colors)
+            return gui_color_get_pair_direct (fg, bg);
+        if (rgb_fg >= 0)
+            fg = gui_color_rgb_to_term_cached (fg, gui_color_term_colors);
+        if (rgb_bg >= 0)
+            bg = gui_color_rgb_to_term_cached (bg, gui_color_term_colors);
+    }
+
     /* If invalid color, use nearest color or default fg/bg. */
-    if (fg >= gui_color_term_colors)
-    {
-        /* Find nearest color. */
-        if ((fg >= 0) && (fg <= 255))
-        {
-            fg = gui_color_convert_rgb_to_term (gui_color_term256[fg],
-                                                gui_color_term_colors);
-        }
-        else
-        {
-            /* Fallback to default foreground. */
-            fg = -1;
-        }
-    }
-    if (bg >= gui_color_term_colors)
-    {
-        if ((bg >= 0) && (bg <= 255))
-        {
-            bg = gui_color_convert_rgb_to_term (gui_color_term256[bg],
-                                                gui_color_term_colors);
-        }
-        else
-        {
-            /* Fallback to default background. */
-            bg = -1;
-        }
-    }
+    fg = gui_color_get_valid_term_color (fg);
+    bg = gui_color_get_valid_term_color (bg);
 
     /* Compute index for gui_color_pairs with foreground and background. */
     index = ((bg + 1) * (gui_color_term_colors + 2)) + (fg + 1);
@@ -538,34 +703,13 @@ gui_color_get_pair (int fg, int bg)
     /* Pair not allocated for this fg/bg? */
     if (gui_color_pairs[index] == 0)
     {
-        if (gui_color_pairs_used >= gui_color_num_pairs)
-        {
-            /* Oh no, no more pair available! */
-            if (!gui_color_warning_pairs_full
-                && (CONFIG_INTEGER(config_look_color_pairs_auto_reset) < 0))
-            {
-                /* Display a warning if auto reset of pairs is disabled. */
-                hook_timer (NULL, 1, 0, 1,
-                            &gui_color_timer_warning_pairs_full, NULL, NULL);
-                gui_color_warning_pairs_full = 1;
-            }
-            return 1;
-        }
-
         /* Create a new pair if no pair exists for this fg/bg. */
-        gui_color_pairs_used++;
-        if (gui_color_pairs_used > gui_color_pairs_used_max)
-            gui_color_pairs_used_max = gui_color_pairs_used;
-        gui_color_pairs[index] = gui_color_pairs_used;
-        gui_color_init_pair (gui_color_pairs_used, fg, bg);
-        gui_color_set_pair_colors (gui_color_pairs_used, fg, bg);
-        if ((gui_color_num_pairs > 1) && !gui_color_pairs_auto_reset_pending
-            && (CONFIG_INTEGER(config_look_color_pairs_auto_reset) >= 0)
-            && (gui_color_num_pairs - gui_color_pairs_used <= CONFIG_INTEGER(config_look_color_pairs_auto_reset)))
-        {
-            gui_color_pairs_auto_reset = 1;
-        }
-        gui_color_buffer_refresh_needed = 1;
+        pair = gui_color_alloc_pair ();
+        if (pair == 0)
+            return 1;
+        gui_color_pairs[index] = pair;
+        gui_color_init_pair (pair, fg, bg);
+        gui_color_set_pair_colors (pair, fg, bg);
     }
 
     return gui_color_pairs[index];
@@ -581,7 +725,10 @@ gui_color_get_pair (int fg, int bg)
  * still have its old colors on screen.
  *
  * Return:
- *    1: pair is displayed, *fg and *bg are set (-1 for the default color)
+ *    1: pair is displayed, *fg and *bg are set: color of the 256-color
+ *       palette, -1 for the default color, or RGB color with flag
+ *       GUI_COLOR_PAIR_RGB_FLAG (RGB color of a terminal with direct colors,
+ *       or color of the palette of a terminal with 88 colors)
  *    0: pair is displayed but its colors are unknown (terminal without
  *       colors, pair used before a reset of pairs, or pair greater than the
  *       number of terminal colors)
@@ -610,7 +757,7 @@ gui_color_get_pair_colors (int pair, int *fg, int *bg)
         /* Terminal colors: pair N is the color N on default background. */
         if (pair >= gui_color_term_colors)
             return 0;
-        *fg = pair;
+        *fg = gui_color_get_pair_color_256 (pair);
         *bg = -1;
         return 1;
     }
@@ -618,15 +765,16 @@ gui_color_get_pair_colors (int pair, int *fg, int *bg)
     if ((pair < gui_color_pairs_colors_size)
         && (gui_color_pairs_colors[pair * 2] != GUI_COLOR_PAIR_COLOR_UNKNOWN))
     {
-        *fg = gui_color_pairs_colors[pair * 2];
-        *bg = gui_color_pairs_colors[(pair * 2) + 1];
+        *fg = gui_color_get_pair_color_256 (gui_color_pairs_colors[pair * 2]);
+        *bg = gui_color_get_pair_color_256 (
+            gui_color_pairs_colors[(pair * 2) + 1]);
         return 1;
     }
 
     /* Pair never used by WeeChat: pair number on default background. */
     if ((pair > gui_color_pairs_used_max) && (pair < gui_color_term_colors))
     {
-        *fg = pair;
+        *fg = gui_color_get_pair_color_256 (pair);
         *bg = -1;
         return 1;
     }
@@ -784,6 +932,8 @@ gui_color_init_vars (void)
         free (gui_color_pairs);
         gui_color_pairs = NULL;
     }
+    if (gui_color_pairs_direct)
+        hashtable_remove_all (gui_color_pairs_direct);
     if (gui_color_pairs_colors)
     {
         free (gui_color_pairs_colors);
@@ -867,6 +1017,11 @@ gui_color_free_vars (void)
         free (gui_color_pairs);
         gui_color_pairs = NULL;
     }
+    if (gui_color_pairs_direct)
+    {
+        hashtable_free (gui_color_pairs_direct);
+        gui_color_pairs_direct = NULL;
+    }
     if (gui_color_pairs_colors)
     {
         free (gui_color_pairs_colors);
@@ -899,6 +1054,45 @@ gui_color_init_pairs_terminal (void)
 }
 
 /*
+ * Get foreground and background of a key in hashtable with pairs of direct
+ * colors.
+ */
+
+void
+gui_color_pair_direct_key_get_colors (const void *key, int *fg, int *bg)
+{
+    long long value;
+
+    value = *((long long *)key);
+    *fg = (int)(value >> 32) - 1;
+    *bg = (int)(value & 0xFFFFFFFFLL) - 1;
+}
+
+/*
+ * Callback for hashtable_map on pairs with direct colors: initialize pair
+ * again (after display of terminal colors).
+ */
+
+void
+gui_color_init_pair_direct_map_cb (void *data,
+                                   struct t_hashtable *hashtable,
+                                   const void *key, const void *value)
+{
+    int fg, bg;
+
+    /* Make C compiler happy. */
+    (void) data;
+    (void) hashtable;
+
+    gui_color_pair_direct_key_get_colors (key, &fg, &bg);
+#if defined(NCURSES_EXT_COLORS) && (NCURSES_EXT_COLORS >= 20180127)
+    init_extended_pair (*((int *)value), fg, bg);
+#else
+    (void) value;
+#endif /* NCURSES_EXT_COLORS >= 20180127 */
+}
+
+/*
  * Initialize color pairs with WeeChat colors.
  *
  * Pairs defined by WeeChat are set with their values (from pair 1 to pair N),
@@ -926,6 +1120,12 @@ gui_color_init_pairs_weechat (void)
         }
         free (foregrounds);
         free (backgrounds);
+        /* Pairs with RGB colors (terminal with direct colors). */
+        if (gui_color_pairs_direct)
+        {
+            hashtable_map (gui_color_pairs_direct,
+                           &gui_color_init_pair_direct_map_cb, NULL);
+        }
     }
 }
 
@@ -1396,7 +1596,10 @@ gui_color_reset_pairs (void)
                 (size_t)(gui_color_term_colors + 2)
                 * (gui_color_term_colors + 2)
                 * sizeof (gui_color_pairs[0]));
+        if (gui_color_pairs_direct)
+            hashtable_remove_all (gui_color_pairs_direct);
         gui_color_pairs_colors_reset ();
+        gui_color_rgb_display_reset ();
         gui_color_pairs_used = 0;
         gui_color_warning_pairs_full = 0;
         gui_color_buffer_refresh_needed = 1;
@@ -1789,14 +1992,39 @@ gui_color_alloc (void)
 }
 
 /*
+ * Callback for hashtable_map on pairs with direct colors: add a line with the
+ * pair to the dynamic string "data" (lines are displayed after the map,
+ * because printing a line can run hooks which change the pairs).
+ */
+
+void
+gui_color_dump_pair_direct_map_cb (void *data,
+                                   struct t_hashtable *hashtable,
+                                   const void *key, const void *value)
+{
+    char str_line[256];
+    int fg, bg;
+
+    /* Make C compiler happy. */
+    (void) hashtable;
+
+    gui_color_pair_direct_key_get_colors (key, &fg, &bg);
+    snprintf (str_line, sizeof (str_line),
+              "  direct fg:%8d (0x%06x), bg:%8d (0x%06x), pair = %d\n",
+              fg, (fg >= 0) ? fg : 0, bg, (bg >= 0) ? bg : 0,
+              *((int *)value));
+    string_dyn_concat ((char **)data, str_line, -1);
+}
+
+/*
  * Dump colors.
  */
 
 void
 gui_color_dump (void)
 {
-    char str_line[1024];
-    int fg, bg, index;
+    char str_line[1024], **lines_direct, **lines;
+    int fg, bg, index, i, num_lines;
 
     gui_color_info_term_colors (str_line, sizeof (str_line));
 
@@ -1820,6 +2048,27 @@ gui_color_dump (void)
                                      fg, bg, index, gui_color_pairs[index]);
                 }
             }
+        }
+    }
+    if (gui_color_pairs_direct)
+    {
+        lines_direct = string_dyn_alloc (256);
+        if (lines_direct)
+        {
+            hashtable_map (gui_color_pairs_direct,
+                           &gui_color_dump_pair_direct_map_cb, lines_direct);
+            lines = string_split (*lines_direct, "\n", NULL,
+                                  WEECHAT_STRING_SPLIT_STRIP_RIGHT,
+                                  0, &num_lines);
+            if (lines)
+            {
+                for (i = 0; i < num_lines; i++)
+                {
+                    gui_chat_printf (NULL, "%s", lines[i]);
+                }
+                string_free_split (lines);
+            }
+            string_dyn_free (lines_direct, 1);
         }
     }
 }
