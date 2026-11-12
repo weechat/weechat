@@ -26,6 +26,7 @@ extern void gui_color_ansi_state_update (struct t_gui_color_ansi_state *state,
                                          const char *string);
 extern void gui_color_ansi_state_restore (char **output,
                                           struct t_gui_color_ansi_state *state);
+extern int gui_color_ansi_state_attr_flags (struct t_gui_color_ansi_state *state);
 
 extern int gui_color_use_term_colors;
 extern int gui_color_num_pairs;
@@ -544,6 +545,7 @@ TEST(GuiColorAnsi, DecodeAnsiColons)
  * Test functions:
  *   gui_color_ansi_state_update
  *   gui_color_ansi_state_restore
+ *   gui_color_ansi_state_attr_flags
  */
 
 TEST(GuiColorAnsi, AnsiState)
@@ -583,6 +585,11 @@ TEST(GuiColorAnsi, AnsiState)
     STRCMP_EQUAL("38;2;255;136;0", state.fg);
     STRCMP_EQUAL("48;2;0;0;128", state.bg);
     gui_color_ansi_state_update (&state, "\x1B[38;5;214;105m");
+
+    /* Attribute flags. */
+    LONGS_EQUAL(0, gui_color_ansi_state_attr_flags (NULL));
+    LONGS_EQUAL(GUI_COLOR_EXTENDED_BOLD_FLAG,
+                gui_color_ansi_state_attr_flags (&state));
 
     /* Restore. */
     output = string_dyn_alloc (64);
@@ -860,7 +867,7 @@ TEST(GuiColorAnsi, EncodeAnsi)
     WEE_CHECK_ENCODE_ANSI(
         "\x1B[34m" "a"
         "\x1B[4m" "\x1B[31m" "b"
-        "\x1B[38;5;214m" "c"
+        "\x1B[24m" "\x1B[38;5;214m" "c"
         "\x1B[0m" "\x1B[4m" "\x1B[31m" "d"
         "\x1B[0m" "\x1B[34m" "e",
         string);
@@ -876,7 +883,7 @@ TEST(GuiColorAnsi, EncodeAnsi)
               gui_color_get_custom ("restore"));
     WEE_CHECK_ENCODE_ANSI(
         "\x1B[1m" "\x1B[2m" "\x1B[22m" "\x1B[1m" "a"
-        "\x1B[31m" "b"
+        "\x1B[22m" "\x1B[31m" "b"
         "\x1B[0m" "\x1B[1m" "c",
         string);
 
@@ -908,7 +915,7 @@ TEST(GuiColorAnsi, EncodeAnsi)
               gui_color_get_custom ("restore"));
     WEE_CHECK_ENCODE_ANSI(
         "\x1B[1m" "\x1B[3m" "\x1B[22m" "a"
-        "\x1B[38;5;214m" "\x1B[41m" "\x1B[7m" "b"
+        "\x1B[23m" "\x1B[38;5;214m" "\x1B[41m" "\x1B[7m" "b"
         "\x1B[0m" "\x1B[3m" "c",
         string);
     snprintf (string, sizeof (string),
@@ -921,6 +928,22 @@ TEST(GuiColorAnsi, EncodeAnsi)
         "\x1B[38;5;214m" "\x1B[48;5;240m" "a"
         "\x1B[0m" "b"
         "\x1B[0m" "\x1B[38;5;214m" "\x1B[48;5;240m" "c",
+        string);
+
+    /* save/restore: attributes restored are removed by a color */
+    snprintf (string, sizeof (string),
+              "%s%s" "a" "%s" "%s" "b" "%s" "c" "%s" "d",
+              gui_color_get_custom ("bold"),
+              gui_color_get_custom ("underline"),
+              gui_color_get_custom ("save"),
+              gui_color_get_custom ("reset"),
+              gui_color_get_custom ("restore"),
+              gui_color_get_custom ("red"));
+    WEE_CHECK_ENCODE_ANSI(
+        "\x1B[1m" "\x1B[4m" "a"
+        "\x1B[0m" "b"
+        "\x1B[0m" "\x1B[1m" "\x1B[4m" "c"
+        "\x1B[22m" "\x1B[24m" "\x1B[31m" "d",
         string);
 
     /* save/restore: codes before a full reset are not restored */
@@ -936,7 +959,7 @@ TEST(GuiColorAnsi, EncodeAnsi)
     WEE_CHECK_ENCODE_ANSI(
         "\x1B[34m" "a"
         "\x1B[0m" "\x1B[1m" "b"
-        "\x1B[31m" "c"
+        "\x1B[22m" "\x1B[31m" "c"
         "\x1B[0m" "\x1B[1m" "d",
         string);
 
@@ -1326,6 +1349,28 @@ TEST(GuiColorAnsi, EncodeAnsi)
     /* RGB colors (incomplete: only the valid prefix is a color code) */
     WEE_CHECK_ENCODE_ANSI("test_#12ab :end", "test_" "\x19" "F@#12ab :end");
     WEE_CHECK_ENCODE_ANSI("test_#123456", "test_" "\x19" "@#123456");
+
+    /* Text color of bar: attributes are removed, like on screen. */
+    snprintf (string, sizeof (string), "%s" "A" "%c%c%c" "B",
+              gui_color_get_custom ("bold"),
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_BAR_CHAR, GUI_COLOR_BAR_FG_CHAR);
+    WEE_CHECK_ENCODE_ANSI("\x1B[1m" "A" "\x1B[22m" "\x1B[39m" "B", string);
+
+    /* Invalid color pair: attributes are kept. */
+    snprintf (string, sizeof (string),
+              "%s" "a" "\x19" "@" "b", gui_color_get_custom ("bold"));
+    WEE_CHECK_ENCODE_ANSI("\x1B[1m" "a" "b", string);
+    snprintf (string, sizeof (string),
+              "%s" "a" "\x19" "@32000" "b", gui_color_get_custom ("bold"));
+    WEE_CHECK_ENCODE_ANSI("\x1B[1m" "a" "b", string);
+
+    /* Color pair 0: attributes are removed, default colors. */
+    snprintf (string, sizeof (string),
+              "%s" "a" "\x19" "@00000" "b", gui_color_get_custom ("bold"));
+    WEE_CHECK_ENCODE_ANSI("\x1B[1m" "a" "\x1B[22m" "\x1B[39m" "\x1B[49m" "b",
+                          string);
+
+    /* RGB colors */
     snprintf (string, sizeof (string),
               "test_%sfg%sbg%sfg_bg_end",
               "\x19" "F@*#ff8800",
@@ -1334,6 +1379,7 @@ TEST(GuiColorAnsi, EncodeAnsi)
     WEE_CHECK_ENCODE_ANSI("test_"
                           "\x1B[1m" "\x1B[38;2;255;136;0m" "fg"
                           "\x1B[48;2;0;0;128m" "bg"
+                          "\x1B[22m"
                           "\x1B[38;2;255;136;0m" "\x1B[48;2;0;0;128m"
                           "fg_bg_end",
                           string);
@@ -1341,7 +1387,7 @@ TEST(GuiColorAnsi, EncodeAnsi)
     /* RGB colors replaced by colors of the 256-color palette */
     snprintf (expected, sizeof (expected),
               "test_" "\x1B[1m" "\x1B[38;5;%dm" "fg" "\x1B[48;5;%dm" "bg"
-              "\x1B[38;5;%dm" "\x1B[48;5;%dm" "fg_bg_end",
+              "\x1B[22m" "\x1B[38;5;%dm" "\x1B[48;5;%dm" "fg_bg_end",
               gui_color_convert_rgb_to_term_display (0xff8800, 256),
               gui_color_convert_rgb_to_term_display (0x000080, 256),
               gui_color_convert_rgb_to_term_display (0xff8800, 256),
@@ -1393,8 +1439,8 @@ TEST(GuiColorAnsi, EncodeAnsi)
     config_file_option_reset (config_color_chat_delimiters, 1);
 
     /*
-     * Text color without "keep attributes": bold is removed on screen, so it
-     * is not enabled again after the end of dim
+     * Text color without "keep attributes": bold is removed (like on screen),
+     * so it is not enabled again after the end of dim
      */
     snprintf (string, sizeof (string),
               "%s" "A" "%s" "B" "%s" "C" "%s" "D",
@@ -1403,7 +1449,27 @@ TEST(GuiColorAnsi, EncodeAnsi)
               gui_color_get_custom ("dim"),
               gui_color_get_custom ("-dim"));
     WEE_CHECK_ENCODE_ANSI(
-        "\x1B[1m" "A" "\x1B[31m" "B" "\x1B[2m" "C" "\x1B[22m" "D",
+        "\x1B[1m" "A" "\x1B[22m\x1B[31m" "B" "\x1B[2m" "C" "\x1B[22m" "D",
+        string);
+
+    /* Text color without "keep attributes": all attributes are removed. */
+    snprintf (string, sizeof (string),
+              "%s%s%s%s" "a1" "%s" "b2",
+              gui_color_get_custom ("italic"),
+              gui_color_get_custom ("underline"),
+              gui_color_get_custom ("blink"),
+              gui_color_get_custom ("!brown"),
+              gui_color_get_custom ("/cyan"));
+    WEE_CHECK_ENCODE_ANSI(
+        "\x1B[3m\x1B[4m\x1B[5m" "\x1B[23m\x1B[24m\x1B[25m\x1B[7m\x1B[33m"
+        "a1" "\x1B[27m\x1B[3m\x1B[36m" "b2",
+        string);
+    snprintf (string, sizeof (string),
+              "%s" "a1" "%s" "b2",
+              gui_color_get_custom ("!brown"),
+              gui_color_get_custom ("|/cyan"));
+    WEE_CHECK_ENCODE_ANSI(
+        "\x1B[7m\x1B[33m" "a1" "\x1B[3m\x1B[36m" "b2",
         string);
 
     /* Text color with "keep attributes": bold is enabled again. */
