@@ -23,8 +23,14 @@ extern "C"
 extern int irc_color_convert_rgb2term (long rgb);
 extern int irc_color_convert_rgb2irc (long rgb);
 extern int irc_color_convert_term2irc (int color);
-extern int irc_color_convert_ansi_rgb (const char *red, const char *green,
-                                       const char *blue);
+extern int irc_color_ansi_next_param (const char **ptr_param,
+                                      const char *ptr_end, int *value);
+extern int irc_color_ansi_next_color (const char **ptr_param,
+                                      const char *ptr_end);
+extern int irc_color_ansi_sequence_size (const char *string);
+extern void irc_color_decode_ansi_sequence (char **output,
+                                            struct t_irc_color_ansi_state *ansi_state,
+                                            const char *params, int length);
 extern int irc_color_is_hex_color (const unsigned char *string);
 extern int irc_color_hex_color_value (const unsigned char *string);
 extern int irc_color_code_parse (const char *string, int *fg, int *bg);
@@ -1052,37 +1058,6 @@ TEST(IrcColor, IsHexColor)
 
 /*
  * Test functions:
- *   irc_color_convert_ansi_rgb
- */
-
-TEST(IrcColor, ConvertAnsiRgb)
-{
-    /* Invalid components */
-    LONGS_EQUAL(-1, irc_color_convert_ansi_rgb (NULL, "0", "0"));
-    LONGS_EQUAL(-1, irc_color_convert_ansi_rgb ("0", NULL, "0"));
-    LONGS_EQUAL(-1, irc_color_convert_ansi_rgb ("0", "0", NULL));
-    LONGS_EQUAL(-1, irc_color_convert_ansi_rgb ("", "0", "0"));
-    LONGS_EQUAL(-1, irc_color_convert_ansi_rgb ("abc", "0", "0"));
-    LONGS_EQUAL(-1, irc_color_convert_ansi_rgb ("-1", "0", "0"));
-    LONGS_EQUAL(-1, irc_color_convert_ansi_rgb ("0", "-1", "0"));
-    LONGS_EQUAL(-1, irc_color_convert_ansi_rgb ("0", "0", "-1"));
-    LONGS_EQUAL(-1, irc_color_convert_ansi_rgb ("256", "0", "0"));
-    LONGS_EQUAL(-1, irc_color_convert_ansi_rgb ("0", "256", "0"));
-    LONGS_EQUAL(-1, irc_color_convert_ansi_rgb ("0", "0", "256"));
-    LONGS_EQUAL(-1, irc_color_convert_ansi_rgb ("99999", "0", "0"));
-    LONGS_EQUAL(-1, irc_color_convert_ansi_rgb ("4294967295", "0", "0"));
-
-    /* Valid components */
-    LONGS_EQUAL(0x000000, irc_color_convert_ansi_rgb ("0", "0", "0"));
-    LONGS_EQUAL(0x010203, irc_color_convert_ansi_rgb ("1", "2", "3"));
-    LONGS_EQUAL(0xFF0000, irc_color_convert_ansi_rgb ("255", "0", "0"));
-    LONGS_EQUAL(0x00FF00, irc_color_convert_ansi_rgb ("0", "255", "0"));
-    LONGS_EQUAL(0x0000FF, irc_color_convert_ansi_rgb ("0", "0", "255"));
-    LONGS_EQUAL(0xFFFFFF, irc_color_convert_ansi_rgb ("255", "255", "255"));
-}
-
-/*
- * Test functions:
  *   irc_color_decode_ansi
  */
 
@@ -1258,6 +1233,65 @@ TEST(IrcColor, DecodeAnsi)
                           "test_" "\x1B[38;2;99999;0;0;1m" "bold", 1);
     WEE_CHECK_DECODE_ANSI(string,
                           "test_" "\x1B[48;2;99999;0;0;1m" "bold", 1);
+}
+
+/*
+ * Test functions:
+ *   irc_color_ansi_next_param
+ *   irc_color_ansi_next_color
+ *   irc_color_ansi_sequence_size
+ *   irc_color_decode_ansi_sequence
+ */
+
+TEST(IrcColor, DecodeAnsiSequence)
+{
+    struct t_irc_color_ansi_state ansi_state;
+    const char *ptr_param, *params;
+    char **output;
+    int value;
+
+    params = "1;38;5;196";
+    ptr_param = params;
+    LONGS_EQUAL(1, irc_color_ansi_next_param (&ptr_param, params + 10, &value));
+    LONGS_EQUAL(1, value);
+    LONGS_EQUAL(1, irc_color_ansi_next_param (&ptr_param, params + 10, &value));
+    LONGS_EQUAL(38, value);
+    LONGS_EQUAL(196, irc_color_ansi_next_color (&ptr_param, params + 10));
+    LONGS_EQUAL(0, irc_color_ansi_next_param (&ptr_param, params + 10, &value));
+
+    params = "2;255;136;0";
+    ptr_param = params;
+    LONGS_EQUAL(IRC_COLOR_RGB_FLAG | 0xFF8800,
+                irc_color_ansi_next_color (&ptr_param, params + 11));
+    params = "2;256;0;0";
+    ptr_param = params;
+    LONGS_EQUAL(-1, irc_color_ansi_next_color (&ptr_param, params + 9));
+    /* Missing or unknown type of color. */
+    params = "";
+    ptr_param = params;
+    LONGS_EQUAL(-1, irc_color_ansi_next_color (&ptr_param, params));
+    params = "3;1";
+    ptr_param = params;
+    LONGS_EQUAL(-1, irc_color_ansi_next_color (&ptr_param, params + 3));
+    params = "x";
+    ptr_param = params;
+    LONGS_EQUAL(0, irc_color_ansi_next_param (&ptr_param, params + 1, &value));
+
+    LONGS_EQUAL(0, irc_color_ansi_sequence_size ("test"));
+    LONGS_EQUAL(0, irc_color_ansi_sequence_size ("\x1B[m"));
+    LONGS_EQUAL(0, irc_color_ansi_sequence_size ("\x1B[1"));
+    LONGS_EQUAL(0, irc_color_ansi_sequence_size ("\x1B[?1m"));
+    LONGS_EQUAL(4, irc_color_ansi_sequence_size ("\x1B[1mtest"));
+    LONGS_EQUAL(11, irc_color_ansi_sequence_size ("\x1B[38;5;196m"));
+
+    /* Invalid parameters (for example changed by a script) are ignored. */
+    irc_color_formatting_init (&ansi_state.formatting);
+    output = string_dyn_alloc (32);
+    irc_color_decode_ansi_sequence (output, &ansi_state, "1;x;4", 5);
+    STRCMP_EQUAL("\x02", *output);
+    irc_color_decode_ansi_sequence (output, &ansi_state, "38;5", 4);
+    STRCMP_EQUAL("\x02", *output);
+    string_dyn_free (output, 1);
 }
 
 /*
