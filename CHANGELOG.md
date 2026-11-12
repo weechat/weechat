@@ -365,6 +365,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - guile: fix crash when a script loads another script during its initialization
 - guile, php, python: display error in core buffer instead of returning it in info "xxx_eval" ([#1362](https://github.com/weechat/weechat/issues/1362))
 - guile: fix return value of functions mkdir_home, mkdir and mkdir_parents when the directory cannot be created
+- irc: keep colors and attributes in a long message split in several messages: color codes are not split any more, and each message starts with the colors and attributes of the end of the previous message (also each line of a multiline message, if the server supports it)
 - irc, spell: read IRC hex colors (`^D`) only with exactly 6 hexadecimal digits (`RRGGBB`), as in the IRC formatting specification: `^D` followed by less digits is a color reset followed by text ([#1364](https://github.com/weechat/weechat/issues/1364))
 - irc: fix integer overflow in lag displayed in reply to CTCP PING
 - irc: ignore received CTCP with a dot in name, fix list of CTCPs in reply to CTCP CLIENTINFO
