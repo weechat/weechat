@@ -8,12 +8,15 @@
 
 #include "CppUTest/TestHarness.h"
 
+#include "tests.h"
+
 extern "C"
 {
 #include <stdio.h>
 #include <string.h>
 #include "src/core/core-config.h"
 #include "src/core/core-config-file.h"
+#include "src/core/core-hook.h"
 #include "src/core/core-string.h"
 #include "src/gui/gui-color.h"
 #include "src/gui/gui-color-ansi.h"
@@ -605,6 +608,12 @@ TEST(GuiColorAnsi, EncodeAnsi)
     snprintf (string, sizeof (string), "a" "\x19" "@%05d" "b", pair);
     WEE_CHECK_ENCODE_ANSI("a" "\x1B[38;2;18;52;86m" "\x1B[48;5;5m" "b",
                           string);
+    encoded = gui_color_encode_ansi_rgb (string, 0);
+    snprintf (expected, sizeof (expected),
+              "a" "\x1B[38;5;%dm" "\x1B[48;5;5m" "b",
+              gui_color_convert_rgb_to_term_display (0x123456, 256));
+    STRCMP_EQUAL(expected, encoded);
+    free (encoded);
     /*
      * A palette color displayed as a RGB color (color 9 with 8 palette
      * colors) and this RGB color use the same pair: the RGB color is saved.
@@ -692,6 +701,24 @@ TEST(GuiColorAnsi, EncodeAnsi)
                           "\x1B[38;2;255;136;0m" "\x1B[48;2;0;0;128m"
                           "fg_bg_end",
                           string);
+
+    /* RGB colors replaced by colors of the 256-color palette */
+    snprintf (expected, sizeof (expected),
+              "test_" "\x1B[1m" "\x1B[38;5;%dm" "fg" "\x1B[48;5;%dm" "bg"
+              "\x1B[38;5;%dm" "\x1B[48;5;%dm" "fg_bg_end",
+              gui_color_convert_rgb_to_term_display (0xff8800, 256),
+              gui_color_convert_rgb_to_term_display (0x000080, 256),
+              gui_color_convert_rgb_to_term_display (0xff8800, 256),
+              gui_color_convert_rgb_to_term_display (0x000080, 256));
+    encoded = gui_color_encode_ansi_rgb (string, 0);
+    STRCMP_EQUAL(expected, encoded);
+    free (encoded);
+    encoded = hook_modifier_exec (NULL, "color_encode_ansi", "256", string);
+    STRCMP_EQUAL(expected, encoded);
+    free (encoded);
+    encoded = hook_modifier_exec (NULL, "color_encode_ansi", NULL, string);
+    CHECK(strstr (encoded, "\x1B[38;2;255;136;0m"));
+    free (encoded);
 
     /* RGB colors: save/restore */
     snprintf (string, sizeof (string),

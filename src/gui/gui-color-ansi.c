@@ -364,11 +364,14 @@ gui_color_weechat_to_ansi (int color)
  *
  * If "number" is not NULL, it is set to the color (see function
  * gui_color_code_size_number_rgb, with "rgb" not NULL).
+ *
+ * If "rgb_colors" is 0, a RGB color is replaced by the nearest color of the
+ * 256-color palette (otherwise a 24-bit ANSI color code is used).
  */
 
 int
 gui_color_encode_ansi_number (char **output, const char *string,
-                              int foreground, int *number)
+                              int foreground, int *number, int rgb_colors)
 {
     const char *ptr_string;
     char str_concat[128];
@@ -397,7 +400,14 @@ gui_color_encode_ansi_number (char **output, const char *string,
 
     value = color & GUI_COLOR_EXTENDED_MASK;
 
-    if (rgb >= 0)
+    if ((rgb >= 0) && !rgb_colors)
+    {
+        snprintf (str_concat, sizeof (str_concat),
+                  "\x1B[%d;5;%dm",
+                  (foreground) ? 38 : 48,
+                  gui_color_downgrade_rgb_term (rgb));
+    }
+    else if (rgb >= 0)
     {
         snprintf (str_concat, sizeof (str_concat),
                   "\x1B[%d;2;%d;%d;%dm",
@@ -595,14 +605,24 @@ gui_color_ansi_state_restore (char **output,
  * gui_color_get_pair_colors), text color or background: a terminal color
  * (0-255), -1 for the default color, or a RGB color with flag
  * GUI_COLOR_PAIR_RGB_FLAG.
+ *
+ * If "rgb_colors" is 0, a RGB color is replaced by the nearest color of the
+ * 256-color palette (otherwise a 24-bit ANSI color code is used).
  */
 
 void
-gui_color_ansi_add_pair_color (char **output, int color, int background)
+gui_color_ansi_add_pair_color (char **output, int color, int background,
+                               int rgb_colors)
 {
     char str_concat[64];
 
-    if ((color >= 0) && (color & GUI_COLOR_PAIR_RGB_FLAG))
+    if ((color >= 0) && (color & GUI_COLOR_PAIR_RGB_FLAG) && !rgb_colors)
+    {
+        snprintf (str_concat, sizeof (str_concat), "\x1B[%d;5;%dm",
+                  (background) ? 48 : 38,
+                  gui_color_downgrade_rgb_term (color & 0xFFFFFF));
+    }
+    else if ((color >= 0) && (color & GUI_COLOR_PAIR_RGB_FLAG))
     {
         snprintf (str_concat, sizeof (str_concat),
                   "\x1B[%d;2;%d;%d;%dm",
@@ -632,11 +652,14 @@ gui_color_ansi_add_pair_color (char **output, int color, int background)
  * attributes) is tracked, saved on a stack (up to GUI_COLOR_MAX_SAVED_STYLES
  * levels) and sent again on restore, after a full reset.
  *
+ * If "rgb_colors" is 0, RGB colors are replaced by the nearest color of the
+ * 256-color palette (otherwise 24-bit ANSI color codes are used).
+ *
  * Note: result must be freed after use.
  */
 
 char *
-gui_color_encode_ansi (const char *string)
+gui_color_encode_ansi_rgb (const char *string, int rgb_colors)
 {
     const unsigned char *ptr_string;
     char **out, str_concat[128];
@@ -669,17 +692,17 @@ gui_color_encode_ansi (const char *string)
                     case GUI_COLOR_FG_CHAR:
                         ptr_string++;
                         ptr_string += gui_color_encode_ansi_number (
-                            out, (const char *)ptr_string, 1, NULL);
+                            out, (const char *)ptr_string, 1, NULL, rgb_colors);
                         break;
                     case GUI_COLOR_BG_CHAR:
                         ptr_string++;
                         ptr_string += gui_color_encode_ansi_number (
-                            out, (const char *)ptr_string, 0, NULL);
+                            out, (const char *)ptr_string, 0, NULL, rgb_colors);
                         break;
                     case GUI_COLOR_FG_BG_CHAR:
                         ptr_string++;
                         ptr_string += gui_color_encode_ansi_number (
-                            out, (const char *)ptr_string, 1, &fg);
+                            out, (const char *)ptr_string, 1, &fg, rgb_colors);
                         /*
                          * Note: the comma is an old separator not used any
                          * more (since WeeChat 2.6), but we still use it here
@@ -691,7 +714,8 @@ gui_color_encode_ansi (const char *string)
                         {
                             ptr_string++;
                             ptr_string += gui_color_encode_ansi_number (
-                                out, (const char *)ptr_string, 0, NULL);
+                                out, (const char *)ptr_string, 0, NULL,
+                                rgb_colors);
                         }
                         break;
                     case GUI_COLOR_EXTENDED_CHAR:
@@ -705,8 +729,10 @@ gui_color_encode_ansi (const char *string)
                         if ((color >= 0)
                             && (gui_color_get_pair_colors (color, &fg, &bg) > 0))
                         {
-                            gui_color_ansi_add_pair_color (out, fg, 0);
-                            gui_color_ansi_add_pair_color (out, bg, 1);
+                            gui_color_ansi_add_pair_color (out, fg, 0,
+                                                           rgb_colors);
+                            gui_color_ansi_add_pair_color (out, bg, 1,
+                                                           rgb_colors);
                         }
                         break;
                     case GUI_COLOR_EMPHASIS_CHAR:
@@ -911,6 +937,19 @@ gui_color_encode_ansi (const char *string)
     }
 
     return string_dyn_free (out, 0);
+}
+
+/*
+ * Replace WeeChat colors by ANSI colors (with 24-bit ANSI color codes for
+ * RGB colors).
+ *
+ * Note: result must be freed after use.
+ */
+
+char *
+gui_color_encode_ansi (const char *string)
+{
+    return gui_color_encode_ansi_rgb (string, 1);
 }
 
 /*
