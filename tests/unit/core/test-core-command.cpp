@@ -64,6 +64,8 @@ extern int input_data_timer_cb (const void *pointer, void *data,
                                 int remaining_calls);
 extern struct t_secure_kdf_key secure_kdf_key_saved;
 extern struct t_secure_kdf_key secure_kdf_key_last;
+extern int gui_color_use_term_colors;
+extern int gui_color_timer;
 }
 
 extern int gui_key_grab_command;
@@ -717,7 +719,14 @@ TEST(CoreCommand, Color)
     /* /color switch */
     WEE_CMD_CORE("/color");
     WEE_CMD_CORE("/color switch");
+    LONGS_EQUAL(1, gui_color_use_term_colors);
+    /* A switch during the display of terminal colors adds time. */
     WEE_CMD_CORE("/color switch");
+    LONGS_EQUAL(1, gui_color_use_term_colors);
+    /* Back to WeeChat colors, for the next tests. */
+    gui_color_timer = 1;
+    WEE_CMD_CORE("/color switch");
+    LONGS_EQUAL(0, gui_color_use_term_colors);
     WEE_CMD_CORE("/buffer close core.color");
 
     /* /color term2rgb */
