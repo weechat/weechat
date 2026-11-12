@@ -87,7 +87,7 @@ char *hashtable_type_string[HASHTABLE_NUM_TYPES] =
   WEECHAT_HASHTABLE_TIME,
   WEECHAT_HASHTABLE_LONGLONG };
 
-/* Random key used to hash strings (initialized on first use). */
+/* Random key used to hash strings and data (initialized on first use). */
 uint64_t hashtable_hash_key_string_key[2];
 int hashtable_hash_key_string_key_init = 0;
 
@@ -176,6 +176,26 @@ hashtable_siphash (const uint64_t key[2], const void *data, size_t length)
 }
 
 /*
+ * Hash data with SipHash-2-4, using a random key generated on first call
+ * (so the hash of data is different on each run of WeeChat).
+ *
+ * Return the hash of the data.
+ */
+
+unsigned long long
+hashtable_hash_key_data (const void *data, size_t length)
+{
+    if (!hashtable_hash_key_string_key_init)
+    {
+        gcry_create_nonce (hashtable_hash_key_string_key,
+                           sizeof (hashtable_hash_key_string_key));
+        hashtable_hash_key_string_key_init = 1;
+    }
+
+    return hashtable_siphash (hashtable_hash_key_string_key, data, length);
+}
+
+/*
  * Hash a string with SipHash-2-4, using a random key generated on first call
  * (so the hash of a string is different on each run of WeeChat).
  *
@@ -185,16 +205,8 @@ hashtable_siphash (const uint64_t key[2], const void *data, size_t length)
 unsigned long long
 hashtable_hash_key_string (const char *string)
 {
-    if (!hashtable_hash_key_string_key_init)
-    {
-        gcry_create_nonce (hashtable_hash_key_string_key,
-                           sizeof (hashtable_hash_key_string_key));
-        hashtable_hash_key_string_key_init = 1;
-    }
-
-    return hashtable_siphash (hashtable_hash_key_string_key,
-                              (string) ? string : "",
-                              (string) ? strlen (string) : 0);
+    return hashtable_hash_key_data ((string) ? string : "",
+                                    (string) ? strlen (string) : 0);
 }
 
 /*
