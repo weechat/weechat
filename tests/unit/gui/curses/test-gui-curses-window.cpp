@@ -76,6 +76,13 @@ TEST(GuiCursesWindow, StringApplyColorFgBg)
                               "01,18");
         WEE_CHECK_APPLY_FG_BG(gui_weechat_colors[1].foreground, 214,
                               "01,99");
+
+        /* Invalid WeeChat color for foreground: current one is kept. */
+        WEE_CHECK_APPLY_FG_BG(
+            gui_weechat_colors[1].foreground,
+            (i == 0) ?
+            gui_weechat_colors[9].background : gui_weechat_colors[9].foreground,
+            "99~09");
     }
 
     gui_color_term_colors = saved_term_colors;

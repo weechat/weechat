@@ -546,8 +546,8 @@ gui_window_set_custom_color_bg (WINDOW *window, int bg)
 /*
  * Set a custom color for a window (foreground and background).
  *
- * If the background is an invalid WeeChat color, the current background is
- * kept.
+ * If the foreground or the background is an invalid WeeChat color, the current
+ * one is kept.
  */
 
 void
@@ -605,6 +605,11 @@ gui_window_set_custom_color_fg_bg (WINDOW *window, int fg, int bg,
             {
                 fg = -1;
             }
+        }
+        else
+        {
+            /* Invalid WeeChat color: keep current foreground. */
+            fg = gui_window_current_style_fg;
         }
 
         if ((bg > 0) && (bg & GUI_COLOR_EXTENDED_FLAG))
