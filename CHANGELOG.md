@@ -149,6 +149,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: ignore an invalid basic text color in a color code with a text and a background color (for example `\x19*99~01`), like an invalid text color alone, instead of using it as a terminal color
 - core: fix read and write out of bounds in table of color pairs on terminals without colors (for example `TERM=vt100`)
 - core: fix loss of secured data in file sec.conf when data cannot be encrypted or written
 - core: fix crash when the completion lists cannot be allocated
