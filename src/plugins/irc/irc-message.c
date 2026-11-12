@@ -1013,6 +1013,456 @@ irc_message_split_get_max_length_args (const char *host,
 }
 
 /*
+ * Get the next unit of a string to split (the position after it): without
+ * formatting, a UTF-8 char; otherwise an IRC code with its colors or a
+ * char (a byte which does not start a valid UTF-8 char is a unit of one byte,
+ * so that it can not include the beginning of an IRC code after it).
+ */
+
+const char *
+irc_message_split_next_unit (const char *string,
+                             enum t_irc_message_split_formatting formatting)
+{
+    int code_size;
+
+    if (!formatting)
+        return weechat_utf8_next_char (string);
+
+    code_size = irc_color_code_size (string);
+    if (code_size > 0)
+        return string + code_size;
+
+    return string + irc_color_char_size (string);
+}
+
+/*
+ * Check if a unit of a message to split (see function
+ * irc_message_split_next_unit) is a char of text, not an IRC code (always a
+ * char without formatting).
+ *
+ * Return:
+ *   1: unit is a char of text
+ *   0: unit is an IRC code
+ */
+
+int
+irc_message_split_unit_is_text (const char *string,
+                                enum t_irc_message_split_formatting formatting)
+{
+    if (!formatting)
+        return 1;
+
+    switch (string[0])
+    {
+        case IRC_COLOR_BOLD_CHAR:
+        case IRC_COLOR_COLOR_CHAR:
+        case IRC_COLOR_HEX_COLOR_CHAR:
+        case IRC_COLOR_RESET_CHAR:
+        case IRC_COLOR_REVERSE_CHAR:
+        case IRC_COLOR_ITALIC_CHAR:
+        case IRC_COLOR_STRIKETHROUGH_CHAR:
+        case IRC_COLOR_UNDERLINE_CHAR:
+        case IRC_COLOR_MONOSPACE_CHAR:
+            return 0;
+    }
+
+    return 1;
+}
+
+/*
+ * Check if a string contains only IRC codes (see function
+ * irc_message_split_unit_is_text).
+ *
+ * Return:
+ *   1: string is not empty and contains only IRC codes
+ *   0: string is empty or contains a char of text
+ */
+
+int
+irc_message_split_only_codes (const char *string,
+                              enum t_irc_message_split_formatting formatting)
+{
+    if (!formatting || !string || !string[0])
+        return 0;
+
+    while (string[0])
+    {
+        if (irc_message_split_unit_is_text (string, formatting))
+            return 0;
+        string = irc_message_split_next_unit (string, formatting);
+    }
+
+    return 1;
+}
+
+/*
+ * Check if the first "length" bytes of a string contain an IRC code (see
+ * function irc_message_split_unit_is_text).
+ *
+ * Return:
+ *   1: an IRC code is found
+ *   0: no IRC code
+ */
+
+int
+irc_message_split_has_code (const char *string, int length,
+                            enum t_irc_message_split_formatting formatting)
+{
+    const char *ptr_end;
+
+    if (!formatting || !string)
+        return 0;
+
+    ptr_end = string + length;
+    while (string && (string < ptr_end) && string[0])
+    {
+        if (!irc_message_split_unit_is_text (string, formatting))
+            return 1;
+        string = irc_message_split_next_unit (string, formatting);
+    }
+
+    return 0;
+}
+
+/*
+ * Check if a delimiter (space) is displayed with a formatting: with a
+ * background color, reverse video, underline or strikethrough (such a
+ * delimiter is text: it can not be removed from a message).
+ *
+ * Return:
+ *   1: delimiter is displayed
+ *   0: delimiter is not displayed
+ */
+
+int
+irc_message_split_delimiter_displayed (
+    struct t_irc_color_formatting *formatting)
+{
+    if (!formatting)
+        return 0;
+
+    return (formatting->reverse
+            || formatting->underline
+            || formatting->strikethrough
+            || ((formatting->bg >= 0)
+                && (formatting->bg != IRC_COLOR_DEFAULT))) ? 1 : 0;
+}
+
+/*
+ * Check if a string has IRC codes and nothing displayed: only codes and
+ * delimiters which are not displayed with a formatting (see function
+ * irc_message_split_delimiter_displayed), starting with the formatting
+ * "text_formatting".
+ *
+ * Return:
+ *   1: string has at least one code and nothing displayed
+ *   0: string has no codes or something is displayed
+ */
+
+int
+irc_message_split_codes_not_displayed (
+    const char *string, const char delimiter,
+    enum t_irc_message_split_formatting formatting,
+    struct t_irc_color_formatting *text_formatting)
+{
+    struct t_irc_color_formatting string_formatting;
+    const char *pos_next;
+    int has_code;
+
+    if (!formatting || !string)
+        return 0;
+
+    string_formatting = *text_formatting;
+    has_code = 0;
+    while (string && string[0])
+    {
+        pos_next = irc_message_split_next_unit (string, formatting);
+        if (!irc_message_split_unit_is_text (string, formatting))
+        {
+            has_code = 1;
+            irc_color_formatting_update (
+                &string_formatting, string,
+                (pos_next) ? pos_next - string : (int)strlen (string));
+        }
+        else if ((string[0] != delimiter)
+                 || irc_message_split_delimiter_displayed (&string_formatting))
+        {
+            return 0;
+        }
+        string = pos_next;
+    }
+
+    return has_code;
+}
+
+/*
+ * Get the IRC codes that set a formatting at the beginning of a message of a
+ * split text (see function irc_color_formatting_codes), so that the text
+ * keeps the attributes and colors it has at the end of the previous message.
+ *
+ * If the codes are longer than "max_length", only the attributes are set
+ * (they are toggled by the next codes, so they must be kept), and there are
+ * no codes if the attributes alone are longer.
+ *
+ * If "reset" is 1 and there are codes, they start with "^O" (reset); if
+ * "reset" is 2, "^O" is returned even if there are no other codes or if they
+ * are too long.
+ *
+ * Note: result must be freed after use.
+ */
+
+char *
+irc_message_split_codes (struct t_irc_color_formatting *text_formatting,
+                         const char *next_text, int reset, int max_length)
+{
+    char *codes, *codes_reset;
+    int attributes_only;
+
+    for (attributes_only = 0; attributes_only <= 1; attributes_only++)
+    {
+        codes = irc_color_formatting_codes (text_formatting, next_text,
+                                            attributes_only);
+        if (reset && ((reset == 2) || (codes && codes[0])))
+        {
+            codes_reset = NULL;
+            if (weechat_asprintf (&codes_reset, "%s%s",
+                                  IRC_COLOR_RESET_STR,
+                                  (codes) ? codes : "") < 0)
+            {
+                codes_reset = NULL;
+            }
+            free (codes);
+            codes = codes_reset;
+        }
+        if (!codes || !codes[0])
+        {
+            free (codes);
+            return NULL;
+        }
+        if ((int)strlen (codes) <= max_length)
+            return codes;
+        free (codes);
+    }
+
+    return (reset == 2) ? strdup (IRC_COLOR_RESET_STR) : NULL;
+}
+
+/*
+ * Get the first char of text in a string to split: skip the IRC codes at the
+ * beginning of the string (see function irc_message_split_unit_is_text).
+ *
+ * Return pointer to the first char of text (end of string if there are only
+ * IRC codes).
+ */
+
+const char *
+irc_message_split_skip_codes (const char *string,
+                              enum t_irc_message_split_formatting formatting)
+{
+    while (string[0] && !irc_message_split_unit_is_text (string, formatting))
+    {
+        string = irc_message_split_next_unit (string, formatting);
+    }
+
+    return string;
+}
+
+/*
+ * Update the formatting of a text to split with the beginning of arguments,
+ * until "next_arguments" (arguments sent in a message or skipped); nothing is
+ * done if arguments have no formatting.
+ */
+
+void
+irc_message_split_update_formatting (
+    struct t_irc_color_formatting *text_formatting,
+    const char *arguments, const char *next_arguments,
+    enum t_irc_message_split_formatting formatting)
+{
+    if (!formatting)
+        return;
+
+    irc_color_formatting_update (text_formatting, arguments,
+                                 next_arguments - arguments);
+}
+
+/*
+ * Get the IRC codes added at the beginning of a message of a split text: the
+ * codes of the formatting at the end of the previous message (see function
+ * irc_message_split_codes).
+ *
+ * They are not added if they take more than 1/4 of the max length (1/2 if the
+ * messages may be joined: the reset sent before the attributes alone would
+ * remove the colors of the joined text), except after skipped codes
+ * ("codes_skipped" is 1): the codes replacing them only have to fit with a
+ * char of arguments (and the delimiter added before them, if "add_delimiter"
+ * is 1).
+ *
+ * Note: result must be freed after use.
+ */
+
+char *
+irc_message_split_start_codes (
+    struct t_irc_color_formatting *text_formatting,
+    const char *arguments,
+    enum t_irc_message_split_formatting formatting,
+    int codes_skipped, int add_delimiter, int max_length)
+{
+    const char *pos_next;
+    int length, max_length_codes;
+
+    max_length_codes = (formatting == IRC_MESSAGE_SPLIT_CODES_MULTILINE) ?
+        max_length / 2 : max_length / 4;
+    if (codes_skipped)
+    {
+        pos_next = irc_message_split_next_unit (arguments, formatting);
+        length = max_length - add_delimiter
+            - ((pos_next) ? (int)(pos_next - arguments) : 1);
+        if (length > max_length_codes)
+            max_length_codes = length;
+    }
+
+    return irc_message_split_codes (
+        text_formatting, arguments,
+        (formatting == IRC_MESSAGE_SPLIT_CODES_MULTILINE) ?
+        1 + codes_skipped : 0,
+        max_length_codes);
+}
+
+/*
+ * Scan the arguments that fit in the max length, to find where they can be
+ * split.
+ *
+ * A delimiter which is displayed with a formatting (see function
+ * irc_message_split_delimiter_displayed) is text; a split is allowed on a
+ * delimiter that fits in the max length, or on the first delimiter that does
+ * not fit if it is not sent (not displayed and "keep_delimiter" is 0).
+ */
+
+void
+irc_message_split_scan (struct t_irc_message_split_scan *scan,
+                        const char *arguments,
+                        const char delimiter, int keep_delimiter,
+                        int max_length,
+                        enum t_irc_message_split_formatting formatting,
+                        struct t_irc_color_formatting *text_formatting)
+{
+    struct t_irc_color_formatting scan_formatting;
+    const char *pos, *pos_next;
+    int fits, displayed;
+
+    pos = arguments;
+    scan->pos_last_delim = NULL;
+    scan->pos_first_text = NULL;
+    scan->pos_first_word = NULL;
+    scan->pos_last_text = NULL;
+    scan->last_delim_displayed = 0;
+    scan_formatting = *text_formatting;
+    while (pos && pos[0])
+    {
+        pos_next = irc_message_split_next_unit (pos, formatting);
+        fits = (pos_next && (pos_next - arguments <= max_length));
+        if (!irc_message_split_unit_is_text (pos, formatting))
+        {
+            irc_color_formatting_update (
+                &scan_formatting, pos,
+                (pos_next) ? pos_next - pos : (int)strlen (pos));
+        }
+        else if (pos[0] == delimiter)
+        {
+            displayed = (formatting
+                         && irc_message_split_delimiter_displayed (
+                             &scan_formatting));
+            /* a kept delimiter must fit in the max length */
+            if ((!keep_delimiter && !displayed) || fits)
+            {
+                scan->pos_last_delim = pos;
+                scan->last_delim_displayed = displayed;
+            }
+            if (displayed && !scan->pos_first_text)
+                scan->pos_first_text = pos;
+            if (fits)
+                scan->pos_last_text = pos;
+        }
+        else
+        {
+            if (!scan->pos_first_text)
+                scan->pos_first_text = pos;
+            if (!scan->pos_first_word)
+                scan->pos_first_word = pos;
+            if (fits)
+                scan->pos_last_text = pos;
+        }
+        if (!fits)
+            break;
+        pos = pos_next;
+    }
+    scan->pos = pos;
+}
+
+/*
+ * Check if arguments must be split at the end of the text that fits in the max
+ * length ("pos" in the result of function irc_message_split_scan), instead of
+ * on the last delimiter:
+ *   - only codes (and delimiters which are not displayed) remain, they are not
+ *     sent (IRC_MESSAGE_SPLIT_CODES only)
+ *   - there are only delimiters displayed with a formatting before the last
+ *     delimiter, and the word after it is longer than the max length: it is
+ *     split anyway, and a message with only delimiters is not sent.
+ *
+ * Return:
+ *   1: split at the end of the text that fits
+ *   0: split on the last delimiter (if any)
+ */
+
+int
+irc_message_split_at_end (struct t_irc_message_split_scan *scan,
+                          const char *arguments, const char delimiter,
+                          int max_length,
+                          enum t_irc_message_split_formatting formatting,
+                          struct t_irc_color_formatting *text_formatting)
+{
+    struct t_irc_color_formatting end_formatting;
+    const char *pos;
+
+    if (!formatting || !scan->pos[0]
+        || !scan->pos_first_text || (scan->pos_first_text >= scan->pos))
+    {
+        return 0;
+    }
+
+    if (formatting == IRC_MESSAGE_SPLIT_CODES)
+    {
+        end_formatting = *text_formatting;
+        irc_color_formatting_update (&end_formatting, arguments,
+                                     scan->pos - arguments);
+        if (irc_message_split_codes_not_displayed (
+                scan->pos, delimiter, formatting, &end_formatting))
+        {
+            return 1;
+        }
+    }
+
+    if (!scan->pos_last_delim
+        || (scan->pos_first_text > scan->pos_last_delim)
+        || !scan->pos_first_word
+        || (scan->pos_first_word < scan->pos_last_delim)
+        || (scan->pos_first_word >= scan->pos))
+    {
+        return 0;
+    }
+
+    pos = scan->pos_first_word;
+    while (pos && pos[0] && (pos[0] != delimiter)
+           && (pos - scan->pos_first_word <= max_length))
+    {
+        pos = irc_message_split_next_unit (pos, formatting);
+    }
+
+    return (pos && (pos - scan->pos_first_word > max_length)) ? 1 : 0;
+}
+
+/*
  * Split "arguments" using delimiter and max length.
  *
  * Examples of arguments for this function:
@@ -1057,9 +1507,50 @@ irc_message_split_get_max_length_args (const char *host,
  * delimiters: if only delimiters fit in the max length and some text
  * follows, these delimiters are skipped except the last one (kept to
  * separate the text before and after), and trailing delimiters after the
- * first message are dropped; except in these cases, no char is lost, so the
- * concatenation of the messages is exactly the arguments (used for multiline
- * batches, with tag "draft/multiline-concat").
+ * first message are dropped; except in these cases, no char is lost, so
+ * without formatting the concatenation of the messages is exactly the
+ * arguments (used for multiline batches, with tag "draft/multiline-concat").
+ *
+ * With a formatting (IRC_MESSAGE_SPLIT_CODES or
+ * IRC_MESSAGE_SPLIT_CODES_MULTILINE), arguments is a text that can
+ * contain IRC codes (attributes and colors):
+ *   - a code with its colors is never cut and is not text
+ *   - a delimiter displayed with a formatting (background color, reverse
+ *     video, underline or strikethrough) is text: it is never skipped or
+ *     dropped, and a split on it is made after it (not if there are only
+ *     delimiters before a word longer than the max length: see function
+ *     irc_message_split_at_end)
+ *   - each message after the first one starts with the codes of the
+ *     formatting at the end of the previous one (see function
+ *     irc_message_split_codes), so that the text keeps its attributes and
+ *     colors; these codes are counted in the max length, and they are not
+ *     added if they take more than 1/4 of it, or 1/2 with
+ *     IRC_MESSAGE_SPLIT_CODES_MULTILINE (then only the attributes, if
+ *     they fit)
+ *   - when no text fits in the max length after the codes at the beginning of
+ *     a message, they are replaced by the codes of the formatting at their
+ *     end (for example only the last color of several colors), if they fit
+ *     with a char
+ *   - with IRC_MESSAGE_SPLIT_CODES, codes at the end of arguments (and
+ *     delimiters with them, if they are not displayed), after the last
+ *     message with text, are not sent (alone in a message, they have no
+ *     effect).
+ *
+ * With IRC_MESSAGE_SPLIT_CODES_MULTILINE, the messages may be joined by
+ * the receivers (lines of a multiline batch):
+ *   - the formatting at the beginning of arguments is read in the context
+ *     (formatting at the end of the previous lines, if not NULL) and the
+ *     formatting at the end of arguments is stored there; if it is not the
+ *     default formatting, the first message starts with its codes too: the
+ *     lines may be received in another batch or as separate messages
+ *   - the codes added at the beginning of messages start with "^O" (reset),
+ *     so that the formatting is the same if the messages are joined (codes
+ *     toggle attributes) or displayed as separate messages; "^O" is added
+ *     alone if codes were skipped and there is no formatting; so the
+ *     concatenation of the messages is the arguments with these codes added
+ *   - codes at the end of arguments are always sent (they change the
+ *     formatting of the next lines), with the last char if they don't fit
+ *     in its message.
  *
  * Return:
  *   1: OK
@@ -1078,11 +1569,15 @@ irc_message_split_string (struct t_irc_message_split_context *context,
                           const char delimiter,
                           int keep_delimiter,
                           int max_length_nick_user_host,
-                          int max_length)
+                          int max_length,
+                          enum t_irc_message_split_formatting formatting)
 {
-    const char *pos, *pos_next, *pos_last_delim, *pos_first_text;
-    char *message, *dup_arguments;
-    int number_start;
+    const char *pos, *pos_next, *next_arguments;
+    char *message, *dup_arguments, *codes, str_delimiter[2];
+    struct t_irc_color_formatting text_formatting;
+    struct t_irc_message_split_scan scan;
+    int number_start, length_codes;
+    int without_codes, codes_skipped, add_delimiter, check_end;
 
     if (!context)
         return 0;
@@ -1125,40 +1620,101 @@ irc_message_split_string (struct t_irc_message_split_context *context,
             (context->number)++;
             free (message);
         }
+        if ((formatting == IRC_MESSAGE_SPLIT_CODES_MULTILINE)
+            && context->formatting && arguments)
+        {
+            irc_color_formatting_update (context->formatting, arguments,
+                                         strlen (arguments));
+        }
         return 1;
     }
 
     number_start = context->number;
+    irc_color_formatting_init (&text_formatting);
+    if ((formatting == IRC_MESSAGE_SPLIT_CODES_MULTILINE)
+        && context->formatting)
+    {
+        /* Formatting at the end of the previous lines of the message. */
+        text_formatting = *(context->formatting);
+        irc_color_formatting_update (context->formatting, arguments,
+                                     strlen (arguments));
+    }
+    str_delimiter[0] = delimiter;
+    str_delimiter[1] = '\0';
+    without_codes = 0;
+    codes_skipped = 0;
+    add_delimiter = 0;
+    check_end = 0;
 
     while (arguments && arguments[0])
     {
-        pos = arguments;
-        pos_last_delim = NULL;
-        pos_first_text = NULL;
-        while (pos && pos[0])
+        /*
+         * Codes at the end of the text, without text displayed after them:
+         * not sent (alone in a message, they have no effect), unless the
+         * messages may be joined: they change the formatting of the next lines.
+         * This is checked only once after each message (all the arguments may
+         * be read, for example a long run of spaces).
+         */
+        if (check_end && (formatting == IRC_MESSAGE_SPLIT_CODES)
+            && irc_message_split_codes_not_displayed (
+                arguments, delimiter, formatting, &text_formatting))
         {
-            pos_next = weechat_utf8_next_char (pos);
-            if (pos[0] == delimiter)
-            {
-                /* a kept delimiter must fit in the max length */
-                if (!keep_delimiter
-                    || (pos_next && (pos_next - arguments <= max_length)))
-                {
-                    pos_last_delim = pos;
-                }
-            }
-            else if (!pos_first_text)
-            {
-                pos_first_text = pos;
-            }
-            if (!pos_next || (pos_next - arguments > max_length))
-                break;
-            pos = pos_next;
+            break;
         }
-        if (keep_delimiter)
+        check_end = 0;
+
+        /*
+         * Codes of the formatting at the end of the previous message (none
+         * in the first message, unless codes were skipped) or at the end of
+         * the previous lines.
+         */
+        codes = NULL;
+        if (formatting && !without_codes
+            && ((context->number > number_start) || codes_skipped
+                || (formatting == IRC_MESSAGE_SPLIT_CODES_MULTILINE)))
+        {
+            codes = irc_message_split_start_codes (
+                &text_formatting, arguments, formatting, codes_skipped,
+                add_delimiter, max_length);
+        }
+        length_codes = (codes) ? strlen (codes) : 0;
+        without_codes = 0;
+
+        irc_message_split_scan (&scan, arguments, delimiter, keep_delimiter,
+                                max_length - length_codes - add_delimiter,
+                                formatting, &text_formatting);
+        pos = scan.pos;
+        if (pos[0]
+            && (!scan.pos_first_text || (scan.pos_first_text >= pos))
+            && !irc_message_split_unit_is_text (arguments, formatting))
+        {
+            /*
+             * No text fits after the codes at the beginning of the message:
+             * skip them (the codes of the formatting at their end are added
+             * at the beginning of the message), unless there are only codes
+             * in arguments.
+             */
+            next_arguments = irc_message_split_skip_codes (arguments,
+                                                           formatting);
+            if (next_arguments[0])
+            {
+                irc_message_split_update_formatting (
+                    &text_formatting, arguments, next_arguments, formatting);
+                arguments = next_arguments;
+                codes_skipped = 1;
+                free (codes);
+                continue;
+            }
+        }
+        if (irc_message_split_at_end (&scan, arguments, delimiter, max_length,
+                                      formatting, &text_formatting))
+        {
+            /* split at the end of the text that fits: "pos" is not changed */
+        }
+        else if (keep_delimiter || scan.last_delim_displayed)
         {
             if ((pos > arguments)
-                && (!pos_first_text || (pos_first_text >= pos)))
+                && (!scan.pos_first_text || (scan.pos_first_text >= pos)))
             {
                 /* only delimiters fit in max length */
                 if (!pos[0])
@@ -1166,62 +1722,149 @@ irc_message_split_string (struct t_irc_message_split_context *context,
                     /*
                      * Trailing delimiters: drop them if a message was
                      * already added (they are sent as-is if there are only
-                     * delimiters in arguments)
+                     * delimiters in arguments, or with codes, also skipped
+                     * before, which change the formatting of the next lines)
                      */
-                    if (context->number > number_start)
+                    if ((context->number > number_start)
+                        && !((formatting
+                              == IRC_MESSAGE_SPLIT_CODES_MULTILINE)
+                             && (codes_skipped
+                                 || irc_message_split_has_code (
+                                     arguments, pos - arguments, formatting))))
+                    {
+                        free (codes);
                         break;
+                    }
                 }
-                else if (pos - arguments >= 2)
+                else if (scan.pos_last_delim
+                         && (scan.pos_last_delim > arguments))
                 {
                     /*
                      * Skip delimiters, except the last one, which is
                      * kept to separate the text before and after
                      */
-                    arguments = pos - 1;
+                    irc_message_split_update_formatting (
+                        &text_formatting, arguments, scan.pos_last_delim,
+                        formatting);
+                    if (irc_message_split_has_code (
+                            arguments, scan.pos_last_delim - arguments,
+                            formatting))
+                    {
+                        codes_skipped = 1;
+                    }
+                    arguments = scan.pos_last_delim;
+                    add_delimiter = 0;
+                    free (codes);
                     continue;
                 }
-                else
+                else if ((pos - arguments == 1)
+                         && irc_message_split_unit_is_text (pos, formatting))
                 {
                     /*
                      * A single delimiter: take it with the next char
-                     * (the message is longer than max length)
+                     * (the message is longer than max length), without
+                     * the codes added
                      */
-                    pos_next = weechat_utf8_next_char (pos);
+                    if (codes)
+                    {
+                        free (codes);
+                        without_codes = 1;
+                        continue;
+                    }
+                    pos_next = irc_message_split_next_unit (pos, formatting);
                     pos = (pos_next) ? pos_next : pos + 1;
                 }
+                else if (formatting && (scan.pos_last_delim == arguments))
+                {
+                    /*
+                     * A single delimiter and codes: skip the codes, the
+                     * delimiter is added before the codes of the formatting
+                     * at their end, unless nothing follows them
+                     */
+                    next_arguments = irc_message_split_skip_codes (
+                        arguments + 1, formatting);
+                    if (next_arguments[0])
+                    {
+                        irc_message_split_update_formatting (
+                            &text_formatting, arguments, next_arguments,
+                            formatting);
+                        arguments = next_arguments;
+                        codes_skipped = 1;
+                        add_delimiter = 1;
+                        free (codes);
+                        continue;
+                    }
+                }
             }
-            else if (pos[0] && pos_last_delim && pos_first_text
-                     && (pos_first_text < pos_last_delim))
+            else if (pos[0] && scan.pos_last_delim && scan.pos_first_text
+                     && (scan.pos_first_text <= scan.pos_last_delim))
             {
                 /* split after the delimiter, only if there's text before */
-                pos = pos_last_delim + 1;
+                pos = scan.pos_last_delim + 1;
             }
         }
-        else if (pos[0] && pos_last_delim)
+        else if (pos[0] && scan.pos_last_delim)
         {
-            if ((!pos_first_text || (pos_first_text > pos_last_delim))
-                && pos_last_delim[1])
+            if ((!scan.pos_first_text
+                 || (scan.pos_first_text > scan.pos_last_delim))
+                && scan.pos_last_delim[1])
             {
                 /*
                  * Only delimiters before the text that does not fit: skip
                  * them, to not send a message without text (if nothing
                  * follows them, they are sent as-is)
                  */
-                arguments = pos_last_delim + 1;
+                irc_message_split_update_formatting (
+                    &text_formatting, arguments, scan.pos_last_delim + 1,
+                    formatting);
+                if (irc_message_split_has_code (
+                        arguments, scan.pos_last_delim + 1 - arguments,
+                        formatting))
+                {
+                    codes_skipped = 1;
+                }
+                arguments = scan.pos_last_delim + 1;
+                free (codes);
                 continue;
             }
-            pos = pos_last_delim;
+            pos = scan.pos_last_delim;
+        }
+        if ((formatting == IRC_MESSAGE_SPLIT_CODES_MULTILINE) && pos[0]
+            && scan.pos_last_text && (scan.pos_last_text > arguments)
+            && (scan.pos_last_text < pos)
+            && irc_message_split_only_codes (pos, formatting))
+        {
+            /*
+             * Only codes remain and they do not fit: split before the last
+             * char, so that they are sent with it in the next message.
+             */
+            pos = scan.pos_last_text;
         }
         if (pos == arguments)
         {
+            if (codes)
+            {
+                /* Nothing fits after the codes: they are not added. */
+                free (codes);
+                without_codes = 1;
+                continue;
+            }
             /*
              * The next char does not fit in max length: take it anyway
              * (the message is longer than max length), to always advance
              */
-            pos_next = weechat_utf8_next_char (pos);
+            pos_next = irc_message_split_next_unit (pos, formatting);
             pos = (pos_next) ? pos_next : pos + 1;
         }
-        dup_arguments = weechat_strndup (arguments, pos - arguments);
+        dup_arguments = NULL;
+        if (weechat_asprintf (&dup_arguments, "%s%s%.*s",
+                              (add_delimiter) ? str_delimiter : "",
+                              (codes) ? codes : "",
+                              (int)(pos - arguments), arguments) < 0)
+        {
+            dup_arguments = NULL;
+        }
+        free (codes);
         if (dup_arguments)
         {
             if (weechat_asprintf (&message,
@@ -1241,8 +1884,15 @@ irc_message_split_string (struct t_irc_message_split_context *context,
             }
             free (dup_arguments);
         }
-        arguments = (!keep_delimiter && (pos == pos_last_delim)) ?
+        next_arguments = (!keep_delimiter && !scan.last_delim_displayed
+                          && (pos == scan.pos_last_delim)) ?
             pos + 1 : pos;
+        irc_message_split_update_formatting (&text_formatting, arguments,
+                                             next_arguments, formatting);
+        arguments = next_arguments;
+        codes_skipped = 0;
+        add_delimiter = 0;
+        check_end = 1;
     }
 
     return 1;
@@ -1578,7 +2228,14 @@ irc_message_new_batch (struct t_irc_message_split_context *context,
  * to send it in a batch (a line longer than the max length of an IRC message
  * is sent in multiple messages, each one is a line in the batch); the
  * delimiter (space) is kept at the end of each message, so that the
- * concatenation of the messages is exactly the line.
+ * concatenation of the messages is the line, with IRC codes added at the
+ * beginning of each message where the attributes and colors of the text are not
+ * the default ones, including the first message if they are set by the previous
+ * lines (see function irc_message_split_string).
+ *
+ * If "formatting" is not NULL, it is the formatting at the beginning of the
+ * line (at the end of the previous lines of the message), and it is updated
+ * with the formatting at the end of the line.
  *
  * The max length is reduced so that each message is not bigger than
  * "max_bytes" (limit of bytes in a batch, see function
@@ -1598,7 +2255,9 @@ struct t_hashtable *
 irc_message_split_batch_line (const char *host, const char *command,
                               const char *target, const char *line,
                               int max_length_nick_user_host, int max_length,
-                              int max_bytes, int *messages)
+                              int max_bytes,
+                              struct t_irc_color_formatting *formatting,
+                              int *messages)
 {
     struct t_irc_message_split_context line_context;
     int max_length_args;
@@ -1629,10 +2288,12 @@ irc_message_split_batch_line (const char *host, const char *command,
     if (!line_context.hashtable)
         return NULL;
     line_context.number = 1;
+    line_context.formatting = formatting;
 
     if (!irc_message_split_string (&line_context, NULL, host, command,
                                    target, ":", line, "", ' ', 1,
-                                   max_length_nick_user_host, max_length))
+                                   max_length_nick_user_host, max_length,
+                                   IRC_MESSAGE_SPLIT_CODES_MULTILINE))
     {
         weechat_hashtable_free (line_context.hashtable);
         return NULL;
@@ -1684,7 +2345,8 @@ irc_message_split_privmsg_notice (struct t_irc_message_split_context *context,
     const char *ptr_args, *ptr_msg, *ptr_msg_args;
     int i, j, length, rc, count_lines, batch_lines;
     int index_multiline_args, line_messages, count_messages, concat;
-    long batch_bytes, line_bytes, msg_bytes;
+    long batch_bytes, line_bytes, msg_bytes, first_msg_bytes;
+    struct t_irc_color_formatting line_formatting;
 
     /*
      * Message sent looks like:
@@ -1717,6 +2379,8 @@ irc_message_split_privmsg_notice (struct t_irc_message_split_context *context,
         tags_concat = irc_message_build_batch_tags (batch_ref, tags, 1);
 
         /* Add messages. */
+        irc_color_formatting_init (&line_formatting);
+        context->formatting = &line_formatting;
         list_lines = weechat_string_split (arguments, "\n", NULL, 0, 0,
                                            &count_lines);
         if (list_lines)
@@ -1727,7 +2391,7 @@ irc_message_split_privmsg_notice (struct t_irc_message_split_context *context,
                 line_msgs = irc_message_split_batch_line (
                     host, command, target, list_lines[i],
                     max_length_nick_user_host, max_length,
-                    multiline_max_bytes, &line_messages);
+                    multiline_max_bytes, &line_formatting, &line_messages);
                 if (!line_msgs)
                 {
                     /*
@@ -1738,7 +2402,8 @@ irc_message_split_privmsg_notice (struct t_irc_message_split_context *context,
                     rc &= irc_message_split_string (
                         context, tags_multiline, host, command, target, ":",
                         list_lines[i], "", ' ', 0, max_length_nick_user_host,
-                        max_length);
+                        max_length,
+                        IRC_MESSAGE_SPLIT_CODES_MULTILINE);
                     if (batch_lines > 0)
                         weechat_string_dyn_concat (multiline_args, "\n", -1);
                     weechat_string_dyn_concat (multiline_args,
@@ -1748,24 +2413,29 @@ irc_message_split_privmsg_notice (struct t_irc_message_split_context *context,
                     continue;
                 }
                 line_bytes = 0;
+                first_msg_bytes = 0;
                 for (j = 1; j <= line_messages; j++)
                 {
                     snprintf (name, sizeof (name), "args%d", j);
                     line_bytes += irc_message_batch_bytes (
                         weechat_hashtable_get (line_msgs, name), (j > 1));
+                    if (j == 1)
+                        first_msg_bytes = line_bytes;
                 }
 
                 /*
                  * Start new batch if the line does not fit in the current
                  * batch but fits in an empty batch (max lines/bytes);
-                 * a line bigger than a batch fills the current batch, then
-                 * other batches.
+                 * a line bigger than a batch fills the current batch (if at
+                 * least its first message fits in it), then other batches.
                  */
                 if ((batch_lines > 0)
-                    && (line_messages <= multiline_max_lines)
-                    && (line_bytes <= multiline_max_bytes)
-                    && ((batch_lines + line_messages > multiline_max_lines)
-                        || (batch_bytes + line_bytes > multiline_max_bytes)))
+                    && ((batch_lines + 1 > multiline_max_lines)
+                        || (batch_bytes + first_msg_bytes > multiline_max_bytes)
+                        || ((line_messages <= multiline_max_lines)
+                            && (line_bytes <= multiline_max_bytes)
+                            && ((batch_lines + line_messages > multiline_max_lines)
+                                || (batch_bytes + line_bytes > multiline_max_bytes)))))
                 {
                     irc_message_new_batch (context, target, batch_ref,
                                            sizeof (batch_ref), multiline_args,
@@ -1845,6 +2515,7 @@ irc_message_split_privmsg_notice (struct t_irc_message_split_context *context,
             }
             weechat_string_free_split (list_lines);
         }
+        context->formatting = NULL;
         free (tags_multiline);
         free (tags_concat);
 
@@ -1897,7 +2568,8 @@ irc_message_split_privmsg_notice (struct t_irc_message_split_context *context,
                 rc = irc_message_split_string (context, tags, host, command, target,
                                                prefix, ptr_args, suffix,
                                                ' ', 0, max_length_nick_user_host,
-                                               max_length);
+                                               max_length,
+                                               IRC_MESSAGE_SPLIT_CODES);
             }
             weechat_string_free_split (list_lines);
         }
@@ -1941,7 +2613,8 @@ irc_message_split_005 (struct t_irc_message_split_context *context,
 
     return irc_message_split_string (context, tags, host, command, target,
                                      NULL, arguments, suffix, ' ', 0, -1,
-                                     max_length);
+                                     max_length,
+                                     IRC_MESSAGE_SPLIT_PLAIN);
 }
 
 /*
@@ -2066,6 +2739,7 @@ irc_message_split (struct t_irc_server *server, const char *message)
 
     split_context.hashtable = NULL;
     split_context.number = 1;
+    split_context.formatting = NULL;
 
     split_ok = 0;
     split_privmsg = 0;
@@ -2177,7 +2851,8 @@ irc_message_split (struct t_irc_server *server, const char *message)
             &split_context, tags, host, command, NULL, ":",
             (argv_eol[index_args][0] == ':') ?
             argv_eol[index_args] + 1 : argv_eol[index_args],
-            NULL, ' ', 0, max_length_nick_user_host, split_msg_max_length);
+            NULL, ' ', 0, max_length_nick_user_host, split_msg_max_length,
+            IRC_MESSAGE_SPLIT_PLAIN);
     }
     else if (weechat_strcasecmp (command, "monitor") == 0)
     {
@@ -2193,7 +2868,7 @@ irc_message_split (struct t_irc_server *server, const char *message)
             split_ok = irc_message_split_string (
                 &split_context, tags, host, command, NULL, monitor_action,
                 argv_eol[index_args] + 2, NULL, ',', 0, max_length_nick_user_host,
-                split_msg_max_length);
+                split_msg_max_length, IRC_MESSAGE_SPLIT_PLAIN);
         }
         else
         {
@@ -2201,7 +2876,8 @@ irc_message_split (struct t_irc_server *server, const char *message)
                 &split_context, tags, host, command, NULL, ":",
                 (argv_eol[index_args][0] == ':') ?
                 argv_eol[index_args] + 1 : argv_eol[index_args],
-                NULL, ',', 0, max_length_nick_user_host, split_msg_max_length);
+                NULL, ',', 0, max_length_nick_user_host, split_msg_max_length,
+                IRC_MESSAGE_SPLIT_PLAIN);
         }
     }
     else if (weechat_strcasecmp (command, "join") == 0)
@@ -2260,7 +2936,8 @@ irc_message_split (struct t_irc_server *server, const char *message)
                     &split_context, tags, host, command, target, ":",
                     (argv_eol[index_args + 2][0] == ':') ?
                     argv_eol[index_args + 2] + 1 : argv_eol[index_args + 2],
-                    NULL, ' ', 0, -1, split_msg_max_length);
+                    NULL, ' ', 0, -1, split_msg_max_length,
+                    IRC_MESSAGE_SPLIT_PLAIN);
             }
             else
             {
@@ -2273,7 +2950,8 @@ irc_message_split (struct t_irc_server *server, const char *message)
                         &split_context, tags, host, command, target, ":",
                         (argv_eol[index_args + 3][0] == ':') ?
                         argv_eol[index_args + 3] + 1 : argv_eol[index_args + 3],
-                        NULL, ' ', 0, -1, split_msg_max_length);
+                        NULL, ' ', 0, -1, split_msg_max_length,
+                        IRC_MESSAGE_SPLIT_PLAIN);
                 }
             }
         }
