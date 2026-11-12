@@ -53,6 +53,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - javascript, php, tcl: add `eval` option in script commands and info "xxx_eval" ([#128](https://github.com/weechat/weechat/issues/128))
 - otr: new plugin "otr": end-to-end encryption of IRC private messages with Off-the-Record (OTR) messaging, add bar item "otr" in default status bar ([#298](https://github.com/weechat/weechat/issues/298), [#2377](https://github.com/weechat/weechat/issues/2377))
 - relay: add option relay.network.allowed_networks to restrict connections to IPv4/IPv6 networks in CIDR notation ([#2364](https://github.com/weechat/weechat/issues/2364))
+- relay/api: add parameter "rgb_colors" in resources `GET /api/buffers` and `POST /api/sync` to receive RGB colors with colors "ansi" or "weechat", RGB colors are replaced by the nearest terminal color if it is not enabled ([#1364](https://github.com/weechat/weechat/issues/1364))
 - relay/api: add fields "lines_count" and "lines_filtered" in buffers, to know how many lines can still be fetched
 - relay/api: add resource `POST /api/typing` and option "typing" in resource `POST /api/sync` to receive typing notifications
 - relay/api: add option "filtered_lines" in resource `POST /api/sync` to not receive lines filtered with `/filter`
