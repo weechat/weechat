@@ -27,10 +27,13 @@ extern "C"
 #include "src/plugins/plugin.h"
 #include "src/plugins/exec/exec.h"
 #include "src/plugins/exec/exec-config.h"
+#include "src/plugins/irc/irc-config.h"
+#include "src/plugins/irc/irc-server.h"
 
 extern int exec_timer_delete_cb (const void *pointer, void *data,
                                  int remaining_calls);
 extern char *exec_decode_color (struct t_exec_cmd *exec_cmd,
+                                struct t_gui_buffer *buffer,
                                 const char *string);
 extern void exec_display_line (struct t_exec_cmd *exec_cmd,
                                struct t_gui_buffer *buffer,
@@ -251,18 +254,20 @@ TEST(Exec, TimerDeleteCb)
 
 TEST(Exec, DecodeColor)
 {
+    struct t_irc_server *server;
     char *str, *str_weechat, *str_irc;
 
-    POINTERS_EQUAL(NULL, exec_decode_color (exec_cmd, NULL));
+    POINTERS_EQUAL(NULL, exec_decode_color (exec_cmd, NULL, NULL));
 
     /* Colors kept as-is. */
     exec_cmd->color = EXEC_COLOR_ANSI;
     WEE_TEST_STR(TEST_EXEC_ANSI_RED,
-                 exec_decode_color (exec_cmd, TEST_EXEC_ANSI_RED));
+                 exec_decode_color (exec_cmd, NULL, TEST_EXEC_ANSI_RED));
 
     /* Colors removed. */
     exec_cmd->color = EXEC_COLOR_STRIP;
-    WEE_TEST_STR("red text", exec_decode_color (exec_cmd, TEST_EXEC_ANSI_RED));
+    WEE_TEST_STR("red text",
+                 exec_decode_color (exec_cmd, NULL, TEST_EXEC_ANSI_RED));
 
     /* Colors converted to WeeChat or IRC colors. */
     str_weechat = hook_modifier_exec (NULL, "color_decode_ansi", "1",
@@ -278,18 +283,51 @@ TEST(Exec, DecodeColor)
     STRCMP_EQUAL("\x03" "05red\x0F text", str_irc);
 
     exec_cmd->color = EXEC_COLOR_WEECHAT;
-    WEE_TEST_STR(str_weechat, exec_decode_color (exec_cmd, TEST_EXEC_ANSI_RED));
+    WEE_TEST_STR(str_weechat,
+                 exec_decode_color (exec_cmd, NULL, TEST_EXEC_ANSI_RED));
     exec_cmd->color = EXEC_COLOR_IRC;
-    WEE_TEST_STR(str_irc, exec_decode_color (exec_cmd, TEST_EXEC_ANSI_RED));
+    WEE_TEST_STR(str_irc,
+                 exec_decode_color (exec_cmd, NULL, TEST_EXEC_ANSI_RED));
+
+    /* IRC colors, buffer given to the IRC plugin. */
+    WEE_TEST_STR(str_irc,
+                 exec_decode_color (exec_cmd, buffer, TEST_EXEC_ANSI_RED));
+
+    /* IRC colors, with the option "ansi_colors" of the server of the buffer. */
+    server = irc_server_alloc ("test_exec_colors");
+    CHECK(server);
+    irc_server_create_buffer (server);
+    CHECK(server->buffer);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_ANSI_COLORS],
+                            "basic", 1);
+    WEE_TEST_STR("A\x03" "08B",
+                 exec_decode_color (exec_cmd, server->buffer,
+                                    "A\x1B[38;5;208mB"));
+    WEE_TEST_STR("A\x03" "53B",
+                 exec_decode_color (exec_cmd, buffer,
+                                    "A\x1B[38;5;208mB"));
+    WEE_TEST_STR("A\x03" "53B",
+                 exec_decode_color (exec_cmd, NULL,
+                                    "A\x1B[38;5;208mB"));
+    gui_buffer_close (server->buffer);
+    irc_server_free (server);
+    exec_cmd->color = EXEC_COLOR_STRIP;
+    WEE_TEST_STR("red text",
+                 exec_decode_color (exec_cmd, buffer, TEST_EXEC_ANSI_RED));
 
     /* Auto: IRC colors if output is sent to buffer or piped. */
     exec_cmd->color = EXEC_COLOR_AUTO;
-    WEE_TEST_STR(str_weechat, exec_decode_color (exec_cmd, TEST_EXEC_ANSI_RED));
+    WEE_TEST_STR(str_weechat,
+                 exec_decode_color (exec_cmd, NULL, TEST_EXEC_ANSI_RED));
     exec_cmd->output_to_buffer = 1;
-    WEE_TEST_STR(str_irc, exec_decode_color (exec_cmd, TEST_EXEC_ANSI_RED));
+    WEE_TEST_STR(str_irc,
+                 exec_decode_color (exec_cmd, NULL, TEST_EXEC_ANSI_RED));
+    WEE_TEST_STR(str_irc,
+                 exec_decode_color (exec_cmd, buffer, TEST_EXEC_ANSI_RED));
     exec_cmd->output_to_buffer = 0;
     exec_cmd->pipe_command = strdup ("/print");
-    WEE_TEST_STR(str_irc, exec_decode_color (exec_cmd, TEST_EXEC_ANSI_RED));
+    WEE_TEST_STR(str_irc,
+                 exec_decode_color (exec_cmd, NULL, TEST_EXEC_ANSI_RED));
 
     free (str_weechat);
     free (str_irc);
