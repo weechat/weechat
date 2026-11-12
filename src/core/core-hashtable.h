@@ -7,6 +7,8 @@
 #ifndef WEECHAT_HASHTABLE_H
 #define WEECHAT_HASHTABLE_H
 
+#include <stddef.h>
+
 struct t_hashtable;
 struct t_infolist;
 struct t_infolist_item;
@@ -140,6 +142,8 @@ struct t_hashtable
                                        /* never asked)                      */
 };
 
+extern unsigned long long hashtable_hash_key_data (const void *data,
+                                                   size_t length);
 extern unsigned long long hashtable_hash_key_string (const char *string);
 extern unsigned long long hashtable_hash_key_pointer (const void *pointer);
 extern struct t_hashtable *hashtable_new (int size,

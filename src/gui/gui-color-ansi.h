@@ -20,10 +20,12 @@
 
 struct t_gui_color_ansi_state
 {
-    char fg[32];                   /* ANSI foreground ("31", "38;5;214"),   */
-                                   /* empty string for default color        */
-    char bg[32];                   /* ANSI background ("41", "48;5;214"),   */
-                                   /* empty string for default color        */
+    char fg[32];                   /* ANSI foreground ("31", "38;5;214",    */
+                                   /* "38;2;255;136;0"), empty string for   */
+                                   /* default color                         */
+    char bg[32];                   /* ANSI background ("41", "48;5;214",    */
+                                   /* "48;2;0;0;128"), empty string for     */
+                                   /* default color                         */
     int attrs;                     /* ANSI attributes: bit N set if SGR     */
                                    /* attribute N (1 to 7) is set           */
 };

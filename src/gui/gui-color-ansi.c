@@ -354,15 +354,16 @@ gui_color_weechat_to_ansi (int color)
 /*
  * Convert a WeeChat color number at the beginning of "string" to an ANSI
  * color, and add it to "output": as foreground color with attributes if
- * "foreground" is 1, otherwise as background color.
+ * "foreground" is 1, otherwise as background color. A RGB color "@#rrggbb"
+ * is added as ANSI RGB color.
  *
  * Nothing is added if the color number is incomplete.
  *
  * Return the size (in bytes) of the color number in "string" (see function
- * gui_color_code_size_number).
+ * gui_color_code_size_number_rgb).
  *
  * If "number" is not NULL, it is set to the color (see function
- * gui_color_code_size_number).
+ * gui_color_code_size_number_rgb, with "rgb" not NULL).
  */
 
 int
@@ -371,9 +372,9 @@ gui_color_encode_ansi_number (char **output, const char *string,
 {
     const char *ptr_string;
     char str_concat[128];
-    int size, color, value, flag, ansi_color;
+    int size, color, rgb, value, flag, ansi_color;
 
-    size = gui_color_code_size_number (string, foreground, &color);
+    size = gui_color_code_size_number_rgb (string, foreground, &color, &rgb);
 
     if (number)
         *number = color;
@@ -396,7 +397,16 @@ gui_color_encode_ansi_number (char **output, const char *string,
 
     value = color & GUI_COLOR_EXTENDED_MASK;
 
-    if (color & GUI_COLOR_EXTENDED_FLAG)
+    if (rgb >= 0)
+    {
+        snprintf (str_concat, sizeof (str_concat),
+                  "\x1B[%d;2;%d;%d;%dm",
+                  (foreground) ? 38 : 48,
+                  (rgb >> 16) & 0xFF,
+                  (rgb >> 8) & 0xFF,
+                  rgb & 0xFF);
+    }
+    else if (color & GUI_COLOR_EXTENDED_FLAG)
     {
         snprintf (str_concat, sizeof (str_concat),
                   (foreground) ? "\x1B[38;5;%dm" : "\x1B[48;5;%dm",
@@ -528,6 +538,18 @@ gui_color_ansi_state_update (struct t_gui_color_ansi_state *state,
                           "%d;5;%d", value, params[i + 2]);
                 i += 2;
             }
+            else if (((value == 38) || (value == 48))
+                     && (i + 4 < num_params) && (params[i + 1] == 2))
+            {
+                snprintf ((value == 38) ? state->fg : state->bg,
+                          sizeof (state->fg),
+                          "%d;2;%d;%d;%d",
+                          (value == 38) ? 38 : 48,
+                          params[i + 2] & 0xFF,
+                          params[i + 3] & 0xFF,
+                          params[i + 4] & 0xFF);
+                i += 4;
+            }
         }
     }
 }
@@ -569,16 +591,27 @@ gui_color_ansi_state_restore (char **output,
 }
 
 /*
- * Add an ANSI color code for a terminal color (0-255, or -1 for the default
- * color), text color or background.
+ * Add an ANSI color code for a color of a color pair (see function
+ * gui_color_get_pair_colors), text color or background: a terminal color
+ * (0-255), -1 for the default color, or a RGB color with flag
+ * GUI_COLOR_PAIR_RGB_FLAG.
  */
 
 void
-gui_color_ansi_add_term_color (char **output, int color, int background)
+gui_color_ansi_add_pair_color (char **output, int color, int background)
 {
-    char str_concat[32];
+    char str_concat[64];
 
-    if (color < 0)
+    if ((color >= 0) && (color & GUI_COLOR_PAIR_RGB_FLAG))
+    {
+        snprintf (str_concat, sizeof (str_concat),
+                  "\x1B[%d;2;%d;%d;%dm",
+                  (background) ? 48 : 38,
+                  (color >> 16) & 0xFF,
+                  (color >> 8) & 0xFF,
+                  color & 0xFF);
+    }
+    else if (color < 0)
     {
         snprintf (str_concat, sizeof (str_concat), "\x1B[%dm",
                   (background) ?
@@ -672,8 +705,8 @@ gui_color_encode_ansi (const char *string)
                         if ((color >= 0)
                             && (gui_color_get_pair_colors (color, &fg, &bg) > 0))
                         {
-                            gui_color_ansi_add_term_color (out, fg, 0);
-                            gui_color_ansi_add_term_color (out, bg, 1);
+                            gui_color_ansi_add_pair_color (out, fg, 0);
+                            gui_color_ansi_add_pair_color (out, bg, 1);
                         }
                         break;
                     case GUI_COLOR_EMPHASIS_CHAR:
