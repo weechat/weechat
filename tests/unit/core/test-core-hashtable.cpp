@@ -22,8 +22,6 @@ extern "C"
 extern uint64_t hashtable_hash_key_string_key[2];
 extern uint64_t hashtable_siphash (const uint64_t key[2], const void *data,
                                    size_t length);
-extern unsigned long long hashtable_hash_key_data (const void *data,
-                                                   size_t length);
 extern const char *hashtable_to_string (enum t_hashtable_type type,
                                         const void *value);
 }
