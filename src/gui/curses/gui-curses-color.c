@@ -88,7 +88,10 @@ short *gui_color_term_color_content = NULL; /* content of colors (r/b/g)    */
 /* Pairs */
 int gui_color_num_pairs = 63;            /* number of pairs used by WeeChat */
 short *gui_color_pairs = NULL;           /* table with pair for each fg+bg  */
+int *gui_color_pairs_colors = NULL;      /* fg + bg of each pair allocated  */
+int gui_color_pairs_colors_size = 0;     /* number of pairs in this table   */
 int gui_color_pairs_used = 0;            /* number of pairs currently used  */
+int gui_color_pairs_used_max = 0;        /* max pairs used since start      */
 int gui_color_warning_pairs_full = 0;    /* warning displayed?              */
 int gui_color_pairs_auto_reset = 0;         /* auto reset of pairs needed   */
 int gui_color_pairs_auto_reset_pending = 0; /* auto reset is pending        */
@@ -439,6 +442,51 @@ gui_color_init_pair (int number, int fg, int bg)
 }
 
 /*
+ * Allocate the table with the colors of each pair (see function
+ * gui_color_set_pair_colors), or reset it if it is already allocated.
+ */
+
+void
+gui_color_pairs_colors_reset (void)
+{
+    int i;
+
+    if (!gui_color_pairs_colors)
+    {
+        gui_color_pairs_colors_size = gui_color_num_pairs + 1;
+        gui_color_pairs_colors = malloc (
+            (size_t)gui_color_pairs_colors_size * 2
+            * sizeof (gui_color_pairs_colors[0]));
+        if (!gui_color_pairs_colors)
+        {
+            gui_color_pairs_colors_size = 0;
+            return;
+        }
+    }
+
+    for (i = 0; i < gui_color_pairs_colors_size * 2; i++)
+    {
+        gui_color_pairs_colors[i] = GUI_COLOR_PAIR_COLOR_UNKNOWN;
+    }
+}
+
+/*
+ * Save the colors of a pair allocated, to get them with the pair number (see
+ * function gui_color_get_pair_colors): a terminal color, or -1 for the
+ * default color.
+ */
+
+void
+gui_color_set_pair_colors (int pair, int fg, int bg)
+{
+    if ((pair < 0) || (pair >= gui_color_pairs_colors_size))
+        return;
+
+    gui_color_pairs_colors[pair * 2] = fg;
+    gui_color_pairs_colors[(pair * 2) + 1] = bg;
+}
+
+/*
  * Get a pair with given foreground/background colors.
  *
  * If no pair is found for fg/bg, a new pair is created.
@@ -506,8 +554,11 @@ gui_color_get_pair (int fg, int bg)
 
         /* Create a new pair if no pair exists for this fg/bg. */
         gui_color_pairs_used++;
+        if (gui_color_pairs_used > gui_color_pairs_used_max)
+            gui_color_pairs_used_max = gui_color_pairs_used;
         gui_color_pairs[index] = gui_color_pairs_used;
         gui_color_init_pair (gui_color_pairs_used, fg, bg);
+        gui_color_set_pair_colors (gui_color_pairs_used, fg, bg);
         if ((gui_color_num_pairs > 1) && !gui_color_pairs_auto_reset_pending
             && (CONFIG_INTEGER(config_look_color_pairs_auto_reset) >= 0)
             && (gui_color_num_pairs - gui_color_pairs_used <= CONFIG_INTEGER(config_look_color_pairs_auto_reset)))
@@ -518,6 +569,69 @@ gui_color_get_pair (int fg, int bg)
     }
 
     return gui_color_pairs[index];
+}
+
+/*
+ * Get the terminal colors of a color pair, as displayed on screen (see
+ * function gui_window_set_custom_color_pair).
+ *
+ * A pair never used by WeeChat since start is initialized with the terminal
+ * color of the pair number on the default background (see function
+ * gui_color_init_pairs_terminal); a pair used before a reset of pairs can
+ * still have its old colors on screen.
+ *
+ * Return:
+ *    1: pair is displayed, *fg and *bg are set (-1 for the default color)
+ *    0: pair is displayed but its colors are unknown (terminal without
+ *       colors, pair used before a reset of pairs, or pair greater than the
+ *       number of terminal colors)
+ *   -1: pair is ignored on screen (invalid pair number)
+ */
+
+int
+gui_color_get_pair_colors (int pair, int *fg, int *bg)
+{
+    if ((pair < 0) || (pair > gui_color_num_pairs))
+        return -1;
+
+    if (!gui_color_term_has_colors)
+        return 0;
+
+    if (pair == 0)
+    {
+        /* Pair 0: default colors of terminal. */
+        *fg = -1;
+        *bg = -1;
+        return 1;
+    }
+
+    if (gui_color_use_term_colors)
+    {
+        /* Terminal colors: pair N is the color N on default background. */
+        if (pair >= gui_color_term_colors)
+            return 0;
+        *fg = pair;
+        *bg = -1;
+        return 1;
+    }
+
+    if ((pair < gui_color_pairs_colors_size)
+        && (gui_color_pairs_colors[pair * 2] != GUI_COLOR_PAIR_COLOR_UNKNOWN))
+    {
+        *fg = gui_color_pairs_colors[pair * 2];
+        *bg = gui_color_pairs_colors[(pair * 2) + 1];
+        return 1;
+    }
+
+    /* Pair never used by WeeChat: pair number on default background. */
+    if ((pair > gui_color_pairs_used_max) && (pair < gui_color_term_colors))
+    {
+        *fg = pair;
+        *bg = -1;
+        return 1;
+    }
+
+    return 0;
 }
 
 /*
@@ -670,7 +784,14 @@ gui_color_init_vars (void)
         free (gui_color_pairs);
         gui_color_pairs = NULL;
     }
+    if (gui_color_pairs_colors)
+    {
+        free (gui_color_pairs_colors);
+        gui_color_pairs_colors = NULL;
+        gui_color_pairs_colors_size = 0;
+    }
     gui_color_pairs_used = 0;
+    gui_color_pairs_used_max = 0;
 
     if (gui_color_term_has_colors)
     {
@@ -730,6 +851,8 @@ gui_color_init_vars (void)
             sizeof (gui_color_pairs[0]));
         gui_color_pairs_used = 0;
     }
+
+    gui_color_pairs_colors_reset ();
 }
 
 /*
@@ -743,6 +866,12 @@ gui_color_free_vars (void)
     {
         free (gui_color_pairs);
         gui_color_pairs = NULL;
+    }
+    if (gui_color_pairs_colors)
+    {
+        free (gui_color_pairs_colors);
+        gui_color_pairs_colors = NULL;
+        gui_color_pairs_colors_size = 0;
     }
     if (gui_color_term_color_content)
     {
@@ -1260,6 +1389,7 @@ gui_color_reset_pairs (void)
                 (size_t)(gui_color_term_colors + 2)
                 * (gui_color_term_colors + 2)
                 * sizeof (gui_color_pairs[0]));
+        gui_color_pairs_colors_reset ();
         gui_color_pairs_used = 0;
         gui_color_warning_pairs_full = 0;
         gui_color_buffer_refresh_needed = 1;
