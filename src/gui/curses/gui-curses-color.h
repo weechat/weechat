@@ -13,6 +13,9 @@
 #define A_ITALIC 0
 #endif /* A_ITALIC */
 
+/* Color of a pair which is not allocated (or allocated before a reset) */
+#define GUI_COLOR_PAIR_COLOR_UNKNOWN -2
+
 #define A_ALL_ATTR A_BLINK | A_DIM | A_BOLD | A_UNDERLINE | A_REVERSE | A_ITALIC
 
 extern struct t_gui_color *gui_weechat_colors;
