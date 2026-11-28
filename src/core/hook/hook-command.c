@@ -24,6 +24,7 @@
 #include "../core-string.h"
 #include "../core-utf8.h"
 #include "../../gui/gui-chat.h"
+#include "../../gui/gui-color.h"
 #include "../../gui/gui-filter.h"
 #include "../../plugins/plugin.h"
 
@@ -482,6 +483,116 @@ error:
     string_dyn_free (result, 1);
     string_free_split (lines);
     return NULL;
+}
+
+/*
+ * Format help of a command: plugin and command name with arguments (one line
+ * per variant of arguments), description and description of arguments.
+ *
+ * The result contains WeeChat color codes and does not end with a newline.
+ *
+ * Return NULL if hook is NULL or in case of error.
+ *
+ * Note: result must be freed after use.
+ */
+
+char *
+hook_command_format_help (struct t_hook *hook)
+{
+    char **result, *string, *temp, str_format[64], *ptr_string, *pos_double_pipe;
+    char *pos_end, *args_desc, empty_string[1] = { '\0' };
+    int length, first_line_displayed;
+
+    if (!hook)
+        return NULL;
+
+    result = string_dyn_alloc (1024);
+    if (!result)
+        return NULL;
+
+    length = utf8_strlen_screen (plugin_get_name (hook->plugin)) +
+        ((hook->subplugin && hook->subplugin[0]) ? utf8_strlen_screen (hook->subplugin) + 1 : 0) +
+        utf8_strlen_screen (HOOK_COMMAND(hook, command)) + 7;
+    snprintf (str_format, sizeof (str_format),
+              "%%-%ds%%s", length);
+    first_line_displayed = 0;
+    ptr_string = (HOOK_COMMAND(hook, args) && HOOK_COMMAND(hook, args)[0]) ?
+        _(HOOK_COMMAND(hook, args)) : empty_string;
+    while (ptr_string)
+    {
+        string = NULL;
+        pos_double_pipe = strstr (ptr_string, "||");
+        if (pos_double_pipe)
+        {
+            pos_end = pos_double_pipe - 1;
+            while ((pos_end > ptr_string) && (pos_end[0] == ' '))
+            {
+                pos_end--;
+            }
+            string = string_strndup (ptr_string,
+                                     pos_end - ptr_string + 1);
+        }
+        if (first_line_displayed)
+        {
+            if (string_asprintf (&temp, str_format, " ",
+                                 (string) ? string : ptr_string) >= 0)
+            {
+                string_dyn_concat (result, "\n", -1);
+                string_dyn_concat (result, temp, -1);
+                free (temp);
+            }
+        }
+        else
+        {
+            if (string_asprintf (
+                    &temp,
+                    "%s[%s%s%s%s%s%s%s]  %s/%s  %s%s",
+                    GUI_COLOR(GUI_COLOR_CHAT_DELIMITERS),
+                    GUI_COLOR(GUI_COLOR_CHAT),
+                    plugin_get_name (hook->plugin),
+                    (hook->subplugin && hook->subplugin[0]) ? GUI_COLOR(GUI_COLOR_CHAT_DELIMITERS) : "",
+                    (hook->subplugin && hook->subplugin[0]) ? "/" : "",
+                    (hook->subplugin && hook->subplugin[0]) ? GUI_COLOR(GUI_COLOR_CHAT) : "",
+                    (hook->subplugin && hook->subplugin[0]) ? hook->subplugin : "",
+                    GUI_COLOR(GUI_COLOR_CHAT_DELIMITERS),
+                    GUI_COLOR(GUI_COLOR_CHAT_BUFFER),
+                    HOOK_COMMAND(hook, command),
+                    GUI_COLOR(GUI_COLOR_CHAT),
+                    (string) ? string : ptr_string) >= 0)
+            {
+                string_dyn_concat (result, temp, -1);
+                free (temp);
+            }
+            first_line_displayed = 1;
+        }
+        free (string);
+
+        if (pos_double_pipe)
+        {
+            ptr_string = pos_double_pipe + 2;
+            while (ptr_string[0] == ' ')
+            {
+                ptr_string++;
+            }
+        }
+        else
+            ptr_string = NULL;
+    }
+    if (HOOK_COMMAND(hook, description) && HOOK_COMMAND(hook, description)[0])
+    {
+        string_dyn_concat (result, "\n\n", -1);
+        string_dyn_concat (result, _(HOOK_COMMAND(hook, description)), -1);
+    }
+    args_desc = hook_command_format_args_description (
+        HOOK_COMMAND(hook, args_description));
+    if (args_desc && args_desc[0])
+    {
+        string_dyn_concat (result, "\n\n", -1);
+        string_dyn_concat (result, args_desc, -1);
+    }
+    free (args_desc);
+
+    return string_dyn_free (result, 0);
 }
 
 /*

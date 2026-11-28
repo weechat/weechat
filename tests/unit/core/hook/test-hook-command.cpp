@@ -15,8 +15,11 @@ extern "C"
 #ifndef HAVE_CONFIG_H
 #define HAVE_CONFIG_H
 #endif
+#include <stdlib.h>
 #include "src/core/weechat.h"
+#include "src/core/core-hook.h"
 #include "src/core/hook/hook-command.h"
+#include "src/gui/gui-color.h"
 #include "src/plugins/plugin.h"
 
 extern char *hook_command_remove_raw_markers (const char *string);
@@ -25,6 +28,26 @@ extern char *hook_command_remove_raw_markers (const char *string);
 TEST_GROUP(HookCommand)
 {
 };
+
+/*
+ * Callback for test commands (does nothing).
+ */
+
+int
+test_hook_command_cb (const void *pointer, void *data,
+                      struct t_gui_buffer *buffer,
+                      int argc, char **argv, char **argv_eol)
+{
+    /* Make C compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) buffer;
+    (void) argc;
+    (void) argv;
+    (void) argv_eol;
+
+    return WEECHAT_RC_OK;
+}
 
 /*
  * Test functions:
@@ -124,6 +147,85 @@ TEST(HookCommand, FormatArgsDescription)
                      "> raw[type2]: second type\n"
                      "\n"
                      "This is another line: test."));
+}
+
+/*
+ * Test functions:
+ *   hook_command_format_help
+ */
+
+TEST(HookCommand, FormatHelp)
+{
+    struct t_hook *ptr_hook;
+    char *str_help, *str;
+
+    POINTERS_EQUAL(NULL, hook_command_format_help (NULL));
+
+    /* Command without args, description and args description */
+    ptr_hook = hook_command (NULL, "test_format_help", NULL, NULL, NULL,
+                             NULL, &test_hook_command_cb, NULL, NULL);
+    CHECK(ptr_hook);
+    str_help = hook_command_format_help (ptr_hook);
+    CHECK(str_help);
+    WEE_TEST_STR("[core]  /test_format_help  ",
+                 gui_color_decode (str_help, NULL));
+    free (str_help);
+    unhook (ptr_hook);
+
+    /* Command with args and description, without args description */
+    ptr_hook = hook_command (
+        NULL, "test_format_help",
+        "description of command",
+        "arg1 <name> || -all",
+        NULL,
+        NULL, &test_hook_command_cb, NULL, NULL);
+    CHECK(ptr_hook);
+    str_help = hook_command_format_help (ptr_hook);
+    CHECK(str_help);
+    WEE_TEST_STR("[core]  /test_format_help  arg1 <name>\n"
+                 "                           -all\n"
+                 "\n"
+                 "description of command",
+                 gui_color_decode (str_help, NULL));
+    free (str_help);
+    unhook (ptr_hook);
+
+    /* Command with args, description and args description */
+    ptr_hook = hook_command (
+        NULL, "test_format_help",
+        "description of command",
+        "arg1 <name>   ||   arg2 [<number>] || -all",
+        "name: the name\n"
+        "number: the number",
+        NULL, &test_hook_command_cb, NULL, NULL);
+    CHECK(ptr_hook);
+    str_help = hook_command_format_help (ptr_hook);
+    CHECK(str_help);
+    WEE_TEST_STR("[core]  /test_format_help  arg1 <name>\n"
+                 "                           arg2 [<number>]\n"
+                 "                           -all\n"
+                 "\n"
+                 "description of command\n"
+                 "\n"
+                 "name: the name\n"
+                 "number: the number",
+                 gui_color_decode (str_help, NULL));
+    free (str_help);
+    unhook (ptr_hook);
+
+    /* Command with subplugin (for example a script) */
+    ptr_hook = hook_command (NULL, "test_format_help", NULL,
+                             "arg1 || arg2", NULL,
+                             NULL, &test_hook_command_cb, NULL, NULL);
+    CHECK(ptr_hook);
+    hook_set (ptr_hook, "subplugin", "myscript");
+    str_help = hook_command_format_help (ptr_hook);
+    CHECK(str_help);
+    WEE_TEST_STR("[core/myscript]  /test_format_help  arg1\n"
+                 "                                    arg2",
+                 gui_color_decode (str_help, NULL));
+    free (str_help);
+    unhook (ptr_hook);
 }
 
 /*

@@ -36,6 +36,7 @@ extern "C"
 #include "src/gui/gui-input.h"
 #include "src/gui/gui-layout.h"
 #include "src/gui/gui-window.h"
+#include "src/plugins/plugin.h"
 
 extern char *plugin_api_info_absolute_path (const char *directory);
 }
@@ -724,6 +725,59 @@ TEST(PluginApiInfo, PluginLoadedCb)
 
     WEE_TEST_STR("1", hook_info_get (NULL, "plugin_loaded", "alias"));
     WEE_TEST_STR("1", hook_info_get (NULL, "plugin_loaded", "irc"));
+}
+
+/*
+ * Test functions:
+ *   plugin_api_info_command_format_help_cb
+ */
+
+TEST(PluginApiInfo, CommandFormatHelpCb)
+{
+    struct t_weechat_plugin *ptr_plugin;
+    char *str_help, *str;
+
+    /* Invalid arguments */
+    POINTERS_EQUAL(NULL, hook_info_get (NULL, "command_format_help", NULL));
+    POINTERS_EQUAL(NULL, hook_info_get (NULL, "command_format_help", ""));
+    POINTERS_EQUAL(NULL, hook_info_get (NULL, "command_format_help", "core"));
+    POINTERS_EQUAL(NULL, hook_info_get (NULL, "command_format_help", ","));
+    POINTERS_EQUAL(NULL, hook_info_get (NULL, "command_format_help", "core,"));
+    POINTERS_EQUAL(NULL, hook_info_get (NULL, "command_format_help", ",help"));
+
+    /* Unknown plugin */
+    POINTERS_EQUAL(NULL,
+                   hook_info_get (NULL, "command_format_help", "xxx,help"));
+
+    /* Unknown command */
+    POINTERS_EQUAL(NULL,
+                   hook_info_get (NULL, "command_format_help", "core,xxx"));
+
+    /* Command name with leading "/" */
+    POINTERS_EQUAL(NULL,
+                   hook_info_get (NULL, "command_format_help", "core,/help"));
+
+    /* Core command */
+    str_help = hook_command_format_help (hook_command_search (NULL, "help"));
+    CHECK(str_help);
+    WEE_TEST_STR(str_help,
+                 hook_info_get (NULL, "command_format_help", "core,help"));
+    free (str_help);
+
+    /* Plugin command */
+    ptr_plugin = plugin_search ("irc");
+    if (ptr_plugin)
+    {
+        /* core command is not found in plugin */
+        POINTERS_EQUAL(NULL,
+                       hook_info_get (NULL, "command_format_help", "irc,help"));
+        str_help = hook_command_format_help (
+            hook_command_search (ptr_plugin, "join"));
+        CHECK(str_help);
+        WEE_TEST_STR(str_help,
+                     hook_info_get (NULL, "command_format_help", "irc,join"));
+        free (str_help);
+    }
 }
 
 /*

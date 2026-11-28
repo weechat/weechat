@@ -1257,6 +1257,49 @@ plugin_api_info_window_cb (const void *pointer, void *data,
 }
 
 /*
+ * Return WeeChat info "command_format_help".
+ */
+
+char *
+plugin_api_info_command_format_help_cb (const void *pointer, void *data,
+                                        const char *info_name,
+                                        const char *arguments)
+{
+    struct t_weechat_plugin *ptr_plugin;
+    struct t_hook *ptr_hook;
+    const char *pos;
+    char *plugin_name;
+    int is_core;
+
+    /* Make C compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) info_name;
+
+    if (!arguments || !arguments[0])
+        return NULL;
+
+    pos = strchr (arguments, ',');
+    if (!pos)
+        return NULL;
+
+    plugin_name = string_strndup (arguments, pos - arguments);
+    if (!plugin_name)
+        return NULL;
+    is_core = (strcmp (plugin_name, PLUGIN_CORE) == 0);
+    ptr_plugin = (is_core) ? NULL : plugin_search (plugin_name);
+    free (plugin_name);
+    if (!is_core && !ptr_plugin)
+        return NULL;
+
+    ptr_hook = hook_command_search (ptr_plugin, pos + 1);
+    if (!ptr_hook)
+        return NULL;
+
+    return hook_command_format_help (ptr_hook);
+}
+
+/*
  * Return secured data hashtable.
  */
 
@@ -2326,6 +2369,11 @@ plugin_api_info_init (void)
                N_("window pointer"),
                N_("window number"),
                &plugin_api_info_window_cb, NULL, NULL);
+    hook_info (NULL, "command_format_help",
+               N_("help on the command (for display)"),
+               N_("plugin,command (plugin is the name of plugin: core, irc, "
+                  "etc.; command is the name of command without \"/\")"),
+               &plugin_api_info_command_format_help_cb, NULL, NULL);
 
     /* WeeChat core info_hashtable hooks */
     hook_info_hashtable (NULL,

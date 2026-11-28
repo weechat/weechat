@@ -3165,9 +3165,8 @@ COMMAND_CALLBACK(help)
     struct t_hook *ptr_hook;
     struct t_weechat_plugin *ptr_plugin;
     struct t_config_option *ptr_option;
-    int i, length, command_found, first_line_displayed, verbose;
-    char *string, *ptr_string, **string_values, *pos_double_pipe, *pos_end;
-    char *args_desc, empty_string[1] = { '\0' }, str_format[64];
+    int i, command_found, verbose;
+    char *str_help, **string_values;
 
     /* Make C compiler happy. */
     (void) pointer;
@@ -3209,84 +3208,12 @@ COMMAND_CALLBACK(help)
             && (string_strcmp (HOOK_COMMAND(ptr_hook, command), argv[1]) == 0))
         {
             command_found = 1;
-            gui_chat_printf (NULL, "");
-            length = utf8_strlen_screen (plugin_get_name (ptr_hook->plugin)) +
-                ((ptr_hook->subplugin && ptr_hook->subplugin[0]) ? utf8_strlen_screen (ptr_hook->subplugin) + 1 : 0) +
-                utf8_strlen_screen (HOOK_COMMAND(ptr_hook, command)) + 7;
-            snprintf (str_format, sizeof (str_format),
-                      "%%-%ds%%s", length);
-            first_line_displayed = 0;
-            ptr_string = (HOOK_COMMAND(ptr_hook, args) && HOOK_COMMAND(ptr_hook, args)[0]) ?
-                _(HOOK_COMMAND(ptr_hook, args)) : empty_string;
-            while (ptr_string)
-            {
-                string = NULL;
-                pos_double_pipe = strstr (ptr_string, "||");
-                if (pos_double_pipe)
-                {
-                    pos_end = pos_double_pipe - 1;
-                    while ((pos_end > ptr_string) && (pos_end[0] == ' '))
-                    {
-                        pos_end--;
-                    }
-                    string = string_strndup (ptr_string,
-                                             pos_end - ptr_string + 1);
-                }
-                if (first_line_displayed)
-                {
-                    gui_chat_printf (NULL, str_format,
-                                     " ",
-                                     (string) ? string : ptr_string);
-                }
-                else
-                {
-                    gui_chat_printf (NULL,
-                                     "%s[%s%s%s%s%s%s%s]  %s/%s  %s%s",
-                                     GUI_COLOR(GUI_COLOR_CHAT_DELIMITERS),
-                                     GUI_COLOR(GUI_COLOR_CHAT),
-                                     plugin_get_name (ptr_hook->plugin),
-                                     (ptr_hook->subplugin && ptr_hook->subplugin[0]) ?
-                                     GUI_COLOR(GUI_COLOR_CHAT_DELIMITERS) : "",
-                                     (ptr_hook->subplugin && ptr_hook->subplugin[0]) ?
-                                     "/" : "",
-                                     (ptr_hook->subplugin && ptr_hook->subplugin[0]) ?
-                                     GUI_COLOR(GUI_COLOR_CHAT) : "",
-                                     (ptr_hook->subplugin && ptr_hook->subplugin[0]) ?
-                                     ptr_hook->subplugin : "",
-                                     GUI_COLOR(GUI_COLOR_CHAT_DELIMITERS),
-                                     GUI_COLOR(GUI_COLOR_CHAT_BUFFER),
-                                     HOOK_COMMAND(ptr_hook, command),
-                                     GUI_COLOR(GUI_COLOR_CHAT),
-                                     (string) ? string : ptr_string);
-                    first_line_displayed = 1;
-                }
-                free (string);
-
-                if (pos_double_pipe)
-                {
-                    ptr_string = pos_double_pipe + 2;
-                    while (ptr_string[0] == ' ')
-                    {
-                        ptr_string++;
-                    }
-                }
-                else
-                    ptr_string = NULL;
-            }
-            if (HOOK_COMMAND(ptr_hook, description)
-                && HOOK_COMMAND(ptr_hook, description)[0])
+            str_help = hook_command_format_help (ptr_hook);
+            if (str_help)
             {
                 gui_chat_printf (NULL, "");
-                gui_chat_printf (NULL, "%s",
-                                 _(HOOK_COMMAND(ptr_hook, description)));
-            }
-            args_desc = hook_command_format_args_description (
-                HOOK_COMMAND(ptr_hook, args_description));
-            if (args_desc)
-            {
-                gui_chat_printf (NULL, "");
-                gui_chat_printf (NULL, "%s", args_desc);
-                free (args_desc);
+                gui_chat_printf (NULL, "%s", str_help);
+                free (str_help);
             }
         }
     }

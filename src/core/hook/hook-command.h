@@ -67,8 +67,11 @@ struct t_hook_command_similar
                                        /* Levenshtein distance between cmds */
 };
 
+extern struct t_hook *hook_command_search (struct t_weechat_plugin *plugin,
+                                           const char *command);
 extern char *hook_command_get_description (struct t_hook *hook);
 extern char *hook_command_format_args_description (const char *args_description);
+extern char *hook_command_format_help (struct t_hook *hook);
 extern struct t_hook *hook_command (struct t_weechat_plugin *plugin,
                                     const char *command,
                                     const char *description,

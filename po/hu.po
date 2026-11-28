@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-11-28 15:42+0100\n"
+"POT-Creation-Date: 2026-11-28 22:29+0100\n"
 "PO-Revision-Date: 2026-11-28 15:34+0100\n"
 "Last-Translator: Andras Voroskoi <voroskoi@frugalware.org>\n"
 "Language-Team: Hungarian <weechat-dev@nongnu.org>\n"
@@ -14027,6 +14027,14 @@ msgstr "ablakok kezelése"
 #, fuzzy
 msgid "window number"
 msgstr "ablakok kezelése"
+
+msgid "help on the command (for display)"
+msgstr ""
+
+msgid ""
+"plugin,command (plugin is the name of plugin: core, irc, etc.; command is "
+"the name of command without \"/\")"
+msgstr ""
 
 msgid "get focus info"
 msgstr ""
