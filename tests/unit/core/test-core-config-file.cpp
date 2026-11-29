@@ -46,6 +46,8 @@ extern struct t_config_option *config_file_option_malloc (void);
 extern struct t_config_option *config_file_get_parent_option (struct t_config_option *option);
 extern int config_file_string_boolean_is_valid (const char *text);
 extern const char *config_file_option_escape (const char *name);
+extern int config_file_option_can_skip_write (struct t_config_section *section,
+                                              struct t_config_option *option);
 extern int config_file_write_internal (struct t_config_file *config_file,
                                        int default_options);
 extern int config_file_parse_version (const char *version);
@@ -3668,6 +3670,104 @@ TEST(CoreConfigFileWithTestConfig, WriteLine)
                  "\\[opt3 = on\n",
                  content);
     free (content);
+}
+
+/*
+ * Test functions:
+ *   config_file_option_can_skip_write
+ */
+
+TEST(CoreConfigFileWithTestConfig, OptionCanSkipWrite)
+{
+    struct t_config_section *section_dyn, *section_read;
+    struct t_config_option *opt_int, *opt_null, *opt_dyn, *opt_read;
+    char *content;
+
+    opt_int = test_new_option (section_test, "int", "integer", NULL,
+                               "42", NULL, 0);
+    opt_null = test_new_option (section_test, "null", "string", NULL,
+                                NULL, NULL, 1);
+    CHECK(opt_int);
+    CHECK(opt_null);
+    section_dyn = test_new_section (config_test, "dyn", 1, 1);
+    CHECK(section_dyn);
+    opt_dyn = test_new_option (section_dyn, "dyn_int", "integer", NULL,
+                               "42", NULL, 0);
+    CHECK(opt_dyn);
+    section_read = config_file_new_section (
+        config_test, "read", 0, 0,
+        &test_section_read_cb, NULL, NULL,
+        NULL, NULL, NULL,
+        NULL, NULL, NULL,
+        NULL, NULL, NULL,
+        NULL, NULL, NULL);
+    CHECK(section_read);
+    opt_read = test_new_option (section_read, "read_int", "integer", NULL,
+                                "42", NULL, 0);
+    CHECK(opt_read);
+
+    LONGS_EQUAL(0, config_file_option_can_skip_write (NULL, NULL));
+    LONGS_EQUAL(0, config_file_option_can_skip_write (section_test, NULL));
+    LONGS_EQUAL(0, config_file_option_can_skip_write (NULL, opt_int));
+
+    /* Option disabled: options are never skipped */
+    LONGS_EQUAL(0, config_file_option_can_skip_write (section_test, opt_int));
+    LONGS_EQUAL(0, config_file_option_can_skip_write (section_test, opt_null));
+    LONGS_EQUAL(0, config_file_option_can_skip_write (section_dyn, opt_dyn));
+    LONGS_EQUAL(0, config_file_option_can_skip_write (section_read, opt_read));
+
+    /* Option enabled: options with default value are skipped */
+    config_file_option_set (config_look_save_config_changed_only, "on", 1);
+    LONGS_EQUAL(1, config_file_option_can_skip_write (section_test, opt_int));
+    LONGS_EQUAL(1, config_file_option_can_skip_write (section_test, opt_null));
+    LONGS_EQUAL(0, config_file_option_can_skip_write (section_dyn, opt_dyn));
+    LONGS_EQUAL(0, config_file_option_can_skip_write (section_read, opt_read));
+    config_file_option_set (opt_int, "50", 1);
+    config_file_option_set (opt_null, "test", 1);
+    LONGS_EQUAL(0, config_file_option_can_skip_write (section_test, opt_int));
+    LONGS_EQUAL(0, config_file_option_can_skip_write (section_test, opt_null));
+
+    /* Write file: only changed options and dynamic sections are written */
+    config_file_option_reset (opt_null, 1);
+    LONGS_EQUAL(WEECHAT_CONFIG_WRITE_OK,
+                config_file_write_internal (config_test, 0));
+    content = test_config_read_file (TEST_CONFIG_NAME ".conf");
+    CHECK(content);
+    CHECK(strstr (content, "\n[sec]\nint = 50\n\n[dyn]\ndyn_int = 42\n"
+                  "\n[read]\nread_int = 42\n"));
+    POINTERS_EQUAL(NULL, strstr (content, "null = "));
+    free (content);
+
+    /* Section without any option written: section is skipped */
+    config_file_option_reset (opt_int, 1);
+    LONGS_EQUAL(WEECHAT_CONFIG_WRITE_OK,
+                config_file_write_internal (config_test, 0));
+    content = test_config_read_file (TEST_CONFIG_NAME ".conf");
+    CHECK(content);
+    POINTERS_EQUAL(NULL, strstr (content, "[sec]"));
+    CHECK(strstr (content, "\n[dyn]\ndyn_int = 42\n\n[read]\nread_int = 42\n"));
+    free (content);
+
+    /* Option disabled: all sections and options are written */
+    config_file_option_reset (config_look_save_config_changed_only, 1);
+    LONGS_EQUAL(WEECHAT_CONFIG_WRITE_OK,
+                config_file_write_internal (config_test, 0));
+    content = test_config_read_file (TEST_CONFIG_NAME ".conf");
+    CHECK(content);
+    CHECK(strstr (content, "\n[sec]\nint = 42\nnull\n\n[dyn]\ndyn_int = 42\n"));
+    free (content);
+    config_file_option_set (config_look_save_config_changed_only, "on", 1);
+    config_file_option_set (opt_int, "50", 1);
+
+    /* Default options: all options are written */
+    LONGS_EQUAL(WEECHAT_CONFIG_WRITE_OK,
+                config_file_write_internal (config_test, 1));
+    content = test_config_read_file (TEST_CONFIG_NAME ".conf");
+    CHECK(content);
+    CHECK(strstr (content, "\n[sec]\nint = 50\nnull\n"));
+    free (content);
+
+    config_file_option_reset (config_look_save_config_changed_only, 1);
 }
 
 /*

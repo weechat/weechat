@@ -198,6 +198,7 @@ struct t_config_option *config_look_read_marker = NULL;
 struct t_config_option *config_look_read_marker_always_show = NULL;
 struct t_config_option *config_look_read_marker_string = NULL;
 struct t_config_option *config_look_read_marker_update_on_buffer_switch = NULL;
+struct t_config_option *config_look_save_config_changed_only = NULL;
 struct t_config_option *config_look_save_config_on_exit = NULL;
 struct t_config_option *config_look_save_config_with_fsync = NULL;
 struct t_config_option *config_look_save_layout_on_exit = NULL;
@@ -4349,6 +4350,17 @@ config_weechat_init_options (void)
             "read_marker_update_on_buffer_switch", "boolean",
             N_("update the read marker when switching buffers"),
             NULL, 0, 0, "on", NULL, 0,
+            NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+        config_look_save_config_changed_only = config_file_new_option (
+            weechat_config_file, weechat_config_section_look,
+            "save_config_changed_only", "boolean",
+            N_("save only options whose value differs from default value; "
+               "an option set to its default value is not saved and "
+               "follows any future change of the default value; all options "
+               "are always saved in sections with dynamic options (for "
+               "example aliases, bars, keys, proxies, servers, triggers, "
+               "script options in plugins.var.*)"),
+            NULL, 0, 0, "off", NULL, 0,
             NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
         config_look_save_config_on_exit = config_file_new_option (
             weechat_config_file, weechat_config_section_look,

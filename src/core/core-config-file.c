@@ -3124,7 +3124,57 @@ config_file_write_line (struct t_config_file *config_file,
 }
 
 /*
+ * Check if an option can be skipped when writing the configuration file:
+ * when option weechat.look.save_config_changed_only is enabled, an option
+ * with its default value is not written, unless its section allows the user
+ * to add or delete options or has a read callback (in this case all options
+ * are always written).
+ *
+ * Return:
+ *   1: option can be skipped (not written in file)
+ *   0: option must be written in file
+ */
+
+int
+config_file_option_can_skip_write (struct t_config_section *section,
+                                   struct t_config_option *option)
+{
+    if (!section || !option)
+        return 0;
+
+    if (!config_look_save_config_changed_only
+        || !CONFIG_BOOLEAN(config_look_save_config_changed_only))
+    {
+        return 0;
+    }
+
+    /*
+     * Options in sections where options can be added or deleted, or which
+     * are created by the read callback of section (for example bars or
+     * triggers), are always written.
+     */
+    if (section->user_can_add_options || section->user_can_delete_options
+        || section->callback_read)
+    {
+        return 0;
+    }
+
+    return (config_file_option_has_changed (option)) ? 0 : 1;
+}
+
+/*
  * Write a configuration file (this function must not be called directly).
+ *
+ * If default_options is 1, the file is written with default options (used
+ * when the file does not exist yet): the "write default" callback of sections
+ * is called if defined, otherwise all options are written with their current
+ * value (option weechat.look.save_config_changed_only is ignored).
+ *
+ * If default_options is 0, the file is written with current options: the
+ * "write" callback of sections is called if defined, otherwise all options
+ * are written, except options with their default value if option
+ * weechat.look.save_config_changed_only is enabled (in this case a section
+ * without any option written is skipped).
  *
  * Return:
  *   WEECHAT_CONFIG_WRITE_OK: OK
@@ -3136,7 +3186,7 @@ int
 config_file_write_internal (struct t_config_file *config_file,
                             int default_options)
 {
-    int rc;
+    int rc, section_written;
     long file_perms;
     char *filename, *filename2, resolved_path[PATH_MAX];
     struct t_config_section *ptr_section;
@@ -3251,14 +3301,38 @@ config_file_write_internal (struct t_config_file *config_file,
         }
         else
         {
-            /* Write all options for section. */
-            if (!string_fprintf (config_file->file,
-                                 "\n[%s]\n", ptr_section->name))
-                goto error;
+            /*
+             * Write all options for section; the section name is written
+             * before the first option, and an empty section is skipped if
+             * option weechat.look.save_config_changed_only is enabled.
+             */
+            section_written = 0;
             for (ptr_option = ptr_section->options; ptr_option;
                  ptr_option = ptr_option->next_option)
             {
+                if (!default_options
+                    && config_file_option_can_skip_write (ptr_section,
+                                                          ptr_option))
+                {
+                    continue;
+                }
+                if (!section_written)
+                {
+                    if (!string_fprintf (config_file->file,
+                                         "\n[%s]\n", ptr_section->name))
+                        goto error;
+                    section_written = 1;
+                }
                 if (!config_file_write_option (config_file, ptr_option))
+                    goto error;
+            }
+            if (!section_written
+                && (default_options
+                    || !config_look_save_config_changed_only
+                    || !CONFIG_BOOLEAN(config_look_save_config_changed_only)))
+            {
+                if (!string_fprintf (config_file->file,
+                                     "\n[%s]\n", ptr_section->name))
                     goto error;
             }
         }
