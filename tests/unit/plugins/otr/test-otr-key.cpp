@@ -33,9 +33,12 @@ extern int otr_key_process_cb (const void *pointer, void *data,
                                const char *out, const char *err);
 }
 
-/* DSA private key (generated once, generating a key is too slow for tests). */
-#define OTR_TEST_KEY                                                    \
-    "(private-key " \
+/*
+ * DSA private key (generated once, generating a key is too slow for tests),
+ * split in two parts to test the key received in two parts.
+ */
+#define OTR_TEST_KEY_START "(private-key "
+#define OTR_TEST_KEY_END                                                \
     " (dsa " \
     "  (p #00C3D3F1E48C98020AC9CD5F95F707280AED289CE20E453C9E384DB4B2" \
     "C9D26B9BC8A87EC7C784DD7C1C718D1F91F4DF1EAA9CE50025403E4B997A92DC" \
@@ -56,6 +59,7 @@ extern int otr_key_process_cb (const void *pointer, void *data,
     "  (x #71908CD2C7412C4A8C42C0DB97A3F8A99004EC41#) " \
     "  ) " \
     " ) "
+#define OTR_TEST_KEY OTR_TEST_KEY_START OTR_TEST_KEY_END
 
 TEST_GROUP(OtrKey)
 {
@@ -295,11 +299,11 @@ TEST(OtrKey, ProcessCb)
     LONGS_EQUAL(WEECHAT_RC_OK,
                 otr_key_process_cb (generation, NULL, "func:otr_key_generate",
                                     WEECHAT_HOOK_PROCESS_RUNNING,
-                                    "(private-key ", NULL));
+                                    OTR_TEST_KEY_START, NULL));
     POINTERS_EQUAL(generation, otr_key_generations);
     LONGS_EQUAL(WEECHAT_RC_OK,
                 otr_key_process_cb (generation, NULL, "func:otr_key_generate",
-                                    0, OTR_TEST_KEY + 13, NULL));
+                                    0, OTR_TEST_KEY_END, NULL));
     POINTERS_EQUAL(NULL, otr_key_generations);
     CHECK(otrl_privkey_find (otr_us, "alice@srv_key_cb", OTR_PROTOCOL));
     LONGS_EQUAL(1, core_line_displayed (
