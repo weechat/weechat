@@ -5,6 +5,9 @@
  *                           Nikita Borisov
  *                           <otr@cypherpunks.ca>
  *
+ *  Modified by Sébastien Helleu <flashcode@flashtux.org> for WeeChat:
+ *  - 2026-11-29: fix compiler warnings.
+ *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of version 2.1 of the GNU Lesser General
  *  Public License as published by the Free Software Foundation.
@@ -290,7 +293,7 @@ char *otrl_proto_default_query_msg(const char *ourname, OtrlPolicy policy)
 unsigned int otrl_proto_query_bestversion(const char *otrquerymsg,
 	OtrlPolicy policy)
 {
-    char *otrtag;
+    const char *otrtag;
     unsigned int query_versions = 0;
 
 
@@ -390,7 +393,7 @@ unsigned int otrl_proto_whitespace_bestversion(const char *msg,
 /* Find the message type. */
 OtrlMessageType otrl_proto_message_type(const char *message)
 {
-    char *otrtag;
+    const char *otrtag;
 
     otrtag = strstr(message, "?OTR");
 
@@ -423,7 +426,7 @@ OtrlMessageType otrl_proto_message_type(const char *message)
 /* Find the message version. */
 int otrl_proto_message_version(const char *message)
 {
-    char *otrtag;
+    const char *otrtag;
 
     otrtag = strstr(message, "?OTR");
 
@@ -642,7 +645,7 @@ err:
 gcry_error_t otrl_proto_data_read_flags(const char *datamsg,
 	unsigned char *flagsp)
 {
-    char *otrtag, *endtag;
+    const char *otrtag, *endtag;
     unsigned char *rawmsg = NULL;
     unsigned char *bufp;
     size_t msglen, rawlen, lenp;
@@ -706,7 +709,7 @@ gcry_error_t otrl_proto_accept_data(char **plaintextp, OtrlTLV **tlvsp,
 	ConnContext *context, const char *datamsg, unsigned char *flagsp,
 	unsigned char *extrakey)
 {
-    char *otrtag, *endtag;
+    const char *otrtag, *endtag;
     gcry_error_t err;
     unsigned char *rawmsg = NULL;
     size_t msglen, rawlen, lenp;

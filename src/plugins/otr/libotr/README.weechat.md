@@ -32,4 +32,14 @@ The file `b64.c` is also based on code licensed under the MIT license
 
 ## Local changes
 
-None.
+Each modified file has a notice in its header with the date and a
+summary of the changes (as required by section 2a of the LGPL 2.1).
+
+Changes:
+
+- Fix compiler warnings:
+  - remove unused constant `DH1536_MOD_LEN_BYTES` (`dh.c`)
+  - mark unused parameters and variables with `(void)` (`mem.c`, `message.c`,
+    `sm.c`)
+  - declare as `const` the pointers returned by `strstr` and `strchr` on a
+    `const` string (`b64.c`, `message.c`, `proto.c`).

@@ -3,7 +3,27 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-pkg_check_modules(LIBOTR REQUIRED libotr>=4.0.0)
+# Library libotr, built statically into the plugin
+# (see libotr/README.weechat.md).
+add_library(otrl STATIC
+  libotr/auth.c libotr/auth.h
+  libotr/b64.c libotr/b64.h
+  libotr/context.c libotr/context.h
+  libotr/context_priv.c libotr/context_priv.h
+  libotr/dh.c libotr/dh.h
+  libotr/instag.c libotr/instag.h
+  libotr/mem.c libotr/mem.h
+  libotr/message.c libotr/message.h
+  libotr/privkey.c libotr/privkey.h libotr/privkey-t.h
+  libotr/proto.c libotr/proto.h
+  libotr/serial.h
+  libotr/sm.c libotr/sm.h
+  libotr/tlv.c libotr/tlv.h
+  libotr/userstate.c libotr/userstate.h
+  libotr/version.h
+)
+set_target_properties(otrl PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(otrl ${LIBGCRYPT_LDFLAGS})
 
 add_library(otr MODULE
   otr.c otr.h
@@ -27,7 +47,7 @@ add_library(otr MODULE
 )
 set_target_properties(otr PROPERTIES PREFIX "")
 
-# Keep the plugin (and libotr) in memory after /plugin unload: libotr registers
+# Keep the plugin (with libotr) in memory after /plugin unload: libotr registers
 # handlers in libgcrypt (the plugin also does it at runtime with dlopen, this
 # linker option is not available on all platforms, for example macOS).
 include(CheckLinkerFlag)
@@ -36,7 +56,7 @@ if(HAVE_LINKER_FLAG_Z_NODELETE)
   target_link_options(otr PRIVATE "-Wl,-z,nodelete")
 endif()
 
-include_directories(${LIBOTR_INCLUDE_DIRS} ${LIBGCRYPT_INCLUDE_DIRS})
-target_link_libraries(otr ${LIBOTR_LDFLAGS} ${LIBGCRYPT_LDFLAGS} ${CMAKE_DL_LIBS} coverage_config)
+include_directories(${LIBGCRYPT_INCLUDE_DIRS})
+target_link_libraries(otr otrl ${LIBGCRYPT_LDFLAGS} ${CMAKE_DL_LIBS} coverage_config)
 
 install(TARGETS otr LIBRARY DESTINATION ${WEECHAT_LIBDIR}/plugins)

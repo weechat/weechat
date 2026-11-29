@@ -104,7 +104,9 @@ otr_debug_libs_cb (const void *pointer, void *data, const char *signal,
     (void) type_data;
     (void) signal_data;
 
-    weechat_printf (NULL, "  %s: libotr %s", OTR_PLUGIN_NAME, OTRL_VERSION);
+    /* libotr is built into the plugin (see libotr/README.weechat.md). */
+    weechat_printf (NULL, "  %s: libotr %s (vendored)",
+                    OTR_PLUGIN_NAME, OTRL_VERSION);
 
     return WEECHAT_RC_OK;
 }
@@ -145,6 +147,7 @@ int
 weechat_plugin_init (struct t_weechat_plugin *plugin, int argc, char *argv[])
 {
     char *data_dir;
+    const char *ptr_filename;
     Dl_info dl_info;
 
     /* Make C compiler happy. */
@@ -154,17 +157,20 @@ weechat_plugin_init (struct t_weechat_plugin *plugin, int argc, char *argv[])
     weechat_plugin = plugin;
 
     /*
-     * libotr registers handlers inside libgcrypt. If WeeChat dlclose()s this
-     * plugin (and with it libotr) on /plugin unload, libgcrypt keeps calling
-     * into unmapped memory and WeeChat crashes later. Pin the plugin and its
-     * dependencies in memory. Consequence: a rebuilt otr.so is only picked up
-     * after restarting WeeChat, and static state must be reset on every init.
+     * libotr (built into this plugin) registers handlers inside libgcrypt.
+     * If WeeChat dlclose()s this plugin on /plugin unload, libgcrypt keeps
+     * calling into unmapped memory and WeeChat crashes later. Pin the plugin
+     * in memory. Consequence: a rebuilt otr.so is only picked up after
+     * restarting WeeChat, and static state must be reset on every init.
+     * The file name is read through a pointer: dli_fname is a pointer on
+     * most systems (may be NULL), but an array on Cygwin.
      */
-    if (dladdr ((void *)weechat_plugin_init, &dl_info) && dl_info.dli_fname)
-        dlopen (dl_info.dli_fname, RTLD_NOW | RTLD_NODELETE);
-    /* The dependency libotr is not pinned by the line above: do it directly. */
-    if (dladdr ((void *)otrl_init, &dl_info) && dl_info.dli_fname)
-        dlopen (dl_info.dli_fname, RTLD_NOW | RTLD_NODELETE);
+    if (dladdr ((void *)weechat_plugin_init, &dl_info))
+    {
+        ptr_filename = dl_info.dli_fname;
+        if (ptr_filename && ptr_filename[0])
+            dlopen (ptr_filename, RTLD_NOW | RTLD_NODELETE);
+    }
 
     otr_shutdown = 0;
     otr_injecting = 0;

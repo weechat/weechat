@@ -5,6 +5,9 @@
  *                           Nikita Borisov
  *                           <otr@cypherpunks.ca>
  *
+ *  Modified by Sébastien Helleu <flashcode@flashtux.org> for WeeChat:
+ *  - 2026-11-29: fix compiler warnings.
+ *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of version 2.1 of the GNU Lesser General
  *  Public License as published by the Free Software Foundation.
@@ -853,6 +856,7 @@ void otrl_message_abort_smp(OtrlUserState us, const OtrlMessageAppOps *ops,
     char *sendsmp = NULL;
     gcry_error_t err;
 
+    (void) us;
     context->smstate->nextExpected = OTRL_SMP_EXPECT1;
 
     err = otrl_proto_create_data(&sendsmp,
@@ -938,7 +942,8 @@ int otrl_message_receiving(OtrlUserState us, const OtrlMessageAppOps *ops,
     OtrlMessageType msgtype;
     int context_added = 0;
     OtrlPolicy policy = OTRL_POLICY_DEFAULT;
-    char *unfragmessage = NULL, *otrtag = NULL;
+    char *unfragmessage = NULL;
+    const char *otrtag = NULL;
     EncrData edata;
     otrl_instag_t our_instance = 0, their_instance = 0;
     int version;
@@ -1891,6 +1896,7 @@ end:
 static void disconnect_context(OtrlUserState us, const OtrlMessageAppOps *ops,
 	void *opdata, ConnContext *context)
 {
+    (void) us;
     if (!context) return;
 
     if (context->msgstate == OTRL_MSGSTATE_ENCRYPTED &&
@@ -1968,6 +1974,7 @@ gcry_error_t otrl_message_symkey(OtrlUserState us,
 	unsigned int use, const unsigned char *usedata, size_t usedatalen,
 	unsigned char *symkey)
 {
+    (void) us;
     if (!context || (usedatalen > 0 && !usedata)) {
 	return gcry_error(GPG_ERR_INV_VALUE);
     }
@@ -2012,6 +2019,7 @@ gcry_error_t otrl_message_symkey(OtrlUserState us,
  * otrl_message_poll every time the timer goes off. */
 unsigned int otrl_message_poll_get_default_interval(OtrlUserState us)
 {
+    (void) us;
     return POLL_DEFAULT_INTERVAL;
 }
 

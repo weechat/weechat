@@ -4,6 +4,9 @@
  *  			     Nikita Borisov
  *                           <otr@cypherpunks.ca>
  *
+ *  Modified by Sébastien Helleu <flashcode@flashtux.org> for WeeChat:
+ *  - 2026-11-29: fix compiler warnings.
+ *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of version 2.1 of the GNU Lesser General
  *  Public License as published by the Free Software Foundation.
@@ -231,7 +234,7 @@ char *otrl_base64_otr_encode(const unsigned char *buf, size_t buflen)
 int otrl_base64_otr_decode(const char *msg, unsigned char **bufp,
 	size_t *lenp)
 {
-    char *otrtag, *endtag;
+    const char *otrtag, *endtag;
     size_t msglen, rawlen;
     unsigned char *rawmsg;
 

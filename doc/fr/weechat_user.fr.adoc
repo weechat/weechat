@@ -165,9 +165,6 @@ Le tableau suivant liste les paquets optionnels pour compiler WeeChat :
   Extension Relay : compression des messages (WeeChat -> client) avec https://facebook.github.io/zstd/[Zstandard ^↗^^]
   (protocoles api et weechat).
 
-| libotr5-dev | ≥ 4.0.0
-| Extension OTR.
-
 | libaspell-dev / libenchant-2-dev |
 | Extension spell.
 

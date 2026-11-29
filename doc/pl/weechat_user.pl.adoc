@@ -168,10 +168,6 @@ WeeChat:
   Wtyczka relay: kompresja wiadomości (WeeChat -> klient) za pomocą https://facebook.github.io/zstd/[Zstandard ^↗^^]
   (protokoły api i weechat).
 
-// TRANSLATION MISSING
-| libotr5-dev | ≥ 4.0.0
-| OTR plugin.
-
 | libaspell-dev / libenchant-2-dev |
 | Wtyczka spell.
 

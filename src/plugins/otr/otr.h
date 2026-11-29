@@ -10,14 +10,14 @@
 
 #include <gcrypt.h>
 /* Order matters: message.h needs the types from proto.h, tlv.h, context.h. */
-#include <libotr/version.h>
-#include <libotr/proto.h>
-#include <libotr/tlv.h>
-#include <libotr/context.h>
-#include <libotr/userstate.h>
-#include <libotr/privkey.h>
-#include <libotr/instag.h>
-#include <libotr/message.h>
+#include "libotr/version.h"
+#include "libotr/proto.h"
+#include "libotr/tlv.h"
+#include "libotr/context.h"
+#include "libotr/userstate.h"
+#include "libotr/privkey.h"
+#include "libotr/instag.h"
+#include "libotr/message.h"
 
 #define OTR_PROTOCOL           "irc"
 #define OTR_BAR_ITEM           "otr"

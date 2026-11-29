@@ -166,9 +166,6 @@ WeeChat:
   Relay plugin: compression of messages with https://facebook.github.io/zstd/[Zstandard ^↗^^]
   (api and weechat protocols).
 
-| libotr5-dev | ≥ 4.0.0
-| OTR plugin.
-
 | libaspell-dev / libenchant-2-dev |
 | Spell plugin.
 

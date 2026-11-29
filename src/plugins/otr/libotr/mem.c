@@ -5,6 +5,9 @@
  *                           Nikita Borisov
  *                           <otr@cypherpunks.ca>
  *
+ *  Modified by Sébastien Helleu <flashcode@flashtux.org> for WeeChat:
+ *  - 2026-11-29: fix compiler warnings.
+ *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of version 2.1 of the GNU Lesser General
  *  Public License as published by the Free Software Foundation.
@@ -70,6 +73,7 @@ static void *otrl_mem_malloc(size_t n)
 
 static int otrl_mem_is_secure(const void *p)
 {
+    (void) p;
     return 1;
 }
 

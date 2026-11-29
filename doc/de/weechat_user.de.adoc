@@ -167,9 +167,6 @@ WeeChat optional sind:
   Relay-Erweiterung: Kompression von Nachrichten (WeeChat -> Client) mit https://facebook.github.io/zstd/[Zstandard ^↗^^]
   (api- und weechat-Protokolle).
 
-| libotr5-dev | ≥ 4.0.0
-| OTR Erweiterung.
-
 | libaspell-dev / libenchant-2-dev |
 | Spell Erweiterung.
 

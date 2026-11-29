@@ -5,6 +5,9 @@
  *                           Nikita Borisov
  *                           <otr@cypherpunks.ca>
  *
+ *  Modified by Sébastien Helleu <flashcode@flashtux.org> for WeeChat:
+ *  - 2026-11-29: fix compiler warnings.
+ *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of version 2.1 of the GNU Lesser General
  *  Public License as published by the Free Software Foundation.
@@ -40,7 +43,6 @@ static const char* DH1536_MODULUS_S = "0x"
     "670C354E4ABC9804F1746C08CA237327FFFFFFFFFFFFFFFF";
 static const char *DH1536_GENERATOR_S = "0x02";
 static const int DH1536_MOD_LEN_BITS = 1536;
-static const int DH1536_MOD_LEN_BYTES = 192;
 
 static gcry_mpi_t DH1536_MODULUS = NULL;
 static gcry_mpi_t DH1536_MODULUS_MINUS_2 = NULL;

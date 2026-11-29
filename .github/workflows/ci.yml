@@ -44,7 +44,6 @@ env:
     libgnutls28-dev
     liblua5.4-dev
     libncurses-dev
-    libotr5-dev
     libperl-dev
     libphp-embed
     libnode-dev
@@ -71,7 +70,6 @@ env:
     guile30-devel
     libcurl-devel
     libgcrypt-devel
-    libotr-devel
     libzstd-devel
     lua-devel
     ncurses-devel
@@ -96,7 +94,6 @@ env:
     libargon2
     libgcrypt
     libiconv
-    libotr
     llvm
     lua54
     ncurses
@@ -114,7 +111,6 @@ env:
     aspell
     cpputest
     guile
-    libotr
     lua
     pkg-config
     ruby
@@ -355,9 +351,8 @@ jobs:
           - version: "10"
             image: "rockylinux/rockylinux:10"
             modules: ""
-            # OTR disabled: libotr is not available in Rocky Linux 10.
-            skip_deps: "libotr-devel"
-            extra_buildargs: "-DBUILD_PLUGIN_OTR=OFF -DBUILD_DOC_ALLOW_INCOMPLETE=ON"
+            skip_deps: ""
+            extra_buildargs: ""
         config:
           - name: "gcc"
             cc: "gcc"
