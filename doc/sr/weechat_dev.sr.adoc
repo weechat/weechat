@@ -372,6 +372,8 @@ WeeChat „језгро” се налази у следећим директо�
 |       otr-upgrade.c                | Save/restore OTR data when upgrading WeeChat.
 // TRANSLATION MISSING
 |       otr-util.c                   | OTR utility functions.
+// TRANSLATION MISSING
+|       libotr/                      | Library libotr 4.1.1 (Off-the-Record Messaging Library), built statically into the OTR plugin.
 |    perl/                           | Perl додатак.
 |       weechat-perl.c               | Главне perl функције (учитавање/уклањање скрипти, извршавање perl кода).
 |       weechat-perl-api.c           | API функције Perl скриптовања.

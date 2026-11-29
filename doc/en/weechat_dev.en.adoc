@@ -351,6 +351,7 @@ WeeChat "core" is located in following directories:
 |       otr-theme.c                  | OTR contribution to built-in themes.
 |       otr-upgrade.c                | Save/restore OTR data when upgrading WeeChat.
 |       otr-util.c                   | OTR utility functions.
+|       libotr/                      | Library libotr 4.1.1 (Off-the-Record Messaging Library), built statically into the OTR plugin.
 |    perl/                           | Perl plugin.
 |       weechat-perl.c               | Main perl functions (load/unload scripts, execute perl code).
 |       weechat-perl-api.c           | Perl scripting API functions.

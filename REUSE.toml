@@ -26,3 +26,27 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Sébastien Helleu <flashcode@flashtux.org>"
 SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = [
+    "src/plugins/otr/libotr/*.c",
+    "src/plugins/otr/libotr/*.h",
+    "src/plugins/otr/libotr/AUTHORS",
+    "src/plugins/otr/libotr/COPYING.LIB",
+    "src/plugins/otr/libotr/NEWS",
+    "src/plugins/otr/libotr/README",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2004-2016 Ian Goldberg, David Goulet, Rob Smits, Chris Alexander, Willy Lew, Lisa Du, Nikita Borisov <otr@cypherpunks.ca>"
+SPDX-License-Identifier = "LGPL-2.1-only"
+
+[[annotations]]
+path = [
+    "src/plugins/otr/libotr/b64.c",
+]
+precedence = "override"
+SPDX-FileCopyrightText = [
+    "2004-2016 Ian Goldberg, David Goulet, Rob Smits, Chris Alexander, Willy Lew, Lisa Du, Nikita Borisov <otr@cypherpunks.ca>",
+    "2001 Bob Trower, Trantor Standard Systems Inc.",
+]
+SPDX-License-Identifier = "LGPL-2.1-only AND MIT"

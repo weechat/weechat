@@ -352,6 +352,7 @@ Le cœur de WeeChat est situé dans les répertoires suivants :
 |       otr-theme.c                  | Contribution d'OTR aux thèmes intégrés.
 |       otr-upgrade.c                | Sauvegarde/restauration des données OTR lors de la mise à jour de WeeChat.
 |       otr-util.c                   | Fonctions utilitaires pour OTR.
+|       libotr/                      | Bibliothèque libotr 4.1.1 (Off-the-Record Messaging Library), compilée statiquement dans l'extension OTR.
 |    perl/                           | Extension Perl.
 |       weechat-perl.c               | Fonctions principales pour Perl (chargement/déchargement des scripts, exécution de code Perl).
 |       weechat-perl-api.c           | Fonctions de l'API script Perl.

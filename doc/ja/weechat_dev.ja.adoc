@@ -407,6 +407,8 @@ WeeChat "core" は以下のディレクトリに配置されています:
 |       otr-upgrade.c                | Save/restore OTR data when upgrading WeeChat.
 // TRANSLATION MISSING
 |       otr-util.c                   | OTR utility functions.
+// TRANSLATION MISSING
+|       libotr/                      | Library libotr 4.1.1 (Off-the-Record Messaging Library), built statically into the OTR plugin.
 |    perl/                           | perl プラグイン
 |       weechat-perl.c               | perl の主要関数 (スクリプトのロード/アンロード、perl コードの実行)
 |       weechat-perl-api.c           | perl スクリプト作成 API 関数
