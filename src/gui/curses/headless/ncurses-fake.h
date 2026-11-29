@@ -66,6 +66,7 @@ typedef unsigned chtype;
 
 struct _cchar_t
 {
+    attr_t attr;
 };
 typedef struct _cchar_t cchar_t;
 
