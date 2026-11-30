@@ -3056,6 +3056,10 @@ TEST(IrcProtocolWithServer, notice)
         CHECK_SRV("--", "server.address: *** Looking up your hostname... ",
                   "irc_notice,nick_server.address,log1");
 
+        /* Notice to channel without prefix */
+        RECV("NOTICE #test :a notice ");
+        CHECK_CHAN("-?-", "a notice ", "irc_notice,notify_message,log1");
+
         /* Notice to channel/user */
         RECV(":server.address NOTICE #test :\002a notice ");
         CHECK_CHAN("--", "server.address: a notice ",

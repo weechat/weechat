@@ -1194,6 +1194,9 @@ irc_channel_nick_speaking_time_add (struct t_irc_server *server,
 {
     struct t_irc_channel_speaking *ptr_nick, *new_nick;
 
+    if (!server || !channel || !nick_name)
+        return;
+
     ptr_nick = irc_channel_nick_speaking_time_search (server, channel,
                                                       nick_name, 0);
     if (ptr_nick)
