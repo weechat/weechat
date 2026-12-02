@@ -2293,6 +2293,13 @@ with the parameter `filtered` set to `exclude` or `between` in resource
 connected with plain text (no TLS), because with TLS the client is disconnected
 before the upgrade is done (upgrade of TLS connections is not supported).
 
+Events of buffers that belong to the relay plugin are not sent, except for
+the buffers `relay.relay.list` and `relay.relay_raw` _(WeeChat ≥ 5.0.0)_, whose
+events with body type `buffer` are sent, without lines and nicks; the events
+`buffer_cleared`, `buffer_line_added` and `buffer_line_data_changed` are never
+sent for these buffers: they display the data exchanged with clients, so
+sending their content would send more data, in an infinite loop.
+
 Example: new buffer: channel `#weechat` has been joined:
 
 [source,json]

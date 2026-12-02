@@ -2341,6 +2341,14 @@ le client est connecté sans chiffrement (pas de TLS), car avec TLS le client es
 déconnecté avant que la mise à jour soit faire (la mise à jour des connexions TLS
 n'est pas supportée).
 
+Les évènements des tampons de l'extension relay ne sont pas envoyés, sauf pour
+les tampons `relay.relay.list` et `relay.relay_raw` _(WeeChat ≥ 5.0.0)_, dont
+les évènements avec le type de corps `buffer` sont envoyés, sans les lignes ni
+les pseudos ; les évènements `buffer_cleared`, `buffer_line_added` et
+`buffer_line_data_changed` ne sont jamais envoyés pour ces tampons : ils
+affichent les données échangées avec les clients, donc envoyer leur contenu
+enverrait plus de données, dans une boucle infinie.
+
 Exemple : nouveau tampon : le canal `#weechat` a été rejoint :
 
 [source,json]

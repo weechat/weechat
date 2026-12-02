@@ -2348,6 +2348,14 @@ with the parameter `filtered` set to `exclude` or `between` in resource
 текстом (без TLS), јер се у случају TLS веза са клијентом најпре прекида пре
 него што се обави ажурирање (ажурирање TLS веза није подржано).
 
+// TRANSLATION MISSING
+Events of buffers that belong to the relay plugin are not sent, except for
+the buffers `relay.relay.list` and `relay.relay_raw` _(WeeChat ≥ 5.0.0)_, whose
+events with body type `buffer` are sent, without lines and nicks; the events
+`buffer_cleared`, `buffer_line_added` and `buffer_line_data_changed` are never
+sent for these buffers: they display the data exchanged with clients, so
+sending their content would send more data, in an infinite loop.
+
 Пример: нови бафер: приступљено је каналу `#weechat`:
 
 [source,json]

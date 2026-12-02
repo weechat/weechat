@@ -32,9 +32,11 @@ extern "C"
 #include "src/plugins/plugin-config.h"
 #include "src/plugins/weechat-plugin.h"
 #include "src/plugins/relay/relay.h"
+#include "src/plugins/relay/relay-buffer.h"
 #include "src/plugins/relay/relay-client.h"
 #include "src/plugins/relay/relay-config.h"
 #include "src/plugins/relay/relay-json.h"
+#include "src/plugins/relay/relay-raw.h"
 #include "src/plugins/relay/relay-server.h"
 #include "src/plugins/relay/api/relay-api.h"
 #include "src/plugins/relay/api/relay-api-protocol.h"
@@ -42,6 +44,7 @@ extern "C"
 extern void relay_client_recv_text (struct t_relay_client *client,
                                     const char *data);
 extern int relay_api_protocol_command_delay;
+extern int relay_api_protocol_buffer_is_list_or_raw (struct t_gui_buffer *buffer);
 extern int relay_api_protocol_sync_filtered_lines (struct t_relay_client *client,
                                                    struct t_gui_buffer *buffer);
 extern int relay_api_protocol_get_request_buffer (struct t_relay_client *client,
@@ -276,6 +279,45 @@ TEST_GROUP(RelayApiProtocolWithClient)
 
 /*
  * Test functions:
+ *   relay_api_protocol_buffer_is_list_or_raw
+ */
+
+TEST(RelayApiProtocol, BufferIsListOrRaw)
+{
+    struct t_gui_buffer *ptr_buffer;
+
+    LONGS_EQUAL(0, relay_api_protocol_buffer_is_list_or_raw (NULL));
+    LONGS_EQUAL(0, relay_api_protocol_buffer_is_list_or_raw (gui_buffers));
+
+    ptr_buffer = gui_buffer_new (weechat_relay_plugin, RELAY_BUFFER_NAME,
+                                 NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(ptr_buffer);
+    LONGS_EQUAL(1, relay_api_protocol_buffer_is_list_or_raw (ptr_buffer));
+    gui_buffer_close (ptr_buffer);
+
+    ptr_buffer = gui_buffer_new (weechat_relay_plugin, RELAY_RAW_BUFFER_NAME,
+                                 NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(ptr_buffer);
+    LONGS_EQUAL(1, relay_api_protocol_buffer_is_list_or_raw (ptr_buffer));
+    gui_buffer_close (ptr_buffer);
+
+    /* Other relay buffer (like a buffer of a remote). */
+    ptr_buffer = gui_buffer_new (weechat_relay_plugin, "remote.test",
+                                 NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(ptr_buffer);
+    LONGS_EQUAL(0, relay_api_protocol_buffer_is_list_or_raw (ptr_buffer));
+    gui_buffer_close (ptr_buffer);
+
+    /* Buffer with same name but another plugin. */
+    ptr_buffer = gui_buffer_new (NULL, RELAY_BUFFER_NAME,
+                                 NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(ptr_buffer);
+    LONGS_EQUAL(0, relay_api_protocol_buffer_is_list_or_raw (ptr_buffer));
+    gui_buffer_close (ptr_buffer);
+}
+
+/*
+ * Test functions:
  *   relay_api_protocol_signal_buffer_cb
  */
 
@@ -302,6 +344,129 @@ TEST(RelayApiProtocol, HsignalNicklistCb)
 TEST(RelayApiProtocol, SignalUpgradeCb)
 {
     /* TODO: write tests */
+}
+
+/*
+ * Test functions:
+ *   relay_api_protocol_signal_buffer_cb (relay buffers)
+ */
+
+TEST(RelayApiProtocolWithClient, SignalBufferCbRelayBuffers)
+{
+    struct t_gui_buffer *ptr_list, *ptr_raw, *ptr_remote, *ptr_buffer;
+    struct t_relay_json *json, *json_obj;
+
+    ptr_list = gui_buffer_new (weechat_relay_plugin, RELAY_BUFFER_NAME,
+                               NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(ptr_list);
+    ptr_raw = gui_buffer_new (weechat_relay_plugin, RELAY_RAW_BUFFER_NAME,
+                              NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(ptr_raw);
+    ptr_remote = gui_buffer_new (weechat_relay_plugin, "remote.test",
+                                 NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(ptr_remote);
+    ptr_buffer = gui_buffer_new (NULL, "test",
+                                 NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(ptr_buffer);
+    gui_chat_printf (ptr_raw, "test raw line");
+    CHECK(ptr_raw->own_lines->last_line);
+    gui_chat_printf (ptr_buffer, "test line");
+    CHECK(ptr_buffer->own_lines->last_line);
+
+    /* Relay raw buffer opened: buffer info is sent, without lines/nicks. */
+    free_data_sent ();
+    relay_api_protocol_signal_buffer_cb (ptr_relay_client, NULL,
+                                         "buffer_opened",
+                                         WEECHAT_HOOK_SIGNAL_POINTER,
+                                         ptr_raw);
+    LONGS_EQUAL(1, data_sent_index);
+    json = json_body_sent[0];
+    CHECK(json);
+    CHECK(relay_json_is_object (json));
+    WEE_CHECK_OBJ_NUM(ptr_raw->id, json, "id");
+    WEE_CHECK_OBJ_STR("relay." RELAY_RAW_BUFFER_NAME, json, "name");
+    POINTERS_EQUAL(NULL, relay_json_object_get (json, "lines"));
+    POINTERS_EQUAL(NULL, relay_json_object_get (json, "nicklist_root"));
+
+    /* Relay list buffer: buffer info is sent. */
+    free_data_sent ();
+    relay_api_protocol_signal_buffer_cb (ptr_relay_client, NULL,
+                                         "buffer_title_changed",
+                                         WEECHAT_HOOK_SIGNAL_POINTER,
+                                         ptr_list);
+    LONGS_EQUAL(1, data_sent_index);
+    json = json_body_sent[0];
+    CHECK(json);
+    WEE_CHECK_OBJ_STR("relay." RELAY_BUFFER_NAME, json, "name");
+
+    /* Relay list buffer cleared: nothing is sent. */
+    free_data_sent ();
+    relay_api_protocol_signal_buffer_cb (ptr_relay_client, NULL,
+                                         "buffer_cleared",
+                                         WEECHAT_HOOK_SIGNAL_POINTER,
+                                         ptr_list);
+    LONGS_EQUAL(0, data_sent_index);
+
+    /* Line added in relay raw buffer: nothing is sent. */
+    free_data_sent ();
+    relay_api_protocol_signal_buffer_cb (ptr_relay_client, NULL,
+                                         "buffer_line_added",
+                                         WEECHAT_HOOK_SIGNAL_POINTER,
+                                         ptr_raw->own_lines->last_line);
+    LONGS_EQUAL(0, data_sent_index);
+
+    /* Line data changed in relay raw buffer: nothing is sent. */
+    free_data_sent ();
+    relay_api_protocol_signal_buffer_cb (ptr_relay_client, NULL,
+                                         "buffer_line_data_changed",
+                                         WEECHAT_HOOK_SIGNAL_POINTER,
+                                         ptr_raw->own_lines->last_line->data);
+    LONGS_EQUAL(0, data_sent_index);
+
+    /* Input changed in relay list buffer: buffer info is sent. */
+    free_data_sent ();
+    relay_api_protocol_signal_input_cb (ptr_relay_client, NULL,
+                                        "input_text_changed",
+                                        WEECHAT_HOOK_SIGNAL_POINTER,
+                                        ptr_list);
+    LONGS_EQUAL(1, data_sent_index);
+
+    /* Other relay buffer (like a buffer of a remote): nothing is sent. */
+    free_data_sent ();
+    relay_api_protocol_signal_buffer_cb (ptr_relay_client, NULL,
+                                         "buffer_opened",
+                                         WEECHAT_HOOK_SIGNAL_POINTER,
+                                         ptr_remote);
+    LONGS_EQUAL(0, data_sent_index);
+    relay_api_protocol_signal_input_cb (ptr_relay_client, NULL,
+                                        "input_text_changed",
+                                        WEECHAT_HOOK_SIGNAL_POINTER,
+                                        ptr_remote);
+    LONGS_EQUAL(0, data_sent_index);
+
+    /* Other buffer opened: buffer info is sent, with lines. */
+    free_data_sent ();
+    relay_api_protocol_signal_buffer_cb (ptr_relay_client, NULL,
+                                         "buffer_opened",
+                                         WEECHAT_HOOK_SIGNAL_POINTER,
+                                         ptr_buffer);
+    LONGS_EQUAL(1, data_sent_index);
+    json = json_body_sent[0];
+    CHECK(json);
+    CHECK(relay_json_object_get (json, "lines"));
+
+    /* Line added in other buffer: line is sent. */
+    free_data_sent ();
+    relay_api_protocol_signal_buffer_cb (ptr_relay_client, NULL,
+                                         "buffer_line_added",
+                                         WEECHAT_HOOK_SIGNAL_POINTER,
+                                         ptr_buffer->own_lines->last_line);
+    LONGS_EQUAL(1, data_sent_index);
+
+    gui_buffer_close (ptr_buffer);
+    gui_buffer_close (ptr_remote);
+    gui_buffer_close (ptr_raw);
+    gui_buffer_close (ptr_list);
 }
 
 /*

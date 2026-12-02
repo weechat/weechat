@@ -19,6 +19,7 @@
 #include "../relay-config.h"
 #include "../relay-http.h"
 #include "../relay-json.h"
+#include "../relay-raw.h"
 #include "../relay-websocket.h"
 #include "relay-api.h"
 #include "relay-api-msg.h"
@@ -132,6 +133,34 @@ relay_api_protocol_get_request_buffer (struct t_relay_client *client,
 }
 
 /*
+ * Check if the buffer is the relay list buffer or the relay raw buffer, which
+ * display the data exchanged with clients and remotes.
+ *
+ * Only the buffer info of these buffers is sent to clients in events, never
+ * their lines: sending data updates these buffers, so sending their lines
+ * would send more data to the clients, in an infinite loop.
+ *
+ * Return:
+ *   1: buffer is the relay list or raw buffer
+ *   0: buffer is another buffer
+ */
+
+int
+relay_api_protocol_buffer_is_list_or_raw (struct t_gui_buffer *buffer)
+{
+    const char *ptr_name;
+
+    if (!relay_buffer_is_relay (buffer))
+        return 0;
+
+    ptr_name = weechat_buffer_get_string (buffer, "name");
+
+    return ((weechat_strcmp (ptr_name, RELAY_BUFFER_NAME) == 0)
+            || (weechat_strcmp (ptr_name, RELAY_RAW_BUFFER_NAME) == 0)) ?
+        1 : 0;
+}
+
+/*
  * Check if lines filtered with /filter must be sent to a client in events
  * of a buffer, according to the sync option "filtered_lines".
  *
@@ -171,7 +200,7 @@ relay_api_protocol_signal_buffer_cb (const void *pointer, void *data,
     struct t_relay_json *json;
     long lines, lines_free;
     long long buffer_id, *ptr_buffer_id;
-    int nicks;
+    int nicks, relay_list_or_raw;
     enum t_relay_api_filtered filtered;
 
     /* Make C compiler happy. */
@@ -203,8 +232,25 @@ relay_api_protocol_signal_buffer_cb (const void *pointer, void *data,
         || (strcmp (signal, "buffer_closed") == 0))
     {
         ptr_buffer = (struct t_gui_buffer *)signal_data;
-        if (!ptr_buffer || relay_buffer_is_relay (ptr_buffer))
+        if (!ptr_buffer)
             return WEECHAT_RC_OK;
+
+        /*
+         * Relay buffers are ignored, except the relay list and raw buffers,
+         * for which only the buffer info is sent; the event "buffer_cleared"
+         * is not sent because the relay list buffer is cleared each time
+         * data is exchanged with a client, which would cause an infinite loop.
+         */
+        relay_list_or_raw = 0;
+        if (relay_buffer_is_relay (ptr_buffer))
+        {
+            if (!relay_api_protocol_buffer_is_list_or_raw (ptr_buffer)
+                || (strcmp (signal, "buffer_cleared") == 0))
+            {
+                return WEECHAT_RC_OK;
+            }
+            relay_list_or_raw = 1;
+        }
 
         if (strcmp (signal, "buffer_closed") == 0)
         {
@@ -240,8 +286,11 @@ relay_api_protocol_signal_buffer_cb (const void *pointer, void *data,
                                    &buffer_id);
         }
 
-        /* We get all lines and nicks when a buffer is opened, otherwise none. */
-        if (strcmp (signal, "buffer_opened") == 0)
+        /*
+         * We get all lines and nicks when a buffer is opened, otherwise none
+         * (and never any line of the relay list and raw buffers).
+         */
+        if ((strcmp (signal, "buffer_opened") == 0) && !relay_list_or_raw)
         {
             lines = LONG_MAX;
             lines_free = LONG_MAX;
@@ -442,8 +491,12 @@ relay_api_protocol_signal_input_cb (const void *pointer, void *data,
         return WEECHAT_RC_OK;
 
     ptr_buffer = (struct t_gui_buffer *)signal_data;
-    if (!ptr_buffer || relay_buffer_is_relay (ptr_buffer))
+    if (!ptr_buffer
+        || (relay_buffer_is_relay (ptr_buffer)
+            && !relay_api_protocol_buffer_is_list_or_raw (ptr_buffer)))
+    {
         return WEECHAT_RC_OK;
+    }
 
     json = relay_api_msg_buffer_to_json (
         ptr_buffer, 0, 0, RELAY_API_FILTERED_INCLUDE, 0,
