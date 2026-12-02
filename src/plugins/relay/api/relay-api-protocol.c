@@ -257,18 +257,21 @@ relay_api_protocol_signal_buffer_cb (const void *pointer, void *data,
             /*
              * When a buffer is closed, we send the buffer id
              * without body (body type and body are null).
+             *
+             * The buffer is already freed, so we can not check if it is
+             * a relay buffer: the event is sent only if the buffer id was
+             * saved in event "buffer_closing", which is not the case for
+             * ignored relay buffers.
              */
-            buffer_id = -1;
             ptr_buffer_id = weechat_hashtable_get (
                 RELAY_API_DATA(ptr_client, buffers_closing),
                 ptr_buffer);
-            if (ptr_buffer_id)
-            {
-                buffer_id = *ptr_buffer_id;
-                weechat_hashtable_remove (
-                    RELAY_API_DATA(ptr_client, buffers_closing),
-                    ptr_buffer);
-            }
+            if (!ptr_buffer_id)
+                return WEECHAT_RC_OK;
+            buffer_id = *ptr_buffer_id;
+            weechat_hashtable_remove (
+                RELAY_API_DATA(ptr_client, buffers_closing),
+                ptr_buffer);
             relay_api_msg_send_event (ptr_client, signal, buffer_id, NULL, NULL);
             return WEECHAT_RC_OK;
         }

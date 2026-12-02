@@ -19,6 +19,7 @@ extern "C"
 #include <string.h>
 #include "src/core/core-config.h"
 #include "src/core/core-config-file.h"
+#include "src/core/core-hashtable.h"
 #include "src/core/core-hook.h"
 #include "src/core/core-string.h"
 #include "src/core/core-util.h"
@@ -467,6 +468,85 @@ TEST(RelayApiProtocolWithClient, SignalBufferCbRelayBuffers)
     gui_buffer_close (ptr_remote);
     gui_buffer_close (ptr_raw);
     gui_buffer_close (ptr_list);
+}
+
+/*
+ * Test functions:
+ *   relay_api_protocol_signal_buffer_cb (buffer closing/closed)
+ */
+
+TEST(RelayApiProtocolWithClient, SignalBufferCbClosed)
+{
+    struct t_gui_buffer *ptr_buffer;
+    struct t_relay_json *json, *json_obj;
+    long long buffer_id;
+
+    /* Other buffer: events "buffer_closing" and "buffer_closed" are sent. */
+    ptr_buffer = gui_buffer_new (NULL, "test",
+                                 NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(ptr_buffer);
+    buffer_id = ptr_buffer->id;
+    free_data_sent ();
+    relay_api_protocol_signal_buffer_cb (ptr_relay_client, NULL,
+                                         "buffer_closing",
+                                         WEECHAT_HOOK_SIGNAL_POINTER,
+                                         ptr_buffer);
+    LONGS_EQUAL(1, data_sent_index);
+    json = json_body_sent[0];
+    CHECK(json);
+    WEE_CHECK_OBJ_NUM(buffer_id, json, "id");
+    gui_buffer_close (ptr_buffer);
+    free_data_sent ();
+    relay_api_protocol_signal_buffer_cb (ptr_relay_client, NULL,
+                                         "buffer_closed",
+                                         WEECHAT_HOOK_SIGNAL_POINTER,
+                                         ptr_buffer);
+    LONGS_EQUAL(1, data_sent_index);
+    LONGS_EQUAL(0, hashtable_get_integer (
+                    RELAY_API_DATA(ptr_relay_client, buffers_closing),
+                    "items_count"));
+
+    /* Relay list buffer: events "buffer_closing" and "buffer_closed" are sent. */
+    ptr_buffer = gui_buffer_new (weechat_relay_plugin, RELAY_BUFFER_NAME,
+                                 NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(ptr_buffer);
+    buffer_id = ptr_buffer->id;
+    free_data_sent ();
+    relay_api_protocol_signal_buffer_cb (ptr_relay_client, NULL,
+                                         "buffer_closing",
+                                         WEECHAT_HOOK_SIGNAL_POINTER,
+                                         ptr_buffer);
+    LONGS_EQUAL(1, data_sent_index);
+    json = json_body_sent[0];
+    CHECK(json);
+    WEE_CHECK_OBJ_NUM(buffer_id, json, "id");
+    gui_buffer_close (ptr_buffer);
+    free_data_sent ();
+    relay_api_protocol_signal_buffer_cb (ptr_relay_client, NULL,
+                                         "buffer_closed",
+                                         WEECHAT_HOOK_SIGNAL_POINTER,
+                                         ptr_buffer);
+    LONGS_EQUAL(1, data_sent_index);
+    LONGS_EQUAL(0, hashtable_get_integer (
+                    RELAY_API_DATA(ptr_relay_client, buffers_closing),
+                    "items_count"));
+
+    /* Ignored relay buffer: nothing is sent. */
+    ptr_buffer = gui_buffer_new (weechat_relay_plugin, "remote.test",
+                                 NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(ptr_buffer);
+    free_data_sent ();
+    relay_api_protocol_signal_buffer_cb (ptr_relay_client, NULL,
+                                         "buffer_closing",
+                                         WEECHAT_HOOK_SIGNAL_POINTER,
+                                         ptr_buffer);
+    LONGS_EQUAL(0, data_sent_index);
+    gui_buffer_close (ptr_buffer);
+    relay_api_protocol_signal_buffer_cb (ptr_relay_client, NULL,
+                                         "buffer_closed",
+                                         WEECHAT_HOOK_SIGNAL_POINTER,
+                                         ptr_buffer);
+    LONGS_EQUAL(0, data_sent_index);
 }
 
 /*
