@@ -2316,11 +2316,21 @@ gui_line_add_y (struct t_gui_line *line)
 
 /*
  * Clear prefix and message on a line (used on buffers with free content only).
+ *
+ * The line is removed from the coordinates of all windows, because they point
+ * to the message which is freed.
  */
 
 void
 gui_line_clear (struct t_gui_line *line)
 {
+    struct t_gui_window *ptr_win;
+
+    for (ptr_win = gui_windows; ptr_win; ptr_win = ptr_win->next_window)
+    {
+        gui_window_coords_remove_line (ptr_win, line);
+    }
+
     line->data->date = 0;
     line->data->date_usec = 0;
     if (line->data->str_time)

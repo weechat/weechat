@@ -12915,7 +12915,7 @@ WeeChat とプラグインが送信するシグナルのリスト:
 // TRANSLATION MISSING
 | weechat | [[hook_signal_buffer_line_data_changed]] buffer_line_data_changed | 4.4.0
 | Pointer: line data.
-| Line data has been updated in a buffer.
+| Line data has been updated in a buffer (the callbacks must not close the buffer, nor update or delete the line: the next callbacks receive the same pointer).
 
 // TRANSLATION MISSING
 | weechat | [[hook_signal_buffer_lines_filtered]] buffer_lines_filtered | 5.0.0

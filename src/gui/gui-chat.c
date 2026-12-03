@@ -1279,6 +1279,10 @@ gui_chat_printf_datetime_tags (struct t_gui_buffer *buffer,
 /*
  * Display a message on a line in a buffer with free content.
  *
+ * If the message is empty, the line is deleted: it is cleared if it is not
+ * the last line (signal "buffer_line_data_changed" is sent), otherwise it is
+ * freed.
+ *
  * Note: this function works only with free content buffers (not formatted
  * buffers).
  */
@@ -1288,7 +1292,9 @@ gui_chat_printf_y_datetime_tags (struct t_gui_buffer *buffer, int y,
                                  time_t date, int date_usec,
                                  const char *tags, const char *message, ...)
 {
+    struct t_gui_buffer *ptr_buffer;
     struct t_gui_line *ptr_line, *new_line, *new_line_empty;
+    struct t_gui_line_data *ptr_line_data;
     struct timeval tv_now;
     int i, last_y, num_lines_to_add;
 
@@ -1394,11 +1400,23 @@ gui_chat_printf_y_datetime_tags (struct t_gui_buffer *buffer, int y,
                 }
                 if (ptr_line && (ptr_line->data->y == y))
                 {
+                    ptr_buffer = new_line->data->buffer;
+                    ptr_line_data = ptr_line->data;
                     if (ptr_line->next_line)
+                    {
                         gui_line_clear (ptr_line);
+                        gui_buffer_ask_chat_refresh (ptr_buffer, 2);
+                        /* Signal sent last: buffer and line are not used after. */
+                        (void) gui_buffer_send_signal (
+                            ptr_buffer,
+                            "buffer_line_data_changed",
+                            WEECHAT_HOOK_SIGNAL_POINTER, ptr_line_data);
+                    }
                     else
-                        gui_line_free (new_line->data->buffer, ptr_line);
-                    gui_buffer_ask_chat_refresh (new_line->data->buffer, 2);
+                    {
+                        gui_line_free (ptr_buffer, ptr_line);
+                        gui_buffer_ask_chat_refresh (ptr_buffer, 2);
+                    }
                 }
             }
         }

@@ -12314,9 +12314,10 @@ struct t_hook *weechat_hook_signal (const char *signal,
 | Показивач: линија.
 | У бафер је додата линија.
 
+// TRANSLATION MISSING
 | weechat | [[hook_signal_buffer_line_data_changed]] buffer_line_data_changed | 4.4.0
 | Показивач: подаци линије.
-| У баферу су ажурирани подаци линије.
+| Line data has been updated in a buffer (the callbacks must not close the buffer, nor update or delete the line: the next callbacks receive the same pointer).
 
 // TRANSLATION MISSING
 | weechat | [[hook_signal_buffer_lines_filtered]] buffer_lines_filtered | 5.0.0

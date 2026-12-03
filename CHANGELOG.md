@@ -139,6 +139,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: send signal "buffer_line_data_changed" when a line is cleared in a buffer with free content, so that relay clients are notified
 - core: fix conversion of bar delimiter color to ANSI (foreground instead of background)
 - core: fix number of hidden lines in merged buffers when lines are filtered or unfiltered
 - core: display an error if directory "themes" can not be created when a theme is saved

@@ -12961,7 +12961,7 @@ Liste des signaux envoyés par WeeChat et les extensions :
 
 | weechat | [[hook_signal_buffer_line_data_changed]] buffer_line_data_changed | 4.4.0
 | Pointeur : données de la ligne.
-| Les données de la ligne ont changé dans un tampon.
+| Les données de la ligne ont changé dans un tampon (les fonctions de rappel ne doivent pas fermer le tampon, ni mettre à jour ou supprimer la ligne : les fonctions de rappel suivantes reçoivent le même pointeur).
 
 | weechat | [[hook_signal_buffer_lines_filtered]] buffer_lines_filtered | 5.0.0
 | Pointeur : tampon.

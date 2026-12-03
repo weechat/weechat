@@ -12,16 +12,52 @@
 
 extern "C"
 {
+#include <stdio.h>
 #include <string.h>
 #include "src/core/core-config.h"
 #include "src/core/core-config-file.h"
+#include "src/core/core-hook.h"
 #include "src/gui/gui-buffer.h"
 #include "src/gui/gui-chat.h"
 #include "src/gui/gui-color.h"
 #include "src/gui/gui-line.h"
 #include "src/gui/gui-window.h"
+#include "src/plugins/weechat-plugin.h"
 
 extern char *gui_chat_pipe_build_message (struct t_gui_line *line);
+}
+
+/* Signals "buffer_line_data_changed" received: count, signal, y, message. */
+int test_chat_line_signal_count = 0;
+char test_chat_line_signal[64];
+int test_chat_line_signal_y = -1;
+char test_chat_line_signal_message[256];
+
+/*
+ * Callback for signal "buffer_line_data_changed": save the line received.
+ */
+
+int
+test_chat_line_signal_cb (const void *pointer, void *data,
+                          const char *signal, const char *type_data,
+                          void *signal_data)
+{
+    struct t_gui_line_data *ptr_data;
+
+    (void) pointer;
+    (void) data;
+    (void) type_data;
+
+    ptr_data = (struct t_gui_line_data *)signal_data;
+    test_chat_line_signal_count++;
+    snprintf (test_chat_line_signal, sizeof (test_chat_line_signal),
+              "%s", signal);
+    test_chat_line_signal_y = ptr_data->y;
+    snprintf (test_chat_line_signal_message,
+              sizeof (test_chat_line_signal_message),
+              "%s", ptr_data->message);
+
+    return WEECHAT_RC_OK;
 }
 
 #define WEE_GET_WORD_INFO(__result_word_start_offset,                   \
@@ -824,6 +860,15 @@ TEST(GuiChat, PrintYDatetimeTags)
 {
     struct t_gui_buffer *buffer;
     struct t_gui_line_data *ptr_data;
+    struct t_hook *hook;
+
+    test_chat_line_signal_count = 0;
+    test_chat_line_signal[0] = '\0';
+    test_chat_line_signal_y = -1;
+    test_chat_line_signal_message[0] = '\0';
+
+    hook = hook_signal (NULL, "buffer_line_data_changed",
+                        &test_chat_line_signal_cb, NULL, NULL);
 
     buffer = gui_buffer_new (NULL, "test", NULL, NULL, NULL, NULL, NULL, NULL);
     CHECK(buffer);
@@ -959,8 +1004,14 @@ TEST(GuiChat, PrintYDatetimeTags)
     LONGS_EQUAL(0, ptr_data->prefix_length);
     STRCMP_EQUAL("this is a test on line 3", ptr_data->message);
 
-    /* Delete first line. */
+    LONGS_EQUAL(0, test_chat_line_signal_count);
+
+    /* Delete first line: signal "buffer_line_data_changed" is sent. */
     gui_chat_printf_y_datetime_tags (buffer, 0, 0, 0, NULL, "");
+    LONGS_EQUAL(1, test_chat_line_signal_count);
+    STRCMP_EQUAL("buffer_line_data_changed", test_chat_line_signal);
+    LONGS_EQUAL(0, test_chat_line_signal_y);
+    STRCMP_EQUAL("", test_chat_line_signal_message);
     ptr_data = buffer->own_lines->first_line->data;
     CHECK(ptr_data);
     POINTERS_EQUAL(buffer, ptr_data->buffer);
@@ -989,8 +1040,11 @@ TEST(GuiChat, PrintYDatetimeTags)
     gui_chat_printf_y_datetime_tags (buffer, 1, 0, 0, NULL, "");
     CHECK(buffer->own_lines->first_line);
     POINTERS_EQUAL(NULL, buffer->own_lines->first_line->next_line);
+    LONGS_EQUAL(1, test_chat_line_signal_count);
 
     gui_buffer_close (buffer);
+
+    unhook (hook);
 }
 
 /*

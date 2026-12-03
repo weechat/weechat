@@ -24,6 +24,7 @@ extern "C"
 #include "src/gui/gui-filter.h"
 #include "src/gui/gui-hotlist.h"
 #include "src/gui/gui-line.h"
+#include "src/gui/gui-window.h"
 }
 
 #define WEE_BUILD_STR_PREFIX_MSG(__result, __prefix, __message)         \
@@ -1924,7 +1925,57 @@ TEST(GuiLine, AddY)
 
 TEST(GuiLine, Clear)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *buffer;
+    struct t_gui_line *ptr_line;
+    struct t_gui_window_coords coords[2], *old_coords;
+    int old_coords_size;
+
+    buffer = gui_buffer_new_user ("test_clear", GUI_BUFFER_TYPE_FREE);
+    CHECK(buffer);
+
+    gui_chat_printf_y_datetime_tags (buffer, 0, 1700000000, 0,
+                                     "tag1,tag2", "prefix\tline 0");
+    gui_chat_printf_y_datetime_tags (buffer, 1, 1700000000, 0,
+                                     "tag1,tag2", "line 1");
+    LONGS_EQUAL(2, buffer->own_lines->lines_count);
+
+    ptr_line = buffer->own_lines->first_line;
+
+    /* the cleared line must be removed from window coordinates */
+    memset (coords, 0, sizeof (coords));
+    coords[0].line = ptr_line;
+    coords[0].data = ptr_line->data->message;
+    coords[1].line = ptr_line->next_line;
+    coords[1].data = ptr_line->next_line->data->message;
+    old_coords = gui_windows->coords;
+    old_coords_size = gui_windows->coords_size;
+    gui_windows->coords = coords;
+    gui_windows->coords_size = 2;
+
+    gui_line_clear (ptr_line);
+
+    gui_windows->coords = old_coords;
+    gui_windows->coords_size = old_coords_size;
+    POINTERS_EQUAL(NULL, coords[0].line);
+    POINTERS_EQUAL(NULL, coords[0].data);
+    POINTERS_EQUAL(ptr_line->next_line, coords[1].line);
+    POINTERS_EQUAL(ptr_line->next_line->data->message, coords[1].data);
+
+    LONGS_EQUAL(2, buffer->own_lines->lines_count);
+    POINTERS_EQUAL(ptr_line, buffer->own_lines->first_line);
+    LONGS_EQUAL(0, ptr_line->data->y);
+    LONGS_EQUAL(0, ptr_line->data->date);
+    LONGS_EQUAL(0, ptr_line->data->date_usec);
+    POINTERS_EQUAL(NULL, ptr_line->data->str_time);
+    LONGS_EQUAL(0, ptr_line->data->tags_count);
+    POINTERS_EQUAL(NULL, ptr_line->data->tags_array);
+    POINTERS_EQUAL(NULL, ptr_line->data->prefix);
+    LONGS_EQUAL(0, ptr_line->data->prefix_length);
+    LONGS_EQUAL(0, ptr_line->data->notify_level);
+    LONGS_EQUAL(0, ptr_line->data->highlight);
+    STRCMP_EQUAL("", ptr_line->data->message);
+
+    gui_buffer_close (buffer);
 }
 
 /*
