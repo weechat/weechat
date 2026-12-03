@@ -47,6 +47,9 @@ extern struct t_gui_line *relay_remote_event_search_line_by_id (struct t_gui_buf
                                                                 long long id);
 extern long long relay_remote_event_get_buffer_id (struct t_gui_buffer *buffer);
 extern void relay_remote_event_line_add (struct t_relay_remote_event *event);
+extern void relay_remote_event_line_remove (struct t_relay_remote_event *event);
+extern struct t_gui_line *relay_remote_event_search_empty_last_line (struct t_gui_buffer *buffer,
+                                                                    int y);
 extern void relay_remote_event_handle_nick (struct t_gui_buffer *buffer,
                                             struct t_relay_json *json);
 extern void relay_remote_event_handle_nick_group (struct t_gui_buffer *buffer,
@@ -996,6 +999,84 @@ TEST(RelayRemoteEventWithRemote, LineAdd)
     LONGS_EQUAL(3, buffer->own_lines->lines_count);
     STRCMP_EQUAL("line 2", buffer->own_lines->last_line->data->message);
     LONGS_EQUAL(2, buffer->own_lines->last_line->data->y);
+}
+
+/*
+ * Test functions:
+ *   relay_remote_event_line_remove
+ */
+
+TEST(RelayRemoteEventWithRemote, LineRemove)
+{
+    struct t_gui_buffer *buffer;
+
+    relay_remote_event_line_remove (NULL);
+
+    buffer = create_buffer (123, "fset.fset", ", \"type\": \"free\"");
+    CHECK(buffer);
+
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 1, \"y\": 0, \"message\": \"line 0\"}}");
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 2, \"y\": 1, \"message\": \"line 1\"}}");
+    LONGS_EQUAL(2, buffer->own_lines->lines_count);
+
+    /* Removal of an unknown line: ignored. */
+    recv ("{\"event_name\": \"buffer_line_removed\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 99, \"y\": 1, \"message\": \"line 1\"}}");
+    LONGS_EQUAL(2, buffer->own_lines->lines_count);
+
+    /* Last line removed, found by id (the "y" received is ignored). */
+    recv ("{\"event_name\": \"buffer_line_removed\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 2, \"y\": 0, \"message\": \"line 1\"}}");
+    LONGS_EQUAL(1, buffer->own_lines->lines_count);
+    POINTERS_EQUAL(NULL, relay_remote_event_search_line_by_id (buffer, 2));
+    STRCMP_EQUAL("line 0", buffer->own_lines->last_line->data->message);
+
+    /*
+     * Line after a gap: the empty lines received are not added, the empty
+     * lines y=1 and y=2 are created locally, without id.
+     */
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 3, \"y\": 1, \"message\": \"\"}}");
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 4, \"y\": 2, \"message\": \"\"}}");
+    LONGS_EQUAL(1, buffer->own_lines->lines_count);
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 5, \"y\": 3, \"message\": \"line 3\"}}");
+    LONGS_EQUAL(4, buffer->own_lines->lines_count);
+    POINTERS_EQUAL(NULL, relay_remote_event_search_empty_last_line (NULL, 0));
+    POINTERS_EQUAL(NULL, relay_remote_event_search_empty_last_line (buffer, -1));
+    POINTERS_EQUAL(NULL, relay_remote_event_search_empty_last_line (buffer, 3));
+
+    /* Unknown id, empty line at this "y" not the last one: ignored. */
+    recv ("{\"event_name\": \"buffer_line_removed\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 4, \"y\": 2, \"message\": \"\"}}");
+    LONGS_EQUAL(4, buffer->own_lines->lines_count);
+
+    /* Lines removed from the end, including the empty lines without id. */
+    recv ("{\"event_name\": \"buffer_line_removed\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 5, \"y\": 3, \"message\": \"line 3\"}}");
+    LONGS_EQUAL(3, buffer->own_lines->lines_count);
+    recv ("{\"event_name\": \"buffer_line_removed\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 4, \"y\": 2, \"message\": \"\"}}");
+    LONGS_EQUAL(2, buffer->own_lines->lines_count);
+    LONGS_EQUAL(1, buffer->own_lines->last_line->data->y);
+    recv ("{\"event_name\": \"buffer_line_removed\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 3, \"y\": 1, \"message\": \"\"}}");
+    LONGS_EQUAL(1, buffer->own_lines->lines_count);
+    STRCMP_EQUAL("line 0", buffer->own_lines->last_line->data->message);
 }
 
 /*

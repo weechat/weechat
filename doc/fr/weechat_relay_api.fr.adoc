@@ -745,14 +745,14 @@ le tampon :
   moins le nombre de lignes déjà reçues avec `displayed` à `true` (les lignes
   filtrées reçues avec `between` ne sont pas comptées).
 
-Ces nombres sont mis à jour dans tous les évènements avec un tampon (par
-exemple `buffer_lines_filtered` et `buffer_cleared`), mais pas lorsqu'une ligne
-est ajoutée ou modifiée (le client peut les mettre à jour avec les évènements
-`buffer_line_added` et `buffer_line_data_changed`, en utilisant le champ
-`displayed` de la ligne, comparé à sa valeur précédente pour une ligne
-modifiée), et pas lorsque les lignes les plus anciennes sont
-supprimées du tampon à cause de la limite de l'historique (options
-_weechat.history.max_buffer_lines_number_ et
+Ces nombres sont mis à jour dans tous les évènements avec un tampon (par exemple
+`buffer_lines_filtered` et `buffer_cleared`), mais pas lorsqu'une ligne est
+ajoutée, modifiée ou supprimée (le client peut les mettre à jour avec les
+évènements `buffer_line_added`, `buffer_line_data_changed` et
+`buffer_line_removed`, en utilisant le champ `displayed` de la ligne, comparé à
+sa valeur précédente pour une ligne modifiée), et pas lorsque les lignes les
+plus anciennes sont supprimées du tampon à cause de la limite de l'historique
+(options _weechat.history.max_buffer_lines_number_ et
 _weechat.history.max_buffer_lines_minutes_) : recevoir moins de lignes que
 demandé signifie qu'il n'y a plus de lignes dans le tampon.
 
@@ -1931,13 +1931,14 @@ Paramètres du corps :
   non filtrées ; cela ne s'applique pas aux tampons avec contenu libre, où
   toutes les lignes sont toujours envoyées car une ligne peut remplacer une
   ligne déjà reçue (utilisé seulement si `sync` vaut `true`)
-  _(WeeChat ≥ 5.0.0)_ ; l'évènement `buffer_line_data_changed` est toujours
-  envoyé, avec le champ `displayed`, pour que le client puisse ajouter ou
-  supprimer la ligne (une mise à jour d'une ligne non reçue avec `displayed` à
-  `false` peut être ignorée) ; le client peut récupérer les lignes des
-  tampons avec contenu formaté avec le même comportement avec le paramètre
-  `filtered` à `exclude` dans la ressource <<resource_buffers,buffers>> (pour
-  les tampons avec contenu libre, le paramètre `filtered` doit être `include`)
+  _(WeeChat ≥ 5.0.0)_ ; les évènements `buffer_line_data_changed` et
+  `buffer_line_removed` sont toujours envoyés ; le premier a le champ
+  `displayed`, pour que le client puisse ajouter ou supprimer la ligne (une mise
+  à jour d'une ligne non reçue avec `displayed` à `false` peut être ignorée) ;
+  le client peut récupérer les lignes des tampons avec contenu formaté avec le
+  même comportement avec le paramètre `filtered` à `exclude` dans la ressource
+  <<resource_buffers,buffers>> (pour les tampons avec contenu libre, le
+  paramètre `filtered` doit être `include`)
 * `colors` (chaîne, facultatif, par défaut : `ansi`) : comment les chaînes avec
   des couleurs sont retournées :
 ** `ansi` : retourner les codes couleur ANSI
@@ -2307,6 +2308,7 @@ Les évènements suivants sont envoyés au client, selon les options de synchron
 | `buffer_closed`                       | id tampon | null          | null
 | `buffer_line_added`                   | id tampon | `line`        | ligne de tampon
 | `buffer_line_data_changed`            | id tampon | `line`        | ligne de tampon
+| `buffer_line_removed` ^(2)^           | id tampon | `line`        | ligne de tampon
 | `input_prompt_changed`                | id tampon | `buffer`      | tampon
 | `input_text_changed`                  | id tampon | `buffer`      | tampon
 | `input_text_cursor_moved`             | id tampon | `buffer`      | tampon
@@ -2321,8 +2323,8 @@ Les évènements suivants sont envoyés au client, selon les options de synchron
 | `day_changed`                         | -1        | null          | null
 | `option_changed`                      | -1        | `option`      | option (seulement les champs `name` et `value`)
 | `option_removed`                      | -1        | `option`      | option (seulement le champ `name`)
-| `upgrade` ^(2)^                       | -1        | null          | null
-| `upgrade_ended` ^(2)^                 | -1        | null          | null
+| `upgrade` ^(3)^                       | -1        | null          | null
+| `upgrade_ended` ^(3)^                 | -1        | null          | null
 | `quit`                                | -1        | null          | null
 |===
 
@@ -2336,18 +2338,32 @@ récupérer à nouveau les lignes de ce tampon, par exemple avec le paramètre
 `filtered` à `exclude` ou `between` dans la ressource <<resource_buffers,buffers>>.
 
 [NOTE]
-^(2)^ Les évènements `upgrade` et `upgrade_ended` sont envoyés seulement si
+^(2)^ L'évènement `buffer_line_removed` _(WeeChat ≥ 5.0.0)_ est envoyé lorsque
+la dernière ligne d'un tampon avec contenu libre est supprimée (ligne supprimée
+avec un message vide) ; le corps est la ligne supprimée, donc le client doit
+supprimer la ligne avec cet `id`. Une ligne supprimée qui n'est pas la dernière
+est vidée à la place : l'évènement `buffer_line_data_changed` est envoyé, avec
+un message vide. Dans un tampon avec contenu libre, l'`id` d'une ligne est son
+`y` : si une ligne est ajoutée à nouveau à cette position avant que l'évènement
+soit envoyé, l'évènement n'est pas envoyé (la nouvelle ligne est envoyée avec
+l'évènement `buffer_line_added`).
+
+[NOTE]
+^(3)^ Les évènements `upgrade` et `upgrade_ended` sont envoyés seulement si
 le client est connecté sans chiffrement (pas de TLS), car avec TLS le client est
 déconnecté avant que la mise à jour soit faire (la mise à jour des connexions TLS
 n'est pas supportée).
 
+Les clients doivent ignorer les évènements qu'ils ne connaissent pas : de
+nouveaux évènements peuvent être ajoutés dans les versions futures.
+
 Les évènements des tampons de l'extension relay ne sont pas envoyés, sauf pour
 les tampons `relay.relay.list` et `relay.relay_raw` _(WeeChat ≥ 5.0.0)_, dont
 les évènements avec le type de corps `buffer` sont envoyés, sans les lignes ni
-les pseudos ; les évènements `buffer_cleared`, `buffer_line_added` et
-`buffer_line_data_changed` ne sont jamais envoyés pour ces tampons : ils
-affichent les données échangées avec les clients, donc envoyer leur contenu
-enverrait plus de données, dans une boucle infinie.
+les pseudos ; les évènements `buffer_cleared`, `buffer_line_added`,
+`buffer_line_data_changed` et `buffer_line_removed` ne sont jamais envoyés pour
+ces tampons : ils affichent les données échangées avec les clients, donc
+envoyer leur contenu enverrait plus de données, dans une boucle infinie.
 
 Exemple : nouveau tampon : le canal `#weechat` a été rejoint :
 

@@ -374,7 +374,8 @@ relay_api_protocol_signal_buffer_cb (const void *pointer, void *data,
             relay_json_free (json);
         }
     }
-    else if (strcmp (signal, "buffer_line_data_changed") == 0)
+    else if ((strcmp (signal, "buffer_line_data_changed") == 0)
+             || (strcmp (signal, "buffer_line_removed") == 0))
     {
         ptr_line_data = (struct t_gui_line_data *)signal_data;
         if (!ptr_line_data)
@@ -382,7 +383,14 @@ relay_api_protocol_signal_buffer_cb (const void *pointer, void *data,
 
         ptr_buffer = weechat_hdata_pointer (relay_hdata_line_data,
                                             ptr_line_data, "buffer");
-        if (!ptr_buffer || relay_buffer_is_relay (ptr_buffer))
+        if (!ptr_buffer)
+            return WEECHAT_RC_OK;
+        if ((strcmp (signal, "buffer_line_removed") == 0)
+            && relay_buffer_line_removed_ignored (ptr_buffer, ptr_line_data))
+        {
+            return WEECHAT_RC_OK;
+        }
+        if (relay_buffer_is_relay (ptr_buffer))
             return WEECHAT_RC_OK;
 
         json = relay_api_msg_line_data_to_json (

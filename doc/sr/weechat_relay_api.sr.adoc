@@ -762,12 +762,12 @@ The client can compute how many lines can still be fetched in the buffer:
 
 // TRANSLATION MISSING
 These numbers are updated in all events with a buffer (for example
-`buffer_lines_filtered` and `buffer_cleared`), but not when a line is added or
-changed (the client can update them with the events `buffer_line_added` and
-`buffer_line_data_changed`, using the field `displayed` of the line, compared
-to its previous value for a changed line), and not
-when the oldest lines are removed from the buffer because of the history limit
-(options _weechat.history.max_buffer_lines_number_ and
+`buffer_lines_filtered` and `buffer_cleared`), but not when a line is added,
+changed or removed (the client can update them with the events
+`buffer_line_added`, `buffer_line_data_changed` and `buffer_line_removed`, using
+the field `displayed` of the line, compared to its previous value for a changed
+line), and not when the oldest lines are removed from the buffer because of the
+history limit (options _weechat.history.max_buffer_lines_number_ and
 _weechat.history.max_buffer_lines_minutes_): receiving fewer lines than
 requested means that there are no more lines in the buffer.
 
@@ -1945,13 +1945,14 @@ POST /api/sync
   the event `buffer_opened` contains only lines not filtered; this does not
   apply to buffers with free content, where all lines are always sent because
   a line can replace a line already received (used only if `sync` is `true`)
-  _(WeeChat ≥ 5.0.0)_; the event `buffer_line_data_changed` is always sent,
-  with the field `displayed`, so that the client can add or remove the line
-  (an update of a line not received with `displayed` set to `false` can be
-  ignored); the client can fetch the lines of buffers with formatted content
-  with the same behavior with the parameter `filtered` set to `exclude` in
-  resource <<resource_buffers,buffers>> (for buffers with free content, the
-  parameter `filtered` must be `include`)
+  _(WeeChat ≥ 5.0.0)_; the events `buffer_line_data_changed` and
+  `buffer_line_removed` are always sent; the first one has the field
+  `displayed`, so that the client can add or remove the line (an update of a
+  line not received with `displayed` set to `false` can be ignored); the client
+  can fetch the lines of buffers with formatted content with the same behavior
+  with the parameter `filtered` set to `exclude` in resource
+  <<resource_buffers,buffers>> (for buffers with free content, the parameter
+  `filtered` must be `include`)
 * `colors` (стринг, није обавезно, подразумевано: `ansi`): како се враћају стрингови са
   кодовома боје (користи се само ако је `sync` `true`):
 ** `ansi`: враћају се ANSI кодови боје
@@ -2310,6 +2311,7 @@ When `notify_only` is `true` in <<resource_sync,sync>> resource, only the events
 | `buffer_closed`                       | buffer id | null          | null
 | `buffer_line_added`                   | buffer id | `line`        | бафер линија
 | `buffer_line_data_changed`            | buffer id | `line`        | бафер линија
+| `buffer_line_removed` ^(2)^           | buffer id | `line`        | бафер линија
 | `input_prompt_changed`                | buffer id | `buffer`      | бафер
 | `input_text_changed`                  | buffer id | `buffer`      | бафер
 | `input_text_cursor_moved`             | buffer id | `buffer`      | бафер
@@ -2328,8 +2330,8 @@ When `notify_only` is `true` in <<resource_sync,sync>> resource, only the events
 | `option_changed`                      | -1        | `option`      | option (only fields `name` and `value`)
 // TRANSLATION MISSING
 | `option_removed`                      | -1        | `option`      | option (only field `name`)
-| `upgrade` ^(2)^                       | -1        | null          | null
-| `upgrade_ended` ^(2)^                 | -1        | null          | null
+| `upgrade` ^(3)^                       | -1        | null          | null
+| `upgrade_ended` ^(3)^                 | -1        | null          | null
 | `quit`                                | -1        | null          | null
 |===
 
@@ -2343,18 +2345,34 @@ missing, so the client must fetch the lines of this buffer again, for example
 with the parameter `filtered` set to `exclude` or `between` in resource
 <<resource_buffers,buffers>>.
 
+// TRANSLATION MISSING
 [NOTE]
-^(2)^ Догађаји `upgrade` и `upgrade_ended` се шаљу само ако је клијент повезан чистим
+^(2)^ The event `buffer_line_removed` _(WeeChat ≥ 5.0.0)_ is sent when the last
+line of a buffer with free content is removed (line deleted with an empty
+message); the body is the line removed, so the client must remove the line with
+this `id`. A deleted line that is not the last one is cleared instead: the event
+`buffer_line_data_changed` is sent, with an empty message. In a buffer with free
+content, the `id` of a line is its `y`: if a line is added again at this
+position before the event is sent, the event is not sent (the new line is sent
+with the event `buffer_line_added`).
+
+[NOTE]
+^(3)^ Догађаји `upgrade` и `upgrade_ended` се шаљу само ако је клијент повезан чистим
 текстом (без TLS), јер се у случају TLS веза са клијентом најпре прекида пре
 него што се обави ажурирање (ажурирање TLS веза није подржано).
+
+// TRANSLATION MISSING
+Clients must ignore the events they do not know: new events can be added in
+future versions.
 
 // TRANSLATION MISSING
 Events of buffers that belong to the relay plugin are not sent, except for
 the buffers `relay.relay.list` and `relay.relay_raw` _(WeeChat ≥ 5.0.0)_, whose
 events with body type `buffer` are sent, without lines and nicks; the events
-`buffer_cleared`, `buffer_line_added` and `buffer_line_data_changed` are never
-sent for these buffers: they display the data exchanged with clients, so
-sending their content would send more data, in an infinite loop.
+`buffer_cleared`, `buffer_line_added`, `buffer_line_data_changed` and
+`buffer_line_removed` are never sent for these buffers: they display the data
+exchanged with clients, so sending their content would send more data, in an
+infinite loop.
 
 Пример: нови бафер: приступљено је каналу `#weechat`:
 

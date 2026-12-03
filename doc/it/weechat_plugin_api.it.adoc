@@ -13207,6 +13207,11 @@ List of signals sent by WeeChat and plugins:
 | Line data has been updated in a buffer (the callbacks must not close the buffer, nor update or delete the line: the next callbacks receive the same pointer).
 
 // TRANSLATION MISSING
+| weechat | [[hook_signal_buffer_line_removed]] buffer_line_removed | 5.0.0
+| Pointer: line data.
+| Last line removed in a buffer with free content (the line is not in the buffer any more, its data is freed after the signal); the buffer may have been closed by a previous callback: check it before use; the line data must not be updated.
+
+// TRANSLATION MISSING
 | weechat | [[hook_signal_buffer_lines_filtered]] buffer_lines_filtered | 5.0.0
 | Pointer: buffer.
 | Lines filtered or unfiltered in buffer after a change in filters (filter added, removed, enabled or disabled, filters toggled in buffer).

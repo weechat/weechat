@@ -12,6 +12,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Added
 
+- core: add signal "buffer_line_removed", sent when the last line of a buffer with free content is removed
 - core: add option weechat.look.save_config_changed_only to save only options with a value different from default ([#19](https://github.com/weechat/weechat/issues/19))
 - core: add colors "save" and "restore" to save and restore color and attributes (stack of 32 levels)
 - core: add option `-default` and masks in commands `/theme apply` and `/theme reset` to apply or reset only some options
@@ -122,6 +123,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - **breaking:** php: fix signal data sent by function hook_signal_send and received in hook_signal callback, remove argument "type_data" from hook_signal callback
 - **breaking:** relay: remove "date_printed" and "date_usec_printed" of lines in weechat protocol
 - **breaking:** relay: change type of line identifier from "int" to "lon" in weechat protocol
+- relay/api: send event "buffer_line_removed" to clients when the last line of a buffer with free content is removed, remove the line on remotes
 - relay/api: send events of buffers "relay.relay.list" and "relay.relay_raw" to clients, without their lines
 - relay/api: send event "buffer_lines_filtered" to clients when lines are filtered or unfiltered in a buffer
 - relay/api: send event "day_changed" to clients
@@ -134,6 +136,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - relay/api: add field "first_line_not_read" in buffers
 - **breaking:** relay/api: remove field "date_printed" in lines
 - **breaking:** relay/api: bump API version to 0.7.0
+- relay/weechat: send message "_buffer_line_removed" to clients when the last line of a buffer with free content is removed
 - relay/weechat: add field "notify" in message "_buffer_opened", send message "_buffer_notify_changed" to clients ([#593](https://github.com/weechat/weechat/issues/593))
 - **breaking:** xfer: check value of option xfer.network.port_range when it is set (ports between 1 and 65535), ignore an invalid value read from the configuration file; an invalid range could bind an unexpected port or loop forever
 

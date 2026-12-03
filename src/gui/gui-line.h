@@ -104,7 +104,10 @@ extern void gui_line_compute_buffer_max_length (struct t_gui_buffer *buffer,
 extern void gui_line_compute_prefix_max_length (struct t_gui_lines *lines);
 extern void gui_line_mixed_free_buffer (struct t_gui_buffer *buffer);
 extern void gui_line_mixed_free_all (struct t_gui_buffer *buffer);
+extern void gui_line_data_free (struct t_gui_line_data *line_data);
 extern void gui_line_free_data (struct t_gui_line *line);
+extern struct t_gui_line_data *gui_line_remove (struct t_gui_buffer *buffer,
+                                                struct t_gui_line *line);
 extern void gui_line_free (struct t_gui_buffer *buffer,
                            struct t_gui_line *line);
 extern void gui_line_free_all (struct t_gui_buffer *buffer);

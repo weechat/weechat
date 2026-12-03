@@ -28,6 +28,8 @@ extern "C"
 #include "src/core/core-string.h"
 #include "src/core/hook/hook-timer.h"
 #include "src/gui/gui-buffer.h"
+#include "src/gui/gui-chat.h"
+#include "src/gui/gui-line.h"
 #include "src/gui/gui-nicklist.h"
 #include "src/plugins/weechat-plugin.h"
 #include "src/plugins/relay/relay.h"
@@ -1369,6 +1371,106 @@ TEST(RelayWeechatProtocolWithClient, CbQuit)
     /* Commands are ignored once client is disconnected. */
     recv (client, "ping");
     LONGS_EQUAL(0, test_msgs_count);
+}
+
+/*
+ * Test functions:
+ *   relay_weechat_protocol_signal_buffer_cb (signals "buffer_line_*")
+ */
+
+TEST(RelayWeechatProtocolWithClient, SignalBufferCbLines)
+{
+    struct t_gui_buffer *buffer;
+    struct t_gui_line_data *ptr_line_data;
+
+    buffer = gui_buffer_new_user ("test_lines", GUI_BUFFER_TYPE_FREE);
+    CHECK(buffer);
+    gui_chat_printf_y_datetime_tags (buffer, 0, 1700000000, 123456,
+                                     "tag1", "line 0");
+    gui_chat_printf_y_datetime_tags (buffer, 1, 1700000000, 123456,
+                                     "tag1", "line 1");
+
+    /* Client not synchronized: nothing sent. */
+    free_msgs ();
+    relay_weechat_protocol_signal_buffer_cb (
+        client, NULL, "buffer_line_removed", WEECHAT_HOOK_SIGNAL_POINTER,
+        buffer->own_lines->last_line->data);
+    LONGS_EQUAL(0, test_msgs_count);
+
+    recv (client, "sync * buffer");
+
+    /* Line added. */
+    free_msgs ();
+    relay_weechat_protocol_signal_buffer_cb (
+        client, NULL, "buffer_line_added", WEECHAT_HOOK_SIGNAL_POINTER,
+        buffer->own_lines->last_line);
+    LONGS_EQUAL(1, test_msgs_count);
+    STRCMP_EQUAL("(_buffer_line_added) "
+                 "hda:line_data[buffer:ptr,id:lon,date:tim,date_usec:int,"
+                 "displayed:chr,notify_level:chr,highlight:chr,tags_array:arr,"
+                 "prefix:str,message:str]"
+                 "{0x?|buffer=0x?,id=1,date=1700000000,date_usec=123456,"
+                 "displayed=1,notify_level=0,highlight=0,"
+                 "tags_array=str[\"tag1\"],prefix=null,message=\"line 1\"}",
+                 msg (0, 1).c_str ());
+
+    /* Line data changed. */
+    free_msgs ();
+    relay_weechat_protocol_signal_buffer_cb (
+        client, NULL, "buffer_line_data_changed", WEECHAT_HOOK_SIGNAL_POINTER,
+        buffer->own_lines->first_line->data);
+    LONGS_EQUAL(1, test_msgs_count);
+    STRCMP_EQUAL("(_buffer_line_data_changed) "
+                 "hda:line_data[buffer:ptr,id:lon,date:tim,date_usec:int,"
+                 "displayed:chr,notify_level:chr,highlight:chr,tags_array:arr,"
+                 "prefix:str,message:str]"
+                 "{0x?|buffer=0x?,id=0,date=1700000000,date_usec=123456,"
+                 "displayed=1,notify_level=0,highlight=0,"
+                 "tags_array=str[\"tag1\"],prefix=null,message=\"line 0\"}",
+                 msg (0, 1).c_str ());
+
+    /* Line removed. */
+    ptr_line_data = gui_line_remove (buffer, buffer->own_lines->last_line);
+    CHECK(ptr_line_data);
+    free_msgs ();
+    relay_weechat_protocol_signal_buffer_cb (
+        client, NULL, "buffer_line_removed", WEECHAT_HOOK_SIGNAL_POINTER,
+        ptr_line_data);
+    LONGS_EQUAL(1, test_msgs_count);
+    STRCMP_EQUAL("(_buffer_line_removed) "
+                 "hda:line_data[buffer:ptr,id:lon,date:tim,date_usec:int,"
+                 "displayed:chr,notify_level:chr,highlight:chr,tags_array:arr,"
+                 "prefix:str,message:str]"
+                 "{0x?|buffer=0x?,id=1,date=1700000000,date_usec=123456,"
+                 "displayed=1,notify_level=0,highlight=0,"
+                 "tags_array=str[\"tag1\"],prefix=null,message=\"line 1\"}",
+                 msg (0, 1).c_str ());
+    gui_line_data_free (ptr_line_data);
+
+    /* Line removed, then added again by a previous callback: nothing sent. */
+    gui_chat_printf_y (buffer, 1, "line 1");
+    ptr_line_data = gui_line_remove (buffer, buffer->own_lines->last_line);
+    CHECK(ptr_line_data);
+    gui_chat_printf_y (buffer, 1, "replaced");
+    free_msgs ();
+    relay_weechat_protocol_signal_buffer_cb (
+        client, NULL, "buffer_line_removed", WEECHAT_HOOK_SIGNAL_POINTER,
+        ptr_line_data);
+    LONGS_EQUAL(0, test_msgs_count);
+    gui_line_data_free (ptr_line_data);
+
+    /* Line removed, buffer closed by a previous callback: nothing sent. */
+    ptr_line_data = gui_line_remove (buffer, buffer->own_lines->last_line);
+    CHECK(ptr_line_data);
+    gui_buffer_close (buffer);
+    free_msgs ();
+    relay_weechat_protocol_signal_buffer_cb (
+        client, NULL, "buffer_line_removed", WEECHAT_HOOK_SIGNAL_POINTER,
+        ptr_line_data);
+    LONGS_EQUAL(0, test_msgs_count);
+    gui_line_data_free (ptr_line_data);
+
+    free_msgs ();
 }
 
 /*

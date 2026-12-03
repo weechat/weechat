@@ -12,6 +12,7 @@
 
 extern "C"
 {
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <sys/time.h>
@@ -913,12 +914,29 @@ TEST(GuiLine, AddToList)
 
 /*
  * Test functions:
+ *   gui_line_data_free
  *   gui_line_free_data
  */
 
 TEST(GuiLine, FreeData)
 {
-    /* TODO: write tests */
+    struct t_gui_line *line;
+
+    gui_line_data_free (NULL);
+
+    line = gui_line_new (gui_buffers, -1, 0, 0, "tag1,tag2",
+                         "prefix", "message", -1, NULL);
+    CHECK(line);
+    CHECK(line->data);
+    gui_line_data_free (line->data);
+    free (line);
+
+    line = gui_line_new (gui_buffers, -1, 0, 0, "tag1,tag2",
+                         "prefix", "message", -1, NULL);
+    CHECK(line);
+    gui_line_free_data (line);
+    POINTERS_EQUAL(NULL, line->data);
+    free (line);
 }
 
 /*
@@ -963,12 +981,56 @@ TEST(GuiLine, MixedFreeAll)
 
 /*
  * Test functions:
+ *   gui_line_remove
  *   gui_line_free
  */
 
 TEST(GuiLine, Free)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *buffer1, *buffer2;
+    struct t_gui_line *ptr_line;
+    struct t_gui_line_data *ptr_line_data;
+
+    POINTERS_EQUAL(NULL, gui_line_remove (NULL, NULL));
+    POINTERS_EQUAL(NULL, gui_line_remove (gui_buffers, NULL));
+    gui_line_free (NULL, NULL);
+    gui_line_free (gui_buffers, NULL);
+
+    buffer1 = gui_buffer_new_user ("test_free_1", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer1);
+    buffer2 = gui_buffer_new_user ("test_free_2", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer2);
+    gui_chat_printf (buffer1, "line 1");
+    gui_chat_printf (buffer1, "line 2");
+    gui_chat_printf (buffer1, "line 3");
+    gui_chat_printf (buffer2, "line 4");
+    gui_buffer_merge (buffer2, buffer1);
+    LONGS_EQUAL(3, buffer1->own_lines->lines_count);
+    LONGS_EQUAL(4, buffer1->mixed_lines->lines_count);
+
+    /* Remove last line: data is not freed. */
+    ptr_line = buffer1->own_lines->last_line;
+    ptr_line_data = gui_line_remove (buffer1, ptr_line);
+    CHECK(ptr_line_data);
+    STRCMP_EQUAL("line 3", ptr_line_data->message);
+    LONGS_EQUAL(2, buffer1->own_lines->lines_count);
+    LONGS_EQUAL(3, buffer1->mixed_lines->lines_count);
+    STRCMP_EQUAL("line 2", buffer1->own_lines->last_line->data->message);
+    for (ptr_line = buffer1->mixed_lines->first_line; ptr_line;
+         ptr_line = ptr_line->next_line)
+    {
+        CHECK(ptr_line->data != ptr_line_data);
+    }
+    gui_line_data_free (ptr_line_data);
+
+    /* Free first line. */
+    gui_line_free (buffer1, buffer1->own_lines->first_line);
+    LONGS_EQUAL(1, buffer1->own_lines->lines_count);
+    LONGS_EQUAL(2, buffer1->mixed_lines->lines_count);
+    STRCMP_EQUAL("line 2", buffer1->own_lines->first_line->data->message);
+
+    gui_buffer_close (buffer2);
+    gui_buffer_close (buffer1);
 }
 
 /*

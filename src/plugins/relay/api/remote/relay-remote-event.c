@@ -445,6 +445,96 @@ relay_remote_event_line_update (struct t_relay_remote_event *event)
 }
 
 /*
+ * Search the last line of a buffer with free content if it is an empty line
+ * at position "y" without tags: it is a line added to fill a gap, which has no
+ * id on the remote (an empty line received is never added, the empty lines
+ * before a line are created locally).
+ *
+ * Return pointer to line found, NULL if not found.
+ */
+
+struct t_gui_line *
+relay_remote_event_search_empty_last_line (struct t_gui_buffer *buffer, int y)
+{
+    struct t_gui_lines *ptr_lines;
+    struct t_gui_line *ptr_line;
+    struct t_gui_line_data *ptr_line_data;
+    const char *ptr_message;
+
+    if (!buffer || (y < 0))
+        return NULL;
+
+    ptr_lines = weechat_hdata_pointer (relay_hdata_buffer, buffer, "own_lines");
+    if (!ptr_lines)
+        return NULL;
+
+    ptr_line = weechat_hdata_pointer (relay_hdata_lines, ptr_lines, "last_line");
+    if (!ptr_line)
+        return NULL;
+
+    ptr_line_data = weechat_hdata_pointer (relay_hdata_line, ptr_line, "data");
+    if (!ptr_line_data)
+        return NULL;
+
+    if (weechat_hdata_integer (relay_hdata_line_data, ptr_line_data, "y") != y)
+        return NULL;
+    if (weechat_hdata_integer (relay_hdata_line_data, ptr_line_data,
+                               "tags_count") > 0)
+        return NULL;
+    ptr_message = weechat_hdata_string (relay_hdata_line_data, ptr_line_data,
+                                        "message");
+    if (ptr_message && ptr_message[0])
+        return NULL;
+
+    return ptr_line;
+}
+
+/*
+ * Remove a line in a buffer with free content.
+ *
+ * The line is searched by its id, and the "y" of the line found is used
+ * (the field "y" received is ignored); if the id is not found, the "y"
+ * received is used only if the last line is an empty line without tags at
+ * this position (empty line created locally to fill a gap).
+ */
+
+void
+relay_remote_event_line_remove (struct t_relay_remote_event *event)
+{
+    struct t_relay_json *json_obj;
+    long long json_number;
+    struct t_gui_line *ptr_line;
+    struct t_gui_line_data *ptr_line_data;
+    long long id;
+    int y;
+
+    if (!event || !event->buffer)
+        return;
+
+    JSON_GET_NUM(event->json, id, -1);
+
+    ptr_line = relay_remote_event_search_line_by_id (event->buffer, id);
+    if (!ptr_line)
+    {
+        JSON_GET_NUM(event->json, y, -1);
+        ptr_line = relay_remote_event_search_empty_last_line (event->buffer, y);
+        if (!ptr_line)
+            return;
+    }
+
+    ptr_line_data = weechat_hdata_pointer (relay_hdata_line, ptr_line, "data");
+    if (!ptr_line_data)
+        return;
+
+    y = weechat_hdata_integer (relay_hdata_line_data, ptr_line_data, "y");
+    if (y < 0)
+        return;
+
+    /* An empty message deletes the line. */
+    weechat_printf_y (event->buffer, y, "%s", "");
+}
+
+/*
  * Callback for a line event.
  */
 
@@ -455,6 +545,8 @@ RELAY_REMOTE_EVENT_CALLBACK(line)
 
     if (weechat_strcmp (event->name, "buffer_line_data_changed") == 0)
         relay_remote_event_line_update (event);
+    else if (weechat_strcmp (event->name, "buffer_line_removed") == 0)
+        relay_remote_event_line_remove (event);
     else
         relay_remote_event_line_add (event);
 

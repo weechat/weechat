@@ -1281,7 +1281,8 @@ gui_chat_printf_datetime_tags (struct t_gui_buffer *buffer,
  *
  * If the message is empty, the line is deleted: it is cleared if it is not
  * the last line (signal "buffer_line_data_changed" is sent), otherwise it is
- * freed.
+ * removed from the buffer and signal "buffer_line_removed" is sent with the
+ * line data, which is freed after the signal.
  *
  * Note: this function works only with free content buffers (not formatted
  * buffers).
@@ -1414,8 +1415,18 @@ gui_chat_printf_y_datetime_tags (struct t_gui_buffer *buffer, int y,
                     }
                     else
                     {
-                        gui_line_free (ptr_buffer, ptr_line);
+                        /*
+                         * The line is removed from the buffer before the
+                         * signal, so that the callbacks can not change it,
+                         * and its data is freed after all callbacks.
+                         */
+                        ptr_line_data = gui_line_remove (ptr_buffer, ptr_line);
                         gui_buffer_ask_chat_refresh (ptr_buffer, 2);
+                        (void) gui_buffer_send_signal (
+                            ptr_buffer,
+                            "buffer_line_removed",
+                            WEECHAT_HOOK_SIGNAL_POINTER, ptr_line_data);
+                        gui_line_data_free (ptr_line_data);
                     }
                 }
             }

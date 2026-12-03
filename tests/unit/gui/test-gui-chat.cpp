@@ -27,14 +27,25 @@ extern "C"
 extern char *gui_chat_pipe_build_message (struct t_gui_line *line);
 }
 
-/* Signals "buffer_line_data_changed" received: count, signal, y, message. */
+/* Signals "buffer_line_*" received: count, last signal, y and message. */
 int test_chat_line_signal_count = 0;
 char test_chat_line_signal[64];
 int test_chat_line_signal_y = -1;
 char test_chat_line_signal_message[256];
 
 /*
- * Callback for signal "buffer_line_data_changed": save the line received.
+ * Action done by the callback on the buffer of the line:
+ *   0: nothing
+ *   1: delete the line again
+ *   2: replace the line by another message
+ *   3: close the buffer
+ *   4: add a line after the line
+ */
+int test_chat_line_signal_action = 0;
+
+/*
+ * Callback for signals "buffer_line_data_changed" and "buffer_line_removed":
+ * save the line received, then do an action on the buffer, if set.
  */
 
 int
@@ -56,6 +67,22 @@ test_chat_line_signal_cb (const void *pointer, void *data,
     snprintf (test_chat_line_signal_message,
               sizeof (test_chat_line_signal_message),
               "%s", ptr_data->message);
+
+    switch (test_chat_line_signal_action)
+    {
+        case 1:
+            gui_chat_printf_y (ptr_data->buffer, ptr_data->y, "");
+            break;
+        case 2:
+            gui_chat_printf_y (ptr_data->buffer, ptr_data->y, "replaced");
+            break;
+        case 3:
+            gui_buffer_close (ptr_data->buffer);
+            break;
+        case 4:
+            gui_chat_printf_y (ptr_data->buffer, ptr_data->y + 1, "after");
+            break;
+    }
 
     return WEECHAT_RC_OK;
 }
@@ -851,6 +878,32 @@ TEST(GuiChat, PrintDatetimeTags)
     STRCMP_EQUAL("this is a test", ptr_data->message);
 }
 
+/* Message of line received by the second callback. */
+char test_chat_line_signal_message2[256];
+
+/*
+ * Second callback for signals "buffer_line_data_changed" and
+ * "buffer_line_removed", called after the first one: save the message of line
+ * (the line data must still be valid).
+ */
+
+int
+test_chat_line_signal2_cb (const void *pointer, void *data,
+                           const char *signal, const char *type_data,
+                           void *signal_data)
+{
+    (void) pointer;
+    (void) data;
+    (void) signal;
+    (void) type_data;
+
+    snprintf (test_chat_line_signal_message2,
+              sizeof (test_chat_line_signal_message2),
+              "%s", ((struct t_gui_line_data *)signal_data)->message);
+
+    return WEECHAT_RC_OK;
+}
+
 /*
  * Test functions:
  *   gui_chat_printf_y_datetime_tags
@@ -860,14 +913,15 @@ TEST(GuiChat, PrintYDatetimeTags)
 {
     struct t_gui_buffer *buffer;
     struct t_gui_line_data *ptr_data;
-    struct t_hook *hook;
+    struct t_hook *hook, *hook2;
 
     test_chat_line_signal_count = 0;
     test_chat_line_signal[0] = '\0';
     test_chat_line_signal_y = -1;
     test_chat_line_signal_message[0] = '\0';
+    test_chat_line_signal_action = 0;
 
-    hook = hook_signal (NULL, "buffer_line_data_changed",
+    hook = hook_signal (NULL, "buffer_line_data_changed;buffer_line_removed",
                         &test_chat_line_signal_cb, NULL, NULL);
 
     buffer = gui_buffer_new (NULL, "test", NULL, NULL, NULL, NULL, NULL, NULL);
@@ -1030,20 +1084,87 @@ TEST(GuiChat, PrintYDatetimeTags)
     LONGS_EQUAL(0, ptr_data->prefix_length);
     STRCMP_EQUAL("", ptr_data->message);
 
-    /* Delete third line. */
+    /* Delete third line (last line): signal "buffer_line_removed" is sent. */
     gui_chat_printf_y_datetime_tags (buffer, 2, 0, 0, NULL, "");
     CHECK(buffer->own_lines->first_line);
     CHECK(buffer->own_lines->first_line->next_line);
     POINTERS_EQUAL(NULL, buffer->own_lines->first_line->next_line->next_line);
+    LONGS_EQUAL(2, test_chat_line_signal_count);
+    STRCMP_EQUAL("buffer_line_removed", test_chat_line_signal);
+    LONGS_EQUAL(2, test_chat_line_signal_y);
+    STRCMP_EQUAL("this is a test on line 3", test_chat_line_signal_message);
 
-    /* Delete second line. */
+    /* Delete second line (last line): signal "buffer_line_removed" is sent. */
     gui_chat_printf_y_datetime_tags (buffer, 1, 0, 0, NULL, "");
     CHECK(buffer->own_lines->first_line);
     POINTERS_EQUAL(NULL, buffer->own_lines->first_line->next_line);
+    LONGS_EQUAL(3, test_chat_line_signal_count);
+    STRCMP_EQUAL("buffer_line_removed", test_chat_line_signal);
+    LONGS_EQUAL(1, test_chat_line_signal_y);
+    STRCMP_EQUAL("", test_chat_line_signal_message);
+
+    /* Delete a line after the last line: nothing is done. */
+    gui_chat_printf_y_datetime_tags (buffer, 5, 0, 0, NULL, "");
+    POINTERS_EQUAL(NULL, buffer->own_lines->first_line->next_line);
+    LONGS_EQUAL(3, test_chat_line_signal_count);
+
+    /*
+     * Callback deleting the line again: the line is already removed from the
+     * buffer, nothing is done.
+     */
+    gui_chat_printf_y (buffer, 1, "line 1");
+    test_chat_line_signal_count = 0;
+    test_chat_line_signal_action = 1;
+    gui_chat_printf_y (buffer, 1, "");
     LONGS_EQUAL(1, test_chat_line_signal_count);
+    LONGS_EQUAL(1, buffer->own_lines->lines_count);
+    LONGS_EQUAL(0, buffer->own_lines->last_line->data->y);
 
-    gui_buffer_close (buffer);
+    /*
+     * Callback replacing the line: new line is kept, and the line data
+     * received by the next callback is still valid.
+     */
+    hook2 = hook_signal (NULL, "buffer_line_removed",
+                         &test_chat_line_signal2_cb, NULL, NULL);
+    test_chat_line_signal_message2[0] = '\0';
+    gui_chat_printf_y (buffer, 1, "line 1");
+    test_chat_line_signal_count = 0;
+    test_chat_line_signal_action = 2;
+    gui_chat_printf_y (buffer, 1, "");
+    LONGS_EQUAL(1, test_chat_line_signal_count);
+    STRCMP_EQUAL("line 1", test_chat_line_signal_message2);
+    LONGS_EQUAL(2, buffer->own_lines->lines_count);
+    LONGS_EQUAL(1, buffer->own_lines->last_line->data->y);
+    STRCMP_EQUAL("replaced", buffer->own_lines->last_line->data->message);
+    unhook (hook2);
 
+    /*
+     * Callback adding a line after the line: the line is removed, then an
+     * empty line and the new line are added.
+     */
+    test_chat_line_signal_count = 0;
+    test_chat_line_signal_action = 4;
+    gui_chat_printf_y (buffer, 1, "");
+    LONGS_EQUAL(1, test_chat_line_signal_count);
+    STRCMP_EQUAL("replaced", test_chat_line_signal_message);
+    LONGS_EQUAL(3, buffer->own_lines->lines_count);
+    LONGS_EQUAL(1, buffer->own_lines->last_line->prev_line->data->y);
+    STRCMP_EQUAL("", buffer->own_lines->last_line->prev_line->data->message);
+    LONGS_EQUAL(2, buffer->own_lines->last_line->data->y);
+    STRCMP_EQUAL("after", buffer->own_lines->last_line->data->message);
+    test_chat_line_signal_action = 0;
+    gui_chat_printf_y (buffer, 2, "");
+    gui_chat_printf_y (buffer, 1, "");
+    gui_chat_printf_y (buffer, 1, "line 1");
+
+    /* Callback closing the buffer when the last line is removed. */
+    test_chat_line_signal_count = 0;
+    test_chat_line_signal_action = 3;
+    gui_chat_printf_y (buffer, 1, "");
+    LONGS_EQUAL(1, test_chat_line_signal_count);
+    CHECK(!gui_buffer_valid (buffer));
+
+    test_chat_line_signal_action = 0;
     unhook (hook);
 }
 

@@ -40,6 +40,47 @@ relay_buffer_is_relay (struct t_gui_buffer *buffer)
 }
 
 /*
+ * Check if a line removed from a buffer with free content (signal
+ * "buffer_line_removed") must be ignored by relay: if the buffer has been
+ * closed by a previous callback of the signal, or if a callback has added
+ * a line again at the same position "y" (the line id is "y" in a buffer with
+ * free content, so the new line already sent has the same id).
+ *
+ * Return:
+ *   1: line removed must be ignored
+ *   0: line removed must be sent to clients
+ */
+
+int
+relay_buffer_line_removed_ignored (struct t_gui_buffer *buffer,
+                                   struct t_gui_line_data *line_data)
+{
+    struct t_gui_lines *ptr_lines;
+    struct t_gui_line *ptr_line;
+    struct t_gui_line_data *ptr_line_data;
+
+    if (!buffer || !line_data)
+        return 1;
+
+    if (!weechat_hdata_check_pointer (relay_hdata_buffer, NULL, buffer))
+        return 1;
+
+    ptr_lines = weechat_hdata_pointer (relay_hdata_buffer, buffer, "own_lines");
+    if (!ptr_lines)
+        return 0;
+    ptr_line = weechat_hdata_pointer (relay_hdata_lines, ptr_lines, "last_line");
+    if (!ptr_line)
+        return 0;
+    ptr_line_data = weechat_hdata_pointer (relay_hdata_line, ptr_line, "data");
+    if (!ptr_line_data)
+        return 0;
+
+    return (weechat_hdata_integer (relay_hdata_line_data, ptr_line_data, "y")
+            >= weechat_hdata_integer (relay_hdata_line_data, line_data, "y")) ?
+        1 : 0;
+}
+
+/*
  * Update a client in buffer and updates hotlist for relay buffer.
  */
 

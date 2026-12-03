@@ -1530,6 +1530,9 @@ Les identifiants réservés par WeeChat :
 | _buffer_line_data_changed | buffer | hdata : line
 | Ligne changée dans le tampon. | Modifier la ligne affichée dans le tampon.
 
+| _buffer_line_removed | buffer | hdata : line
+| Dernière ligne supprimée dans un tampon avec contenu libre. | Supprimer la ligne du tampon.
+
 | _nicklist | nicklist | hdata : nicklist_item
 | Liste de pseudos pour un tampon. | Remplacer la liste de pseudos.
 
@@ -2223,6 +2226,58 @@ hda:
         ]
         prefix: 'F06@F@00142FlashCode'
         message: 'hello!'
+----
+
+[[message_buffer_line_removed]]
+==== _buffer_line_removed
+
+_WeeChat ≥ 5.0.0._
+
+Ce message est envoyé au client lorsque le signal "buffer_line_removed" est
+envoyé par WeeChat : la dernière ligne d'un tampon avec contenu libre a été
+supprimée (une ligne qui n'est pas la dernière est vidée à la place, avec le
+message <<message_buffer_line_data_changed,_buffer_line_data_changed>>).
+
+Données envoyées dans le hdata : mêmes données que pour
+<<message_buffer_line_added,_buffer_line_added>>, pour la ligne supprimée.
+
+Dans un tampon avec contenu libre, le client doit identifier la ligne avec son
+`id`, qui est son `y`, et non avec son pointeur, qui change lorsqu'une ligne est
+remplacée : si une ligne est ajoutée à nouveau à cette position avant que le
+message soit envoyé, le message n'est pas envoyé (la nouvelle ligne est envoyée
+avec le message <<message_buffer_line_added,_buffer_line_added>>).
+
+Exemple : la dernière ligne du tampon _script.scripts_ a été supprimée :
+
+[source,python]
+----
+id: '_buffer_line_removed'
+hda:
+    keys: {
+        'buffer': 'ptr',
+        'id': 'lon',
+        'date': 'tim',
+        'date_usec': 'int',
+        'displayed': 'chr',
+        'notify_level': 'chr',
+        'highlight': 'chr',
+        'tags_array': 'arr',
+        'prefix': 'str',
+        'message': 'str',
+    }
+    path: ['line_data']
+    item 1:
+        __path: ['0x4a49600']
+        buffer: '0x4a715d0'
+        id: 12
+        date: 1362728993
+        date_usec: 902765
+        displayed: 1
+        notify_level: 0
+        highlight: 0
+        tags_array: []
+        prefix: ''
+        message: 'last line'
 ----
 
 [[message_buffer_closing]]

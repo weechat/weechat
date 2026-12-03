@@ -424,6 +424,14 @@ TEST(RelayApiProtocolWithClient, SignalBufferCbRelayBuffers)
                                          ptr_raw->own_lines->last_line->data);
     LONGS_EQUAL(0, data_sent_index);
 
+    /* Line removed in relay raw buffer: nothing is sent. */
+    free_data_sent ();
+    relay_api_protocol_signal_buffer_cb (ptr_relay_client, NULL,
+                                         "buffer_line_removed",
+                                         WEECHAT_HOOK_SIGNAL_POINTER,
+                                         ptr_raw->own_lines->last_line->data);
+    LONGS_EQUAL(0, data_sent_index);
+
     /* Input changed in relay list buffer: buffer info is sent. */
     free_data_sent ();
     relay_api_protocol_signal_input_cb (ptr_relay_client, NULL,
@@ -2185,6 +2193,164 @@ TEST(RelayApiProtocolWithClient, SignalBufferCbFilteredLines)
     free_data_sent ();
     gui_buffer_close (buffer);
     gui_filter_free (ptr_filter);
+}
+
+/*
+ * Callback for signal "buffer_line_removed": close the buffer of the line.
+ */
+
+int
+test_relay_api_protocol_close_buffer_cb (const void *pointer, void *data,
+                                         const char *signal,
+                                         const char *type_data,
+                                         void *signal_data)
+{
+    /* make C++ compiler happy */
+    (void) pointer;
+    (void) data;
+    (void) signal;
+    (void) type_data;
+
+    gui_buffer_close (((struct t_gui_line_data *)signal_data)->buffer);
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Callback for signal "buffer_line_removed": print another line at the same
+ * position.
+ */
+
+int
+test_relay_api_protocol_replace_line_cb (const void *pointer, void *data,
+                                         const char *signal,
+                                         const char *type_data,
+                                         void *signal_data)
+{
+    struct t_gui_line_data *ptr_line_data;
+
+    /* make C++ compiler happy */
+    (void) pointer;
+    (void) data;
+    (void) signal;
+    (void) type_data;
+
+    ptr_line_data = (struct t_gui_line_data *)signal_data;
+    gui_chat_printf_y (ptr_line_data->buffer, ptr_line_data->y, "replaced");
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   relay_api_protocol_signal_buffer_cb (signal "buffer_line_removed")
+ */
+
+TEST(RelayApiProtocolWithClient, SignalBufferCbLineRemoved)
+{
+    struct t_gui_buffer *buffer;
+    struct t_relay_json *json, *json_body, *json_obj;
+    struct t_hook *hook;
+
+    test_client_recv_http_raw (
+        "GET /api HTTP/1.1\r\n"
+        "Authorization: Basic cGxhaW46c2VjcmV0\r\n"
+        "Sec-WebSocket-Version: 13\r\n"
+        "Sec-WebSocket-Key: dbKbsCX3CxFBmQo09ah1OQ==\r\n"
+        "Connection: Upgrade\r\n"
+        "Upgrade: websocket\r\n"
+        "Host: 127.0.0.1:9000\r\n"
+        "\r\n");
+    STRNCMP_EQUAL("HTTP/1.1 101 Switching Protocols\r\n", data_sent[0],
+                  strlen ("HTTP/1.1 101 Switching Protocols\r\n"));
+
+    test_client_recv_text ("{\"request\": \"POST /api/sync\"}");
+    WEE_CHECK_TEXT(204, "No Content", "POST /api/sync", "null", "null");
+
+    buffer = gui_buffer_new_user ("test", GUI_BUFFER_TYPE_FREE);
+    CHECK(buffer);
+    gui_chat_printf_y (buffer, 0, "line 0");
+    gui_chat_printf_y (buffer, 1, "line 1");
+
+    /* Line in the middle deleted: line is cleared. */
+    free_data_sent ();
+    gui_chat_printf_y (buffer, 0, "");
+    CHECK(data_sent[0]);
+    POINTERS_EQUAL(NULL, data_sent[1]);
+    json = relay_json_parse (data_sent[0]);
+    CHECK(json);
+    WEE_CHECK_OBJ_STR("buffer_line_data_changed", json, "event_name");
+    WEE_CHECK_OBJ_STR("line", json, "body_type");
+    json_body = relay_json_object_get (json, "body");
+    WEE_CHECK_OBJ_NUM(0, json_body, "y");
+    WEE_CHECK_OBJ_STR("", json_body, "message");
+    relay_json_free (json);
+
+    /* Last line deleted: line is removed. */
+    free_data_sent ();
+    gui_chat_printf_y (buffer, 1, "");
+    CHECK(data_sent[0]);
+    POINTERS_EQUAL(NULL, data_sent[1]);
+    json = relay_json_parse (data_sent[0]);
+    CHECK(json);
+    WEE_CHECK_OBJ_STR("buffer_line_removed", json, "event_name");
+    WEE_CHECK_OBJ_NUM(buffer->id, json, "buffer_id");
+    WEE_CHECK_OBJ_STR("line", json, "body_type");
+    json_body = relay_json_object_get (json, "body");
+    WEE_CHECK_OBJ_NUM(1, json_body, "y");
+    WEE_CHECK_OBJ_STR("line 1", json_body, "message");
+    relay_json_free (json);
+    LONGS_EQUAL(1, buffer->own_lines->lines_count);
+
+    /*
+     * Line replaced by a callback before relay: only the new line is sent
+     * (with the same id).
+     */
+    hook = hook_signal (NULL, "2000|buffer_line_removed",
+                        &test_relay_api_protocol_replace_line_cb, NULL, NULL);
+    gui_chat_printf_y (buffer, 1, "line 1");
+    free_data_sent ();
+    gui_chat_printf_y (buffer, 1, "");
+    CHECK(data_sent[0]);
+    POINTERS_EQUAL(NULL, data_sent[1]);
+    json = relay_json_parse (data_sent[0]);
+    CHECK(json);
+    WEE_CHECK_OBJ_STR("buffer_line_added", json, "event_name");
+    json_body = relay_json_object_get (json, "body");
+    WEE_CHECK_OBJ_NUM(1, json_body, "id");
+    WEE_CHECK_OBJ_NUM(1, json_body, "y");
+    WEE_CHECK_OBJ_STR("replaced", json_body, "message");
+    relay_json_free (json);
+    unhook (hook);
+    LONGS_EQUAL(2, buffer->own_lines->lines_count);
+    STRCMP_EQUAL("replaced", buffer->own_lines->last_line->data->message);
+    gui_chat_printf_y (buffer, 1, "");
+
+    /* Buffer closed by a callback before relay: event not sent. */
+    hook = hook_signal (NULL, "2000|buffer_line_removed",
+                        &test_relay_api_protocol_close_buffer_cb, NULL, NULL);
+    gui_chat_printf_y (buffer, 1, "line 1");
+    free_data_sent ();
+    gui_chat_printf_y (buffer, 1, "");
+    CHECK(data_sent[0]);
+    CHECK(data_sent[1]);
+    CHECK(data_sent[2]);
+    POINTERS_EQUAL(NULL, data_sent[3]);
+    json = relay_json_parse (data_sent[0]);
+    CHECK(json);
+    WEE_CHECK_OBJ_STR("buffer_closing", json, "event_name");
+    relay_json_free (json);
+    json = relay_json_parse (data_sent[1]);
+    CHECK(json);
+    WEE_CHECK_OBJ_STR("buffer_localvar_removed", json, "event_name");
+    relay_json_free (json);
+    json = relay_json_parse (data_sent[2]);
+    CHECK(json);
+    WEE_CHECK_OBJ_STR("buffer_closed", json, "event_name");
+    relay_json_free (json);
+    unhook (hook);
+
+    free_data_sent ();
 }
 
 /*

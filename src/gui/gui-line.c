@@ -1298,18 +1298,30 @@ gui_line_add_to_list (struct t_gui_lines *lines,
 }
 
 /*
+ * Free line data.
+ */
+
+void
+gui_line_data_free (struct t_gui_line_data *line_data)
+{
+    if (!line_data)
+        return;
+
+    free (line_data->str_time);
+    gui_line_tags_free (line_data);
+    string_shared_free (line_data->prefix);
+    free (line_data->message);
+    free (line_data);
+}
+
+/*
  * Free data in a line.
  */
 
 void
 gui_line_free_data (struct t_gui_line *line)
 {
-    free (line->data->str_time);
-    gui_line_tags_free (line->data);
-    string_shared_free (line->data->prefix);
-    free (line->data->message);
-    free (line->data);
-
+    gui_line_data_free (line->data);
     line->data = NULL;
 }
 
@@ -1463,16 +1475,23 @@ gui_line_mixed_free_all (struct t_gui_buffer *buffer)
 }
 
 /*
- * Delete a line from a buffer.
+ * Remove a line from a buffer (own lines and mixed lines), without freeing
+ * the line data.
+ *
+ * Return pointer to line data, which must be freed by the caller with
+ * gui_line_data_free, NULL if error.
  */
 
-void
-gui_line_free (struct t_gui_buffer *buffer, struct t_gui_line *line)
+struct t_gui_line_data *
+gui_line_remove (struct t_gui_buffer *buffer, struct t_gui_line *line)
 {
     struct t_gui_line *ptr_line;
+    struct t_gui_line_data *ptr_line_data;
 
     if (!buffer || !line)
-        return;
+        return NULL;
+
+    ptr_line_data = line->data;
 
     /* First remove mixed line if it exists. */
     if (buffer->mixed_lines)
@@ -1480,7 +1499,7 @@ gui_line_free (struct t_gui_buffer *buffer, struct t_gui_line *line)
         for (ptr_line = buffer->mixed_lines->first_line; ptr_line;
              ptr_line = ptr_line->next_line)
         {
-            if (ptr_line->data == line->data)
+            if (ptr_line->data == ptr_line_data)
             {
                 gui_line_remove_from_list (buffer,
                                            buffer->mixed_lines,
@@ -1492,7 +1511,19 @@ gui_line_free (struct t_gui_buffer *buffer, struct t_gui_line *line)
     }
 
     /* Remove line from lines list. */
-    gui_line_remove_from_list (buffer, buffer->own_lines, line, 1);
+    gui_line_remove_from_list (buffer, buffer->own_lines, line, 0);
+
+    return ptr_line_data;
+}
+
+/*
+ * Delete a line from a buffer.
+ */
+
+void
+gui_line_free (struct t_gui_buffer *buffer, struct t_gui_line *line)
+{
+    gui_line_data_free (gui_line_remove (buffer, line));
 }
 
 /*

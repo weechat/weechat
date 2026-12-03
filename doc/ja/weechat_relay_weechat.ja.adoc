@@ -1541,6 +1541,10 @@ WeeChat の予約識別子:
 | _buffer_line_data_changed | buffer | hdata: line
 | Line changed in buffer. | Update line displayed in buffer.
 
+// TRANSLATION MISSING
+| _buffer_line_removed | buffer | hdata: line
+| Last line removed in a buffer with free content. | Remove line from buffer.
+
 | _nicklist | nicklist | hdata: nicklist_item
 | バッファのニックネームリスト | ニックネームリストを置換
 
@@ -2239,6 +2243,63 @@ hda:
         ]
         prefix: 'F06@F@00142FlashCode'
         message: 'hello!'
+----
+
+// TRANSLATION MISSING
+[[message_buffer_line_removed]]
+==== _buffer_line_removed
+
+_WeeChat バージョン 5.0.0 以上で利用可。_
+
+// TRANSLATION MISSING
+This message is sent to the client when the signal "buffer_line_removed" is
+sent by WeeChat: the last line of a buffer with free content has been removed
+(a line that is not the last one is cleared instead, with the message
+<<message_buffer_line_changed,_buffer_line_data_changed>>).
+
+// TRANSLATION MISSING
+Data sent as hdata: same data as
+<<message_buffer_line_added,_buffer_line_added>>, for the line removed.
+
+// TRANSLATION MISSING
+In a buffer with free content, the client must identify the line with its
+`id`, which is its `y`, and not with its pointer, which changes when a line is
+replaced: if a line is added again at this position before the message is sent,
+the message is not sent (the new line is sent with the message
+<<message_buffer_line_added,_buffer_line_added>>).
+
+// TRANSLATION MISSING
+Example: last line of buffer _script.scripts_ has been removed:
+
+[source,python]
+----
+id: '_buffer_line_removed'
+hda:
+    keys: {
+        'buffer': 'ptr',
+        'id': 'lon',
+        'date': 'tim',
+        'date_usec': 'int',
+        'displayed': 'chr',
+        'notify_level': 'chr',
+        'highlight': 'chr',
+        'tags_array': 'arr',
+        'prefix': 'str',
+        'message': 'str',
+    }
+    path: ['line_data']
+    item 1:
+        __path: ['0x4a49600']
+        buffer: '0x4a715d0'
+        id: 12
+        date: 1362728993
+        date_usec: 902765
+        displayed: 1
+        notify_level: 0
+        highlight: 0
+        tags_array: []
+        prefix: ''
+        message: 'last line'
 ----
 
 [[message_buffer_closing]]
