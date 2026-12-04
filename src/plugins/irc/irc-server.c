@@ -1370,14 +1370,100 @@ irc_server_set_lag (struct t_irc_server *server)
 }
 
 /*
- * Set tls_version in server buffer (local variable), update bar item
- * "tls_version".
+ * Check if a TLS key exchange group is post-quantum (hybrid or pure ML-KEM,
+ * or Kyber).
+ *
+ * Return:
+ *   1: group is post-quantum
+ *   0: group is not post-quantum (or is NULL)
+ */
+
+int
+irc_server_tls_group_is_pq (const char *group_name)
+{
+    if (!group_name)
+        return 0;
+
+    return (weechat_strcasestr (group_name, "MLKEM")
+            || weechat_strcasestr (group_name, "KYBER")) ? 1 : 0;
+}
+
+/*
+ * Get name of key exchange group used in a TLS session (for example
+ * "X25519-MLKEM768"); if there is no group (key exchange without
+ * (EC)DHE in TLS 1.2), return the name of key exchange algorithm.
+ *
+ * Return NULL if session is NULL or if the name is unknown.
+ */
+
+const char *
+irc_server_tls_group_name (gnutls_session_t session)
+{
+    gnutls_group_t group;
+    const char *name;
+
+    if (!session)
+        return NULL;
+
+    group = gnutls_group_get (session);
+    name = (group != GNUTLS_GROUP_INVALID) ?
+        gnutls_group_get_name (group) : NULL;
+    if (!name || !name[0])
+        name = gnutls_kx_get_name (gnutls_kx_get (session));
+
+    return (name && name[0]) ? name : NULL;
+}
+
+/*
+ * Get name of cipher used in a TLS session (for example "AES-256-GCM").
+ *
+ * Return NULL if session is NULL or if the name is unknown.
+ */
+
+const char *
+irc_server_tls_cipher_name (gnutls_session_t session)
+{
+    const char *name;
+
+    if (!session)
+        return NULL;
+
+    name = gnutls_cipher_get_name (gnutls_cipher_get (session));
+
+    return (name && name[0]) ? name : NULL;
+}
+
+/*
+ * Set local variable in server buffer, or delete it if value is NULL.
+ */
+
+void
+irc_server_set_localvar (struct t_irc_server *server, const char *name,
+                         const char *value)
+{
+    char str_property[128];
+
+    snprintf (str_property, sizeof (str_property),
+              "localvar_%s_%s", (value) ? "set" : "del", name);
+    weechat_buffer_set (server->buffer, str_property, (value) ? value : "");
+}
+
+/*
+ * Set TLS local variables in server buffer: tls_version, tls_group,
+ * tls_cipher and tls_pq; update bar items "tls_version", "tls_group" and
+ * "tls_cipher".
  */
 
 void
 irc_server_set_tls_version (struct t_irc_server *server)
 {
     gnutls_protocol_t version;
+    const char *tls_version, *tls_group, *tls_cipher, *tls_pq;
+
+    tls_version = NULL;
+    tls_group = NULL;
+    tls_cipher = NULL;
+    tls_pq = NULL;
 
     if (server->is_connected)
     {
@@ -1386,26 +1472,31 @@ irc_server_set_tls_version (struct t_irc_server *server)
             if (server->gnutls_sess)
             {
                 version = gnutls_protocol_get_version (server->gnutls_sess);
-                weechat_buffer_set (server->buffer, "localvar_set_tls_version",
-                                    gnutls_protocol_get_name (version));
+                tls_version = gnutls_protocol_get_name (version);
+                tls_group = irc_server_tls_group_name (server->gnutls_sess);
+                tls_cipher = irc_server_tls_cipher_name (server->gnutls_sess);
+                if (tls_group)
+                    tls_pq = (irc_server_tls_group_is_pq (tls_group)) ? "1" : "0";
             }
             else
             {
-                weechat_buffer_set (server->buffer, "localvar_set_tls_version",
-                                    "?");
+                tls_version = "?";
             }
         }
         else
         {
-            weechat_buffer_set (server->buffer, "localvar_set_tls_version",
-                                "cleartext");
+            tls_version = "cleartext";
         }
     }
-    else
-    {
-        weechat_buffer_set (server->buffer, "localvar_del_tls_version", "");
-    }
+
+    irc_server_set_localvar (server, "tls_version", tls_version);
+    irc_server_set_localvar (server, "tls_group", tls_group);
+    irc_server_set_localvar (server, "tls_cipher", tls_cipher);
+    irc_server_set_localvar (server, "tls_pq", tls_pq);
+
     weechat_bar_item_update ("tls_version");
+    weechat_bar_item_update ("tls_group");
+    weechat_bar_item_update ("tls_cipher");
 }
 
 /*

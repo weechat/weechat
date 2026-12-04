@@ -805,6 +805,7 @@ irc_config_change_color_item_tls_version (const void *pointer, void *data,
     (void) option;
 
     weechat_bar_item_update ("tls_version");
+    weechat_bar_item_update ("tls_group");
 }
 
 /*
@@ -3951,7 +3952,9 @@ irc_config_init (void)
         irc_config_color_item_tls_version_deprecated = weechat_config_new_option (
             irc_config_file, irc_config_section_color,
             "item_tls_version_deprecated", "color",
-            N_("color for deprecated TLS versions in bar item \"tls_version\""),
+            N_("color for deprecated TLS versions in bar item \"tls_version\" "
+               "and key exchange groups which are not post-quantum in bar "
+               "item \"tls_group\""),
             NULL, -1, 0, "yellow", NULL, 0,
             NULL, NULL, NULL,
             &irc_config_change_color_item_tls_version, NULL, NULL,
@@ -3968,7 +3971,8 @@ irc_config_init (void)
             irc_config_file, irc_config_section_color,
             "item_tls_version_ok", "color",
             N_("color for higher supported TLS version in bar item "
-               "\"tls_version\""),
+               "\"tls_version\" and post-quantum key exchange groups in bar "
+               "item \"tls_group\""),
             NULL, -1, 0, "green", NULL, 0,
             NULL, NULL, NULL,
             &irc_config_change_color_item_tls_version, NULL, NULL,

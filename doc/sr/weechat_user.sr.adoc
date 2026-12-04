@@ -964,6 +964,10 @@ _nicklist_ трака садржи следеће подразумеване с�
 | spacer                       |                          | Специјална ставка која се користи за поравнање текста у тракама, погледајте <<item_spacer,Spacer ставка>>.
 | spell_dict                   | `fr,en`                  | Речници за проверу правописа који се користе у текућем баферу.
 | spell_suggest                | `print,prone,prune`      | Правописни предлози за реч под курсором (у случају да је погрешно исписана).
+// TRANSLATION MISSING
+| tls_cipher                   | `AES-256-GCM`            | TLS cipher in use for current IRC server.
+// TRANSLATION MISSING
+| tls_group                    | `X25519-MLKEM768`        | TLS key exchange group in use for current IRC server (color shows whether it is post-quantum).
 | tls_version                  | `TLS1.3`                 | TLS верзија која се користи за текући IRC сервер.
 | window_number                | `2`                      | Број текућег прозора.
 |===

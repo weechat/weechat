@@ -1024,6 +1024,8 @@ Autres objets (non utilisés dans des barres par défaut) :
 | spacer                       |                          | Objet spécial utilisé pour aligner le texte dans les barres, voir <<item_spacer,Objet d'espacement>>.
 | spell_dict                   | `fr,en`                  | Dictionnaires utilisés pour la vérification de l'orthographe sur le tampon courant.
 | spell_suggest                | `print,prone,prune`      | Suggestions pour le mot sous le curseur (si mal orthographié).
+| tls_cipher                   | `AES-256-GCM`            | Algorithme de chiffrement TLS utilisé sur le serveur IRC courant.
+| tls_group                    | `X25519-MLKEM768`        | Groupe d'échange de clés TLS utilisé sur le serveur IRC courant (la couleur indique s'il est post-quantique).
 | tls_version                  | `TLS1.3`                 | Version de TLS utilisée sur le serveur IRC courant.
 | window_number                | `2`                      | Numéro de la fenêtre courante.
 |===

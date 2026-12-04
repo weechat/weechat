@@ -1114,6 +1114,10 @@ Other items available (not used in bars by default):
 | spacer                       |                          | Special item used to align text in bars, see <<item_spacer,Spacer item>>.
 | spell_dict                   | `fr,en`                  | Spelling dictionaries used on current buffer.
 | spell_suggest                | `print,prone,prune`      | Spelling suggestions for word under cursor (if misspelled).
+// TRANSLATION MISSING
+| tls_cipher                   | `AES-256-GCM`            | TLS cipher in use for current IRC server.
+// TRANSLATION MISSING
+| tls_group                    | `X25519-MLKEM768`        | TLS key exchange group in use for current IRC server (color shows whether it is post-quantum).
 | tls_version                  | `TLS1.3`                 | TLS version in use for current IRC server.
 | window_number                | `2`                      | Current window number.
 |===
