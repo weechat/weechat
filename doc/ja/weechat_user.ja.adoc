@@ -1095,6 +1095,10 @@ There are two search modes:
 | spell_dict                   | `fr,en`                  | 現在のバッファにおけるスペリング辞書
 | spell_suggest                | `print,prone,prune`      | カーソル下の単語に対するスペリング候補 (スペルが間違っている場合)
 // TRANSLATION MISSING
+| tls_cipher                   | `AES-256-GCM`            | TLS cipher in use for current IRC server.
+// TRANSLATION MISSING
+| tls_group                    | `X25519-MLKEM768`        | TLS key exchange group in use for current IRC server (color shows whether it is post-quantum).
+// TRANSLATION MISSING
 | tls_version                  | `TLS1.3`                 | TLS version in use for current IRC server.
 | window_number                | `2`                      | 現在のウィンドウ番号
 |===

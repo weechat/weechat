@@ -27,6 +27,16 @@ extern "C"
 extern struct t_hashtable *irc_bar_item_focus_buflist (const void *pointer,
                                                        void *data,
                                                        struct t_hashtable *info);
+extern char *irc_bar_item_tls_group (const void *pointer, void *data,
+                                     struct t_gui_bar_item *item,
+                                     struct t_gui_window *window,
+                                     struct t_gui_buffer *buffer,
+                                     struct t_hashtable *extra_info);
+extern char *irc_bar_item_tls_cipher (const void *pointer, void *data,
+                                      struct t_gui_bar_item *item,
+                                      struct t_gui_window *window,
+                                      struct t_gui_buffer *buffer,
+                                      struct t_hashtable *extra_info);
 }
 
 TEST_GROUP(IrcBarItem)
@@ -153,4 +163,47 @@ TEST(IrcBarItem, HookFocusBuflist)
         }
     }
     LONGS_EQUAL(count, count_hooks);
+}
+
+/*
+ * Test functions:
+ *   irc_bar_item_tls_group
+ *   irc_bar_item_tls_cipher
+ */
+
+TEST(IrcBarItem, TlsGroupCipher)
+{
+    struct t_irc_server *server;
+
+    /* No buffer. */
+    POINTERS_EQUAL(NULL,
+                   irc_bar_item_tls_group (NULL, NULL, NULL, NULL, NULL, NULL));
+    POINTERS_EQUAL(NULL,
+                   irc_bar_item_tls_cipher (NULL, NULL, NULL, NULL, NULL, NULL));
+
+    /* Core buffer (not IRC). */
+    POINTERS_EQUAL(NULL,
+                   irc_bar_item_tls_group (NULL, NULL, NULL, NULL,
+                                           gui_buffers, NULL));
+    POINTERS_EQUAL(NULL,
+                   irc_bar_item_tls_cipher (NULL, NULL, NULL, NULL,
+                                            gui_buffers, NULL));
+
+    /* Server connected without TLS. */
+    run_cmd_quiet ("/mute /server add test_tls_item fake:127.0.0.1");
+    run_cmd_quiet ("/connect test_tls_item");
+    server = irc_server_search ("test_tls_item");
+    CHECK(server);
+    CHECK(server->buffer);
+    server->is_connected = 1;
+    server->tls_connected = 0;
+    POINTERS_EQUAL(NULL,
+                   irc_bar_item_tls_group (NULL, NULL, NULL, NULL,
+                                           server->buffer, NULL));
+    POINTERS_EQUAL(NULL,
+                   irc_bar_item_tls_cipher (NULL, NULL, NULL, NULL,
+                                            server->buffer, NULL));
+
+    run_cmd_quiet ("/mute /disconnect test_tls_item");
+    run_cmd_quiet ("/mute /server del test_tls_item");
 }

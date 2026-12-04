@@ -1016,6 +1016,10 @@ Inne dostępne elementy (nie używane domyślnie w paskach):
 | spacer                       |                          | Specjalny element używany do wyrównania tekstu na paskach, zobacz <<item_spacer,Odstęp>>.
 | spell_dict                   | `fr,en`                  | Słowniki używane w obecnym buforze.
 | spell_suggest                | `print,prone,prune`      | Sugestie dla słowa pod kursorem (jeśli zawiera błąd).
+// TRANSLATION MISSING
+| tls_cipher                   | `AES-256-GCM`            | TLS cipher in use for current IRC server.
+// TRANSLATION MISSING
+| tls_group                    | `X25519-MLKEM768`        | TLS key exchange group in use for current IRC server (color shows whether it is post-quantum).
 | tls_version                  | `TLS1.3`                 | Wersja TLS używana przez obecny serwer IRC.
 | window_number                | `2`                      | Numer obecnego okna.
 |===

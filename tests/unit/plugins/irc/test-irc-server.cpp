@@ -1562,6 +1562,87 @@ TEST(IrcServer, SetLag)
 
 /*
  * Test functions:
+ *   irc_server_tls_group_is_pq
+ */
+
+TEST(IrcServer, TlsGroupIsPq)
+{
+    LONGS_EQUAL(0, irc_server_tls_group_is_pq (NULL));
+    LONGS_EQUAL(0, irc_server_tls_group_is_pq (""));
+    LONGS_EQUAL(0, irc_server_tls_group_is_pq ("X25519"));
+    LONGS_EQUAL(0, irc_server_tls_group_is_pq ("SECP256R1"));
+    LONGS_EQUAL(0, irc_server_tls_group_is_pq ("ECDHE-RSA"));
+
+    LONGS_EQUAL(1, irc_server_tls_group_is_pq ("X25519-MLKEM768"));
+    LONGS_EQUAL(1, irc_server_tls_group_is_pq ("SECP256R1-MLKEM768"));
+    LONGS_EQUAL(1, irc_server_tls_group_is_pq ("SECP384R1-MLKEM1024"));
+    LONGS_EQUAL(1, irc_server_tls_group_is_pq ("MLKEM768"));
+    LONGS_EQUAL(1, irc_server_tls_group_is_pq ("X25519-KYBER768"));
+    LONGS_EQUAL(1, irc_server_tls_group_is_pq ("x25519-mlkem768"));
+}
+
+/*
+ * Test functions:
+ *   irc_server_tls_group_name
+ *   irc_server_tls_cipher_name
+ */
+
+TEST(IrcServer, TlsGroupCipherName)
+{
+    POINTERS_EQUAL(NULL, irc_server_tls_group_name (NULL));
+    POINTERS_EQUAL(NULL, irc_server_tls_cipher_name (NULL));
+}
+
+/*
+ * Test functions:
+ *   irc_server_set_localvar
+ *   irc_server_set_tls_version
+ */
+
+TEST(IrcServer, SetTlsVersion)
+{
+    struct t_irc_server *server;
+
+    run_cmd_quiet ("/mute /server add test_tls fake:127.0.0.1");
+    run_cmd_quiet ("/connect test_tls");
+    server = irc_server_search ("test_tls");
+    CHECK(server);
+    CHECK(server->buffer);
+
+    /* Connected without TLS. */
+    server->is_connected = 1;
+    server->tls_connected = 0;
+    irc_server_set_tls_version (server);
+    STRCMP_EQUAL("cleartext",
+                 gui_buffer_get_string (server->buffer, "localvar_tls_version"));
+    POINTERS_EQUAL(NULL,
+                   gui_buffer_get_string (server->buffer, "localvar_tls_group"));
+    POINTERS_EQUAL(NULL,
+                   gui_buffer_get_string (server->buffer, "localvar_tls_cipher"));
+    POINTERS_EQUAL(NULL,
+                   gui_buffer_get_string (server->buffer, "localvar_tls_pq"));
+
+    /* TLS connected, but no session. */
+    server->tls_connected = 1;
+    irc_server_set_tls_version (server);
+    STRCMP_EQUAL("?",
+                 gui_buffer_get_string (server->buffer, "localvar_tls_version"));
+    POINTERS_EQUAL(NULL,
+                   gui_buffer_get_string (server->buffer, "localvar_tls_group"));
+    server->tls_connected = 0;
+
+    /* Disconnected: local variables are removed. */
+    server->is_connected = 0;
+    irc_server_set_tls_version (server);
+    POINTERS_EQUAL(NULL,
+                   gui_buffer_get_string (server->buffer, "localvar_tls_version"));
+
+    run_cmd_quiet ("/mute /disconnect test_tls");
+    run_cmd_quiet ("/mute /server del test_tls");
+}
+
+/*
+ * Test functions:
  *   irc_server_get_prefix_modes
  */
 

@@ -520,6 +520,85 @@ irc_bar_item_tls_version (const void *pointer, void *data,
 }
 
 /*
+ * Return content of bar item "tls_group": bar item with TLS key exchange
+ * group (for example "X25519-MLKEM768").
+ */
+
+char *
+irc_bar_item_tls_group (const void *pointer, void *data,
+                        struct t_gui_bar_item *item,
+                        struct t_gui_window *window, struct t_gui_buffer *buffer,
+                        struct t_hashtable *extra_info)
+{
+    char buf[128];
+    struct t_irc_server *server;
+    const char *group;
+
+    /* Make C compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) item;
+    (void) window;
+    (void) extra_info;
+
+    if (!buffer)
+        return NULL;
+
+    irc_buffer_get_server_and_channel (buffer, &server, NULL);
+    if (!server || !server->is_connected || !server->tls_connected
+        || !server->gnutls_sess)
+    {
+        return NULL;
+    }
+
+    group = irc_server_tls_group_name (server->gnutls_sess);
+    if (!group)
+        return NULL;
+
+    snprintf (buf, sizeof (buf), "%s%s",
+              (irc_server_tls_group_is_pq (group)) ?
+              IRC_COLOR_ITEM_TLS_VERSION_OK : IRC_COLOR_ITEM_TLS_VERSION_DEPRECATED,
+              group);
+    return strdup (buf);
+}
+
+/*
+ * Return content of bar item "tls_cipher": bar item with TLS cipher
+ * (for example "AES-256-GCM").
+ */
+
+char *
+irc_bar_item_tls_cipher (const void *pointer, void *data,
+                         struct t_gui_bar_item *item,
+                         struct t_gui_window *window, struct t_gui_buffer *buffer,
+                         struct t_hashtable *extra_info)
+{
+    struct t_irc_server *server;
+    const char *cipher;
+
+    /* Make C compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) item;
+    (void) window;
+    (void) extra_info;
+
+    if (!buffer)
+        return NULL;
+
+    irc_buffer_get_server_and_channel (buffer, &server, NULL);
+    if (!server || !server->is_connected || !server->tls_connected
+        || !server->gnutls_sess)
+    {
+        return NULL;
+    }
+
+    cipher = irc_server_tls_cipher_name (server->gnutls_sess);
+
+    return (cipher) ? strdup (cipher) : NULL;
+}
+
+/*
  * Return content of bar item "nick_modes": bar item with nick modes.
  */
 
@@ -763,6 +842,8 @@ irc_bar_item_buffer_switch (const void *pointer, void *data,
     weechat_bar_item_update ("irc_host");
     weechat_bar_item_update ("irc_nick_host");
     weechat_bar_item_update ("tls_version");
+    weechat_bar_item_update ("tls_group");
+    weechat_bar_item_update ("tls_cipher");
 
     return WEECHAT_RC_OK;
 }
@@ -808,6 +889,10 @@ irc_bar_item_init (void)
                           &irc_bar_item_nick_prefix, NULL, NULL);
     weechat_bar_item_new ("tls_version",
                           &irc_bar_item_tls_version, NULL, NULL);
+    weechat_bar_item_new ("tls_group",
+                          &irc_bar_item_tls_group, NULL, NULL);
+    weechat_bar_item_new ("tls_cipher",
+                          &irc_bar_item_tls_cipher, NULL, NULL);
 
     weechat_hook_focus ("buffer_nicklist",
                         &irc_bar_item_focus_buffer_nicklist, NULL, NULL);

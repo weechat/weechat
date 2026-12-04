@@ -35,6 +35,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - buflist: add info "buflist_bar_items_count"
 - build/container: add files to build container images (Debian and Alpine) from the local sources, moved from repository [weechat-container](https://github.com/weechat/weechat-container)
 - doc: add cheat sheet with all key bindings and mouse actions
+- irc: add bar items "tls_group" (TLS key exchange group, colored according to post-quantum status) and "tls_cipher", add buffer local variables "tls_group", "tls_cipher" and "tls_pq" in server buffers
 - irc: add info "irc_privmsg_max_length"
 - irc: add info "irc_nick_tolower"
 - irc: add buffer local variables "multiline_max_bytes" and "multiline_max_lines" (limits of capability "draft/multiline") in channel and private buffers
