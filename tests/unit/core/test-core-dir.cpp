@@ -15,6 +15,7 @@ extern "C"
 #ifndef HAVE_CONFIG_H
 #define HAVE_CONFIG_H
 #endif
+#include <limits.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -975,10 +976,11 @@ TEST(CoreDir, GetStringHomeDirs)
 TEST(CoreDir, ExecOnFiles)
 {
     struct t_test_dir_exec_data data;
-    char *path, filename[1024];
+    char *path, filename[1024], cwd[PATH_MAX], path_long[PATH_MAX];
+    char name_dir[251], name_file[256];
     const char *files[] = { "f1", ".h1", "sub/f2", "sub/.h2", ".hdir/f3",
                             NULL };
-    int i;
+    int i, levels, length;
 
     path = data_path ("test_exec_on_files");
     snprintf (filename, sizeof (filename), "%s/sub", path);
@@ -1040,6 +1042,41 @@ TEST(CoreDir, ExecOnFiles)
         CHECK(hashtable_has_key (data.files, files[i]));
     }
     CHECK(hashtable_has_key (data.files, "link"));
+    hashtable_remove_all (data.files);
+
+    /*
+     * File with a path too long: ignored (directories are created in the
+     * current directory, the full path of the file would be too long).
+     */
+    CHECK(getcwd (cwd, sizeof (cwd)));
+    memset (name_dir, 'd', sizeof (name_dir) - 1);
+    name_dir[sizeof (name_dir) - 1] = '\0';
+    memset (name_file, 'f', sizeof (name_file) - 1);
+    name_file[sizeof (name_file) - 1] = '\0';
+    snprintf (path_long, sizeof (path_long), "%s", path);
+    LONGS_EQUAL(0, chdir (path));
+    levels = 0;
+    while (strlen (path_long) + strlen (name_dir) + 1 < PATH_MAX - 1)
+    {
+        LONGS_EQUAL(0, mkdir (name_dir, 0700));
+        LONGS_EQUAL(0, chdir (name_dir));
+        length = strlen (path_long);
+        path_long[length] = '/';
+        memcpy (path_long + length + 1, name_dir, sizeof (name_dir));
+        levels++;
+    }
+    test_dir_write_file (name_file, "test", 4);
+    LONGS_EQUAL(0, chdir (cwd));
+    dir_exec_on_files (path_long, 0, 0, &test_dir_exec_on_files_cb, &data);
+    LONGS_EQUAL(0, data.files->items_count);
+    LONGS_EQUAL(0, chdir (path_long));
+    LONGS_EQUAL(0, unlink (name_file));
+    for (i = 0; i < levels; i++)
+    {
+        LONGS_EQUAL(0, chdir (".."));
+        LONGS_EQUAL(0, rmdir (name_dir));
+    }
+    LONGS_EQUAL(0, chdir (cwd));
 
     hashtable_free (data.files);
     dir_rmtree (path);
