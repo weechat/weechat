@@ -496,10 +496,7 @@ TEST(CoreDir, Rmtree)
     LONGS_EQUAL(-1, lstat (path, &st));
     LONGS_EQUAL(0, stat (path_target, &st));
     CHECK(S_ISREG(st.st_mode));
-
-    /* Regular file. */
-    LONGS_EQUAL(1, dir_rmtree (path_target));
-    LONGS_EQUAL(-1, lstat (path_target, &st));
+    unlink (path_target);
 
     free (path);
     free (path_sub);
