@@ -18,6 +18,7 @@ extern "C"
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 #include <netdb.h>
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -94,6 +95,13 @@ extern void irc_server_msgq_add_unterminated (struct t_irc_server *server,
 extern int irc_server_check_certificate_fingerprint (struct t_irc_server *server,
                                                      gnutls_x509_crt_t certificate,
                                                      const char *good_fingerprints);
+extern int irc_server_gnutls_callback (const void *pointer, void *data,
+                                       gnutls_session_t tls_session,
+                                       const gnutls_datum_t *req_ca, int nreq,
+                                       const gnutls_pk_algorithm_t *pk_algos,
+                                       int pk_algos_len,
+                                       gnutls_retr2_st *answer,
+                                       int action);
 }
 
 #define IRC_FAKE_SERVER "fake"
@@ -3821,7 +3829,86 @@ TEST(IrcServer, CheckCertificateFingerprint)
 
 TEST(IrcServer, GnutlsCallback)
 {
-    /* TODO: write tests */
+    struct t_irc_server *server;
+    gnutls_retr2_st answer;
+    char *path;
+    FILE *file;
+
+    memset (&answer, 0, sizeof (answer));
+
+    LONGS_EQUAL(-1,
+                irc_server_gnutls_callback (
+                    NULL, NULL, NULL, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_SET_CERT));
+
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+
+    path = string_eval_path_home ("${weechat_config_dir}/test_tls_cert.pem",
+                                  NULL, NULL, NULL);
+    CHECK(path);
+
+    /* Set certificate: no certificate. */
+    LONGS_EQUAL(0,
+                irc_server_gnutls_callback (
+                    server, NULL, NULL, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_SET_CERT));
+    POINTERS_EQUAL(NULL, server->tls_cert);
+    POINTERS_EQUAL(NULL, server->tls_cert_key);
+
+    /* Set certificate: file not found. */
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_CERT],
+                            path, 1);
+    unlink (path);
+    LONGS_EQUAL(0,
+                irc_server_gnutls_callback (
+                    server, NULL, NULL, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_SET_CERT));
+    POINTERS_EQUAL(NULL, server->tls_cert);
+    POINTERS_EQUAL(NULL, server->tls_cert_key);
+
+    /* Set certificate: empty file. */
+    file = fopen (path, "w");
+    CHECK(file);
+    fclose (file);
+    LONGS_EQUAL(0,
+                irc_server_gnutls_callback (
+                    server, NULL, NULL, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_SET_CERT));
+    POINTERS_EQUAL(NULL, server->tls_cert);
+    POINTERS_EQUAL(NULL, server->tls_cert_key);
+
+    /* Set certificate: invalid file (certificate without private key). */
+    file = fopen (path, "w");
+    CHECK(file);
+    fputs (IRC_TEST_CERT, file);
+    fclose (file);
+    LONGS_EQUAL(-1,
+                irc_server_gnutls_callback (
+                    server, NULL, NULL, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_SET_CERT));
+    LONGS_EQUAL(0, answer.ncerts);
+    gnutls_x509_crt_deinit (server->tls_cert);
+    server->tls_cert = NULL;
+    gnutls_x509_privkey_deinit (server->tls_cert_key);
+    server->tls_cert_key = NULL;
+
+    /* Same with TLS verification disabled: no error returned. */
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_VERIFY],
+                            "off", 1);
+    LONGS_EQUAL(0,
+                irc_server_gnutls_callback (
+                    server, NULL, NULL, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_SET_CERT));
+    LONGS_EQUAL(0, answer.ncerts);
+    gnutls_x509_crt_deinit (server->tls_cert);
+    server->tls_cert = NULL;
+    gnutls_x509_privkey_deinit (server->tls_cert_key);
+    server->tls_cert_key = NULL;
+
+    unlink (path);
+    free (path);
+    irc_server_free (server);
 }
 
 /*

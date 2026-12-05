@@ -5710,10 +5710,10 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                             gnutls_free (cinfo.data);
                         }
                         memcpy (answer, &tls_struct, sizeof (tls_struct));
-                        free (cert_str);
                     }
 
                     free (tls_password);
+                    free (cert_str);
                 }
                 else
                 {
