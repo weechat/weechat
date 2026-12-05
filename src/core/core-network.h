@@ -59,6 +59,6 @@ extern int network_pass_proxy (const char *proxy, int sock,
                                const char *address, int port);
 extern int network_connect_to (const char *proxy, struct sockaddr *address,
                                socklen_t address_length);
-extern void network_connect_with_fork (struct t_hook *hook_connect);
+extern int network_connect_with_fork (struct t_hook *hook_connect);
 
 #endif /* WEECHAT_NETWORK_H */

@@ -27,11 +27,51 @@
 
 extern "C"
 {
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <gnutls/gnutls.h>
 #include "src/core/weechat.h"
+#include "src/core/core-hook.h"
+#include "src/plugins/weechat-plugin.h"
+}
+
+int test_hook_connect_cb_count = 0;
+int test_hook_connect_cb_status = -1;
+char test_hook_connect_cb_error[1024];
+
+/*
+ * Callback for the connect hook: save the status and error.
+ */
+
+int
+test_hook_connect_cb (const void *pointer, void *data,
+                      int status, int gnutls_rc, int sock,
+                      const char *error, const char *ip_address)
+{
+    /* make C compiler happy */
+    (void) pointer;
+    (void) data;
+    (void) gnutls_rc;
+    (void) sock;
+    (void) ip_address;
+
+    test_hook_connect_cb_count++;
+    test_hook_connect_cb_status = status;
+    snprintf (test_hook_connect_cb_error, sizeof (test_hook_connect_cb_error),
+              "%s", (error) ? error : "");
+
+    return WEECHAT_RC_OK;
 }
 
 TEST_GROUP(HookConnect)
 {
+    void setup ()
+    {
+        test_hook_connect_cb_count = 0;
+        test_hook_connect_cb_status = -1;
+        test_hook_connect_cb_error[0] = '\0';
+    }
 };
 
 /*
@@ -51,7 +91,42 @@ TEST(HookConnect, GetDescription)
 
 TEST(HookConnect, Connect)
 {
-    /* TODO: write tests */
+    gnutls_session_t tls_session;
+    char *data;
+
+    /* invalid arguments */
+    POINTERS_EQUAL(NULL,
+                   hook_connect (NULL, NULL, NULL, 1234, 0, 0,
+                                 NULL, NULL, 0, NULL, NULL,
+                                 &test_hook_connect_cb, NULL, NULL));
+    POINTERS_EQUAL(NULL,
+                   hook_connect (NULL, NULL, "127.0.0.1", 0, 0, 0,
+                                 NULL, NULL, 0, NULL, NULL,
+                                 &test_hook_connect_cb, NULL, NULL));
+    POINTERS_EQUAL(NULL,
+                   hook_connect (NULL, NULL, "127.0.0.1", 1234, 0, 0,
+                                 NULL, NULL, 0, NULL, NULL,
+                                 NULL, NULL, NULL));
+
+    /*
+     * invalid priorities: callback called with TLS init error, hook removed
+     * and NULL returned; the callback data is not freed
+     */
+    tls_session = NULL;
+    data = strdup ("data");
+    POINTERS_EQUAL(NULL,
+                   hook_connect (NULL, "unknown_proxy", "127.0.0.1", 1234,
+                                 0, 0,
+                                 &tls_session, NULL,
+                                 2048, "invalid", NULL,
+                                 &test_hook_connect_cb, NULL, data));
+    STRCMP_EQUAL("data", data);
+    free (data);
+    LONGS_EQUAL(1, test_hook_connect_cb_count);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_GNUTLS_INIT_ERROR,
+                test_hook_connect_cb_status);
+    STRCMP_EQUAL("invalid priorities", test_hook_connect_cb_error);
+    gnutls_deinit (tls_session);
 }
 
 /*
