@@ -697,6 +697,16 @@ WeeChat "core" は以下のディレクトリに配置されています:
 |          alias/                                 | Root of unit tests for alias plugin.
 // TRANSLATION MISSING
 |             test-alias.cpp                      | Tests: aliases.
+// TRANSLATION MISSING
+|          exec/                                  | Root of unit tests for exec plugin.
+// TRANSLATION MISSING
+|             test-exec.cpp                       | Tests: executed commands.
+// TRANSLATION MISSING
+|             test-exec-buffer.cpp                | Tests: exec buffers.
+// TRANSLATION MISSING
+|             test-exec-command.cpp               | Tests: exec commands.
+// TRANSLATION MISSING
+|             test-exec-completion.cpp            | Tests: exec completions.
 |          irc/                                   | IRC プラグインの単体テストを収める最上位ディレクトリ
 // TRANSLATION MISSING
 |             test-irc-bar-item.cpp               | Tests: IRC bar items.

@@ -140,6 +140,15 @@ if(BUILD_PLUGIN_ALIAS)
   )
 endif()
 
+if(BUILD_PLUGIN_EXEC)
+  list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
+    plugins/exec/test-exec.cpp
+    plugins/exec/test-exec-buffer.cpp
+    plugins/exec/test-exec-command.cpp
+    plugins/exec/test-exec-completion.cpp
+  )
+endif()
+
 if(BUILD_PLUGIN_IRC)
   list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
     plugins/irc/test-irc-bar-item.cpp

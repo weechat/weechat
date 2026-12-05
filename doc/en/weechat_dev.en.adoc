@@ -545,6 +545,11 @@ WeeChat "core" is located in following directories:
 |          test-plugins.cpp                       | Tests: plugins.
 |          alias/                                 | Root of unit tests for alias plugin.
 |             test-alias.cpp                      | Tests: aliases.
+|          exec/                                  | Root of unit tests for exec plugin.
+|             test-exec.cpp                       | Tests: executed commands.
+|             test-exec-buffer.cpp                | Tests: exec buffers.
+|             test-exec-command.cpp               | Tests: exec commands.
+|             test-exec-completion.cpp            | Tests: exec completions.
 |          irc/                                   | Root of unit tests for IRC plugin.
 |             test-irc-bar-item.cpp               | Tests: IRC bar items.
 |             test-irc-batch.cpp                  | Tests: IRC batched events.

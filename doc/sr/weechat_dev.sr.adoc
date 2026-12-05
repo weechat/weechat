@@ -571,6 +571,16 @@ WeeChat „језгро” се налази у следећим директо�
 |          test-plugins.cpp                       | Тестови: plugins.
 |          alias/                                 | Корен unit тестова за alias додатак.
 |             test-alias.cpp                      | Тестови: алијаси.
+// TRANSLATION MISSING
+|          exec/                                  | Root of unit tests for exec plugin.
+// TRANSLATION MISSING
+|             test-exec.cpp                       | Tests: executed commands.
+// TRANSLATION MISSING
+|             test-exec-buffer.cpp                | Tests: exec buffers.
+// TRANSLATION MISSING
+|             test-exec-command.cpp               | Tests: exec commands.
+// TRANSLATION MISSING
+|             test-exec-completion.cpp            | Tests: exec completions.
 |          irc/                                   | Корен unit тестова IRC додатка.
 |             test-irc-bar-item.cpp               | Тестови: IRC ставке траке.
 |             test-irc-batch.cpp                  | Тестови: IRC пакетни догађаји.
