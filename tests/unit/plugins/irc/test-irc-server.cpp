@@ -9,6 +9,7 @@
 #include "CppUTest/TestHarness.h"
 
 #include "tests.h"
+#include "tests-record.h"
 
 extern "C"
 {
@@ -16,17 +17,21 @@ extern "C"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#include <sys/time.h>
 #include <gnutls/gnutls.h>
 #include <gnutls/x509.h>
 #include "src/core/core-arraylist.h"
 #include "src/core/core-config-file.h"
 #include "src/core/core-hashtable.h"
 #include "src/core/core-hook.h"
+#include "src/core/core-infolist.h"
 #include "src/core/core-string.h"
 #include "src/core/hook/hook-timer.h"
 #include "src/gui/gui-buffer.h"
 #include "src/plugins/plugin.h"
 #include "src/plugins/irc/irc-channel.h"
+#include "src/plugins/irc/irc-config.h"
 #include "src/plugins/irc/irc-nick.h"
 #include "src/plugins/irc/irc-raw.h"
 #include "src/plugins/irc/irc-server.h"
@@ -44,6 +49,20 @@ extern int irc_server_compare_fingerprints (const char *fingerprint,
                                             ssize_t fingerprint_size);
 extern struct t_irc_server *last_irc_server;
 extern int irc_server_get_nick_index (struct t_irc_server *server);
+extern void irc_server_reconnect_schedule (struct t_irc_server *server);
+extern void irc_server_reconnect (struct t_irc_server *server);
+extern void irc_server_close_connection (struct t_irc_server *server);
+extern void irc_server_check_channel_cb (void *data,
+                                         struct t_hashtable *hashtable,
+                                         const void *key, const void *value);
+extern void irc_server_check_join_smart_filtered_cb (
+    void *data, struct t_hashtable *hashtable,
+    const void *key, const void *value);
+extern void irc_server_check_echo_msg_recv_cb (void *data,
+                                               struct t_hashtable *hashtable,
+                                               const void *key,
+                                               const void *value);
+extern void irc_server_autojoin_create_buffers (struct t_irc_server *server);
 extern int irc_server_send (struct t_irc_server *server, const char *buffer,
                             int size_buf);
 extern char *irc_server_get_tags_to_send (const char *tags);
@@ -3588,16 +3607,6 @@ TEST(IrcServer, RecvCb)
 
 /*
  * Test functions:
- *   irc_server_timer_connection_cb
- */
-
-TEST(IrcServer, TimerConnectionCb)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
  *   irc_server_timer_sasl_cb
  */
 
@@ -3608,80 +3617,10 @@ TEST(IrcServer, TimerSaslCb)
 
 /*
  * Test functions:
- *   irc_server_check_join_manual_cb
- */
-
-TEST(IrcServer, CheckJoinManualCb)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_server_check_join_noswitch_cb
- */
-
-TEST(IrcServer, CheckJoinNoswitchCb)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_server_check_join_smart_filtered_cb
- */
-
-TEST(IrcServer, CheckJoinSmartFilteredCb)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_server_timer_cb
- */
-
-TEST(IrcServer, TimerCb)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_server_close_connection
- */
-
-TEST(IrcServer, CloseConnection)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_server_reconnect_schedule
- */
-
-TEST(IrcServer, ReconnectSchedule)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
  *   irc_server_login
  */
 
 TEST(IrcServer, Login)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_server_switch_address
- */
-
-TEST(IrcServer, SwitchAddress)
 {
     /* TODO: write tests */
 }
@@ -3894,16 +3833,6 @@ TEST(IrcServer, Connect)
 
 /*
  * Test functions:
- *   irc_server_reconnect
- */
-
-TEST(IrcServer, Reconnect)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
  *   irc_server_auto_connect_timer_cb
  */
 
@@ -3948,26 +3877,6 @@ TEST(IrcServer, DisconnectAll)
  */
 
 TEST(IrcServer, ExecuteCommand)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_server_autojoin_create_buffers
- */
-
-TEST(IrcServer, AutojoinCreateBuffers)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_server_autojoin_channels
- */
-
-TEST(IrcServer, AutojoinChannels)
 {
     /* TODO: write tests */
 }
@@ -4260,36 +4169,6 @@ TEST(IrcServer, AwayWhoisHsignalCb)
 
 /*
  * Test functions:
- *   irc_server_xfer_send_ready_cb
- */
-
-TEST(IrcServer, XferSendReadyCb)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_server_xfer_resume_ready_cb
- */
-
-TEST(IrcServer, XferResumeReadyCb)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_server_xfer_send_accept_resume_cb
- */
-
-TEST(IrcServer, XferSendAcceptResumeCb)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
  *   irc_server_hdata_server_cb
  */
 
@@ -4428,4 +4307,615 @@ TEST(IrcServerConnected, BuildAutojoin)
     server_recv (":alice!user@host MODE #test3 -k");
     WEE_TEST_STR("#test1,#test2,#test3",
                  irc_server_build_autojoin (ptr_server));
+}
+
+#define IRC_CB_SERVER "fake_cb"
+#define IRC_CB_BUFFER "irc.server." IRC_CB_SERVER
+
+/* Check a message displayed in the server buffer. */
+#define CHECK_CB_MSG(__prefix, __message)                               \
+    if (!record_search (IRC_CB_BUFFER, __prefix, __message, NULL))      \
+    {                                                                   \
+        char **msg = string_dyn_alloc (256);                            \
+        string_dyn_concat (msg, "Message not displayed: ", -1);         \
+        string_dyn_concat (msg, __message, -1);                         \
+        string_dyn_concat (msg, "\nAll messages displayed:\n", -1);     \
+        record_dump (msg);                                              \
+        FAIL(string_dyn_free (msg, 0));                                 \
+    }
+
+TEST_GROUP(IrcServerCallbacks)
+{
+    struct t_irc_server *server = NULL;
+    struct t_hook *hook_irc_out = NULL;
+    char **sent = NULL;
+
+    /* Save messages sent to the server (separated by "\n"). */
+    static int irc_out_cb (const void *pointer, void *data,
+                           const char *signal, const char *type_data,
+                           void *signal_data)
+    {
+        char **ptr_sent;
+
+        (void) data;
+        (void) signal;
+        (void) type_data;
+
+        ptr_sent = (char **)pointer;
+        if ((*ptr_sent)[0])
+            string_dyn_concat (ptr_sent, "\n", -1);
+        string_dyn_concat (ptr_sent, (const char *)signal_data, -1);
+        return WEECHAT_RC_OK;
+    }
+
+    void setup ()
+    {
+        sent = string_dyn_alloc (256);
+        /* Fake server (no I/O) with two addresses, not connected. */
+        run_cmd_quiet ("/mute /server add " IRC_CB_SERVER " "
+                       "fake:host1/6667,host2/6668 -nicks=alice");
+        server = irc_server_search (IRC_CB_SERVER);
+        CHECK(server);
+        CHECK(irc_server_create_buffer (server));
+        irc_server_set_index_current_address (server, 0);
+        hook_irc_out = hook_signal (NULL, IRC_CB_SERVER ",irc_out1_*",
+                                    &irc_out_cb, sent, NULL);
+    }
+
+    void teardown ()
+    {
+        record_stop ();
+        unhook (hook_irc_out);
+        hook_irc_out = NULL;
+        run_cmd_quiet ("/mute /disconnect " IRC_CB_SERVER);
+        run_cmd_quiet ("/mute /server del " IRC_CB_SERVER);
+        server = NULL;
+        string_dyn_free (sent, 1);
+        sent = NULL;
+        config_file_option_reset (irc_config_network_lag_check, 1);
+        config_file_option_reset (irc_config_network_lag_reconnect, 1);
+        config_file_option_reset (irc_config_network_lag_max, 1);
+        config_file_option_reset (
+            irc_config_network_autoreconnect_delay_growing, 1);
+        config_file_option_reset (
+            irc_config_network_autoreconnect_delay_max, 1);
+    }
+
+    /* Connect to the fake server and receive message 001. */
+    void connect ()
+    {
+        char str_command[256];
+
+        run_cmd_quiet ("/mute /connect " IRC_CB_SERVER);
+        snprintf (str_command, sizeof (str_command),
+                  "/command -buffer " IRC_CB_BUFFER " irc "
+                  "/server fakerecv \":server 001 alice :Welcome\"");
+        run_cmd_quiet (str_command);
+        LONGS_EQUAL(1, server->is_connected);
+        string_dyn_copy (sent, NULL);
+    }
+
+    /* Call the connect callback with a status and return the retries. */
+    void connect_cb (int status, int gnutls_rc, const char *error)
+    {
+        server->reconnect_delay = 0;
+        server->reconnect_start = 0;
+        record_start ();
+        LONGS_EQUAL(WEECHAT_RC_OK,
+                    irc_server_connect_cb (server, NULL, status, gnutls_rc,
+                                           -1, error, NULL));
+        record_stop ();
+    }
+};
+
+/*
+ * Test functions:
+ *   irc_server_connect_cb (connection errors)
+ */
+
+TEST(IrcServerCallbacks, ConnectCbErrors)
+{
+    const struct
+    {
+        int status;
+        const char *message;
+        int retry;
+    } errors[] = {
+        { WEECHAT_HOOK_CONNECT_ADDRESS_NOT_FOUND,
+          "irc: address \"host1\" not found", 0 },
+        { WEECHAT_HOOK_CONNECT_IP_ADDRESS_NOT_FOUND,
+          "irc: IP address not found", 0 },
+        { WEECHAT_HOOK_CONNECT_CONNECTION_REFUSED,
+          "irc: connection refused", 1 },
+        { WEECHAT_HOOK_CONNECT_PROXY_ERROR,
+          "irc: proxy fails to establish connection to server (check "
+          "username/password if used and if server address/port is allowed "
+          "by proxy)", 0 },
+        { WEECHAT_HOOK_CONNECT_LOCAL_HOSTNAME_ERROR,
+          "irc: unable to set local hostname/IP", 1 },
+        { WEECHAT_HOOK_CONNECT_GNUTLS_INIT_ERROR,
+          "irc: TLS init error", 1 },
+        { WEECHAT_HOOK_CONNECT_GNUTLS_HANDSHAKE_ERROR,
+          "irc: TLS handshake failed", 1 },
+        { WEECHAT_HOOK_CONNECT_MEMORY_ERROR,
+          "irc: not enough memory", 0 },
+        { WEECHAT_HOOK_CONNECT_TIMEOUT,
+          "irc: timeout", 1 },
+        { WEECHAT_HOOK_CONNECT_SOCKET_ERROR,
+          "irc: unable to create socket", 1 },
+        { -1, NULL, 0 },
+    };
+    int i, retry;
+
+    /* One address only: a reconnection is scheduled (no new connection). */
+    config_file_option_set (server->options[IRC_SERVER_OPTION_ADDRESSES],
+                            "fake:host1/6667", 1);
+    irc_server_set_index_current_address (server, 0);
+
+    for (i = 0; errors[i].message; i++)
+    {
+        retry = server->current_retry;
+        connect_cb (errors[i].status, 0, "some details");
+        CHECK_CB_MSG("=!=", errors[i].message);
+        CHECK_CB_MSG("=!=", "irc: error: some details");
+        LONGS_EQUAL(retry + errors[i].retry, server->current_retry);
+        LONGS_EQUAL(-1, server->sock);
+        CHECK(server->reconnect_start > 0);
+        CHECK_CB_MSG("--", "irc: reconnecting to server in 10 seconds");
+    }
+
+    /* TLS handshake error with DH prime unacceptable: hint displayed. */
+    connect_cb (WEECHAT_HOOK_CONNECT_GNUTLS_HANDSHAKE_ERROR,
+                GNUTLS_E_DH_PRIME_UNACCEPTABLE, NULL);
+    CHECK_CB_MSG("=!=",
+                 "irc: you should play with option "
+                 "irc.server." IRC_CB_SERVER ".tls_dhkey_size (current value "
+                 "is 2048, try a lower value like 1024 or 512)");
+
+    /* Errors with a proxy. */
+    config_file_option_set (server->options[IRC_SERVER_OPTION_PROXY],
+                            "myproxy", 1);
+    connect_cb (WEECHAT_HOOK_CONNECT_ADDRESS_NOT_FOUND, 0, NULL);
+    CHECK_CB_MSG("=!=", "irc: proxy address \"host1\" not found");
+    connect_cb (WEECHAT_HOOK_CONNECT_IP_ADDRESS_NOT_FOUND, 0, NULL);
+    CHECK_CB_MSG("=!=", "irc: proxy IP address not found");
+    connect_cb (WEECHAT_HOOK_CONNECT_CONNECTION_REFUSED, 0, NULL);
+    CHECK_CB_MSG("=!=", "irc: proxy connection refused");
+    config_file_option_reset (server->options[IRC_SERVER_OPTION_PROXY], 1);
+
+    /* Auto-reconnection disabled: no reconnection scheduled. */
+    config_file_option_set (server->options[IRC_SERVER_OPTION_AUTORECONNECT],
+                            "off", 1);
+    connect_cb (WEECHAT_HOOK_CONNECT_TIMEOUT, 0, NULL);
+    LONGS_EQUAL(0, server->reconnect_start);
+    LONGS_EQUAL(0, server->reconnect_delay);
+}
+
+/*
+ * Test functions:
+ *   irc_server_connect_cb (connection OK)
+ */
+
+TEST(IrcServerCallbacks, ConnectCbOk)
+{
+    connect_cb (WEECHAT_HOOK_CONNECT_OK, 0, NULL);
+    CHECK_CB_MSG("--", "irc: connected to host1/6667 (?)");
+    POINTERS_EQUAL(NULL, server->current_ip);
+
+    /* Login is sent to the server. */
+    CHECK(strstr (*sent, "NICK alice"));
+    CHECK(strstr (*sent, "USER "));
+
+    string_dyn_copy (sent, NULL);
+    record_start ();
+    irc_server_connect_cb (server, NULL, WEECHAT_HOOK_CONNECT_OK, 0, -1,
+                           NULL, "1.2.3.4");
+    record_stop ();
+    STRCMP_EQUAL("1.2.3.4", server->current_ip);
+    CHECK_CB_MSG("--", "irc: connected to host1/6667 (1.2.3.4)");
+}
+
+/*
+ * Test functions:
+ *   irc_server_switch_address
+ */
+
+TEST(IrcServerCallbacks, SwitchAddress)
+{
+    /* Without connection. */
+    record_start ();
+    irc_server_switch_address (server, 0);
+    record_stop ();
+    LONGS_EQUAL(1, server->index_current_address);
+    STRCMP_EQUAL("host2", server->current_address);
+    LONGS_EQUAL(6668, server->current_port);
+    CHECK_CB_MSG("--", "irc: switching address to host2/6668");
+
+    record_start ();
+    irc_server_switch_address (server, 0);
+    record_stop ();
+    LONGS_EQUAL(0, server->index_current_address);
+    CHECK_CB_MSG("--", "irc: switching address to host1/6667");
+
+    /* With connection: next address is connected. */
+    record_start ();
+    irc_server_switch_address (server, 1);
+    record_stop ();
+    LONGS_EQUAL(1, server->index_current_address);
+    CHECK_CB_MSG("--", "irc: connected to host2/6668 (1.2.3.4)");
+    run_cmd_quiet ("/mute /disconnect " IRC_CB_SERVER);
+
+    /* With connection, back to first address: reconnection scheduled. */
+    server->reconnect_delay = 0;
+    record_start ();
+    irc_server_switch_address (server, 1);
+    record_stop ();
+    LONGS_EQUAL(0, server->index_current_address);
+    CHECK(server->reconnect_start > 0);
+    CHECK_CB_MSG("--", "irc: reconnecting to server in 10 seconds");
+
+    /* One address only: address not changed. */
+    config_file_option_set (server->options[IRC_SERVER_OPTION_ADDRESSES],
+                            "fake:host3/6669", 1);
+    irc_server_set_index_current_address (server, 0);
+    record_start ();
+    irc_server_switch_address (server, 0);
+    record_stop ();
+    STRCMP_EQUAL("host3", server->current_address);
+    LONGS_EQUAL(0, record_count_messages ());
+}
+
+/*
+ * Test functions:
+ *   irc_server_reconnect_schedule
+ *   irc_server_reconnect
+ */
+
+TEST(IrcServerCallbacks, Reconnect)
+{
+    /* Growing delay. */
+    server->reconnect_delay = 0;
+    record_start ();
+    irc_server_reconnect_schedule (server);
+    record_stop ();
+    LONGS_EQUAL(10, server->reconnect_delay);
+    CHECK_CB_MSG("--", "irc: reconnecting to server in 10 seconds");
+    record_start ();
+    irc_server_reconnect_schedule (server);
+    record_stop ();
+    LONGS_EQUAL(20, server->reconnect_delay);
+
+    config_file_option_set (irc_config_network_autoreconnect_delay_growing,
+                            "3", 1);
+    record_start ();
+    irc_server_reconnect_schedule (server);
+    record_stop ();
+    LONGS_EQUAL(60, server->reconnect_delay);
+    CHECK_CB_MSG("--", "irc: reconnecting to server in 1 minute");
+
+    /* Max delay. */
+    config_file_option_set (irc_config_network_autoreconnect_delay_max,
+                            "90", 1);
+    record_start ();
+    irc_server_reconnect_schedule (server);
+    record_stop ();
+    LONGS_EQUAL(90, server->reconnect_delay);
+    CHECK_CB_MSG("--", "irc: reconnecting to server in 1 minute, 30 seconds");
+
+    /* Auto-reconnection disabled. */
+    config_file_option_set (server->options[IRC_SERVER_OPTION_AUTORECONNECT],
+                            "off", 1);
+    irc_server_reconnect_schedule (server);
+    LONGS_EQUAL(0, server->reconnect_delay);
+    LONGS_EQUAL(0, server->reconnect_start);
+
+    /* Reconnect now. */
+    server->reconnect_start = 1;
+    record_start ();
+    irc_server_reconnect (server);
+    record_stop ();
+    LONGS_EQUAL(0, server->reconnect_start);
+    CHECK_CB_MSG("--", "irc: reconnecting to server...");
+    CHECK_CB_MSG("--", "irc: connected to host1/6667 (1.2.3.4)");
+}
+
+/*
+ * Test functions:
+ *   irc_server_timer_cb
+ */
+
+TEST(IrcServerCallbacks, TimerCb)
+{
+    struct timeval tv;
+    time_t old_time;
+
+    /* Reconnection pending and delay reached: reconnect. */
+    server->reconnect_start = time (NULL) - 100;
+    server->reconnect_delay = 10;
+    record_start ();
+    LONGS_EQUAL(WEECHAT_RC_OK, irc_server_timer_cb (NULL, NULL, 0));
+    record_stop ();
+    CHECK_CB_MSG("--", "irc: connected to host1/6667 (1.2.3.4)");
+    run_cmd_quiet ("/mute /disconnect " IRC_CB_SERVER);
+
+    connect ();
+
+    /* Lag check: PING sent. */
+    config_file_option_set (irc_config_network_lag_check, "60", 1);
+    server->lag_check_time.tv_sec = 0;
+    server->lag_next_check = 0;
+    irc_server_timer_cb (NULL, NULL, 0);
+    CHECK(strstr (*sent, "PING host1"));
+    CHECK(server->lag_check_time.tv_sec > 0);
+
+    /* Max lag reached: next lag check scheduled. */
+    config_file_option_set (irc_config_network_lag_reconnect, "0", 1);
+    config_file_option_set (irc_config_network_lag_max, "10", 1);
+    gettimeofday (&tv, NULL);
+    server->lag_check_time.tv_sec = tv.tv_sec - 20;
+    server->lag_check_time.tv_usec = tv.tv_usec;
+    irc_server_timer_cb (NULL, NULL, 0);
+    CHECK(server->lag >= 20000);
+    LONGS_EQUAL(0, server->lag_check_time.tv_sec);
+    CHECK(server->lag_next_check > time (NULL));
+
+    /* Auto-join and command after their delay. */
+    config_file_option_set (server->options[IRC_SERVER_OPTION_AUTOJOIN],
+                            "#test1,#test2", 1);
+    string_dyn_copy (sent, NULL);
+    server->autojoin_done = 0;
+    server->autojoin_time = 1;
+    server->command_time = 1;
+    irc_server_timer_cb (NULL, NULL, 0);
+    CHECK(strstr (*sent, "JOIN #test1,#test2"));
+    LONGS_EQUAL(0, server->autojoin_time);
+    LONGS_EQUAL(0, server->command_time);
+    LONGS_EQUAL(1, server->autojoin_done);
+
+    /* Purge of old data. */
+    old_time = time (NULL) - (60 * 60);
+    hashtable_set (server->join_manual, "#old", &old_time);
+    hashtable_set (server->echo_msg_recv, "old message", &old_time);
+    server->last_data_purge = 0;
+    irc_server_timer_cb (NULL, NULL, 0);
+    LONGS_EQUAL(0, hashtable_has_key (server->join_manual, "#old"));
+    LONGS_EQUAL(0, hashtable_has_key (server->echo_msg_recv, "old message"));
+    CHECK(server->last_data_purge > 0);
+
+    /* High lag: disconnection. */
+    config_file_option_set (irc_config_network_lag_reconnect, "5", 1);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_AUTORECONNECT],
+                            "off", 1);
+    gettimeofday (&tv, NULL);
+    server->lag_check_time.tv_sec = tv.tv_sec - 20;
+    server->lag_check_time.tv_usec = tv.tv_usec;
+    record_start ();
+    irc_server_timer_cb (NULL, NULL, 0);
+    record_stop ();
+    CHECK_CB_MSG("--", "irc: lag is high, disconnecting from server "
+                 IRC_CB_SERVER);
+    LONGS_EQUAL(0, server->is_connected);
+}
+
+/*
+ * Test functions:
+ *   irc_server_check_channel_cb
+ *   irc_server_check_join_smart_filtered_cb
+ *   irc_server_check_echo_msg_recv_cb
+ */
+
+TEST(IrcServerCallbacks, CheckCb)
+{
+    struct t_hashtable *hashtable;
+    time_t time_old, time_recent;
+
+    hashtable = hashtable_new (32, WEECHAT_HASHTABLE_STRING,
+                               WEECHAT_HASHTABLE_TIME, NULL, NULL);
+    CHECK(hashtable);
+    time_old = time (NULL) - (60 * 60);
+    time_recent = time (NULL);
+
+    /* Entries older than 10 minutes are removed. */
+    hashtable_set (hashtable, "old", &time_old);
+    hashtable_set (hashtable, "recent", &time_recent);
+    hashtable_map (hashtable, &irc_server_check_channel_cb, NULL);
+    LONGS_EQUAL(0, hashtable_has_key (hashtable, "old"));
+    LONGS_EQUAL(1, hashtable_has_key (hashtable, "recent"));
+
+    /* Entries older than 5 minutes are removed. */
+    hashtable_set (hashtable, "old", &time_old);
+    hashtable_map (hashtable, &irc_server_check_echo_msg_recv_cb, NULL);
+    LONGS_EQUAL(0, hashtable_has_key (hashtable, "old"));
+    LONGS_EQUAL(1, hashtable_has_key (hashtable, "recent"));
+
+    /*
+     * Smart filtered joins: entries older than the unmask delay are removed,
+     * all entries if the delay is 0.
+     */
+    hashtable_set (hashtable, "old", &time_old);
+    hashtable_map (hashtable, &irc_server_check_join_smart_filtered_cb, NULL);
+    LONGS_EQUAL(0, hashtable_has_key (hashtable, "old"));
+    LONGS_EQUAL(1, hashtable_has_key (hashtable, "recent"));
+    config_file_option_set (irc_config_look_smart_filter_join_unmask, "0", 1);
+    hashtable_map (hashtable, &irc_server_check_join_smart_filtered_cb, NULL);
+    LONGS_EQUAL(0, hashtable_has_key (hashtable, "recent"));
+    config_file_option_reset (irc_config_look_smart_filter_join_unmask, 1);
+
+    hashtable_free (hashtable);
+}
+
+/*
+ * Test functions:
+ *   irc_server_close_connection
+ */
+
+TEST(IrcServerCallbacks, CloseConnection)
+{
+    int i;
+
+    connect ();
+    server->unterminated_message = strdup ("partial message");
+    irc_server_outqueue_add (server, 2, NULL, NULL,
+                             "PRIVMSG #test :msg\r\n", 0, NULL, NULL);
+    CHECK(server->outqueue[2]);
+
+    irc_server_close_connection (server);
+    LONGS_EQUAL(-1, server->sock);
+    POINTERS_EQUAL(NULL, server->unterminated_message);
+    for (i = 0; i < IRC_SERVER_NUM_OUTQUEUES_PRIO; i++)
+    {
+        POINTERS_EQUAL(NULL, server->outqueue[i]);
+    }
+    POINTERS_EQUAL(NULL, server->hook_timer_connection);
+    POINTERS_EQUAL(NULL, server->hook_fd);
+}
+
+/*
+ * Test functions:
+ *   irc_server_autojoin_create_buffers
+ *   irc_server_autojoin_channels
+ */
+
+TEST(IrcServerCallbacks, Autojoin)
+{
+    connect ();
+
+    /* Buffers created for channels of option autojoin. */
+    config_file_option_set (server->options[IRC_SERVER_OPTION_AUTOJOIN],
+                            "#test1,#test2 key1", 1);
+    irc_server_autojoin_create_buffers (server);
+    CHECK(gui_buffer_search ("irc", IRC_CB_SERVER ".#test1"));
+    CHECK(gui_buffer_search ("irc", IRC_CB_SERVER ".#test2"));
+
+    /* Auto-join disabled once. */
+    server->disable_autojoin = 1;
+    irc_server_autojoin_channels (server);
+    STRCMP_EQUAL("", *sent);
+    LONGS_EQUAL(0, server->disable_autojoin);
+
+    /* First auto-join: channels of option autojoin. */
+    server->autojoin_done = 0;
+    irc_server_autojoin_channels (server);
+    CHECK(strstr (*sent, "JOIN #test1,#test2 key1"));
+    LONGS_EQUAL(1, server->autojoin_done);
+
+    /* Auto-join with channels opened: they are joined again. */
+    string_dyn_copy (sent, NULL);
+    run_cmd_quiet ("/command -buffer " IRC_CB_BUFFER " irc /server fakerecv "
+                   "\":alice!user@host JOIN #test3\"");
+    irc_server_autojoin_channels (server);
+    CHECK(strstr (*sent, "JOIN #test3"));
+}
+
+/*
+ * Test functions:
+ *   irc_server_xfer_send_ready_cb
+ *   irc_server_xfer_resume_ready_cb
+ *   irc_server_xfer_send_accept_resume_cb
+ */
+
+TEST(IrcServerCallbacks, XferCb)
+{
+    struct t_infolist *infolist;
+    struct t_infolist_item *ptr_item;
+
+    connect ();
+
+    infolist = infolist_new (NULL);
+    CHECK(infolist);
+    ptr_item = infolist_new_item (infolist);
+    CHECK(ptr_item);
+    infolist_new_var_string (ptr_item, "plugin_name", "irc");
+    infolist_new_var_string (ptr_item, "plugin_id", IRC_CB_SERVER);
+    infolist_new_var_string (ptr_item, "type_string", "file_send_passive");
+    infolist_new_var_string (ptr_item, "remote_nick", "bob");
+    infolist_new_var_string (ptr_item, "local_address", "127.0.0.1");
+    infolist_new_var_string (ptr_item, "filename", "my file.txt");
+    infolist_new_var_integer (ptr_item, "port", 5000);
+    infolist_new_var_string (ptr_item, "size", "1234");
+    infolist_new_var_string (ptr_item, "start_resume", "100");
+    infolist_new_var_string (ptr_item, "token", "42");
+
+    /* DCC SEND (IPv4 address converted to integer). */
+    irc_server_xfer_send_ready_cb (NULL, NULL, "xfer_send_ready",
+                                   WEECHAT_HOOK_SIGNAL_POINTER, infolist);
+    STRCMP_EQUAL("PRIVMSG bob :\001DCC SEND \"my file.txt\" 2130706433 "
+                 "5000 1234\001",
+                 *sent);
+
+    /* DCC RESUME and ACCEPT. */
+    string_dyn_copy (sent, NULL);
+    irc_server_xfer_resume_ready_cb (NULL, NULL, "xfer_resume_ready",
+                                     WEECHAT_HOOK_SIGNAL_POINTER, infolist);
+    STRCMP_EQUAL("PRIVMSG bob :\001DCC RESUME \"my file.txt\" 5000 100\001",
+                 *sent);
+    string_dyn_copy (sent, NULL);
+    irc_server_xfer_send_accept_resume_cb (NULL, NULL,
+                                           "xfer_send_accept_resume",
+                                           WEECHAT_HOOK_SIGNAL_POINTER,
+                                           infolist);
+    STRCMP_EQUAL("PRIVMSG bob :\001DCC ACCEPT \"my file.txt\" 5000 100\001",
+                 *sent);
+    infolist_free (infolist);
+
+    /* DCC SEND for a passive receive (with token), DCC CHAT, IPv6. */
+    infolist = infolist_new (NULL);
+    CHECK(infolist);
+    ptr_item = infolist_new_item (infolist);
+    CHECK(ptr_item);
+    infolist_new_var_string (ptr_item, "plugin_name", "irc");
+    infolist_new_var_string (ptr_item, "plugin_id", IRC_CB_SERVER);
+    infolist_new_var_string (ptr_item, "type_string", "file_recv_passive");
+    infolist_new_var_string (ptr_item, "remote_nick", "bob");
+    infolist_new_var_string (ptr_item, "local_address", "::1");
+    infolist_new_var_string (ptr_item, "filename", "file.txt");
+    infolist_new_var_integer (ptr_item, "port", 0);
+    infolist_new_var_string (ptr_item, "size", "1234");
+    infolist_new_var_string (ptr_item, "start_resume", "100");
+    infolist_new_var_string (ptr_item, "token", "42");
+    string_dyn_copy (sent, NULL);
+    irc_server_xfer_send_ready_cb (NULL, NULL, "xfer_send_ready",
+                                   WEECHAT_HOOK_SIGNAL_POINTER, infolist);
+    STRCMP_EQUAL("PRIVMSG bob :\001DCC SEND file.txt ::1 0 1234 42\001",
+                 *sent);
+    string_dyn_copy (sent, NULL);
+    irc_server_xfer_resume_ready_cb (NULL, NULL, "xfer_resume_ready",
+                                     WEECHAT_HOOK_SIGNAL_POINTER, infolist);
+    STRCMP_EQUAL("PRIVMSG bob :\001DCC RESUME file.txt 0 100 42\001", *sent);
+    infolist_free (infolist);
+
+    infolist = infolist_new (NULL);
+    CHECK(infolist);
+    ptr_item = infolist_new_item (infolist);
+    CHECK(ptr_item);
+    infolist_new_var_string (ptr_item, "plugin_name", "irc");
+    infolist_new_var_string (ptr_item, "plugin_id", IRC_CB_SERVER);
+    infolist_new_var_string (ptr_item, "type_string", "chat_send");
+    infolist_new_var_string (ptr_item, "remote_nick", "bob");
+    infolist_new_var_string (ptr_item, "local_address", "127.0.0.1");
+    infolist_new_var_integer (ptr_item, "port", 5001);
+    string_dyn_copy (sent, NULL);
+    irc_server_xfer_send_ready_cb (NULL, NULL, "xfer_send_ready",
+                                   WEECHAT_HOOK_SIGNAL_POINTER, infolist);
+    STRCMP_EQUAL("PRIVMSG bob :\001DCC CHAT chat 2130706433 5001\001", *sent);
+    infolist_free (infolist);
+
+    /* Other plugin or unknown server: ignored. */
+    infolist = infolist_new (NULL);
+    CHECK(infolist);
+    ptr_item = infolist_new_item (infolist);
+    CHECK(ptr_item);
+    infolist_new_var_string (ptr_item, "plugin_name", "other");
+    infolist_new_var_string (ptr_item, "plugin_id", IRC_CB_SERVER);
+    string_dyn_copy (sent, NULL);
+    irc_server_xfer_send_ready_cb (NULL, NULL, "xfer_send_ready",
+                                   WEECHAT_HOOK_SIGNAL_POINTER, infolist);
+    irc_server_xfer_resume_ready_cb (NULL, NULL, "xfer_resume_ready",
+                                     WEECHAT_HOOK_SIGNAL_POINTER, infolist);
+    irc_server_xfer_send_accept_resume_cb (NULL, NULL,
+                                           "xfer_send_accept_resume",
+                                           WEECHAT_HOOK_SIGNAL_POINTER,
+                                           infolist);
+    STRCMP_EQUAL("", *sent);
+    infolist_free (infolist);
 }
