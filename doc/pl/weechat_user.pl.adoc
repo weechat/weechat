@@ -1543,6 +1543,31 @@ WeeChat i jego wtyczki domyślnie tworzą następujące zmienne:
 | Źle napisane słowo i sugestie (format: "słowo:sugestie"), ustawiane przez
   wtyczkę spell.
 
+// TRANSLATION MISSING
+| tls_cipher
+| any string
+| TLS cipher in use on the server (for example `AES-256-GCM`), set by irc
+  plugin when connected with TLS.
+
+// TRANSLATION MISSING
+| tls_group
+| any string
+| TLS key exchange group in use on the server (for example `X25519-MLKEM768`),
+  or key exchange algorithm if no group is used (for example `RSA`), set by irc
+  plugin when connected with TLS.
+
+// TRANSLATION MISSING
+| tls_pq
+| `0` or `1`
+| `1` if the TLS key exchange group in use on the server is post-quantum
+  (ML-KEM or Kyber), otherwise `0`, set by irc plugin when connected with TLS.
+
+// TRANSLATION MISSING
+| tls_version
+| any string
+| TLS version in use on the server (for example `TLS1.3`), `?` if unknown, or
+  `cleartext` if TLS is not used, set by irc plugin when connected.
+
 | trigger_filter
 | dowolny ciąg
 | Filtr triggerów, ustawiany przez wtyczkę trigger.

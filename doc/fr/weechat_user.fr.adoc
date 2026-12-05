@@ -1558,6 +1558,30 @@ Par défaut WeeChat et ses extensions par défaut interprètent ces variables :
 | Mot mal orthographié et ses suggestions (format : "mot:suggestions"), défini
   par l'extension spell.
 
+| tls_cipher
+| toute chaîne
+| Algorithme de chiffrement TLS utilisé sur le serveur (par exemple
+  `AES-256-GCM`), défini par l'extension irc lorsque connecté avec TLS.
+
+| tls_group
+| toute chaîne
+| Groupe d'échange de clés TLS utilisé sur le serveur (par exemple
+  `X25519-MLKEM768`), ou algorithme d'échange de clés si aucun groupe n'est
+  utilisé (par exemple `RSA`), défini par l'extension irc lorsque connecté avec
+  TLS.
+
+| tls_pq
+| `0` ou `1`
+| `1` si le groupe d'échange de clés TLS utilisé sur le serveur est
+  post-quantique (ML-KEM ou Kyber), sinon `0`, défini par l'extension irc
+  lorsque connecté avec TLS.
+
+| tls_version
+| toute chaîne
+| Version de TLS utilisée sur le serveur (par exemple `TLS1.3`), `?` si
+  inconnue, ou `cleartext` si TLS n'est pas utilisé, défini par l'extension irc
+  lorsque connecté.
+
 | trigger_filter
 | toute chaîne
 | Filtre trigger, défini par l'extension trigger.
