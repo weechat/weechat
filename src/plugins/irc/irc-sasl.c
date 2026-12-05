@@ -524,7 +524,15 @@ irc_sasl_get_key_content (const char *sasl_key, char **sasl_error)
     weechat_hashtable_free (options);
 
     if (key_path)
+    {
         content = weechat_file_get_content (key_path);
+        if (content && !content[0])
+        {
+            /* Empty file: considered as an error. */
+            free (content);
+            content = NULL;
+        }
+    }
 
     if (key_path && !content && sasl_error)
     {

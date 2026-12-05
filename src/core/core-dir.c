@@ -971,7 +971,8 @@ dir_search_full_lib_name (const char *filename, const char *plugins_dir)
 /*
  * Read content of a file.
  *
- * Return an allocated buffer with the content of file, NULL if error.
+ * Return an allocated buffer with the content of file (empty string if the
+ * file is empty), NULL if error.
  *
  * Note: result must be freed after use.
  */
@@ -993,7 +994,7 @@ dir_file_get_content (const char *filename)
     if (!f)
         goto error;
 
-    while (!feof (f))
+    while (1)
     {
         if (fp > SIZE_MAX - (1024 * sizeof (char)))
             goto error;
@@ -1002,9 +1003,11 @@ dir_file_get_content (const char *filename)
             goto error;
         buffer = buffer2;
         count = fread (&buffer[fp], sizeof (char), 1024, f);
-        if (count <= 0)
+        if (ferror (f))
             goto error;
         fp += count;
+        if (count < 1024)
+            break;
     }
     if (fp > SIZE_MAX - sizeof (char))
         goto error;

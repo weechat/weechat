@@ -1099,7 +1099,7 @@ TEST(CoreDir, SearchFullLibName)
 
 TEST(CoreDir, FileGetContentCopy)
 {
-    char *path1, *path2, *content, *content_read1, *content_read2;
+    char *path1, *path2, *content, *content_read1, *content_read2, *str;
     const char *content_small = "line 1\nline 2\nend";
     int length, i;
     FILE *f;
@@ -1128,6 +1128,25 @@ TEST(CoreDir, FileGetContentCopy)
     free (content_read2);
     unlink (path1);
     unlink (path2);
+
+    /* Read: file not found, empty file, size multiple of 1024 bytes */
+    POINTERS_EQUAL(NULL, dir_file_get_content (NULL));
+    POINTERS_EQUAL(NULL, dir_file_get_content ("/tmp/does/not/exist.xyz"));
+    test_dir_write_file (path1, "", 0);
+    WEE_TEST_STR("", dir_file_get_content (path1));
+    content = (char *)malloc (2048 + 1);
+    CHECK(content);
+    memset (content, 'a', 2048);
+    content[2048] = '\0';
+    test_dir_write_file (path1, content, 1024);
+    content_read1 = dir_file_get_content (path1);
+    CHECK(content_read1);
+    LONGS_EQUAL(1024, strlen (content_read1));
+    free (content_read1);
+    test_dir_write_file (path1, content, 2048);
+    WEE_TEST_STR(content, dir_file_get_content (path1));
+    free (content);
+    unlink (path1);
 
     /* Bigger file: 26 lines of 5000 bytes */
     length = 26 * 5001;
