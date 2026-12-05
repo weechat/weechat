@@ -40,6 +40,8 @@ extern int hook_process_child_read_stderr_cb (const void *pointer,
 extern int hook_process_check_end (struct t_hook *hook_process);
 extern int hook_process_timer_cb (const void *pointer, void *data,
                                   int remaining_calls);
+extern void hook_process_get_timer (long timeout, long *interval,
+                                    int *max_calls);
 }
 
 int hook_process_test_cb_count = 0;
@@ -286,8 +288,10 @@ TEST(HookProcess, Child)
     LONGS_EQUAL(1, hook_process_test_cb_count);
     LONGS_EQUAL(EXIT_FAILURE, hook_process_test_cb_rc);
     POINTERS_EQUAL(NULL, hook_process_test_cb_out);
-    STRCMP_EQUAL("Error with command '/nonexistent/weechat_test'\n",
-                 hook_process_test_cb_err);
+    /* Messages from gcov may be displayed before (coverage build). */
+    CHECK(hook_process_test_cb_err);
+    STRCMP_CONTAINS("Error with command '/nonexistent/weechat_test'\n",
+                    hook_process_test_cb_err);
 
     /*
      * Command "func:xxx" with stdin: the function in child copies stdin
@@ -602,6 +606,62 @@ TEST(HookProcess, TimerCb)
     CHECK(!hook_valid (hook));
 
     /* Timeout reached: tested in Child. */
+}
+
+/*
+ * Test functions:
+ *   hook_process_get_timer
+ */
+
+TEST(HookProcess, GetTimer)
+{
+    long interval;
+    int max_calls;
+
+    /* No timeout. */
+    hook_process_get_timer (0, &interval, &max_calls);
+    LONGS_EQUAL(100, interval);
+    LONGS_EQUAL(0, max_calls);
+    hook_process_get_timer (-1, &interval, &max_calls);
+    LONGS_EQUAL(100, interval);
+    LONGS_EQUAL(0, max_calls);
+
+    /* Timeout <= 100 ms: timer called once, with the timeout as interval. */
+    hook_process_get_timer (1, &interval, &max_calls);
+    LONGS_EQUAL(1, interval);
+    LONGS_EQUAL(1, max_calls);
+    hook_process_get_timer (50, &interval, &max_calls);
+    LONGS_EQUAL(50, interval);
+    LONGS_EQUAL(1, max_calls);
+    hook_process_get_timer (100, &interval, &max_calls);
+    LONGS_EQUAL(100, interval);
+    LONGS_EQUAL(1, max_calls);
+
+    /*
+     * Timeout > 100 ms: the child process is killed on the last call, after
+     * the timeout rounded up to the next multiple of 100 ms.
+     */
+    hook_process_get_timer (101, &interval, &max_calls);
+    LONGS_EQUAL(100, interval);
+    LONGS_EQUAL(2, max_calls);
+    hook_process_get_timer (150, &interval, &max_calls);
+    LONGS_EQUAL(100, interval);
+    LONGS_EQUAL(2, max_calls);
+    hook_process_get_timer (199, &interval, &max_calls);
+    LONGS_EQUAL(100, interval);
+    LONGS_EQUAL(2, max_calls);
+    hook_process_get_timer (200, &interval, &max_calls);
+    LONGS_EQUAL(100, interval);
+    LONGS_EQUAL(2, max_calls);
+    hook_process_get_timer (201, &interval, &max_calls);
+    LONGS_EQUAL(100, interval);
+    LONGS_EQUAL(3, max_calls);
+    hook_process_get_timer (1000, &interval, &max_calls);
+    LONGS_EQUAL(100, interval);
+    LONGS_EQUAL(10, max_calls);
+    hook_process_get_timer (60000, &interval, &max_calls);
+    LONGS_EQUAL(100, interval);
+    LONGS_EQUAL(600, max_calls);
 }
 
 /*

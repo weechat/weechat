@@ -656,13 +656,45 @@ hook_process_timer_cb (const void *pointer, void *data, int remaining_calls)
 }
 
 /*
+ * Get interval (in milliseconds) and max calls of the timer used to check
+ * the child process, according to the timeout (in milliseconds, 0 means no
+ * timeout).
+ *
+ * The child process is killed on the last call to the timer, which happens
+ * after interval * max_calls milliseconds: this is the timeout rounded up to
+ * the next multiple of 100 milliseconds (if timeout is greater than 100).
+ *
+ * If timeout is 0 (or negative), max_calls is 0 (no limit).
+ */
+
+void
+hook_process_get_timer (long timeout, long *interval, int *max_calls)
+{
+    if (timeout <= 0)
+    {
+        *interval = 100;
+        *max_calls = 0;
+    }
+    else if (timeout <= 100)
+    {
+        *interval = timeout;
+        *max_calls = 1;
+    }
+    else
+    {
+        *interval = 100;
+        *max_calls = (timeout / 100) + ((timeout % 100 != 0) ? 1 : 0);
+    }
+}
+
+/*
  * Execute process command in child, and read data in current process, with fd hook.
  */
 
 void
 hook_process_run (struct t_hook *hook_process)
 {
-    int pipes[3][2], timeout, max_calls, rc, i;
+    int pipes[3][2], max_calls, rc, i;
     char str_error[1024];
     long interval;
     pid_t pid;
@@ -765,24 +797,8 @@ hook_process_run (struct t_hook *hook_process)
                      hook_process, NULL);
     }
 
-    timeout = HOOK_PROCESS(hook_process, timeout);
-    interval = 100;
-    max_calls = 0;
-    if (timeout > 0)
-    {
-        if (timeout <= 100)
-        {
-            interval = timeout;
-            max_calls = 1;
-        }
-        else
-        {
-            interval = 100;
-            max_calls = timeout / 100;
-            if (timeout % 100 == 0)
-                max_calls++;
-        }
-    }
+    hook_process_get_timer (HOOK_PROCESS(hook_process, timeout),
+                            &interval, &max_calls);
     HOOK_PROCESS(hook_process, hook_timer) = hook_timer (hook_process->plugin,
                                                          interval, 0, max_calls,
                                                          &hook_process_timer_cb,

@@ -144,6 +144,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix timeout of process hook greater than 100 milliseconds
 - core: send signal "buffer_line_data_changed" when a line is cleared in a buffer with free content, so that relay clients are notified
 - core: fix conversion of bar delimiter color to ANSI (foreground instead of background)
 - core: fix number of hidden lines in merged buffers when lines are filtered or unfiltered
