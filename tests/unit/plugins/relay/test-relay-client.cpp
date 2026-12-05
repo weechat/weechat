@@ -20,13 +20,20 @@ extern "C"
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/socket.h>
+#include <gnutls/gnutls.h>
 #include "src/core/core-config-file.h"
 #include "src/core/core-hook.h"
 #include "src/core/core-infolist.h"
+#include "src/core/core-string.h"
+#include "src/gui/gui-buffer.h"
 #include "src/plugins/relay/relay.h"
 #include "src/plugins/relay/relay-client.h"
 #include "src/plugins/relay/relay-config.h"
+#include "src/plugins/relay/relay-network.h"
+#include "src/plugins/relay/relay-raw.h"
 #include "src/plugins/relay/relay-server.h"
+#include "src/plugins/relay/relay-websocket.h"
+#include "src/plugins/relay/irc/relay-irc.h"
 #include "src/plugins/weechat-plugin.h"
 
 extern void relay_client_recv_text (struct t_relay_client *client,
@@ -41,7 +48,33 @@ extern void relay_client_outqueue_free_all (struct t_relay_client *client);
 extern void relay_client_set_desc (struct t_relay_client *client);
 extern int relay_client_recv_cb (const void *pointer, void *data, int fd);
 extern void relay_client_send_outqueue (struct t_relay_client *client);
+extern int relay_client_handshake_timer_cb (const void *pointer, void *data,
+                                            int remaining_calls);
+extern int relay_client_timer_send_cb (const void *pointer, void *data,
+                                       int remaining_calls);
+extern void relay_client_outqueue_free (struct t_relay_client *client,
+                                        struct t_relay_client_outqueue *outqueue);
 }
+
+/* Certificate (self-signed) and key of the relay in TLS tests. */
+#define TEST_RELAY_TLS_CERT_PEM                                         \
+    "-----BEGIN CERTIFICATE-----\n"                                     \
+    "MIIBijCCATGgAwIBAgIUZhoAkeSskcr49B+Xx/wyewKUc3cwCgYIKoZIzj0EAwIw\n" \
+    "GjEYMBYGA1UEAwwPV2VlQ2hhdCB0ZXN0IENBMCAXDTI2MTIwNTExNTkyMFoYDzIx\n" \
+    "MjYxMTExMTE1OTIwWjAaMRgwFgYDVQQDDA9XZWVDaGF0IHRlc3QgQ0EwWTATBgcq\n" \
+    "hkjOPQIBBggqhkjOPQMBBwNCAATeyBk2GzkC7hIrDOBKYT9Vd8Rg+6+bqk0I3ODE\n" \
+    "+6Ug8rD4qRALQnyrjQ3PGuFWSwy/MykRESbKbfwnQGQsOMAJo1MwUTAdBgNVHQ4E\n" \
+    "FgQUVL89vuBNYUeSWyrZE0s7hztIjgEwHwYDVR0jBBgwFoAUVL89vuBNYUeSWyrZ\n" \
+    "E0s7hztIjgEwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNHADBEAiAIfZNI\n" \
+    "mMWyfMlbbO6Sqmjau7S+TIVA+Ns75FSCkPk6vgIgPpt1C3UPHszRDru8cPbpOMDT\n" \
+    "AWxUxbsjxVEVvsQuoeg=\n"                                             \
+    "-----END CERTIFICATE-----\n"
+#define TEST_RELAY_TLS_KEY_PEM                                          \
+    "-----BEGIN PRIVATE KEY-----\n"                                     \
+    "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgPSwgHHbciMM2Gbhr\n" \
+    "w+idMryIinb30cSBaPsZlxrOVhqhRANCAATeyBk2GzkC7hIrDOBKYT9Vd8Rg+6+b\n" \
+    "qk0I3ODE+6Ug8rD4qRALQnyrjQ3PGuFWSwy/MykRESbKbfwnQGQsOMAJ\n"         \
+    "-----END PRIVATE KEY-----\n"
 
 #define WEE_NEW_CHUNK(__size)                                           \
     free (chunk);                                                       \
@@ -304,6 +337,10 @@ TEST_GROUP(RelayClientWithSocket)
     struct t_relay_client *client;
     int sock_peer;
     struct t_hook *hook_signal_client;
+    gnutls_session_t peer_session;
+    gnutls_certificate_credentials_t peer_cred;
+    int tls_used;
+    int tls_dh_params_set;
 
     /*
      * Callback for signals "relay_client_*".
@@ -332,13 +369,24 @@ TEST_GROUP(RelayClientWithSocket)
 
     struct t_relay_client *new_client ()
     {
+        return new_client_on_server (server);
+    }
+
+    /*
+     * Create a client connected to a given server with a socket pair: the
+     * other end of the socket (the remote client) is in "sock_peer".
+     */
+
+    struct t_relay_client *new_client_on_server (
+        struct t_relay_server *ptr_server)
+    {
         struct t_relay_client *new_client;
         int sv[2];
 
         LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sv));
         fcntl (sv[0], F_SETFL, fcntl (sv[0], F_GETFL) | O_NONBLOCK);
         fcntl (sv[1], F_SETFL, fcntl (sv[1], F_GETFL) | O_NONBLOCK);
-        new_client = relay_client_new (sv[0], "test", server);
+        new_client = relay_client_new (sv[0], "test", ptr_server);
         CHECK(new_client);
         if (sock_peer >= 0)
             close (sock_peer);
@@ -412,8 +460,85 @@ TEST_GROUP(RelayClientWithSocket)
         return 6 + length;
     }
 
+    /*
+     * Replace the client by a TLS client (the server has a certificate and
+     * a key loaded in memory), and create the TLS session of the remote
+     * client, which does not check the certificate.
+     */
+
+    void tls_new_client ()
+    {
+        gnutls_datum_t cert, key;
+
+        tls_used = 1;
+        cert.data = (unsigned char *)TEST_RELAY_TLS_CERT_PEM;
+        cert.size = strlen (TEST_RELAY_TLS_CERT_PEM);
+        key.data = (unsigned char *)TEST_RELAY_TLS_KEY_PEM;
+        key.size = strlen (TEST_RELAY_TLS_KEY_PEM);
+        LONGS_EQUAL(0, gnutls_certificate_set_x509_key_mem (
+                        relay_gnutls_x509_cred, &cert, &key,
+                        GNUTLS_X509_FMT_PEM));
+
+        /*
+         * Set empty Diffie-Hellman parameters, so that they are not
+         * generated on first TLS client (which is slow).
+         */
+        if (!relay_gnutls_dh_params)
+        {
+            relay_gnutls_dh_params = (gnutls_dh_params_t *)malloc (
+                sizeof (*relay_gnutls_dh_params));
+            CHECK(relay_gnutls_dh_params);
+            gnutls_dh_params_init (relay_gnutls_dh_params);
+            tls_dh_params_set = 1;
+        }
+
+        free_client (client);
+        server->tls = 1;
+        client = new_client ();
+        server->tls = 0;
+        CHECK(client->tls);
+        CHECK(client->gnutls_sess);
+        CHECK(client->hook_timer_handshake);
+        LONGS_EQUAL(RELAY_STATUS_CONNECTING, client->status);
+
+        LONGS_EQUAL(0, gnutls_certificate_allocate_credentials (&peer_cred));
+        LONGS_EQUAL(0, gnutls_init (&peer_session,
+                                    GNUTLS_CLIENT | GNUTLS_NONBLOCK));
+        LONGS_EQUAL(0, gnutls_set_default_priority (peer_session));
+        LONGS_EQUAL(0, gnutls_credentials_set (peer_session,
+                                               GNUTLS_CRD_CERTIFICATE,
+                                               peer_cred));
+        gnutls_transport_set_int (peer_session, sock_peer);
+    }
+
+    /*
+     * Do the TLS handshake between the remote client and the relay client.
+     */
+
+    void tls_handshake ()
+    {
+        int i, rc;
+
+        rc = GNUTLS_E_AGAIN;
+        for (i = 0; (i < 20) && ((rc != 0) || !client->gnutls_handshake_ok);
+             i++)
+        {
+            if (rc != 0)
+                rc = gnutls_handshake (peer_session);
+            if (!client->gnutls_handshake_ok)
+                relay_client_handshake_timer_cb (client, NULL, 10);
+        }
+        LONGS_EQUAL(0, rc);
+        LONGS_EQUAL(1, client->gnutls_handshake_ok);
+    }
+
     void setup ()
     {
+        peer_session = NULL;
+        peer_cred = NULL;
+        tls_used = 0;
+        tls_dh_params_set = 0;
+
         /* Disable auto-open of relay buffer (it would pollute other tests). */
         config_file_option_set (relay_config_look_auto_open_buffer, "off", 1);
         /* Disable compression, so that messages are sent as-is. */
@@ -439,10 +564,26 @@ TEST_GROUP(RelayClientWithSocket)
     void teardown ()
     {
         unhook (hook_signal_client);
+        /* Disconnect a TLS client, to free its TLS session. */
+        if (client && client->tls && (client->sock >= 0))
+            relay_client_set_status (client, RELAY_STATUS_DISCONNECTED);
         free_client (client);
         client = NULL;
         if (sock_peer >= 0)
             close (sock_peer);
+        if (peer_session)
+            gnutls_deinit (peer_session);
+        if (peer_cred)
+            gnutls_certificate_free_credentials (peer_cred);
+        /* Remove the certificate/key loaded in memory. */
+        if (tls_used)
+            relay_network_set_tls_cert_key (0);
+        if (tls_dh_params_set)
+        {
+            gnutls_dh_params_deinit (*relay_gnutls_dh_params);
+            free (relay_gnutls_dh_params);
+            relay_gnutls_dh_params = NULL;
+        }
         relay_server_free (server);
         config_file_option_reset (relay_config_network_auth_timeout, 1);
         config_file_option_reset (relay_config_network_clients_purge_delay, 1);
@@ -1030,4 +1171,366 @@ TEST(RelayClientWithSocket, Infolist)
     STRCMP_EQUAL(client->desc, client2->desc);
     relay_client_free (client2);
     infolist_free (infolist);
+}
+
+/*
+ * Test functions:
+ *   relay_client_new (TLS)
+ *   relay_client_handshake_timer_cb
+ *   relay_client_recv_cb (TLS)
+ *   relay_client_send_data (TLS)
+ *   relay_client_set_status (TLS)
+ */
+
+TEST(RelayClientWithSocket, TlsHandshake)
+{
+    char buffer[64];
+    int i, rc;
+
+    tls_new_client ();
+
+    /* Handshake in progress: nothing received yet from the remote client. */
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_client_handshake_timer_cb (client, NULL, 10));
+    LONGS_EQUAL(0, client->gnutls_handshake_ok);
+    LONGS_EQUAL(RELAY_STATUS_CONNECTING, client->status);
+    CHECK(client->hook_timer_handshake);
+
+    /* Data is not read until the client is authenticating. */
+    LONGS_EQUAL(WEECHAT_RC_OK, relay_client_recv_cb (client, NULL, 0));
+
+    tls_handshake ();
+    POINTERS_EQUAL(NULL, client->hook_timer_handshake);
+    LONGS_EQUAL(RELAY_STATUS_AUTHENTICATING, client->status);
+
+    /* Data sent to the remote client. */
+    client->send_data_type = RELAY_CLIENT_DATA_TEXT_LINE;
+    LONGS_EQUAL(4, relay_client_send (client, RELAY_MSG_STANDARD,
+                                      "abc\n", 4, NULL));
+    memset (buffer, 0, sizeof (buffer));
+    rc = GNUTLS_E_AGAIN;
+    for (i = 0; (i < 10) && (rc == GNUTLS_E_AGAIN); i++)
+    {
+        rc = gnutls_record_recv (peer_session, buffer, sizeof (buffer) - 1);
+    }
+    LONGS_EQUAL(4, rc);
+    STRCMP_EQUAL("abc\n", buffer);
+
+    /* Data received from the remote client (partial message). */
+    LONGS_EQUAL(4, gnutls_record_send (peer_session, "test", 4));
+    LONGS_EQUAL(WEECHAT_RC_OK, relay_client_recv_cb (client, NULL, 0));
+    LONGS_EQUAL(4, client->bytes_recv);
+    STRCMP_EQUAL("test", client->partial_message);
+
+    /* Nothing to read: client still connected. */
+    LONGS_EQUAL(WEECHAT_RC_OK, relay_client_recv_cb (client, NULL, 0));
+    LONGS_EQUAL(RELAY_STATUS_AUTHENTICATING, client->status);
+
+    /* Remote client closes the connection: client disconnected. */
+    gnutls_bye (peer_session, GNUTLS_SHUT_WR);
+    close (sock_peer);
+    sock_peer = -1;
+    LONGS_EQUAL(WEECHAT_RC_OK, relay_client_recv_cb (client, NULL, 0));
+    LONGS_EQUAL(RELAY_STATUS_DISCONNECTED, client->status);
+    LONGS_EQUAL(-1, client->sock);
+    LONGS_EQUAL(0, client->gnutls_handshake_ok);
+}
+
+/*
+ * Test functions:
+ *   relay_client_handshake_timer_cb (errors)
+ */
+
+TEST(RelayClientWithSocket, TlsHandshakeErrors)
+{
+    /* Remote client sends data which is not TLS: client disconnected. */
+    tls_new_client ();
+    LONGS_EQUAL(14, send (sock_peer, "garbage data\r\n", 14, 0));
+    record_start ();
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_client_handshake_timer_cb (client, NULL, 10));
+    record_stop ();
+    RECORD_CHECK_MSG_REGEX(
+        "core.weechat",
+        "TLS handshake failed for client [0-9]+/tls\\.weechat/test: "
+        "error -[0-9]+ ");
+    LONGS_EQUAL(RELAY_STATUS_DISCONNECTED, client->status);
+    POINTERS_EQUAL(NULL, client->hook_timer_handshake);
+    LONGS_EQUAL(-1, client->sock);
+
+    /* Handshake timeout: client disconnected. */
+    gnutls_deinit (peer_session);
+    peer_session = NULL;
+    gnutls_certificate_free_credentials (peer_cred);
+    peer_cred = NULL;
+    tls_new_client ();
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_client_handshake_timer_cb (client, NULL, 0));
+    LONGS_EQUAL(RELAY_STATUS_DISCONNECTED, client->status);
+    POINTERS_EQUAL(NULL, client->hook_timer_handshake);
+    LONGS_EQUAL(-1, client->sock);
+}
+
+/*
+ * Test functions:
+ *   relay_client_send (TLS, error)
+ */
+
+TEST(RelayClientWithSocket, TlsSendError)
+{
+    tls_new_client ();
+    tls_handshake ();
+
+    /* Remote client has closed the connection: client is disconnected. */
+    close (sock_peer);
+    sock_peer = -1;
+    client->send_data_type = RELAY_CLIENT_DATA_TEXT_LINE;
+    CHECK(relay_client_send (client, RELAY_MSG_STANDARD,
+                             "abc\n", 4, NULL) < 0);
+    LONGS_EQUAL(RELAY_STATUS_DISCONNECTED, client->status);
+    LONGS_EQUAL(-1, client->sock);
+}
+
+char test_relay_client_fake_send_data[64];
+
+/*
+ * Fake send function: save data sent.
+ */
+
+void
+test_relay_client_fake_send (void *client, const char *data, int data_size)
+{
+    (void) client;
+
+    if (data_size >= (int)sizeof (test_relay_client_fake_send_data))
+        data_size = sizeof (test_relay_client_fake_send_data) - 1;
+    memcpy (test_relay_client_fake_send_data, data, data_size);
+    test_relay_client_fake_send_data[data_size] = '\0';
+}
+
+/*
+ * Test functions:
+ *   relay_client_send (fake send, raw messages, websocket ping)
+ */
+
+TEST(RelayClientWithSocket, SendFakeRawWebsocket)
+{
+    unsigned char buffer[64];
+    int old_debug;
+
+    client->send_data_type = RELAY_CLIENT_DATA_TEXT_LINE;
+
+    /* Fake send function called. */
+    test_relay_client_fake_send_data[0] = '\0';
+    client->fake_send_func = &test_relay_client_fake_send;
+    LONGS_EQUAL(4, relay_client_send (client, RELAY_MSG_STANDARD,
+                                      "abc\n", 4, NULL));
+    STRCMP_EQUAL("abc\n", test_relay_client_fake_send_data);
+    client->fake_send_func = NULL;
+    LONGS_EQUAL(4, peer_recv ((char *)buffer, sizeof (buffer)));
+
+    /* Raw message displayed with the data sent (debug >= 2). */
+    old_debug = weechat_relay_plugin->debug;
+    weechat_relay_plugin->debug = 2;
+    LONGS_EQUAL(4, relay_client_send (client, RELAY_MSG_STANDARD,
+                                      "def\n", 4, "raw message"));
+    weechat_relay_plugin->debug = old_debug;
+    if (relay_raw_buffer)
+        gui_buffer_close ((struct t_gui_buffer *)relay_raw_buffer);
+    CHECK(last_relay_raw_message);
+    CHECK(last_relay_raw_message->prev_message);
+    STRCMP_EQUAL("raw message",
+                 last_relay_raw_message->prev_message->message);
+    LONGS_EQUAL(4, peer_recv ((char *)buffer, sizeof (buffer)));
+    MEMCMP_EQUAL("def\n", buffer, 4);
+
+    /* Websocket ping: sent in a websocket frame (2 bytes + payload). */
+    client->websocket = RELAY_CLIENT_WEBSOCKET_READY;
+    LONGS_EQUAL(6, relay_client_send (client, RELAY_MSG_PING,
+                                      "ping", 4, NULL));
+    LONGS_EQUAL(6, peer_recv ((char *)buffer, sizeof (buffer)));
+    BYTES_EQUAL(0x80 | WEBSOCKET_FRAME_OPCODE_PING, buffer[0]);
+    BYTES_EQUAL(4, buffer[1]);
+    MEMCMP_EQUAL("ping", buffer + 2, 4);
+    client->websocket = RELAY_CLIENT_WEBSOCKET_NOT_USED;
+}
+
+/*
+ * Test functions:
+ *   relay_client_send (socket buffer full)
+ *   relay_client_send_outqueue (socket buffer full, error)
+ */
+
+TEST(RelayClientWithSocket, SendSocketFull)
+{
+    char *data;
+    int i, chunk_size, sndbuf;
+
+    client->send_data_type = RELAY_CLIENT_DATA_TEXT_LINE;
+
+    /* Fill the socket buffer (data partially sent is queued). */
+    sndbuf = 4096;
+    setsockopt (client->sock, SOL_SOCKET, SO_SNDBUF, &sndbuf, sizeof (sndbuf));
+    chunk_size = 64 * 1024;
+    data = (char *)malloc (chunk_size);
+    CHECK(data);
+    memset (data, 'a', chunk_size);
+    for (i = 0; (i < 256) && !client->outqueue; i++)
+    {
+        relay_client_send (client, RELAY_MSG_STANDARD, data, chunk_size, NULL);
+    }
+    CHECK(client->outqueue);
+
+    /*
+     * Out queue empty and socket buffer full: send fails with EAGAIN,
+     * the message is queued.
+     */
+    relay_client_outqueue_free_all (client);
+    LONGS_EQUAL(-1, relay_client_send (client, RELAY_MSG_STANDARD,
+                                       "abc\n", 4, NULL));
+    CHECK(client->outqueue);
+    LONGS_EQUAL(4, client->outqueue->data_size);
+    MEMCMP_EQUAL("abc\n", client->outqueue->data, 4);
+    LONGS_EQUAL(RELAY_STATUS_AUTHENTICATING, client->status);
+
+    /* Socket buffer still full: out queue kept. */
+    relay_client_send_outqueue (client);
+    CHECK(client->outqueue);
+    LONGS_EQUAL(RELAY_STATUS_AUTHENTICATING, client->status);
+
+    /* Remote client has closed the connection: client is disconnected. */
+    close (sock_peer);
+    sock_peer = -1;
+    relay_client_send_outqueue (client);
+    POINTERS_EQUAL(NULL, client->outqueue);
+    LONGS_EQUAL(RELAY_STATUS_DISCONNECTED, client->status);
+    LONGS_EQUAL(-1, client->sock);
+
+    free (data);
+}
+
+/*
+ * Test functions:
+ *   relay_client_outqueue_free
+ *   relay_client_timer_send_cb
+ */
+
+TEST(RelayClientWithSocket, OutqueueFreeTimerSendCb)
+{
+    struct t_relay_client_outqueue *ptr_outqueue1, *ptr_outqueue2;
+    struct t_relay_client_outqueue *ptr_outqueue3;
+    char buffer[64];
+
+    relay_client_outqueue_free (NULL, NULL);
+    relay_client_outqueue_free (client, NULL);
+
+    LONGS_EQUAL(1, relay_client_outqueue_add (client, "aa", 2,
+                                              NULL, NULL, NULL, NULL));
+    LONGS_EQUAL(1, relay_client_outqueue_add (client, "bbb", 3,
+                                              NULL, NULL, NULL, NULL));
+    LONGS_EQUAL(1, relay_client_outqueue_add (client, "cccc", 4,
+                                              NULL, NULL, NULL, NULL));
+    LONGS_EQUAL(9, client->outqueue_size);
+    ptr_outqueue1 = client->outqueue;
+    ptr_outqueue2 = ptr_outqueue1->next_outqueue;
+    ptr_outqueue3 = ptr_outqueue2->next_outqueue;
+    POINTERS_EQUAL(ptr_outqueue3, client->last_outqueue);
+
+    /* Free message in the middle of the queue. */
+    relay_client_outqueue_free (client, ptr_outqueue2);
+    LONGS_EQUAL(6, client->outqueue_size);
+    POINTERS_EQUAL(ptr_outqueue1, client->outqueue);
+    POINTERS_EQUAL(ptr_outqueue3, client->last_outqueue);
+    POINTERS_EQUAL(ptr_outqueue3, ptr_outqueue1->next_outqueue);
+    POINTERS_EQUAL(ptr_outqueue1, ptr_outqueue3->prev_outqueue);
+
+    /* Free last message of the queue. */
+    relay_client_outqueue_free (client, ptr_outqueue3);
+    LONGS_EQUAL(2, client->outqueue_size);
+    POINTERS_EQUAL(ptr_outqueue1, client->outqueue);
+    POINTERS_EQUAL(ptr_outqueue1, client->last_outqueue);
+    POINTERS_EQUAL(NULL, ptr_outqueue1->next_outqueue);
+
+    /* Out queue sent by the timer. */
+    LONGS_EQUAL(WEECHAT_RC_OK, relay_client_timer_send_cb (client, NULL, 0));
+    POINTERS_EQUAL(NULL, client->outqueue);
+    POINTERS_EQUAL(NULL, client->last_outqueue);
+    LONGS_EQUAL(0, client->outqueue_size);
+    LONGS_EQUAL(2, peer_recv (buffer, sizeof (buffer)));
+    MEMCMP_EQUAL("aa", buffer, 2);
+}
+
+/*
+ * Test functions:
+ *   relay_client_new (protocols "irc" and "api")
+ *   relay_client_recv_text_single_line (protocol "irc")
+ *   relay_client_recv_text_multi_line
+ *   relay_client_set_status (protocols "irc" and "api")
+ *   relay_client_free (protocols "irc" and "api")
+ */
+
+TEST(RelayClientWithSocket, Protocols)
+{
+    struct t_relay_server *server2;
+    char buffer[4096];
+    int size;
+
+    /* Protocol "irc". */
+    server2 = relay_server_new ("irc.test", RELAY_PROTOCOL_IRC, "test",
+                                0, "0", 1, 0, 0, 0);
+    CHECK(server2);
+    free_client (client);
+    client = new_client_on_server (server2);
+    LONGS_EQUAL(RELAY_PROTOCOL_IRC, client->protocol);
+    LONGS_EQUAL(RELAY_CLIENT_DATA_TEXT_LINE, client->recv_data_type);
+    LONGS_EQUAL(RELAY_CLIENT_DATA_TEXT_LINE, client->send_data_type);
+    STRCMP_EQUAL("1/irc.test/test", client->desc);
+    peer_send ("NICK alice\r\n", 12);
+    POINTERS_EQUAL(NULL, client->partial_message);
+    STRCMP_EQUAL("alice", RELAY_IRC_DATA(client, nick));
+    relay_client_set_status (client, RELAY_STATUS_DISCONNECTED);
+    LONGS_EQUAL(-1, client->sock);
+    relay_client_free (client);
+    client = NULL;
+    relay_server_free (server2);
+
+    /* Protocol "api": multi-line messages (JSON). */
+    server2 = relay_server_new ("api", RELAY_PROTOCOL_API, NULL,
+                                0, "0", 1, 0, 0, 0);
+    CHECK(server2);
+    client = new_client_on_server (server2);
+    LONGS_EQUAL(RELAY_PROTOCOL_API, client->protocol);
+    LONGS_EQUAL(RELAY_CLIENT_DATA_HTTP, client->recv_data_type);
+    client->recv_data_type = RELAY_CLIENT_DATA_TEXT_MULTILINE;
+    client->send_data_type = RELAY_CLIENT_DATA_TEXT_MULTILINE;
+    relay_client_recv_text (client, "invalid");
+    POINTERS_EQUAL(NULL, client->partial_message);
+    size = peer_recv (buffer, sizeof (buffer) - 1);
+    CHECK(size > 0);
+    buffer[size] = '\0';
+    STRCMP_CONTAINS("HTTP/1.1 400 Bad Request\r\n", buffer);
+    STRCMP_CONTAINS("{\"error\":\"Bad request: invalid JSON\"}", buffer);
+    relay_client_set_status (client, RELAY_STATUS_DISCONNECTED);
+    relay_client_free (client);
+    client = NULL;
+    relay_server_free (server2);
+}
+
+/*
+ * Test functions:
+ *   relay_client_free_all
+ */
+
+TEST(RelayClientWithSocket, FreeAll)
+{
+    struct t_relay_client *client2;
+
+    client2 = relay_client_new (-1, "test2", server);
+    CHECK(client2);
+    close (client->sock);
+    relay_client_free_all ();
+    client = NULL;
+    POINTERS_EQUAL(NULL, relay_clients);
+    POINTERS_EQUAL(NULL, last_relay_client);
+    LONGS_EQUAL(0, relay_client_count);
 }
