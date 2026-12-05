@@ -10,6 +10,10 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ## [Unreleased]
 
+### Fixed
+
+- irc: fix memory leak when sending a DCC file or starting a DCC chat
+
 ### Security
 
 - core: fix out-of-bounds read and write when displaying a WeeChat color code with an invalid background color, which could be received from a remote relay
