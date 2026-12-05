@@ -25,17 +25,32 @@
 
 extern "C"
 {
+#include <limits.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/time.h>
 #include "src/core/core-dir.h"
 #include "src/core/core-string.h"
 
 extern int dir_set_home_path (char *path);
 extern void dir_remove_trailing_separators (char *path);
+}
+
+/*
+ * Callback for function dir_exec_on_files: count files.
+ */
+
+void
+test_dir_exec_on_files_cb (void *data, const char *filename)
+{
+    /* make C++ compiler happy */
+    (void) filename;
+
+    (*((int *)data))++;
 }
 
 TEST_GROUP(CoreDir)
@@ -225,7 +240,55 @@ TEST(CoreDir, GetStringHomeDirs)
 
 TEST(CoreDir, ExecOnFiles)
 {
-    /* TODO: write tests */
+    char *path, cwd[PATH_MAX], path_long[PATH_MAX];
+    char name_dir[251], name_file[256];
+    int i, levels, length, count;
+    FILE *f;
+
+    path = string_eval_path_home ("${weechat_data_dir}/test_exec_on_files",
+                                  NULL, NULL, NULL);
+    CHECK(path);
+    LONGS_EQUAL(1, dir_mkdir (path, 0700));
+
+    /*
+     * file with a path too long: ignored (directories are created in the
+     * current directory, the full path of the file would be too long)
+     */
+    CHECK(getcwd (cwd, sizeof (cwd)));
+    memset (name_dir, 'd', sizeof (name_dir) - 1);
+    name_dir[sizeof (name_dir) - 1] = '\0';
+    memset (name_file, 'f', sizeof (name_file) - 1);
+    name_file[sizeof (name_file) - 1] = '\0';
+    snprintf (path_long, sizeof (path_long), "%s", path);
+    LONGS_EQUAL(0, chdir (path));
+    levels = 0;
+    while (strlen (path_long) + strlen (name_dir) + 1 < PATH_MAX - 1)
+    {
+        LONGS_EQUAL(0, mkdir (name_dir, 0700));
+        LONGS_EQUAL(0, chdir (name_dir));
+        length = strlen (path_long);
+        path_long[length] = '/';
+        memcpy (path_long + length + 1, name_dir, sizeof (name_dir));
+        levels++;
+    }
+    f = fopen (name_file, "wb");
+    CHECK(f);
+    fclose (f);
+    LONGS_EQUAL(0, chdir (cwd));
+    count = 0;
+    dir_exec_on_files (path_long, 0, 0, &test_dir_exec_on_files_cb, &count);
+    LONGS_EQUAL(0, count);
+    LONGS_EQUAL(0, chdir (path_long));
+    LONGS_EQUAL(0, unlink (name_file));
+    for (i = 0; i < levels; i++)
+    {
+        LONGS_EQUAL(0, chdir (".."));
+        LONGS_EQUAL(0, rmdir (name_dir));
+    }
+    LONGS_EQUAL(0, chdir (cwd));
+
+    dir_rmtree (path);
+    free (path);
 }
 
 /*

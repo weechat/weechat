@@ -816,6 +816,9 @@ dir_get_string_home_dirs (void)
 
 /*
  * Find files in a directory and execute a function on each file.
+ *
+ * Files with a path too long or which can not be read with lstat() are
+ * ignored.
  */
 
 void
@@ -828,6 +831,7 @@ dir_exec_on_files (const char *directory, int recurse_subdirs,
     DIR *dir;
     struct dirent *entry;
     struct stat statbuf;
+    int rc;
 
     if (!directory || !callback)
         return;
@@ -839,9 +843,12 @@ dir_exec_on_files (const char *directory, int recurse_subdirs,
         {
             if (hidden_files || (entry->d_name[0] != '.'))
             {
-                snprintf (complete_filename, sizeof (complete_filename),
-                          "%s/%s", directory, entry->d_name);
-                lstat (complete_filename, &statbuf);
+                rc = snprintf (complete_filename, sizeof (complete_filename),
+                               "%s/%s", directory, entry->d_name);
+                if ((rc < 0) || (rc >= (int)sizeof (complete_filename)))
+                    continue;
+                if (lstat (complete_filename, &statbuf) != 0)
+                    continue;
                 if (S_ISDIR(statbuf.st_mode))
                 {
                     if (recurse_subdirs
