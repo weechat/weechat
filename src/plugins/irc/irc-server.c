@@ -5345,6 +5345,12 @@ irc_server_gnutls_callback (const void *pointer, void *data,
             if (cert_path)
             {
                 cert_str = weechat_file_get_content (cert_path);
+                if (cert_str && !cert_str[0])
+                {
+                    /* empty file: considered as an error */
+                    free (cert_str);
+                    cert_str = NULL;
+                }
                 if (cert_str)
                 {
                     weechat_printf_date_tags (

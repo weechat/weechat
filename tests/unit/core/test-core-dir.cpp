@@ -247,6 +247,25 @@ TEST(CoreDir, FileGetContentCopy)
     unlink (path1);
     unlink (path2);
 
+    /* read: empty file, size multiple of 1024 bytes */
+    f = fopen (path1, "wb");
+    fclose (f);
+    content_read1 = dir_file_get_content (path1);
+    STRCMP_EQUAL("", content_read1);
+    free (content_read1);
+    content = (char *)malloc (2048 + 1);
+    CHECK(content);
+    memset (content, 'a', 2048);
+    content[2048] = '\0';
+    f = fopen (path1, "wb");
+    fwrite (content, 1, 2048, f);
+    fclose (f);
+    content_read1 = dir_file_get_content (path1);
+    STRCMP_EQUAL(content, content_read1);
+    free (content_read1);
+    free (content);
+    unlink (path1);
+
     /* bigger file: 26 lines of 5000 bytes */
     length = 26 * 5001;
     content = (char *)malloc (length + 1);
