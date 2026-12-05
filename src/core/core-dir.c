@@ -1079,13 +1079,15 @@ dir_file_copy (const char *from, const char *to)
     if (!dst)
         goto end;
 
-    while (!feof (src))
+    while (1)
     {
         count = fread (buffer, 1, 65536, src);
-        if (count <= 0)
+        if (ferror (src))
             goto end;
-        if (fwrite (buffer, 1, count, dst) <= 0)
+        if ((count > 0) && (fwrite (buffer, 1, count, dst) != count))
             goto end;
+        if (count < 65536)
+            break;
     }
 
     rc = 1;
