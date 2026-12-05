@@ -643,6 +643,7 @@ TEST(FsetOption, MaxLength)
     /* Null value: "null -> parent value" for value2. */
     fset_option_set_max_length_fields_option (fopt_child);
     LONGS_EQUAL(24, fset_option_max_length->name);
+    LONGS_EQUAL(18, fset_option_max_length->parent_name);
     LONGS_EQUAL(7, fset_option_max_length->value);
     LONGS_EQUAL(7, fset_option_max_length->parent_value);
     LONGS_EQUAL(15, fset_option_max_length->value2);

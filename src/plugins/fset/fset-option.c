@@ -595,7 +595,7 @@ fset_option_set_max_length_fields_option (struct t_fset_option *fset_option)
 
     /* parent_name */
     length = (fset_option->parent_name) ?
-        weechat_utf8_strlen_screen (fset_option->name) : 0;
+        weechat_utf8_strlen_screen (fset_option->parent_name) : 0;
     if (length > fset_option_max_length->parent_name)
         fset_option_max_length->parent_name = length;
 
