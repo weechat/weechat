@@ -18,7 +18,6 @@ extern "C"
 #include <string.h>
 #include <unistd.h>
 #include <fcntl.h>
-#include <errno.h>
 #include <sys/uio.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -968,6 +967,7 @@ TEST_GROUP(CoreNetworkConnect)
     gnutls_psk_client_credentials_t client_cred;
     gnutls_psk_server_credentials_t server_cred;
     int sock_server;
+    int sock_client;
 
     /*
      * Create a connect hook without child process: the data from the child
@@ -1005,8 +1005,11 @@ TEST_GROUP(CoreNetworkConnect)
         new_hook_connect->child_send = -1;
         for (i = 0; i < HOOK_CONNECT_MAX_SOCKETS; i++)
         {
-            new_hook_connect->sock_v4[i] = -1;
-            new_hook_connect->sock_v6[i] = -1;
+            /* Pool of sockets used without socketpair (like on macOS). */
+            new_hook_connect->sock_v4[i] = (hook_socketpair_ok) ?
+                -1 : socket (AF_INET, SOCK_STREAM, 0);
+            new_hook_connect->sock_v6[i] = (hook_socketpair_ok) ?
+                -1 : socket (AF_INET6, SOCK_STREAM, 0);
         }
 
         LONGS_EQUAL(0, pipe (fd_pipe));
@@ -1024,20 +1027,33 @@ TEST_GROUP(CoreNetworkConnect)
     }
 
     /*
-     * Write data of the child process, then close the pipe, so that the
-     * read in the parent never blocks.
+     * Write data of the child process.
      */
 
     void child_write (const void *data, int size)
     {
         if (size > 0)
             LONGS_EQUAL(size, write (pipe_write, data, size));
+    }
+
+    /*
+     * End the child process: close the pipe, so that the read in the parent
+     * never blocks.
+     */
+
+    void child_end ()
+    {
         close (pipe_write);
         pipe_write = -1;
     }
 
     /*
-     * Send a socket to the parent, like the child process does.
+     * Send a socket to the parent, like the child process does: with the
+     * socketpair, or with the pipe (after the IP address) if socketpair is
+     * not used (like on macOS).
+     *
+     * The socket received by the parent is a copy: the caller still owns
+     * the socket.
      */
 
     void child_send_sock (int sock)
@@ -1047,6 +1063,15 @@ TEST_GROUP(CoreNetworkConnect)
         char msg_buf[CMSG_SPACE(sizeof (sock))];
         struct iovec iov[1];
         char iov_data[1] = { 0 };
+        int sock_copy;
+
+        if (!hook_socketpair_ok)
+        {
+            sock_copy = dup (sock);
+            CHECK(sock_copy >= 0);
+            child_write (&sock_copy, sizeof (sock_copy));
+            return;
+        }
 
         memset (&msg, 0, sizeof (msg));
         memset (msg_buf, 0, sizeof (msg_buf));
@@ -1067,8 +1092,7 @@ TEST_GROUP(CoreNetworkConnect)
 
     /*
      * Create a TLS client session (used by the hook) and a TLS server
-     * session on a socket, authenticated with a pre-shared key; the client
-     * socket is sent to the parent.
+     * session on a socket, authenticated with a pre-shared key.
      */
 
     void tls_new ()
@@ -1103,8 +1127,21 @@ TEST_GROUP(CoreNetworkConnect)
         gnutls_transport_set_int (server_session, sock_server);
 
         new_hook (&client_session);
-        child_send_sock (sv[0]);
-        close (sv[0]);
+        sock_client = sv[0];
+    }
+
+    /*
+     * Send the IP address and the client socket to the parent, like the
+     * child process does when the connection is OK.
+     */
+
+    void tls_child_connected ()
+    {
+        child_write ("0000071.2.3.4", 13);
+        child_send_sock (sock_client);
+        child_end ();
+        close (sock_client);
+        sock_client = -1;
     }
 
     void setup ()
@@ -1117,6 +1154,7 @@ TEST_GROUP(CoreNetworkConnect)
         client_cred = NULL;
         server_cred = NULL;
         sock_server = -1;
+        sock_client = -1;
         test_network_connect_cb_count = 0;
         test_network_connect_cb_status = -1;
         test_network_connect_cb_gnutls_rc = 0;
@@ -1145,6 +1183,8 @@ TEST_GROUP(CoreNetworkConnect)
             gnutls_psk_free_server_credentials (server_cred);
         if (sock_server >= 0)
             close (sock_server);
+        if (sock_client >= 0)
+            close (sock_client);
     }
 };
 
@@ -1157,7 +1197,7 @@ TEST(CoreNetworkConnect, ChildReadCbErrors)
 {
     /* Nothing received from the child process. */
     new_hook (NULL);
-    child_write (NULL, 0);
+    child_end ();
     LONGS_EQUAL(WEECHAT_RC_OK, network_connect_child_read_cb (hook, NULL, 0));
     LONGS_EQUAL(1, test_network_connect_cb_count);
     LONGS_EQUAL(WEECHAT_HOOK_CONNECT_MEMORY_ERROR,
@@ -1169,6 +1209,7 @@ TEST(CoreNetworkConnect, ChildReadCbErrors)
     /* Error without message. */
     new_hook (NULL);
     child_write ("300000", 6);
+    child_end ();
     network_connect_child_read_cb (hook, NULL, 0);
     LONGS_EQUAL(2, test_network_connect_cb_count);
     LONGS_EQUAL(WEECHAT_HOOK_CONNECT_CONNECTION_REFUSED,
@@ -1180,6 +1221,7 @@ TEST(CoreNetworkConnect, ChildReadCbErrors)
     /* Error with message (status 10 is sent as ':'). */
     new_hook (NULL);
     child_write (":00012socket error", 18);
+    child_end ();
     network_connect_child_read_cb (hook, NULL, 0);
     LONGS_EQUAL(WEECHAT_HOOK_CONNECT_SOCKET_ERROR,
                 test_network_connect_cb_status);
@@ -1188,6 +1230,7 @@ TEST(CoreNetworkConnect, ChildReadCbErrors)
     /* Size of message truncated. */
     new_hook (NULL);
     child_write ("1001", 4);
+    child_end ();
     network_connect_child_read_cb (hook, NULL, 0);
     LONGS_EQUAL(WEECHAT_HOOK_CONNECT_ADDRESS_NOT_FOUND,
                 test_network_connect_cb_status);
@@ -1196,6 +1239,7 @@ TEST(CoreNetworkConnect, ChildReadCbErrors)
     /* Invalid size of message. */
     new_hook (NULL);
     child_write ("1abcdeerror", 11);
+    child_end ();
     network_connect_child_read_cb (hook, NULL, 0);
     LONGS_EQUAL(WEECHAT_HOOK_CONNECT_ADDRESS_NOT_FOUND,
                 test_network_connect_cb_status);
@@ -1204,6 +1248,7 @@ TEST(CoreNetworkConnect, ChildReadCbErrors)
     /* Message shorter than its size. */
     new_hook (NULL);
     child_write ("100010error", 11);
+    child_end ();
     network_connect_child_read_cb (hook, NULL, 0);
     LONGS_EQUAL(WEECHAT_HOOK_CONNECT_ADDRESS_NOT_FOUND,
                 test_network_connect_cb_status);
@@ -1226,6 +1271,7 @@ TEST(CoreNetworkConnect, ChildReadCbOk)
     new_hook (NULL);
     child_write ("0000071.2.3.4", 13);
     child_send_sock (sv[0]);
+    child_end ();
     network_connect_child_read_cb (hook, NULL, 0);
     LONGS_EQUAL(1, test_network_connect_cb_count);
     LONGS_EQUAL(WEECHAT_HOOK_CONNECT_OK, test_network_connect_cb_status);
@@ -1244,6 +1290,7 @@ TEST(CoreNetworkConnect, ChildReadCbOk)
     /* No IP address and no socket received. */
     new_hook (NULL);
     child_write ("000000", 6);
+    child_end ();
     network_connect_child_read_cb (hook, NULL, 0);
     LONGS_EQUAL(WEECHAT_HOOK_CONNECT_OK, test_network_connect_cb_status);
     LONGS_EQUAL(-1, test_network_connect_cb_sock);
@@ -1252,6 +1299,7 @@ TEST(CoreNetworkConnect, ChildReadCbOk)
     /* IP address truncated. */
     new_hook (NULL);
     child_write ("0000101.2.3", 11);
+    child_end ();
     network_connect_child_read_cb (hook, NULL, 0);
     LONGS_EQUAL(WEECHAT_HOOK_CONNECT_OK, test_network_connect_cb_status);
     STRCMP_EQUAL("(null)", test_network_connect_cb_ip_address);
@@ -1263,11 +1311,11 @@ TEST(CoreNetworkConnect, ChildReadCbOk)
     old_socketpair_ok = hook_socketpair_ok;
     hook_socketpair_ok = 0;
     new_hook (NULL);
-    sock = socket (AF_INET, SOCK_STREAM, 0);
+    sock = HOOK_CONNECT(hook, sock_v4[1]);
     CHECK(sock >= 0);
-    HOOK_CONNECT(hook, sock_v4[1]) = sock;
-    LONGS_EQUAL(6, write (pipe_write, "000000", 6));
+    child_write ("000000", 6);
     child_write (&sock, sizeof (sock));
+    child_end ();
     network_connect_child_read_cb (hook, NULL, 0);
     hook_socketpair_ok = old_socketpair_ok;
     LONGS_EQUAL(WEECHAT_HOOK_CONNECT_OK, test_network_connect_cb_status);
@@ -1312,7 +1360,7 @@ TEST(CoreNetworkConnect, TlsHandshake)
     int i, sock, flags;
 
     tls_new ();
-    child_write ("0000071.2.3.4", 13);
+    tls_child_connected ();
 
     /* Handshake started: waiting for the server (non-blocking socket). */
     network_connect_child_read_cb (hook, NULL, 0);
@@ -1364,7 +1412,7 @@ TEST(CoreNetworkConnect, TlsHandshakeErrorChildReadCb)
     /* The server sends data which is not TLS. */
     tls_new ();
     LONGS_EQUAL(14, write (sock_server, "garbage data\r\n", 14));
-    child_write ("0000071.2.3.4", 13);
+    tls_child_connected ();
     network_connect_child_read_cb (hook, NULL, 0);
     LONGS_EQUAL(1, test_network_connect_cb_count);
     LONGS_EQUAL(WEECHAT_HOOK_CONNECT_GNUTLS_HANDSHAKE_ERROR,
@@ -1387,7 +1435,7 @@ TEST(CoreNetworkConnect, TlsHandshakeErrorFdCb)
     int sock;
 
     tls_new ();
-    child_write ("0000071.2.3.4", 13);
+    tls_child_connected ();
     network_connect_child_read_cb (hook, NULL, 0);
     LONGS_EQUAL(0, test_network_connect_cb_count);
     sock = HOOK_CONNECT(hook, sock);
@@ -1417,7 +1465,7 @@ TEST(CoreNetworkConnect, TlsHandshakeTimerCb)
     int sock;
 
     tls_new ();
-    child_write ("0000071.2.3.4", 13);
+    tls_child_connected ();
     network_connect_child_read_cb (hook, NULL, 0);
     LONGS_EQUAL(0, test_network_connect_cb_count);
     sock = HOOK_CONNECT(hook, sock);
@@ -1463,7 +1511,7 @@ TEST(CoreNetworkConnect, ConnectChild)
     HOOK_CONNECT(hook, proxy) = strdup ("unknown_proxy");
     network_connect_child (hook);
     HOOK_CONNECT(hook, child_write) = -1;
-    child_write (NULL, 0);
+    child_end ();
     memset (buffer, 0, sizeof (buffer));
     LONGS_EQUAL(6, read (HOOK_CONNECT(hook, child_read), buffer,
                          sizeof (buffer) - 1));
@@ -1522,11 +1570,16 @@ TEST(CoreNetworkConnect, ConnectChild)
     network_connect_child (hook);
     HOOK_CONNECT(hook, child_write) = -1;
     HOOK_CONNECT(hook, child_send) = -1;
-    /* Socket of the "child" (in the test process): closed here. */
+    /*
+     * Socket of the "child" (in the test process): closed here if it was
+     * sent with the socketpair (the parent receives a copy); without
+     * socketpair, it is the socket received by the parent.
+     */
     CHECK(HOOK_CONNECT(hook, sock) >= 0);
-    close (HOOK_CONNECT(hook, sock));
+    if (hook_socketpair_ok)
+        close (HOOK_CONNECT(hook, sock));
     HOOK_CONNECT(hook, sock) = -1;
-    child_write (NULL, 0);
+    child_end ();
     network_connect_child_read_cb (hook, NULL, 0);
     LONGS_EQUAL(WEECHAT_HOOK_CONNECT_OK, test_network_connect_cb_status);
     STRCMP_EQUAL("127.0.0.1", test_network_connect_cb_ip_address);
@@ -1542,7 +1595,7 @@ TEST(CoreNetworkConnect, ConnectChild)
     network_connect_child (hook);
     HOOK_CONNECT(hook, child_write) = -1;
     LONGS_EQUAL(-1, HOOK_CONNECT(hook, sock));
-    child_write (NULL, 0);
+    child_end ();
     network_connect_child_read_cb (hook, NULL, 0);
     LONGS_EQUAL(WEECHAT_HOOK_CONNECT_CONNECTION_REFUSED,
                 test_network_connect_cb_status);
@@ -1555,19 +1608,17 @@ TEST(CoreNetworkConnect, ConnectChild)
     HOOK_CONNECT(hook, child_write) = pipe_write;
     network_connect_child (hook);
     HOOK_CONNECT(hook, child_write) = -1;
-    child_write (NULL, 0);
+    child_end ();
     network_connect_child_read_cb (hook, NULL, 0);
-    if (test_network_connect_cb_status
-        == WEECHAT_HOOK_CONNECT_LOCAL_HOSTNAME_ERROR)
-    {
-        STRCMP_EQUAL(strerror (EAFNOSUPPORT), test_network_connect_cb_error);
-    }
-    else
-    {
-        /* "::1" not resolved with AI_ADDRCONFIG (no IPv6 address). */
-        LONGS_EQUAL(WEECHAT_HOOK_CONNECT_LOCAL_HOSTNAME_ERROR,
-                    test_network_connect_cb_status);
-    }
+    /*
+     * The error is EAFNOSUPPORT, or the error of getaddrinfo if "::1" is not
+     * resolved with flag AI_ADDRCONFIG (no IPv6 address); the message of
+     * getaddrinfo depends on the system.
+     */
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_LOCAL_HOSTNAME_ERROR,
+                test_network_connect_cb_status);
+    CHECK(test_network_connect_cb_error[0]);
+    CHECK(strcmp (test_network_connect_cb_error, "(null)") != 0);
 
     /* Local hostname bound (IPv4 loopback). */
     new_hook (NULL);
@@ -1580,9 +1631,10 @@ TEST(CoreNetworkConnect, ConnectChild)
     HOOK_CONNECT(hook, child_write) = -1;
     HOOK_CONNECT(hook, child_send) = -1;
     CHECK(HOOK_CONNECT(hook, sock) >= 0);
-    close (HOOK_CONNECT(hook, sock));
+    if (hook_socketpair_ok)
+        close (HOOK_CONNECT(hook, sock));
     HOOK_CONNECT(hook, sock) = -1;
-    child_write (NULL, 0);
+    child_end ();
     network_connect_child_read_cb (hook, NULL, 0);
     LONGS_EQUAL(WEECHAT_HOOK_CONNECT_OK, test_network_connect_cb_status);
     close (test_network_connect_cb_sock);
@@ -1598,7 +1650,7 @@ TEST(CoreNetworkConnect, ConnectChild)
     HOOK_CONNECT(hook, child_write) = pipe_write;
     network_connect_child (hook);
     HOOK_CONNECT(hook, child_write) = -1;
-    child_write (NULL, 0);
+    child_end ();
     network_connect_child_read_cb (hook, NULL, 0);
     LONGS_EQUAL(WEECHAT_HOOK_CONNECT_CONNECTION_REFUSED,
                 test_network_connect_cb_status);

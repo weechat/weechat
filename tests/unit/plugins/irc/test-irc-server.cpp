@@ -18,6 +18,9 @@ extern "C"
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <netdb.h>
+#include <sys/types.h>
+#include <sys/socket.h>
 #include <sys/time.h>
 #include <gnutls/gnutls.h>
 #include <gnutls/x509.h>
@@ -4818,6 +4821,18 @@ TEST(IrcServerCallbacks, XferCb)
 {
     struct t_infolist *infolist;
     struct t_infolist_item *ptr_item;
+    struct addrinfo *ainfo;
+    int ipv6_ok;
+
+    /*
+     * Address "::1" is resolved only if the system has an IPv6 address
+     * (flag AI_ADDRCONFIG used by default), which is not the case in some
+     * containers: then no DCC message is sent.
+     */
+    ainfo = NULL;
+    ipv6_ok = (getaddrinfo ("::1", NULL, NULL, &ainfo) == 0);
+    if (ainfo)
+        freeaddrinfo (ainfo);
 
     connect ();
 
@@ -4876,7 +4891,8 @@ TEST(IrcServerCallbacks, XferCb)
     string_dyn_copy (sent, NULL);
     irc_server_xfer_send_ready_cb (NULL, NULL, "xfer_send_ready",
                                    WEECHAT_HOOK_SIGNAL_POINTER, infolist);
-    STRCMP_EQUAL("PRIVMSG bob :\001DCC SEND file.txt ::1 0 1234 42\001",
+    STRCMP_EQUAL((ipv6_ok) ?
+                 "PRIVMSG bob :\001DCC SEND file.txt ::1 0 1234 42\001" : "",
                  *sent);
     string_dyn_copy (sent, NULL);
     irc_server_xfer_resume_ready_cb (NULL, NULL, "xfer_resume_ready",
