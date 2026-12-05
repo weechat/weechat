@@ -144,6 +144,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix copy of empty files and files with a size multiple of 64 KB in function file_copy
 - core: fix read of empty files and files with a size multiple of 1024 bytes in function file_get_content
 - core: fix timeout of process hook greater than 100 milliseconds
 - core: send signal "buffer_line_data_changed" when a line is cleared in a buffer with free content, so that relay clients are notified

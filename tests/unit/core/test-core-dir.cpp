@@ -1148,6 +1148,21 @@ TEST(CoreDir, FileGetContentCopy)
     free (content);
     unlink (path1);
 
+    /* Copy: empty file, size multiple of 65536 bytes */
+    test_dir_write_file (path1, "", 0);
+    LONGS_EQUAL(1, dir_file_copy (path1, path2));
+    WEE_TEST_STR("", dir_file_get_content (path2));
+    content = (char *)malloc ((2 * 65536) + 1);
+    CHECK(content);
+    memset (content, 'a', 2 * 65536);
+    content[2 * 65536] = '\0';
+    test_dir_write_file (path1, content, 2 * 65536);
+    LONGS_EQUAL(1, dir_file_copy (path1, path2));
+    WEE_TEST_STR(content, dir_file_get_content (path2));
+    free (content);
+    unlink (path1);
+    unlink (path2);
+
     /* Bigger file: 26 lines of 5000 bytes */
     length = 26 * 5001;
     content = (char *)malloc (length + 1);
