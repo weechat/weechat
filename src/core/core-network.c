@@ -1850,9 +1850,16 @@ network_connect_child_read_cb (const void *pointer, void *data, int fd)
 
 /*
  * Connect with fork (called by hook_connect() only!).
+ *
+ * In case of error, the callback is called with the error, and the hook must
+ * then be removed by the caller.
+ *
+ * Return:
+ *   1: OK
+ *   0: error
  */
 
-void
+int
 network_connect_with_fork (struct t_hook *hook_connect)
 {
     int child_pipe[2], child_socket[2], rc, i;
@@ -1870,8 +1877,7 @@ network_connect_with_fork (struct t_hook *hook_connect)
                  hook_connect->callback_data,
                  WEECHAT_HOOK_CONNECT_GNUTLS_INIT_ERROR,
                  0, -1, NULL, NULL);
-            unhook (hook_connect);
-            return;
+            return 0;
         }
         if (!network_is_ip_address (HOOK_CONNECT(hook_connect, address)))
         {
@@ -1887,8 +1893,7 @@ network_connect_with_fork (struct t_hook *hook_connect)
                      hook_connect->callback_data,
                      WEECHAT_HOOK_CONNECT_GNUTLS_INIT_ERROR,
                      0, -1, _("set server name indication (SNI) failed"), NULL);
-                unhook (hook_connect);
-                return;
+                return 0;
             }
         }
         rc = gnutls_priority_set_direct (*HOOK_CONNECT(hook_connect, gnutls_sess),
@@ -1901,8 +1906,7 @@ network_connect_with_fork (struct t_hook *hook_connect)
                  hook_connect->callback_data,
                  WEECHAT_HOOK_CONNECT_GNUTLS_INIT_ERROR,
                  0, -1, _("invalid priorities"), NULL);
-            unhook (hook_connect);
-            return;
+            return 0;
         }
         gnutls_credentials_set (*HOOK_CONNECT(hook_connect, gnutls_sess),
                                 GNUTLS_CRD_CERTIFICATE,
@@ -1919,8 +1923,7 @@ network_connect_with_fork (struct t_hook *hook_connect)
              hook_connect->callback_data,
              WEECHAT_HOOK_CONNECT_MEMORY_ERROR,
              0, -1, "pipe", NULL);
-        unhook (hook_connect);
-        return;
+        return 0;
     }
     HOOK_CONNECT(hook_connect, child_read) = child_pipe[0];
     HOOK_CONNECT(hook_connect, child_write) = child_pipe[1];
@@ -1935,8 +1938,7 @@ network_connect_with_fork (struct t_hook *hook_connect)
                  hook_connect->callback_data,
                  WEECHAT_HOOK_CONNECT_MEMORY_ERROR,
                  0, -1, "socketpair", NULL);
-            unhook (hook_connect);
-            return;
+            return 0;
         }
         HOOK_CONNECT(hook_connect, child_recv) = child_socket[0];
         HOOK_CONNECT(hook_connect, child_send) = child_socket[1];
@@ -1962,8 +1964,7 @@ network_connect_with_fork (struct t_hook *hook_connect)
                  hook_connect->callback_data,
                  WEECHAT_HOOK_CONNECT_MEMORY_ERROR,
                  0, -1, str_error, NULL);
-            unhook (hook_connect);
-            return;
+            return 0;
         /* Child process */
         case 0:
             rc = setuid (getuid ());
@@ -1994,4 +1995,6 @@ network_connect_with_fork (struct t_hook *hook_connect)
                                                    1, 0, 0,
                                                    &network_connect_child_read_cb,
                                                    hook_connect, NULL);
+
+    return 1;
 }

@@ -50,6 +50,9 @@ hook_connect_get_description (struct t_hook *hook)
 /*
  * Hook a connection to a peer (using fork).
  *
+ * If the connection can not be started (for example TLS init error), the
+ * callback is called with the error before this function returns NULL.
+ *
  * Return pointer to new hook, NULL if error.
  */
 
@@ -119,7 +122,16 @@ hook_connect (struct t_weechat_plugin *plugin, const char *proxy,
 
     hook_add_to_list (new_hook);
 
-    network_connect_with_fork (new_hook);
+    if (!network_connect_with_fork (new_hook))
+    {
+        /*
+         * The callback has been called with the error: remove the hook,
+         * but keep the callback data, which is freed by the caller.
+         */
+        new_hook->callback_data = NULL;
+        unhook (new_hook);
+        return NULL;
+    }
 
     return new_hook;
 }

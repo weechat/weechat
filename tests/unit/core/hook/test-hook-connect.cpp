@@ -314,13 +314,23 @@ TEST(HookConnect, Gnutls)
 {
     struct t_hook *ptr_hook;
     gnutls_session_t tls_session, other_session;
+    char *data;
 
-    /* Invalid priorities: callback called with TLS init error. */
+    /*
+     * Invalid priorities: callback called with TLS init error, hook removed
+     * and NULL returned; the callback data is not freed.
+     */
     tls_session = NULL;
-    hook_connect (NULL, "unknown_proxy", "127.0.0.1", 1234, 0, 0,
-                  &tls_session, (void *)&test_hook_connect_gnutls_cb,
-                  2048, "invalid", NULL,
-                  &test_hook_connect_cb, NULL, NULL);
+    data = strdup ("data");
+    POINTERS_EQUAL(NULL,
+                   hook_connect (NULL, "unknown_proxy", "127.0.0.1", 1234,
+                                 0, 0,
+                                 &tls_session,
+                                 (void *)&test_hook_connect_gnutls_cb,
+                                 2048, "invalid", NULL,
+                                 &test_hook_connect_cb, NULL, data));
+    STRCMP_EQUAL("data", data);
+    free (data);
     LONGS_EQUAL(1, test_hook_connect_cb_count);
     LONGS_EQUAL(WEECHAT_HOOK_CONNECT_GNUTLS_INIT_ERROR,
                 test_hook_connect_cb_status);
