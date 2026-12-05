@@ -2365,6 +2365,25 @@ irc_server_free_sasl_data (struct t_irc_server *server)
 }
 
 /*
+ * Free client TLS certificate and its private key in server.
+ */
+
+void
+irc_server_free_tls_cert (struct t_irc_server *server)
+{
+    if (server->tls_cert)
+    {
+        gnutls_x509_crt_deinit (server->tls_cert);
+        server->tls_cert = NULL;
+    }
+    if (server->tls_cert_key)
+    {
+        gnutls_x509_privkey_deinit (server->tls_cert_key);
+        server->tls_cert_key = NULL;
+    }
+}
+
+/*
  * Free server data.
  */
 
@@ -2411,6 +2430,7 @@ irc_server_free_data (struct t_irc_server *server)
     weechat_unhook (server->hook_timer_sasl);
     weechat_unhook (server->hook_timer_anti_flood);
     irc_server_free_sasl_data (server);
+    irc_server_free_tls_cert (server);
     free (server->unterminated_message);
     weechat_string_free_split (server->nicks_array);
     free (server->nick);
@@ -4322,6 +4342,7 @@ irc_server_close_connection (struct t_irc_server *server)
             gnutls_deinit (server->gnutls_sess);
         }
     }
+    irc_server_free_tls_cert (server);
     if (server->sock != -1)
     {
 #ifdef _WIN32
@@ -5360,6 +5381,9 @@ irc_server_gnutls_callback (const void *pointer, void *data,
 
                     filedatum.data = (unsigned char *) cert_str;
                     filedatum.size = strlen (cert_str);
+
+                    /* free certificate and key of a previous connection */
+                    irc_server_free_tls_cert (server);
 
                     /* certificate */
                     gnutls_x509_crt_init (&server->tls_cert);

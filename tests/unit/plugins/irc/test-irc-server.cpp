@@ -45,6 +45,8 @@ extern "C"
 extern int irc_server_fingerprint_search_algo_with_size (int size);
 extern char *irc_server_eval_fingerprint (struct t_irc_server *server);
 extern char *irc_server_build_autojoin (struct t_irc_server *server);
+extern void irc_server_free_tls_cert (struct t_irc_server *server);
+extern void irc_server_close_connection (struct t_irc_server *server);
 extern int irc_server_gnutls_callback (const void *pointer, void *data,
                                        gnutls_session_t tls_session,
                                        const gnutls_datum_t *req_ca, int nreq,
@@ -1202,6 +1204,34 @@ TEST(IrcServer, OutqueueFreeAll)
 
 /*
  * Test functions:
+ *   irc_server_free_tls_cert
+ */
+
+TEST(IrcServer, FreeTlsCert)
+{
+    struct t_irc_server *server;
+
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+
+    /* no certificate */
+    irc_server_free_tls_cert (server);
+    POINTERS_EQUAL(NULL, server->tls_cert);
+    POINTERS_EQUAL(NULL, server->tls_cert_key);
+
+    /* certificate and key */
+    LONGS_EQUAL(GNUTLS_E_SUCCESS, gnutls_x509_crt_init (&server->tls_cert));
+    LONGS_EQUAL(GNUTLS_E_SUCCESS,
+                gnutls_x509_privkey_init (&server->tls_cert_key));
+    irc_server_free_tls_cert (server);
+    POINTERS_EQUAL(NULL, server->tls_cert);
+    POINTERS_EQUAL(NULL, server->tls_cert_key);
+
+    irc_server_free (server);
+}
+
+/*
+ * Test functions:
  *   irc_server_free_data
  */
 
@@ -1694,12 +1724,13 @@ TEST(IrcServer, GnutlsCallback)
                     server, NULL, NULL, NULL, 0, NULL, 0, &answer,
                     WEECHAT_HOOK_CONNECT_GNUTLS_CB_SET_CERT));
     LONGS_EQUAL(0, answer.ncerts);
-    gnutls_x509_crt_deinit (server->tls_cert);
-    server->tls_cert = NULL;
-    gnutls_x509_privkey_deinit (server->tls_cert_key);
-    server->tls_cert_key = NULL;
+    CHECK(server->tls_cert);
+    CHECK(server->tls_cert_key);
 
-    /* same with TLS verification disabled: no error returned */
+    /*
+     * same with TLS verification disabled: no error returned
+     * (certificate and key of the previous call are freed)
+     */
     config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_VERIFY],
                             "off", 1);
     LONGS_EQUAL(0,
@@ -1707,10 +1738,21 @@ TEST(IrcServer, GnutlsCallback)
                     server, NULL, NULL, NULL, 0, NULL, 0, &answer,
                     WEECHAT_HOOK_CONNECT_GNUTLS_CB_SET_CERT));
     LONGS_EQUAL(0, answer.ncerts);
-    gnutls_x509_crt_deinit (server->tls_cert);
-    server->tls_cert = NULL;
-    gnutls_x509_privkey_deinit (server->tls_cert_key);
-    server->tls_cert_key = NULL;
+    CHECK(server->tls_cert);
+    CHECK(server->tls_cert_key);
+
+    /* certificate and key are freed when the connection is closed */
+    irc_server_close_connection (server);
+    POINTERS_EQUAL(NULL, server->tls_cert);
+    POINTERS_EQUAL(NULL, server->tls_cert_key);
+
+    /* certificate and key are freed with the server */
+    LONGS_EQUAL(0,
+                irc_server_gnutls_callback (
+                    server, NULL, NULL, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_SET_CERT));
+    CHECK(server->tls_cert);
+    CHECK(server->tls_cert_key);
 
     unlink (path);
     free (path);
