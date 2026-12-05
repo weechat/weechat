@@ -365,6 +365,31 @@ TEST(CoreDir, FileCompare)
     path2 = string_eval_path_home ("${weechat_data_dir}/test_compare_file2.txt",
                                    NULL, NULL, NULL);
 
+    /* empty files */
+    f = fopen (path1, "wb");
+    fclose (f);
+    f = fopen (path2, "wb");
+    fclose (f);
+    LONGS_EQUAL(0, dir_file_compare (path1, path2));
+
+    /* files with a size multiple of 4096 bytes */
+    content = (char *)malloc (2 * 4096);
+    CHECK(content);
+    memset (content, 'a', 2 * 4096);
+    f = fopen (path1, "wb");
+    fwrite (content, 1, 2 * 4096, f);
+    fclose (f);
+    f = fopen (path2, "wb");
+    fwrite (content, 1, 2 * 4096, f);
+    fclose (f);
+    LONGS_EQUAL(0, dir_file_compare (path1, path2));
+    content[(2 * 4096) - 1] = 'b';
+    f = fopen (path2, "wb");
+    fwrite (content, 1, 2 * 4096, f);
+    fclose (f);
+    LONGS_EQUAL(1, dir_file_compare (path1, path2));
+    free (content);
+
     /* small file */
     length = strlen (content_small);
     f = fopen (path1, "wb");
