@@ -6670,6 +6670,8 @@ irc_server_xfer_send_ready_cb (const void *pointer, void *data,
     (void) signal;
     (void) type_data;
 
+    ainfo = NULL;
+
     infolist = (struct t_infolist *)signal_data;
 
     if (weechat_infolist_next (infolist))
@@ -6705,6 +6707,8 @@ irc_server_xfer_send_ready_cb (const void *pointer, void *data,
                                       "%s", local_address);
                         }
                     }
+                    if ((rc == 0) && ainfo)
+                        freeaddrinfo (ainfo);
                 }
 
                 type = weechat_infolist_string (infolist, "type_string");
