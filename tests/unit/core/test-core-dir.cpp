@@ -26,12 +26,15 @@
 extern "C"
 {
 #include <unistd.h>
+#include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/time.h>
 #include "src/core/core-dir.h"
 #include "src/core/core-string.h"
 
+extern int dir_set_home_path (char *path);
 extern void dir_remove_trailing_separators (char *path);
 }
 
@@ -79,7 +82,34 @@ TEST(CoreDir, Rmtree)
 
 TEST(CoreDir, SetHomePath)
 {
-    /* TODO: write tests */
+    char path[64], *path_stderr, *output;
+    int fd_stderr, fd_file;
+
+    LONGS_EQUAL(0, dir_set_home_path (NULL));
+
+    /* empty path: error displayed on stderr */
+    path_stderr = string_eval_path_home (
+        "${weechat_data_dir}/test_set_home_path_stderr", NULL, NULL, NULL);
+    CHECK(path_stderr);
+    fflush (stderr);
+    fd_stderr = dup (STDERR_FILENO);
+    CHECK(fd_stderr >= 0);
+    fd_file = open (path_stderr, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    CHECK(fd_file >= 0);
+    dup2 (fd_file, STDERR_FILENO);
+    close (fd_file);
+    path[0] = '\0';
+    LONGS_EQUAL(0, dir_set_home_path (path));
+    fflush (stderr);
+    dup2 (fd_stderr, STDERR_FILENO);
+    close (fd_stderr);
+    output = dir_file_get_content (path_stderr);
+    STRCMP_EQUAL("Error: wrong number of paths for home directories "
+                 "(expected: 1 or 5, received: 0)\n",
+                 output);
+    free (output);
+    unlink (path_stderr);
+    free (path_stderr);
 }
 
 /*
