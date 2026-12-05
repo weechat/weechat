@@ -1237,6 +1237,7 @@ TEST(FsetOption, HdataInfolistPrintLog)
     STRCMP_EQUAL("2", infolist_string (infolist, "max"));
     STRCMP_EQUAL("enum option", infolist_string (infolist, "description"));
     STRCMP_EQUAL("enum option", infolist_string (infolist, "description_en"));
+    STRCMP_EQUAL("v1,v2,v3", infolist_string (infolist, "string_values"));
     STRCMP_EQUAL("v1,v2,v3", infolist_string (infolist, "allowed_values"));
     LONGS_EQUAL(0, infolist_integer (infolist, "marked"));
     infolist_free (infolist);

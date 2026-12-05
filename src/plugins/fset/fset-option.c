@@ -1753,7 +1753,7 @@ fset_option_add_to_infolist (struct t_infolist *infolist,
         return 0;
     if (!weechat_infolist_new_var_string (ptr_item, "description_en", fset_option->description))
         return 0;
-    if (!weechat_infolist_new_var_string (ptr_item, "string_values", fset_option->description))
+    if (!weechat_infolist_new_var_string (ptr_item, "string_values", fset_option->string_values))
         return 0;
     if (!weechat_infolist_new_var_string (ptr_item, "allowed_values", fset_option->allowed_values))
         return 0;
