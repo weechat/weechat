@@ -201,7 +201,7 @@ TEST(ExecCommand, List)
     CHECK(ptr_exec_cmd);
     ptr_exec_cmd->start_time = time (NULL) - 125;
 
-    /* Finished commands: elapsed time in seconds and minutes. */
+    /* Finished commands: elapsed time in seconds, minutes and hours. */
     start_time = 1000000000;
     ptr_exec_cmd = add_command ("ls", NULL, 0);
     CHECK(ptr_exec_cmd);
@@ -211,6 +211,10 @@ TEST(ExecCommand, List)
     CHECK(ptr_exec_cmd);
     ptr_exec_cmd->start_time = start_time;
     ptr_exec_cmd->end_time = start_time + 3599;
+    ptr_exec_cmd = add_command ("sleep 2000", NULL, 0);
+    CHECK(ptr_exec_cmd);
+    ptr_exec_cmd->start_time = start_time;
+    ptr_exec_cmd->end_time = start_time + 7325;
 
     record_start ();
     run_cmd_quiet ("/exec -list");
@@ -232,6 +236,12 @@ TEST(ExecCommand, List)
               localtime (&end_time));
     snprintf (str_msg, sizeof (str_msg),
               "  [] 2: \"make\" (%s -> %s, 59m59)", str_start, str_end);
+    RECORD_CHECK_MSG("core.weechat", "", str_msg, NULL);
+    end_time = start_time + 7325;
+    strftime (str_end, sizeof (str_end), "%Y-%m-%d %H:%M:%S",
+              localtime (&end_time));
+    snprintf (str_msg, sizeof (str_msg),
+              "  [] 3: \"sleep 2000\" (%s -> %s, 2h02)", str_start, str_end);
     RECORD_CHECK_MSG("core.weechat", "", str_msg, NULL);
 }
 

@@ -51,23 +51,23 @@ exec_command_list (void)
             snprintf (str_elapsed, sizeof (str_elapsed),
                       /* TRANSLATORS: format: hours + minutes, for example: 3h59. */
                       _("%dh%02d"),
-                      elapsed_time / 3600,
-                      elapsed_time % 3600);
+                      (int)(elapsed_time / 3600),
+                      (int)((elapsed_time % 3600) / 60));
         }
         else if (elapsed_time >= 60)
         {
             snprintf (str_elapsed, sizeof (str_elapsed),
                       /* TRANSLATORS: format: minutes + seconds, for example: 3m59. */
                       _("%dm%02d"),
-                      elapsed_time / 60,
-                      elapsed_time % 60);
+                      (int)(elapsed_time / 60),
+                      (int)(elapsed_time % 60));
         }
         else
         {
             snprintf (str_elapsed, sizeof (str_elapsed),
                       /* TRANSLATORS: format: seconds, for example: 59s. */
                       _("%ds"),
-                      elapsed_time);
+                      (int)elapsed_time);
         }
         if (ptr_exec_cmd->end_time == 0)
         {
