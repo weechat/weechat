@@ -13,11 +13,13 @@
 extern "C"
 {
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "src/core/core-hashtable.h"
 #include "src/core/core-hook.h"
 #include "src/core/core-util.h"
 #include "src/gui/gui-buffer.h"
+#include "src/gui/gui-color.h"
 #include "src/plugins/plugin.h"
 #include "src/plugins/irc/irc.h"
 #include "src/plugins/irc/irc-bar-item.h"
@@ -38,6 +40,12 @@ extern char *irc_bar_item_tls_cipher (const void *pointer, void *data,
                                       struct t_gui_buffer *buffer,
                                       struct t_hashtable *extra_info);
 }
+
+struct t_test_irc_tls;
+extern struct t_test_irc_tls *test_irc_server_tls_connect (struct t_irc_server *server,
+                                                           const char *priority);
+extern void test_irc_server_tls_disconnect (struct t_irc_server *server,
+                                            struct t_test_irc_tls *tls);
 
 TEST_GROUP(IrcBarItem)
 {
@@ -174,6 +182,8 @@ TEST(IrcBarItem, HookFocusBuflist)
 TEST(IrcBarItem, TlsGroupCipher)
 {
     struct t_irc_server *server;
+    struct t_test_irc_tls *tls;
+    char expected[128], *str;
 
     /* No buffer. */
     POINTERS_EQUAL(NULL,
@@ -203,6 +213,22 @@ TEST(IrcBarItem, TlsGroupCipher)
     POINTERS_EQUAL(NULL,
                    irc_bar_item_tls_cipher (NULL, NULL, NULL, NULL,
                                             server->buffer, NULL));
+
+    /* Server connected with TLS 1.3, group SECP256R1 (not post-quantum). */
+    tls = test_irc_server_tls_connect (
+        server,
+        "NORMAL:-VERS-ALL:+VERS-TLS1.3:-KX-ALL:+ECDHE-PSK:"
+        "-CIPHER-ALL:+AES-128-GCM:-GROUP-ALL:+GROUP-SECP256R1");
+    CHECK(tls);
+    snprintf (expected, sizeof (expected), "%sSECP256R1",
+              gui_color_get_custom ("yellow"));
+    WEE_TEST_STR(expected,
+                 irc_bar_item_tls_group (NULL, NULL, NULL, NULL,
+                                         server->buffer, NULL));
+    WEE_TEST_STR("AES-128-GCM",
+                 irc_bar_item_tls_cipher (NULL, NULL, NULL, NULL,
+                                          server->buffer, NULL));
+    test_irc_server_tls_disconnect (server, tls);
 
     run_cmd_quiet ("/mute /disconnect test_tls_item");
     run_cmd_quiet ("/mute /server del test_tls_item");

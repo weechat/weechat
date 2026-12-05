@@ -12,6 +12,7 @@
 
 extern "C"
 {
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -96,6 +97,36 @@ extern int irc_server_check_certificate_fingerprint (struct t_irc_server *server
 #define IRC_TEST_CERT_SHA512                                            \
     "dee9a796f2a78031834ea060186bb242c3da42776235c8982e7f792c5a1c7c05"  \
     "b2ddaac1af607b1b27c4d4a97467a547d79f8d523082982ff3f9b5588318f89f"
+
+/* pre-shared key used for TLS connections in memory (no certificate) */
+#define IRC_TEST_TLS_PSK "0123456789abcdef0123456789abcdef"
+#define IRC_TEST_TLS_PSK_SIZE 32
+
+/* in-memory pipe, for one direction of a TLS connection */
+struct t_test_irc_tls_pipe
+{
+    unsigned char data[65536];         /* data sent, not yet received       */
+    size_t size;                       /* size of data                      */
+};
+
+/* endpoint (client or server) of a TLS connection in memory */
+struct t_test_irc_tls_endpoint
+{
+    gnutls_session_t session;          /* GnuTLS session                    */
+    struct t_test_irc_tls_pipe *read_pipe;  /* pipe to read data from       */
+    struct t_test_irc_tls_pipe *write_pipe; /* pipe to write data to        */
+};
+
+/* TLS connection in memory, between a client and a server */
+struct t_test_irc_tls
+{
+    struct t_test_irc_tls_pipe pipe_client_to_server;
+    struct t_test_irc_tls_pipe pipe_server_to_client;
+    struct t_test_irc_tls_endpoint client;
+    struct t_test_irc_tls_endpoint server;
+    gnutls_psk_client_credentials_t client_cred;
+    gnutls_psk_server_credentials_t server_cred;
+};
 
 int test_irc_server_signal_count = 0;
 char test_irc_server_signal[256];
@@ -212,6 +243,294 @@ test_irc_server_msgq_free ()
         irc_recv_msgq = next_message;
     }
     irc_msgq_last_msg = NULL;
+}
+
+/*
+ * Push data to the in-memory pipe of a TLS test endpoint (transport function
+ * for GnuTLS).
+ */
+
+ssize_t
+test_irc_server_tls_push (gnutls_transport_ptr_t ptr, const void *data,
+                          size_t size)
+{
+    struct t_test_irc_tls_endpoint *ptr_endpoint;
+    struct t_test_irc_tls_pipe *ptr_pipe;
+
+    ptr_endpoint = (struct t_test_irc_tls_endpoint *)ptr;
+    ptr_pipe = ptr_endpoint->write_pipe;
+
+    if (size > sizeof (ptr_pipe->data) - ptr_pipe->size)
+    {
+        gnutls_transport_set_errno (ptr_endpoint->session, ENOBUFS);
+        return -1;
+    }
+
+    memcpy (ptr_pipe->data + ptr_pipe->size, data, size);
+    ptr_pipe->size += size;
+
+    return (ssize_t)size;
+}
+
+/*
+ * Pull data from the in-memory pipe of a TLS test endpoint (transport
+ * function for GnuTLS).
+ */
+
+ssize_t
+test_irc_server_tls_pull (gnutls_transport_ptr_t ptr, void *data, size_t size)
+{
+    struct t_test_irc_tls_endpoint *ptr_endpoint;
+    struct t_test_irc_tls_pipe *ptr_pipe;
+
+    ptr_endpoint = (struct t_test_irc_tls_endpoint *)ptr;
+    ptr_pipe = ptr_endpoint->read_pipe;
+
+    if (ptr_pipe->size == 0)
+    {
+        gnutls_transport_set_errno (ptr_endpoint->session, EAGAIN);
+        return -1;
+    }
+
+    if (size > ptr_pipe->size)
+        size = ptr_pipe->size;
+    memcpy (data, ptr_pipe->data, size);
+    memmove (ptr_pipe->data, ptr_pipe->data + size, ptr_pipe->size - size);
+    ptr_pipe->size -= size;
+
+    return (ssize_t)size;
+}
+
+/*
+ * Check if data is available in the in-memory pipe of a TLS test endpoint
+ * (transport function for GnuTLS, never waits).
+ */
+
+int
+test_irc_server_tls_pull_timeout (gnutls_transport_ptr_t ptr,
+                                  unsigned int ms)
+{
+    struct t_test_irc_tls_endpoint *ptr_endpoint;
+
+    (void) ms;
+
+    ptr_endpoint = (struct t_test_irc_tls_endpoint *)ptr;
+
+    return (ptr_endpoint->read_pipe->size > 0) ? 1 : 0;
+}
+
+/*
+ * Give the pre-shared key of a user to the TLS test server (callback for
+ * GnuTLS).
+ */
+
+int
+test_irc_server_tls_psk_cb (gnutls_session_t session, const char *username,
+                            gnutls_datum_t *key)
+{
+    (void) session;
+    (void) username;
+
+    key->data = (unsigned char *)gnutls_malloc (IRC_TEST_TLS_PSK_SIZE);
+    if (!key->data)
+        return -1;
+    memcpy (key->data, IRC_TEST_TLS_PSK, IRC_TEST_TLS_PSK_SIZE);
+    key->size = IRC_TEST_TLS_PSK_SIZE;
+
+    return 0;
+}
+
+/*
+ * Initialize an endpoint (client or server) of a TLS test connection.
+ *
+ * Return 1 if OK, 0 if error.
+ */
+
+int
+test_irc_server_tls_init_endpoint (struct t_test_irc_tls_endpoint *endpoint,
+                                   unsigned int flags,
+                                   const char *priority,
+                                   struct t_test_irc_tls_pipe *read_pipe,
+                                   struct t_test_irc_tls_pipe *write_pipe)
+{
+    endpoint->read_pipe = read_pipe;
+    endpoint->write_pipe = write_pipe;
+
+    if (gnutls_init (&endpoint->session,
+                     flags | GNUTLS_NONBLOCK) != GNUTLS_E_SUCCESS)
+    {
+        endpoint->session = NULL;
+        return 0;
+    }
+    if (gnutls_priority_set_direct (endpoint->session, priority,
+                                    NULL) != GNUTLS_E_SUCCESS)
+    {
+        return 0;
+    }
+    gnutls_transport_set_ptr (endpoint->session, endpoint);
+    gnutls_transport_set_push_function (endpoint->session,
+                                        &test_irc_server_tls_push);
+    gnutls_transport_set_pull_function (endpoint->session,
+                                        &test_irc_server_tls_pull);
+    gnutls_transport_set_pull_timeout_function (
+        endpoint->session, &test_irc_server_tls_pull_timeout);
+
+    return 1;
+}
+
+/*
+ * Free a TLS test connection.
+ */
+
+void
+test_irc_server_tls_free (struct t_test_irc_tls *tls)
+{
+    if (!tls)
+        return;
+
+    if (tls->client.session)
+        gnutls_deinit (tls->client.session);
+    if (tls->server.session)
+        gnutls_deinit (tls->server.session);
+    if (tls->client_cred)
+        gnutls_psk_free_client_credentials (tls->client_cred);
+    if (tls->server_cred)
+        gnutls_psk_free_server_credentials (tls->server_cred);
+    free (tls);
+}
+
+/*
+ * Create a TLS connection between a client and a server in memory (without
+ * network), authenticated with a pre-shared key (without certificate), and
+ * perform the handshake.
+ *
+ * The priority string must enable a PSK key exchange, for example "+PSK" or
+ * "+ECDHE-PSK"; with TLS 1.3, the key is used with SHA-256, so cipher
+ * "AES-256-GCM" (SHA-384) can not be used.
+ *
+ * Tests use only algorithms allowed in FIPS mode (no X25519 or
+ * CHACHA20-POLY1305), so that they pass with strict system crypto policies.
+ *
+ * Return the TLS connection (to free with test_irc_server_tls_free), NULL if
+ * error.
+ */
+
+struct t_test_irc_tls *
+test_irc_server_tls_new (const char *priority)
+{
+    struct t_test_irc_tls *tls;
+    gnutls_datum_t key;
+    int i, rc, client_done, server_done;
+
+    tls = (struct t_test_irc_tls *)calloc (1, sizeof (*tls));
+    if (!tls)
+        return NULL;
+
+    key.data = (unsigned char *)IRC_TEST_TLS_PSK;
+    key.size = IRC_TEST_TLS_PSK_SIZE;
+
+    if ((gnutls_psk_allocate_client_credentials (
+             &tls->client_cred) != GNUTLS_E_SUCCESS)
+        || (gnutls_psk_set_client_credentials (
+                tls->client_cred, "weechat", &key,
+                GNUTLS_PSK_KEY_RAW) != GNUTLS_E_SUCCESS)
+        || (gnutls_psk_allocate_server_credentials (
+                &tls->server_cred) != GNUTLS_E_SUCCESS))
+    {
+        goto error;
+    }
+    gnutls_psk_set_server_credentials_function (tls->server_cred,
+                                                &test_irc_server_tls_psk_cb);
+
+    if (!test_irc_server_tls_init_endpoint (&tls->client, GNUTLS_CLIENT,
+                                            priority,
+                                            &tls->pipe_server_to_client,
+                                            &tls->pipe_client_to_server)
+        || !test_irc_server_tls_init_endpoint (&tls->server, GNUTLS_SERVER,
+                                               priority,
+                                               &tls->pipe_client_to_server,
+                                               &tls->pipe_server_to_client))
+    {
+        goto error;
+    }
+    if ((gnutls_credentials_set (tls->client.session, GNUTLS_CRD_PSK,
+                                 tls->client_cred) != GNUTLS_E_SUCCESS)
+        || (gnutls_credentials_set (tls->server.session, GNUTLS_CRD_PSK,
+                                    tls->server_cred) != GNUTLS_E_SUCCESS))
+    {
+        goto error;
+    }
+
+    /* handshake: a few round trips are enough, limit to 50 steps */
+    client_done = 0;
+    server_done = 0;
+    for (i = 0; (i < 50) && (!client_done || !server_done); i++)
+    {
+        if (!client_done)
+        {
+            rc = gnutls_handshake (tls->client.session);
+            if (rc == GNUTLS_E_SUCCESS)
+                client_done = 1;
+            else if (gnutls_error_is_fatal (rc))
+                goto error;
+        }
+        if (!server_done)
+        {
+            rc = gnutls_handshake (tls->server.session);
+            if (rc == GNUTLS_E_SUCCESS)
+                server_done = 1;
+            else if (gnutls_error_is_fatal (rc))
+                goto error;
+        }
+    }
+    if (!client_done || !server_done)
+        goto error;
+
+    return tls;
+
+error:
+    test_irc_server_tls_free (tls);
+    return NULL;
+}
+
+/*
+ * Connect a server with TLS in memory (see function test_irc_server_tls_new):
+ * the client session of the TLS connection is used by the server.
+ *
+ * The server must be disconnected with test_irc_server_tls_disconnect.
+ *
+ * Return the TLS connection, NULL if error.
+ */
+
+struct t_test_irc_tls *
+test_irc_server_tls_connect (struct t_irc_server *server, const char *priority)
+{
+    struct t_test_irc_tls *tls;
+
+    tls = test_irc_server_tls_new (priority);
+    if (!tls)
+        return NULL;
+
+    server->is_connected = 1;
+    server->tls_connected = 1;
+    server->gnutls_sess = tls->client.session;
+
+    return tls;
+}
+
+/*
+ * Disconnect a server connected with test_irc_server_tls_connect, and free
+ * the TLS connection.
+ */
+
+void
+test_irc_server_tls_disconnect (struct t_irc_server *server,
+                                struct t_test_irc_tls *tls)
+{
+    server->gnutls_sess = NULL;
+    server->tls_connected = 0;
+    server->is_connected = 0;
+    test_irc_server_tls_free (tls);
 }
 
 TEST_GROUP(IrcServer)
@@ -1589,8 +1908,42 @@ TEST(IrcServer, TlsGroupIsPq)
 
 TEST(IrcServer, TlsGroupCipherName)
 {
+    struct t_test_irc_tls *tls;
+
     POINTERS_EQUAL(NULL, irc_server_tls_group_name (NULL));
     POINTERS_EQUAL(NULL, irc_server_tls_cipher_name (NULL));
+
+    /* TLS 1.3 with (EC)DHE: group SECP256R1 */
+    tls = test_irc_server_tls_new (
+        "NORMAL:-VERS-ALL:+VERS-TLS1.3:-KX-ALL:+ECDHE-PSK:"
+        "-CIPHER-ALL:+AES-128-GCM:-GROUP-ALL:+GROUP-SECP256R1");
+    CHECK(tls);
+    STRCMP_EQUAL("SECP256R1", irc_server_tls_group_name (tls->client.session));
+    STRCMP_EQUAL("SECP256R1", irc_server_tls_group_name (tls->server.session));
+    STRCMP_EQUAL("AES-128-GCM",
+                 irc_server_tls_cipher_name (tls->client.session));
+    test_irc_server_tls_free (tls);
+
+    /* TLS 1.2 with ECDHE: group SECP384R1 */
+    tls = test_irc_server_tls_new (
+        "NORMAL:-VERS-ALL:+VERS-TLS1.2:-KX-ALL:+ECDHE-PSK:"
+        "-CIPHER-ALL:+AES-256-CBC:-MAC-ALL:+SHA384:"
+        "-GROUP-ALL:+GROUP-SECP384R1");
+    CHECK(tls);
+    STRCMP_EQUAL("SECP384R1", irc_server_tls_group_name (tls->client.session));
+    STRCMP_EQUAL("AES-256-CBC",
+                 irc_server_tls_cipher_name (tls->client.session));
+    test_irc_server_tls_free (tls);
+
+    /* TLS 1.2 without (EC)DHE: no group, name of key exchange algorithm */
+    tls = test_irc_server_tls_new (
+        "NORMAL:-VERS-ALL:+VERS-TLS1.2:-KX-ALL:+PSK:"
+        "-CIPHER-ALL:+AES-256-GCM");
+    CHECK(tls);
+    STRCMP_EQUAL("PSK", irc_server_tls_group_name (tls->client.session));
+    STRCMP_EQUAL("AES-256-GCM",
+                 irc_server_tls_cipher_name (tls->client.session));
+    test_irc_server_tls_free (tls);
 }
 
 /*
@@ -1602,6 +1955,7 @@ TEST(IrcServer, TlsGroupCipherName)
 TEST(IrcServer, SetTlsVersion)
 {
     struct t_irc_server *server;
+    struct t_test_irc_tls *tls;
 
     run_cmd_quiet ("/mute /server add test_tls fake:127.0.0.1");
     run_cmd_quiet ("/connect test_tls");
@@ -1631,11 +1985,50 @@ TEST(IrcServer, SetTlsVersion)
                    gui_buffer_get_string (server->buffer, "localvar_tls_group"));
     server->tls_connected = 0;
 
+    /* TLS 1.3 session. */
+    tls = test_irc_server_tls_connect (
+        server,
+        "NORMAL:-VERS-ALL:+VERS-TLS1.3:-KX-ALL:+ECDHE-PSK:"
+        "-CIPHER-ALL:+AES-128-GCM:-GROUP-ALL:+GROUP-SECP256R1");
+    CHECK(tls);
+    irc_server_set_tls_version (server);
+    STRCMP_EQUAL("TLS1.3",
+                 gui_buffer_get_string (server->buffer, "localvar_tls_version"));
+    STRCMP_EQUAL("SECP256R1",
+                 gui_buffer_get_string (server->buffer, "localvar_tls_group"));
+    STRCMP_EQUAL("AES-128-GCM",
+                 gui_buffer_get_string (server->buffer, "localvar_tls_cipher"));
+    STRCMP_EQUAL("0",
+                 gui_buffer_get_string (server->buffer, "localvar_tls_pq"));
+    test_irc_server_tls_disconnect (server, tls);
+
+    /* TLS 1.2 session without group. */
+    tls = test_irc_server_tls_connect (
+        server,
+        "NORMAL:-VERS-ALL:+VERS-TLS1.2:-KX-ALL:+PSK:"
+        "-CIPHER-ALL:+AES-256-GCM");
+    CHECK(tls);
+    irc_server_set_tls_version (server);
+    STRCMP_EQUAL("TLS1.2",
+                 gui_buffer_get_string (server->buffer, "localvar_tls_version"));
+    STRCMP_EQUAL("PSK",
+                 gui_buffer_get_string (server->buffer, "localvar_tls_group"));
+    STRCMP_EQUAL("AES-256-GCM",
+                 gui_buffer_get_string (server->buffer, "localvar_tls_cipher"));
+    STRCMP_EQUAL("0",
+                 gui_buffer_get_string (server->buffer, "localvar_tls_pq"));
+    test_irc_server_tls_disconnect (server, tls);
+
     /* Disconnected: local variables are removed. */
-    server->is_connected = 0;
     irc_server_set_tls_version (server);
     POINTERS_EQUAL(NULL,
                    gui_buffer_get_string (server->buffer, "localvar_tls_version"));
+    POINTERS_EQUAL(NULL,
+                   gui_buffer_get_string (server->buffer, "localvar_tls_group"));
+    POINTERS_EQUAL(NULL,
+                   gui_buffer_get_string (server->buffer, "localvar_tls_cipher"));
+    POINTERS_EQUAL(NULL,
+                   gui_buffer_get_string (server->buffer, "localvar_tls_pq"));
 
     run_cmd_quiet ("/mute /disconnect test_tls");
     run_cmd_quiet ("/mute /server del test_tls");
