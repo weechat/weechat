@@ -16,6 +16,7 @@ extern "C"
 #define HAVE_CONFIG_H
 #endif
 #include <unistd.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -271,6 +272,44 @@ TEST_GROUP(CoreDir)
         return path;
     }
 
+    /*
+     * Redirect stderr to a file.
+     *
+     * Return the file descriptor of the original stderr.
+     */
+
+    int stderr_start_capture (const char *filename)
+    {
+        int fd_stderr, fd_file;
+
+        fflush (stderr);
+        fd_stderr = dup (STDERR_FILENO);
+        CHECK(fd_stderr >= 0);
+        fd_file = open (filename, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        CHECK(fd_file >= 0);
+        dup2 (fd_file, STDERR_FILENO);
+        close (fd_file);
+        return fd_stderr;
+    }
+
+    /*
+     * Restore stderr redirected with stderr_start_capture.
+     *
+     * Return the content written on stderr (must be freed after use).
+     */
+
+    char *stderr_stop_capture (const char *filename, int fd_stderr)
+    {
+        char *content;
+
+        fflush (stderr);
+        dup2 (fd_stderr, STDERR_FILENO);
+        close (fd_stderr);
+        content = dir_file_get_content (filename);
+        unlink (filename);
+        return content;
+    }
+
     void setup ()
     {
         int i;
@@ -475,12 +514,26 @@ TEST(CoreDir, Rmtree)
 
 TEST(CoreDir, SetHomePath)
 {
-    char path[1024], home[1024];
+    char path[1024], home[1024], *path_stderr, *output;
+    int fd_stderr;
 
     setenv ("HOME", "/home/test", 1);
     set_home_dirs (NULL, NULL, NULL, NULL, NULL);
 
     LONGS_EQUAL(0, dir_set_home_path (NULL));
+    check_home_dirs (NULL, NULL, NULL, NULL, NULL);
+
+    /* Empty path. */
+    path_stderr = data_path ("test_set_home_path_stderr");
+    fd_stderr = stderr_start_capture (path_stderr);
+    path[0] = '\0';
+    LONGS_EQUAL(0, dir_set_home_path (path));
+    output = stderr_stop_capture (path_stderr, fd_stderr);
+    STRCMP_EQUAL("Error: wrong number of paths for home directories "
+                 "(expected: 1 or 5, received: 0)\n",
+                 output);
+    free (output);
+    free (path_stderr);
     check_home_dirs (NULL, NULL, NULL, NULL, NULL);
 
     /* Wrong number of paths. */

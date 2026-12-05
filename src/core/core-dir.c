@@ -304,7 +304,7 @@ dir_set_home_path (char *path)
         goto end;
 
     paths = string_split (path, ":", NULL, 0, 0, &num_paths);
-    if (!paths)
+    if (!paths && path[0])
     {
         string_fprintf (stderr, _("Error: not enough memory\n"));
         goto end;
