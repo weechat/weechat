@@ -200,6 +200,7 @@ TEST(HookConnect, Connect)
     CHECK(infolist_next (infolist));
     POINTERS_EQUAL(&test_hook_connect_cb,
                    infolist_pointer (infolist, "callback"));
+    STRCMP_EQUAL("unknown_proxy", infolist_string (infolist, "proxy"));
     STRCMP_EQUAL("127.0.0.1", infolist_string (infolist, "address"));
     LONGS_EQUAL(1234, infolist_integer (infolist, "port"));
     LONGS_EQUAL(-1, infolist_integer (infolist, "sock"));
@@ -208,6 +209,7 @@ TEST(HookConnect, Connect)
     POINTERS_EQUAL(NULL, infolist_pointer (infolist, "gnutls_sess"));
     POINTERS_EQUAL(NULL, infolist_pointer (infolist, "gnutls_cb"));
     LONGS_EQUAL(1024, infolist_integer (infolist, "gnutls_dhkey_size"));
+    STRCMP_EQUAL("NORMAL", infolist_string (infolist, "gnutls_priorities"));
     STRCMP_EQUAL("localhost", infolist_string (infolist, "local_hostname"));
     LONGS_EQUAL(HOOK_CONNECT(ptr_hook, child_read),
                 infolist_integer (infolist, "child_read"));

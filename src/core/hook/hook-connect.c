@@ -373,6 +373,8 @@ hook_connect_add_to_infolist (struct t_infolist_item *item,
 
     if (!infolist_new_var_pointer (item, "callback", HOOK_CONNECT(hook, callback)))
         return 0;
+    if (!infolist_new_var_string (item, "proxy", HOOK_CONNECT(hook, proxy)))
+        return 0;
     if (!infolist_new_var_string (item, "address", HOOK_CONNECT(hook, address)))
         return 0;
     if (!infolist_new_var_integer (item, "port", HOOK_CONNECT(hook, port)))
@@ -388,6 +390,8 @@ hook_connect_add_to_infolist (struct t_infolist_item *item,
     if (!infolist_new_var_pointer (item, "gnutls_cb", HOOK_CONNECT(hook, gnutls_cb)))
         return 0;
     if (!infolist_new_var_integer (item, "gnutls_dhkey_size", HOOK_CONNECT(hook, gnutls_dhkey_size)))
+        return 0;
+    if (!infolist_new_var_string (item, "gnutls_priorities", HOOK_CONNECT(hook, gnutls_priorities)))
         return 0;
     if (!infolist_new_var_string (item, "local_hostname", HOOK_CONNECT(hook, local_hostname)))
         return 0;

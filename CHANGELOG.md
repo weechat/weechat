@@ -25,6 +25,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - core: add signal "buffer_day_change_changed"
 - core: add signal "buffer_notify_changed"
 - core: add flag "prefix_for_each_line" in buffer
+- api: add variables "proxy" and "gnutls_priorities" in infolist "hook" (hook connect)
 - api: add info "command_format_help"
 - api: add info "language"
 - api: add property "notify" in function buffer_get_string
