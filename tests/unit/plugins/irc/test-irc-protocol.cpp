@@ -33,6 +33,7 @@ extern "C"
 #include "src/plugins/irc/irc-protocol.h"
 #include "src/plugins/irc/irc-channel.h"
 #include "src/plugins/irc/irc-config.h"
+#include "src/plugins/irc/irc-modelist.h"
 #include "src/plugins/irc/irc-nick.h"
 #include "src/plugins/irc/irc-sasl.h"
 #include "src/plugins/irc/irc-server.h"
@@ -280,6 +281,22 @@ extern char *irc_protocol_cap_to_enable (const char *capabilities,
     CHECK_CHAN("-->", "bob (user_b@host_b) has joined #test",           \
                "irc_join,irc_smart_filter,nick_bob,host_user_b@host_b," \
                "log4");
+
+/*
+ * Callback for timers created in tests (never called).
+ */
+
+int
+test_irc_protocol_timer_cb (const void *pointer, void *data,
+                            int remaining_calls)
+{
+    /* Make C compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) remaining_calls;
+
+    return WEECHAT_RC_OK;
+}
 
 TEST_GROUP(IrcProtocol)
 {
@@ -1463,6 +1480,8 @@ TEST(IrcProtocolWithServer, account_with_account_notify_cap)
 
 TEST(IrcProtocolWithServer, authenticate)
 {
+    char *path, message[4096];
+
     SRV_INIT;
 
     /* Not enough parameters */
@@ -1477,6 +1496,92 @@ TEST(IrcProtocolWithServer, authenticate)
     RECV(":server.address AUTHENTICATE "
          "QQDaUzXAmVffxuzFy77XWBGwABBQAgdinelBrKZaR3wE7nsIETuTVY= ");
     CHECK_NO_MSG;
+    CHECK_SENT(NULL);
+
+    /* Mechanism "plain". */
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".sasl_username "
+                   "alice");
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".sasl_password "
+                   "secret");
+    RECV("AUTHENTICATE +");
+    CHECK_NO_MSG;
+    /* Base64 of "alice\0alice\0secret". */
+    CHECK_SENT("AUTHENTICATE YWxpY2UAYWxpY2UAc2VjcmV0");
+    LONGS_EQUAL(IRC_SASL_MECHANISM_PLAIN, ptr_server->sasl_mechanism_used);
+
+    /* Mechanisms "scram-sha-*": first message of client (random nonce). */
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".sasl_mechanism "
+                   "scram-sha-1");
+    RECV("AUTHENTICATE +");
+    CHECK_NO_MSG;
+    LONGS_EQUAL(1, arraylist_size (sent_messages));
+    /* Base64 of "n,,n=alice,r=" (followed by the nonce). */
+    STRNCMP_EQUAL("AUTHENTICATE biwsbj1hbGljZSxy",
+                  (const char *)arraylist_get (sent_messages, 0), 29);
+    LONGS_EQUAL(IRC_SASL_MECHANISM_SCRAM_SHA_1,
+                ptr_server->sasl_mechanism_used);
+    irc_server_free_sasl_data (ptr_server);
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".sasl_mechanism "
+                   "scram-sha-256");
+    RECV("AUTHENTICATE +");
+    LONGS_EQUAL(IRC_SASL_MECHANISM_SCRAM_SHA_256,
+                ptr_server->sasl_mechanism_used);
+    irc_server_free_sasl_data (ptr_server);
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".sasl_mechanism "
+                   "scram-sha-512");
+    RECV("AUTHENTICATE +");
+    LONGS_EQUAL(IRC_SASL_MECHANISM_SCRAM_SHA_512,
+                ptr_server->sasl_mechanism_used);
+
+    /* Mechanism "scram-sha-512": error sent by the server. */
+    ptr_server->sasl_mechanism_used = -1;
+    /* Base64 of "e=invalid-proof". */
+    RECV("AUTHENTICATE ZT1pbnZhbGlkLXByb29m");
+    CHECK_SRV("=!=", "irc: SASL error: invalid-proof", "");
+    CHECK_SENT("CAP END");
+    LONGS_EQUAL(-1, ptr_server->sasl_mechanism_used);
+    irc_server_free_sasl_data (ptr_server);
+
+    /*
+     * Mechanism "ecdsa-nist256p-challenge": username sent, then the
+     * challenge can not be signed (private key not found).
+     */
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".sasl_mechanism "
+                   "ecdsa-nist256p-challenge");
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".sasl_key "
+                   "${weechat_config_dir}/sasl_key_not_found.pem");
+    RECV("AUTHENTICATE +");
+    CHECK_NO_MSG;
+    /* Base64 of "alice\0alice". */
+    CHECK_SENT("AUTHENTICATE YWxpY2UAYWxpY2U=");
+    LONGS_EQUAL(IRC_SASL_MECHANISM_ECDSA_NIST256P_CHALLENGE,
+                ptr_server->sasl_mechanism_used);
+    ptr_server->sasl_mechanism_used = -1;
+    /* Base64 of "challenge". */
+    RECV("AUTHENTICATE Y2hhbGxlbmdl");
+    path = string_eval_path_home (
+        "${weechat_config_dir}/sasl_key_not_found.pem", NULL, NULL, NULL);
+    CHECK(path);
+    snprintf (message, sizeof (message),
+              "irc: SASL error: unable to read private key in file \"%s\"",
+              path);
+    free (path);
+    CHECK_SRV("=!=", message, "");
+    CHECK_SENT("CAP END");
+    LONGS_EQUAL(-1, ptr_server->sasl_mechanism_used);
+
+    /* Mechanism "external": with and without username. */
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".sasl_mechanism "
+                   "external");
+    RECV("AUTHENTICATE +");
+    CHECK_NO_MSG;
+    /* Base64 of "alice". */
+    CHECK_SENT("AUTHENTICATE YWxpY2U=");
+    LONGS_EQUAL(IRC_SASL_MECHANISM_EXTERNAL, ptr_server->sasl_mechanism_used);
+    run_cmd_quiet ("/mute /unset irc.server." IRC_FAKE_SERVER ".sasl_username");
+    RECV("AUTHENTICATE +");
+    CHECK_NO_MSG;
+    CHECK_SENT("AUTHENTICATE +");
 }
 
 /*
@@ -3458,6 +3563,19 @@ TEST(IrcProtocolWithServer, pong)
     CHECK_SRV("", "PONG:  info ", "irc_pong,nick_server,log3");
     RECV(":server PONG server :extra info");
     CHECK_SRV("", "PONG: extra info", "irc_pong,nick_server,log3");
+
+    /* Reply to the lag check: lag computed, nothing displayed. */
+    gettimeofday (&ptr_server->lag_check_time, NULL);
+    ptr_server->lag_check_time.tv_sec -= 2;
+    ptr_server->lag_next_check = 0;
+    RECV(":server PONG server :lag");
+    CHECK_NO_MSG;
+    CHECK(ptr_server->lag >= 2000);
+    CHECK(ptr_server->lag < 60000);
+    LONGS_EQUAL(ptr_server->lag, ptr_server->lag_displayed);
+    LONGS_EQUAL(0, ptr_server->lag_check_time.tv_sec);
+    LONGS_EQUAL(0, ptr_server->lag_check_time.tv_usec);
+    CHECK(ptr_server->lag_next_check > 0);
 }
 
 /*
@@ -4365,10 +4483,33 @@ TEST(IrcProtocolWithServer, 001_empty)
     RECV(":server 001");
     CHECK_ERROR_PARAMS("001", 0, 1);
 
+    /*
+     * Connection timer removed, away message set again, user mode set,
+     * command and auto-join delayed.
+     */
+    ptr_server->hook_timer_connection = hook_timer (
+        NULL, 60000, 0, 1, &test_irc_protocol_timer_cb, NULL, NULL);
+    ptr_server->away_message = strdup ("gone");
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".usermode +iR");
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".command "
+                   "\"/query remote_nick\"");
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".command_delay "
+                   "30");
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".autojoin "
+                   "\"#autojoin1\"");
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".autojoin_delay "
+                   "30");
+
     RECV(":server 001 alice");
     CHECK_SRV("--", "", "irc_001,irc_numeric,nick_server,log3");
     LONGS_EQUAL(1, ptr_server->is_connected);
     STRCMP_EQUAL("alice", ptr_server->nick);
+    POINTERS_EQUAL(NULL, ptr_server->hook_timer_connection);
+    CHECK_SENT("AWAY :gone");
+    CHECK_SENT("MODE alice +iR");
+    CHECK(ptr_server->command_time > 0);
+    CHECK(ptr_server->autojoin_time > 0);
+    POINTERS_EQUAL(NULL, ptr_server->channels);
 }
 
 /*
@@ -7119,6 +7260,29 @@ TEST(IrcProtocolWithServer, 437_not_connected)
     RECV(":server 437 * alice1 :\002Nick/channel is temporarily unavailable");
     CHECK_SRV("--", "* alice1 Nick/channel is temporarily unavailable",
               "irc_437,irc_numeric,nick_server,log3");
+
+    /* Current nick unavailable: next nicks tried. */
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".nicks_alternate "
+                   "off");
+    RECV(":server 437 * nick1 :Nick/channel is temporarily unavailable");
+    CHECK_SRV("=!=",
+              "irc: nickname \"nick1\" is unavailable, trying nickname "
+              "\"nick2\"",
+              "");
+    CHECK_SENT("NICK nick2");
+    STRCMP_EQUAL("nick2", ptr_server->nick);
+    RECV(":server 437 * nick2 :Nick/channel is temporarily unavailable");
+    CHECK_SENT("NICK nick3");
+    STRCMP_EQUAL("nick3", ptr_server->nick);
+
+    /* All nicks unavailable: disconnection. */
+    RECV(":server 437 * nick3 :Nick/channel is temporarily unavailable");
+    CHECK_SRV("=!=",
+              "irc: all declared nicknames are already in use or invalid, "
+              "closing connection with server",
+              "");
+    CHECK_SENT(NULL);
+    POINTERS_EQUAL(NULL, ptr_server->hook_fd);
 }
 
 /*
@@ -7460,6 +7624,9 @@ TEST(IrcProtocolWithServer, 467)
 
 TEST(IrcProtocolWithServer, 470)
 {
+    struct t_gui_buffer *ptr_buffer;
+    time_t time_join;
+
     SRV_INIT;
 
     /* Not enough parameters */
@@ -7478,6 +7645,46 @@ TEST(IrcProtocolWithServer, 470)
     RECV(":server 470 alice #test #test2 : \002Forwarding to another channel ");
     CHECK_SRV("--", "#test: #test2  Forwarding to another channel ",
               "irc_470,irc_numeric,nick_server,log3");
+
+    /*
+     * Buffer of channel not joined (opened before the join): buffer,
+     * autojoin and joins (manual, noswitch) renamed with the new channel.
+     */
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".autojoin_dynamic "
+                   "on");
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".autojoin "
+                   "\"#chan1,#other\"");
+    ptr_buffer = irc_channel_create_buffer (ptr_server,
+                                            IRC_CHANNEL_TYPE_CHANNEL,
+                                            "#chan1", 0, 0);
+    CHECK(ptr_buffer);
+    time_join = time (NULL);
+    hashtable_set (ptr_server->join_manual, "#chan1", &time_join);
+    hashtable_set (ptr_server->join_noswitch, "#chan1", &time_join);
+    RECV(":server 470 alice #chan1 ##chan1 :Forwarding to another channel");
+    CHECK_SRV("--", "#chan1: ##chan1 Forwarding to another channel",
+              "irc_470,irc_numeric,nick_server,log3");
+    STRCMP_EQUAL("irc." IRC_FAKE_SERVER ".##chan1",
+                 gui_buffer_get_string (ptr_buffer, "full_name"));
+    STRCMP_EQUAL("##chan1", gui_buffer_get_string (ptr_buffer, "short_name"));
+    STRCMP_EQUAL("##chan1",
+                 gui_buffer_get_string (ptr_buffer, "localvar_channel"));
+    STRCMP_EQUAL("##chan1,#other",
+                 CONFIG_STRING(ptr_server->options[IRC_SERVER_OPTION_AUTOJOIN]));
+    CHECK(!hashtable_has_key (ptr_server->join_manual, "#chan1"));
+    CHECK(hashtable_has_key (ptr_server->join_manual, "##chan1"));
+    CHECK(!hashtable_has_key (ptr_server->join_noswitch, "#chan1"));
+    CHECK(hashtable_has_key (ptr_server->join_noswitch, "##chan1"));
+
+    /* Short name changed by the user: not updated. */
+    gui_buffer_set (ptr_buffer, "short_name", "custom");
+    RECV(":server 470 alice ##chan1 #chan3 :Forwarding to another channel");
+    STRCMP_EQUAL("irc." IRC_FAKE_SERVER ".#chan3",
+                 gui_buffer_get_string (ptr_buffer, "full_name"));
+    STRCMP_EQUAL("custom", gui_buffer_get_string (ptr_buffer, "short_name"));
+    STRCMP_EQUAL("#chan3",
+                 gui_buffer_get_string (ptr_buffer, "localvar_channel"));
+    gui_buffer_close (ptr_buffer);
 }
 
 /*
@@ -8097,6 +8304,9 @@ TEST(IrcProtocolWithServer, 717)
 
 TEST(IrcProtocolWithServer, 728)
 {
+    struct t_irc_channel *ptr_channel;
+    struct t_irc_modelist *ptr_modelist;
+
     SRV_INIT_JOIN;
 
     /* Not enough parameters */
@@ -8135,6 +8345,37 @@ TEST(IrcProtocolWithServer, 728)
     CHECK_SRV("--", "[#xyz] nick1!user1_red@host1_red quieted by alice (user_red@host_red) "
               "on Sat, 27 Oct 2012 15:01:30",
               "irc_728,irc_numeric,nick_server,log3");
+
+    /* Channel with a list for mode "q": items numbered and saved. */
+    RECV(":server 005 alice CHANMODES=beIq,k,l,imnpst :are supported");
+    RECV(":alice!user_a@host_a JOIN #quiet");
+    RECV(":server 728 alice #quiet q nick1!user1@host1");
+    CHECK(record_search ("irc." IRC_FAKE_SERVER ".#quiet", "--",
+                        "[#quiet] [1] nick1!user1@host1 quieted",
+                        "irc_728,irc_numeric,nick_server,log3"));
+    RECV(":server 728 alice #quiet q nick2!user2@host2 alice!user@host");
+    CHECK(record_search ("irc." IRC_FAKE_SERVER ".#quiet", "--",
+                        "[#quiet] [2] nick2!user2@host2 quieted by alice "
+                        "(user@host)",
+                        "irc_728,irc_numeric,nick_server,log3"));
+    RECV(":server 728 alice #quiet q nick3!user3@host3 alice!user@host "
+         "1351350090");
+    CHECK(record_search ("irc." IRC_FAKE_SERVER ".#quiet", "--",
+                        "[#quiet] [3] nick3!user3@host3 quieted by alice "
+                        "(user@host) on Sat, 27 Oct 2012 15:01:30",
+                        "irc_728,irc_numeric,nick_server,log3"));
+    ptr_channel = irc_channel_search (ptr_server, "#quiet");
+    CHECK(ptr_channel);
+    ptr_modelist = irc_modelist_search (ptr_channel, 'q');
+    CHECK(ptr_modelist);
+    LONGS_EQUAL(IRC_MODELIST_STATE_RECEIVING, ptr_modelist->state);
+    CHECK(ptr_modelist->items);
+    STRCMP_EQUAL("nick1!user1@host1", ptr_modelist->items->mask);
+    POINTERS_EQUAL(NULL, ptr_modelist->items->setter);
+    CHECK(ptr_modelist->last_item);
+    STRCMP_EQUAL("nick3!user3@host3", ptr_modelist->last_item->mask);
+    STRCMP_EQUAL("alice!user@host", ptr_modelist->last_item->setter);
+    LONGS_EQUAL(1351350090, ptr_modelist->last_item->datetime);
 }
 
 /*
@@ -8560,6 +8801,81 @@ TEST(IrcProtocolWithServer, 902_904_905_906)
     RECV(":server 906 alice : \002SASL authentication failed ");
     CHECK_SRV("--", " SASL authentication failed ",
               "irc_906,irc_numeric,nick_server,log3");
+}
+
+/*
+ * Test functions:
+ *   irc_protocol_cb_cap (SASL requested, not connected)
+ *   irc_protocol_cap_sync
+ *   irc_protocol_cb_sasl_end_fail (SASL failed, not connected)
+ */
+
+TEST(IrcProtocolWithServer, sasl_not_connected)
+{
+    LONGS_EQUAL(0, ptr_server->is_connected);
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".sasl_username "
+                   "alice");
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".sasl_password "
+                   "secret");
+
+    /* SASL supported by the server: capability requested. */
+    RECV("CAP * LS :multi-prefix sasl");
+    CHECK_SENT("CAP REQ :multi-prefix sasl");
+    if (arraylist_search (sent_messages, (void *)"CAP END", NULL, NULL))
+        FAIL("Unexpected CAP END sent");
+
+    /* SASL not supported by the server: disconnection and reconnection. */
+    RECV("CAP * LS :multi-prefix");
+    CHECK_SRV("--", "irc: client capability: SASL not supported",
+              "irc_cap,log3");
+    CHECK_SENT("CAP END");
+    CHECK_SRV("--", "irc: disconnected from server", "");
+    CHECK(ptr_server->reconnect_start > 0);
+
+    /* SASL failed with option sasl_fail = continue: end of negotiation. */
+    run_cmd_quiet ("/mute /connect " IRC_FAKE_SERVER);
+    LONGS_EQUAL(0, ptr_server->is_connected);
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".sasl_fail "
+                   "continue");
+    ptr_server->hook_timer_sasl = hook_timer (
+        NULL, 60000, 0, 1, &test_irc_protocol_timer_cb, NULL, NULL);
+    ptr_server->authentication_method = IRC_SERVER_AUTH_METHOD_SASL;
+    ptr_server->sasl_mechanism_used = IRC_SASL_MECHANISM_PLAIN;
+    ptr_server->sasl_scram_status = IRC_SASL_SCRAM_STATUS_PENDING;
+    ptr_server->sasl_temp_username = strdup ("alice");
+    RECV(":server 904 nick1 :SASL authentication failed");
+    CHECK_SRV("--", "SASL authentication failed",
+              "irc_904,irc_numeric,nick_server,log3");
+    CHECK_SENT("CAP END");
+    POINTERS_EQUAL(NULL, ptr_server->hook_timer_sasl);
+    LONGS_EQUAL(IRC_SERVER_AUTH_METHOD_NONE,
+                ptr_server->authentication_method);
+    LONGS_EQUAL(-1, ptr_server->sasl_mechanism_used);
+    LONGS_EQUAL(IRC_SASL_SCRAM_STATUS_NONE, ptr_server->sasl_scram_status);
+    POINTERS_EQUAL(NULL, ptr_server->sasl_temp_username);
+
+    /* SASL failed with option sasl_fail = reconnect. */
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".sasl_fail "
+                   "reconnect");
+    RECV(":server 904 nick1 :SASL authentication failed");
+    CHECK_SRV("--", "irc: disconnected from server", "");
+    CHECK_SRV("--", "irc: reconnecting to server in 10 seconds", "");
+    CHECK_SENT(NULL);
+    CHECK(ptr_server->reconnect_start > 0);
+
+    /* SASL failed with option sasl_fail = disconnect (no reconnection). */
+    run_cmd_quiet ("/mute /connect " IRC_FAKE_SERVER);
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".sasl_fail "
+                   "disconnect");
+    RECV(":server 904 nick1 :SASL authentication failed");
+    CHECK_SRV("--", "irc: disconnected from server", "");
+    if (record_search ("irc.server." IRC_FAKE_SERVER, "--",
+                       "irc: reconnecting to server in 10 seconds", ""))
+    {
+        FAIL("Unexpected reconnection");
+    }
+    CHECK_SENT(NULL);
+    LONGS_EQUAL(0, ptr_server->reconnect_start);
 }
 
 /*
