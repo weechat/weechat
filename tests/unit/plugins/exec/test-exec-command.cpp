@@ -419,6 +419,12 @@ TEST(ExecCommand, Run)
     LONGS_EQUAL(WEECHAT_RC_ERROR, command_run (gui_buffers, "-bg -n ls"));
     LONGS_EQUAL(WEECHAT_RC_ERROR,
                 command_run (gui_buffers, "-buffer core.test_exec_free ls"));
+    LONGS_EQUAL(WEECHAT_RC_ERROR,
+                command_run (gui_buffers, "-pipe /print -color xxx ls"));
+    LONGS_EQUAL(WEECHAT_RC_ERROR,
+                command_run (gui_buffers, "-pipe /print -bg ls"));
+    LONGS_EQUAL(WEECHAT_RC_ERROR,
+                command_run (gui_buffers, "-pipe /print -hsignal test"));
     LONGS_EQUAL(0, exec_cmds_count);
 
     /* Output in a new buffer, with automatic name. */

@@ -626,6 +626,8 @@ exec_command_run (struct t_gui_buffer *buffer,
 
 error:
     free (shell);
+    free (cmd_options.pipe_command);
+    free (cmd_options.hsignal);
     exec_free (new_exec_cmd);
     weechat_hashtable_free (process_options);
 

@@ -209,6 +209,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - api: fix crash in function upgrade_write_object when the upgrade file is invalid
 - **breaking:** alias: allow escaping buffer local variables with `\$`, do not replace buffer local variables in the arguments given to the alias ([#896](https://github.com/weechat/weechat/issues/896))
 - fset, irc, script: fix freeze when the fset, script or `/list` buffer is scrolled in a window too small to display the chat area
+- exec: fix memory leak when command `/exec` fails with options -pipe or -hsignal
 - exec: fix display of elapsed time greater than one hour in output of command `/exec -list`
 - guile: fix conversion of alist with pairs like `(("key" . "value"))` to hashtable in API functions and callbacks ([#1490](https://github.com/weechat/weechat/issues/1490))
 - guile: fix crash when a script loads another script during its initialization
