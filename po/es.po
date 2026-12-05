@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-11-29 10:25+0100\n"
+"POT-Creation-Date: 2026-12-05 07:51+0100\n"
 "PO-Revision-Date: 2026-11-28 15:34+0100\n"
 "Last-Translator: Santiago Forero <santiago@forero.xyz>\n"
 "Language-Team: Spanish <weechat-dev@nongnu.org>\n"
@@ -12220,7 +12220,9 @@ msgstr ""
 "color del sufijo del apodo (el sufijo es el texto mostrado después del apodo)"
 
 #, fuzzy
-msgid "color for deprecated TLS versions in bar item \"tls_version\""
+msgid ""
+"color for deprecated TLS versions in bar item \"tls_version\" and key "
+"exchange groups which are not post-quantum in bar item \"tls_group\""
 msgstr ""
 "color del sufijo del apodo (el sufijo es el texto mostrado después del apodo)"
 
@@ -12230,7 +12232,9 @@ msgstr ""
 "color del sufijo del apodo (el sufijo es el texto mostrado después del apodo)"
 
 #, fuzzy
-msgid "color for higher supported TLS version in bar item \"tls_version\""
+msgid ""
+"color for higher supported TLS version in bar item \"tls_version\" and post-"
+"quantum key exchange groups in bar item \"tls_group\""
 msgstr ""
 "color del sufijo del apodo (el sufijo es el texto mostrado después del apodo)"
 
