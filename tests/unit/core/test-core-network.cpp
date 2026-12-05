@@ -8,18 +8,32 @@
 
 #include "CppUTest/TestHarness.h"
 
+#include "tests.h"
+#include "tests-record.h"
+
 extern "C"
 {
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <errno.h>
+#include <sys/uio.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <netdb.h>
+#include <gnutls/gnutls.h>
+#include "src/core/weechat.h"
+#include "src/core/core-config.h"
+#include "src/core/core-config-file.h"
+#include "src/core/core-hook.h"
 #include "src/core/core-network.h"
 #include "src/core/core-proxy.h"
+#include "src/core/core-string.h"
+#include "src/gui/gui-chat.h"
+#include "src/plugins/weechat-plugin.h"
 
 extern int network_is_ip_address (const char *address);
 extern int network_addrinfo_has_family (struct addrinfo *addrinfo,
@@ -37,6 +51,109 @@ extern int network_pass_socks5proxy (struct t_proxy *proxy, int sock,
                                      const char *address, int port);
 extern int network_connect (int sock, const struct sockaddr *addr,
                             socklen_t addrlen);
+extern int network_load_system_ca_file (int force_display);
+extern int network_load_user_ca_files (int force_display);
+extern void network_connect_child (struct t_hook *hook_connect);
+extern int network_connect_child_timer_cb (const void *pointer, void *data,
+                                           int remaining_calls);
+extern int network_connect_gnutls_handshake_fd_cb (const void *pointer,
+                                                   void *data, int fd);
+extern int network_connect_gnutls_handshake_timer_cb (const void *pointer,
+                                                      void *data,
+                                                      int remaining_calls);
+extern int network_connect_child_read_cb (const void *pointer, void *data,
+                                          int fd);
+}
+
+/* Certificate authority (self-signed) loaded in tests. */
+#define TEST_NETWORK_CA_PEM                                             \
+    "-----BEGIN CERTIFICATE-----\n"                                     \
+    "MIIBijCCATGgAwIBAgIUZhoAkeSskcr49B+Xx/wyewKUc3cwCgYIKoZIzj0EAwIw\n" \
+    "GjEYMBYGA1UEAwwPV2VlQ2hhdCB0ZXN0IENBMCAXDTI2MTIwNTExNTkyMFoYDzIx\n" \
+    "MjYxMTExMTE1OTIwWjAaMRgwFgYDVQQDDA9XZWVDaGF0IHRlc3QgQ0EwWTATBgcq\n" \
+    "hkjOPQIBBggqhkjOPQMBBwNCAATeyBk2GzkC7hIrDOBKYT9Vd8Rg+6+bqk0I3ODE\n" \
+    "+6Ug8rD4qRALQnyrjQ3PGuFWSwy/MykRESbKbfwnQGQsOMAJo1MwUTAdBgNVHQ4E\n" \
+    "FgQUVL89vuBNYUeSWyrZE0s7hztIjgEwHwYDVR0jBBgwFoAUVL89vuBNYUeSWyrZ\n" \
+    "E0s7hztIjgEwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNHADBEAiAIfZNI\n" \
+    "mMWyfMlbbO6Sqmjau7S+TIVA+Ns75FSCkPk6vgIgPpt1C3UPHszRDru8cPbpOMDT\n" \
+    "AWxUxbsjxVEVvsQuoeg=\n"                                             \
+    "-----END CERTIFICATE-----\n"
+
+/* Pre-shared key used for TLS connections in tests (no certificate). */
+#define TEST_NETWORK_TLS_PSK "0123456789abcdef0123456789abcdef"
+#define TEST_NETWORK_TLS_PSK_SIZE 32
+#define TEST_NETWORK_TLS_PRIORITY                                       \
+    "NORMAL:-VERS-ALL:+VERS-TLS1.3:-KX-ALL:+ECDHE-PSK:"                 \
+    "-CIPHER-ALL:+AES-128-GCM:-GROUP-ALL:+GROUP-SECP256R1"
+
+int test_network_connect_cb_count = 0;
+int test_network_connect_cb_status = -1;
+int test_network_connect_cb_gnutls_rc = 0;
+int test_network_connect_cb_sock = -1;
+char test_network_connect_cb_error[1024];
+char test_network_connect_cb_ip_address[1024];
+
+/*
+ * Callback for connect hooks created in tests: save the arguments.
+ */
+
+int
+test_network_connect_cb (const void *pointer, void *data,
+                         int status, int gnutls_rc, int sock,
+                         const char *error, const char *ip_address)
+{
+    /* Make C compiler happy. */
+    (void) pointer;
+    (void) data;
+
+    test_network_connect_cb_count++;
+    test_network_connect_cb_status = status;
+    test_network_connect_cb_gnutls_rc = gnutls_rc;
+    test_network_connect_cb_sock = sock;
+    snprintf (test_network_connect_cb_error,
+              sizeof (test_network_connect_cb_error),
+              "%s", (error) ? error : "(null)");
+    snprintf (test_network_connect_cb_ip_address,
+              sizeof (test_network_connect_cb_ip_address),
+              "%s", (ip_address) ? ip_address : "(null)");
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Callback for timers created in tests (never called).
+ */
+
+int
+test_network_timer_cb (const void *pointer, void *data, int remaining_calls)
+{
+    /* Make C compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) remaining_calls;
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Give the pre-shared key to the TLS test server (callback for GnuTLS).
+ */
+
+int
+test_network_tls_psk_cb (gnutls_session_t session, const char *username,
+                         gnutls_datum_t *key)
+{
+    /* Make C compiler happy. */
+    (void) session;
+    (void) username;
+
+    key->data = (unsigned char *)gnutls_malloc (TEST_NETWORK_TLS_PSK_SIZE);
+    if (!key->data)
+        return -1;
+    memcpy (key->data, TEST_NETWORK_TLS_PSK, TEST_NETWORK_TLS_PSK_SIZE);
+    key->size = TEST_NETWORK_TLS_PSK_SIZE;
+
+    return 0;
 }
 
 TEST_GROUP(CoreNetwork)
@@ -56,41 +173,104 @@ TEST(CoreNetwork, InitGcrypt)
 /*
  * Test functions:
  *   network_load_system_ca_file
- */
-
-TEST(CoreNetwork, LoadSystemCaFile)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
  *   network_load_user_ca_files
- */
-
-TEST(CoreNetwork, LoadUserCaFiles)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
  *   network_load_ca_files
+ *   network_reload_ca_files
+ *
+ * Note: options are changed without their callback, so that the
+ * certificates are not reloaded (loading the system certificates is slow);
+ * the test certificate authority stays in the credentials.
  */
 
 TEST(CoreNetwork, LoadCaFiles)
 {
-    /* TODO: write tests */
-}
+    char *path, *path_missing, *path_invalid, *value, message[4096];
+    FILE *file;
+    int old_no_gnutls, old_num_certs, old_num_certs_system;
+    int old_num_certs_user;
 
-/*
- * Test functions:
- *   network_reload_ca_files
- */
+    old_num_certs = network_num_certs;
+    old_num_certs_system = network_num_certs_system;
+    old_num_certs_user = network_num_certs_user;
 
-TEST(CoreNetwork, ReloadCaFiles)
-{
-    /* TODO: write tests */
+    path = string_eval_path_home ("${weechat_config_dir}/test_ca.pem",
+                                  NULL, NULL, NULL);
+    CHECK(path);
+    file = fopen (path, "w");
+    CHECK(file);
+    fputs (TEST_NETWORK_CA_PEM, file);
+    fclose (file);
+    path_missing = string_eval_path_home (
+        "${weechat_config_dir}/test_ca_missing.pem", NULL, NULL, NULL);
+    CHECK(path_missing);
+    path_invalid = string_eval_path_home (
+        "${weechat_config_dir}/test_ca_invalid.pem", NULL, NULL, NULL);
+    CHECK(path_invalid);
+
+    /* GnuTLS disabled: nothing is loaded. */
+    old_no_gnutls = weechat_no_gnutls;
+    weechat_no_gnutls = 1;
+    LONGS_EQUAL(0, network_load_system_ca_file (1));
+    LONGS_EQUAL(0, network_load_user_ca_files (1));
+    network_load_ca_files (1);
+    network_reload_ca_files (1);
+    LONGS_EQUAL(old_num_certs, network_num_certs);
+    weechat_no_gnutls = old_no_gnutls;
+
+    config_file_option_set (config_network_gnutls_ca_system, "off", 0);
+    string_asprintf (&value, "%s:%s:", path, path_missing);
+    config_file_option_set (config_network_gnutls_ca_user, value, 0);
+    free (value);
+
+    record_start ();
+
+    /* System certificates disabled. */
+    LONGS_EQUAL(0, network_load_system_ca_file (1));
+    RECORD_CHECK_NO_MSG();
+
+    /* User certificates: one valid file, one missing file. */
+    LONGS_EQUAL(1, network_load_user_ca_files (1));
+    LONGS_EQUAL(1, network_num_certs_user);
+    snprintf (message, sizeof (message),
+              "1 certificate loaded (file: %s)", path);
+    RECORD_CHECK_MSG("core.weechat", "", message, "tls");
+    snprintf (message, sizeof (message),
+              "Warning: failed to load certificate authorities from file %s "
+              "(file not found)", path_missing);
+    RECORD_CHECK_MSG("core.weechat", GUI_CHAT_PREFIX_ERROR_DEFAULT, message,
+                     "tls");
+
+    /* Invalid file. */
+    file = fopen (path_invalid, "w");
+    CHECK(file);
+    fputs ("-----BEGIN CERTIFICATE-----\ninvalid\n"
+           "-----END CERTIFICATE-----\n", file);
+    fclose (file);
+    config_file_option_set (config_network_gnutls_ca_user, path_invalid, 0);
+    record_stop ();
+    record_start ();
+    LONGS_EQUAL(0, network_load_user_ca_files (0));
+    LONGS_EQUAL(0, network_num_certs_user);
+    snprintf (message, sizeof (message),
+              "Warning: failed to load certificate authorities from file %s",
+              path_invalid);
+    RECORD_CHECK_MSG("core.weechat", GUI_CHAT_PREFIX_ERROR_DEFAULT, message,
+                     "tls");
+
+    record_stop ();
+
+    /* Restore options and counters. */
+    config_file_option_reset (config_network_gnutls_ca_user, 0);
+    config_file_option_reset (config_network_gnutls_ca_system, 0);
+    network_num_certs = old_num_certs;
+    network_num_certs_system = old_num_certs_system;
+    network_num_certs_user = old_num_certs_user;
+
+    unlink (path);
+    unlink (path_invalid);
+    free (path);
+    free (path_missing);
+    free (path_invalid);
 }
 
 /*
@@ -172,56 +352,6 @@ TEST(CoreNetwork, AddrinfoHasFamily)
     LONGS_EQUAL(1, network_addrinfo_has_family (&addr1, AF_INET));
     LONGS_EQUAL(1, network_addrinfo_has_family (&addr1, AF_INET6));
     LONGS_EQUAL(0, network_addrinfo_has_family (&addr1, AF_UNSPEC));
-}
-
-/*
- * Test functions:
- *   network_connect_child
- */
-
-TEST(CoreNetwork, ConnectChild)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   network_connect_child_timer_cb
- */
-
-TEST(CoreNetwork, ConnectChildTimerCb)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   network_connect_gnutls_handshake_fd_cb
- */
-
-TEST(CoreNetwork, ConnectGnutlsHandshakeFdCb)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   network_connect_gnutls_handshake_timer_cb
- */
-
-TEST(CoreNetwork, ConnectGnutlsHandshakeTimerCb)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   network_connect_child_read_cb
- */
-
-TEST(CoreNetwork, ConnectChildReadCb)
-{
-    /* TODO: write tests */
 }
 
 /*
@@ -824,6 +954,657 @@ TEST(CoreNetwork, Connect)
                                         (struct sockaddr *)&addr,
                                         sizeof (addr)));
     proxy_free (proxy);
+
+    close (sock_listen);
+}
+
+TEST_GROUP(CoreNetworkConnect)
+{
+    struct t_hook *hook;
+    int pipe_write;
+    int sock_send;
+    gnutls_session_t client_session;
+    gnutls_session_t server_session;
+    gnutls_psk_client_credentials_t client_cred;
+    gnutls_psk_server_credentials_t server_cred;
+    int sock_server;
+
+    /*
+     * Create a connect hook without child process: the data from the child
+     * is written in a pipe and the socket sent with a socketpair by the
+     * test itself.
+     */
+
+    void new_hook (gnutls_session_t *tls_session)
+    {
+        struct t_hook_connect *new_hook_connect;
+        int fd_pipe[2], fd_sock[2], i, flags;
+
+        /* Close fds of the previous hook created. */
+        if (pipe_write >= 0)
+            close (pipe_write);
+        if (sock_send >= 0)
+            close (sock_send);
+
+        hook = (struct t_hook *)calloc (1, sizeof (*hook));
+        CHECK(hook);
+        new_hook_connect = (struct t_hook_connect *)calloc (
+            1, sizeof (*new_hook_connect));
+        CHECK(new_hook_connect);
+        hook_init_data (hook, NULL, HOOK_TYPE_CONNECT, HOOK_PRIORITY_DEFAULT,
+                        NULL, NULL);
+        hook->hook_data = new_hook_connect;
+        new_hook_connect->callback = &test_network_connect_cb;
+        new_hook_connect->address = strdup ("127.0.0.1");
+        new_hook_connect->port = 1234;
+        new_hook_connect->sock = -1;
+        new_hook_connect->ipv6 = WEECHAT_HOOK_CONNECT_IPV6_AUTO;
+        new_hook_connect->gnutls_sess = tls_session;
+        new_hook_connect->gnutls_dhkey_size = 2048;
+        new_hook_connect->child_write = -1;
+        new_hook_connect->child_send = -1;
+        for (i = 0; i < HOOK_CONNECT_MAX_SOCKETS; i++)
+        {
+            new_hook_connect->sock_v4[i] = -1;
+            new_hook_connect->sock_v6[i] = -1;
+        }
+
+        LONGS_EQUAL(0, pipe (fd_pipe));
+        new_hook_connect->child_read = fd_pipe[0];
+        pipe_write = fd_pipe[1];
+
+        /* Non-blocking: receiving no socket must not block. */
+        LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_DGRAM, 0, fd_sock));
+        flags = fcntl (fd_sock[0], F_GETFL);
+        fcntl (fd_sock[0], F_SETFL, flags | O_NONBLOCK);
+        new_hook_connect->child_recv = fd_sock[0];
+        sock_send = fd_sock[1];
+
+        hook_add_to_list (hook);
+    }
+
+    /*
+     * Write data of the child process, then close the pipe, so that the
+     * read in the parent never blocks.
+     */
+
+    void child_write (const void *data, int size)
+    {
+        if (size > 0)
+            LONGS_EQUAL(size, write (pipe_write, data, size));
+        close (pipe_write);
+        pipe_write = -1;
+    }
+
+    /*
+     * Send a socket to the parent, like the child process does.
+     */
+
+    void child_send_sock (int sock)
+    {
+        struct msghdr msg;
+        struct cmsghdr *cmsg;
+        char msg_buf[CMSG_SPACE(sizeof (sock))];
+        struct iovec iov[1];
+        char iov_data[1] = { 0 };
+
+        memset (&msg, 0, sizeof (msg));
+        memset (msg_buf, 0, sizeof (msg_buf));
+        msg.msg_control = msg_buf;
+        msg.msg_controllen = sizeof (msg_buf);
+        iov[0].iov_base = iov_data;
+        iov[0].iov_len = 1;
+        msg.msg_iov = iov;
+        msg.msg_iovlen = 1;
+        cmsg = CMSG_FIRSTHDR(&msg);
+        cmsg->cmsg_level = SOL_SOCKET;
+        cmsg->cmsg_type = SCM_RIGHTS;
+        cmsg->cmsg_len = CMSG_LEN(sizeof (sock));
+        memcpy (CMSG_DATA(cmsg), &sock, sizeof (sock));
+        msg.msg_controllen = cmsg->cmsg_len;
+        CHECK(sendmsg (sock_send, &msg, 0) > 0);
+    }
+
+    /*
+     * Create a TLS client session (used by the hook) and a TLS server
+     * session on a socket, authenticated with a pre-shared key; the client
+     * socket is sent to the parent.
+     */
+
+    void tls_new ()
+    {
+        gnutls_datum_t key;
+        int sv[2], flags;
+
+        key.data = (unsigned char *)TEST_NETWORK_TLS_PSK;
+        key.size = TEST_NETWORK_TLS_PSK_SIZE;
+        LONGS_EQUAL(0, gnutls_psk_allocate_client_credentials (&client_cred));
+        LONGS_EQUAL(0, gnutls_psk_set_client_credentials (
+                        client_cred, "weechat", &key, GNUTLS_PSK_KEY_RAW));
+        LONGS_EQUAL(0, gnutls_psk_allocate_server_credentials (&server_cred));
+        gnutls_psk_set_server_credentials_function (server_cred,
+                                                    &test_network_tls_psk_cb);
+
+        LONGS_EQUAL(0, gnutls_init (&client_session, GNUTLS_CLIENT));
+        LONGS_EQUAL(0, gnutls_priority_set_direct (
+                        client_session, TEST_NETWORK_TLS_PRIORITY, NULL));
+        LONGS_EQUAL(0, gnutls_credentials_set (client_session, GNUTLS_CRD_PSK,
+                                               client_cred));
+        LONGS_EQUAL(0, gnutls_init (&server_session, GNUTLS_SERVER));
+        LONGS_EQUAL(0, gnutls_priority_set_direct (
+                        server_session, TEST_NETWORK_TLS_PRIORITY, NULL));
+        LONGS_EQUAL(0, gnutls_credentials_set (server_session, GNUTLS_CRD_PSK,
+                                               server_cred));
+
+        LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sv));
+        sock_server = sv[1];
+        flags = fcntl (sock_server, F_GETFL);
+        fcntl (sock_server, F_SETFL, flags | O_NONBLOCK);
+        gnutls_transport_set_int (server_session, sock_server);
+
+        new_hook (&client_session);
+        child_send_sock (sv[0]);
+        close (sv[0]);
+    }
+
+    void setup ()
+    {
+        hook = NULL;
+        pipe_write = -1;
+        sock_send = -1;
+        client_session = NULL;
+        server_session = NULL;
+        client_cred = NULL;
+        server_cred = NULL;
+        sock_server = -1;
+        test_network_connect_cb_count = 0;
+        test_network_connect_cb_status = -1;
+        test_network_connect_cb_gnutls_rc = 0;
+        test_network_connect_cb_sock = -1;
+        test_network_connect_cb_error[0] = '\0';
+        test_network_connect_cb_ip_address[0] = '\0';
+    }
+
+    void teardown ()
+    {
+        if (hook_valid (hook))
+            unhook (hook);
+        if (pipe_write >= 0)
+            close (pipe_write);
+        if (sock_send >= 0)
+            close (sock_send);
+        if (test_network_connect_cb_sock >= 0)
+            close (test_network_connect_cb_sock);
+        if (client_session)
+            gnutls_deinit (client_session);
+        if (server_session)
+            gnutls_deinit (server_session);
+        if (client_cred)
+            gnutls_psk_free_client_credentials (client_cred);
+        if (server_cred)
+            gnutls_psk_free_server_credentials (server_cred);
+        if (sock_server >= 0)
+            close (sock_server);
+    }
+};
+
+/*
+ * Test functions:
+ *   network_connect_child_read_cb (errors)
+ */
+
+TEST(CoreNetworkConnect, ChildReadCbErrors)
+{
+    /* Nothing received from the child process. */
+    new_hook (NULL);
+    child_write (NULL, 0);
+    LONGS_EQUAL(WEECHAT_RC_OK, network_connect_child_read_cb (hook, NULL, 0));
+    LONGS_EQUAL(1, test_network_connect_cb_count);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_MEMORY_ERROR,
+                test_network_connect_cb_status);
+    LONGS_EQUAL(-1, test_network_connect_cb_sock);
+    STRCMP_EQUAL("child_read_cb", test_network_connect_cb_error);
+    CHECK(!hook_valid (hook));
+
+    /* Error without message. */
+    new_hook (NULL);
+    child_write ("300000", 6);
+    network_connect_child_read_cb (hook, NULL, 0);
+    LONGS_EQUAL(2, test_network_connect_cb_count);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_CONNECTION_REFUSED,
+                test_network_connect_cb_status);
+    STRCMP_EQUAL("(null)", test_network_connect_cb_error);
+    STRCMP_EQUAL("(null)", test_network_connect_cb_ip_address);
+    CHECK(!hook_valid (hook));
+
+    /* Error with message (status 10 is sent as ':'). */
+    new_hook (NULL);
+    child_write (":00012socket error", 18);
+    network_connect_child_read_cb (hook, NULL, 0);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_SOCKET_ERROR,
+                test_network_connect_cb_status);
+    STRCMP_EQUAL("socket error", test_network_connect_cb_error);
+
+    /* Size of message truncated. */
+    new_hook (NULL);
+    child_write ("1001", 4);
+    network_connect_child_read_cb (hook, NULL, 0);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_ADDRESS_NOT_FOUND,
+                test_network_connect_cb_status);
+    STRCMP_EQUAL("(null)", test_network_connect_cb_error);
+
+    /* Invalid size of message. */
+    new_hook (NULL);
+    child_write ("1abcdeerror", 11);
+    network_connect_child_read_cb (hook, NULL, 0);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_ADDRESS_NOT_FOUND,
+                test_network_connect_cb_status);
+    STRCMP_EQUAL("(null)", test_network_connect_cb_error);
+
+    /* Message shorter than its size. */
+    new_hook (NULL);
+    child_write ("100010error", 11);
+    network_connect_child_read_cb (hook, NULL, 0);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_ADDRESS_NOT_FOUND,
+                test_network_connect_cb_status);
+    STRCMP_EQUAL("(null)", test_network_connect_cb_error);
+
+    LONGS_EQUAL(6, test_network_connect_cb_count);
+}
+
+/*
+ * Test functions:
+ *   network_connect_child_read_cb (connection OK, without TLS)
+ */
+
+TEST(CoreNetworkConnect, ChildReadCbOk)
+{
+    int sv[2], sock, old_socketpair_ok;
+
+    /* Socket received with the socketpair. */
+    LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sv));
+    new_hook (NULL);
+    child_write ("0000071.2.3.4", 13);
+    child_send_sock (sv[0]);
+    network_connect_child_read_cb (hook, NULL, 0);
+    LONGS_EQUAL(1, test_network_connect_cb_count);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_OK, test_network_connect_cb_status);
+    CHECK(test_network_connect_cb_sock >= 0);
+    CHECK(test_network_connect_cb_sock != sv[0]);
+    STRCMP_EQUAL("(null)", test_network_connect_cb_error);
+    STRCMP_EQUAL("1.2.3.4", test_network_connect_cb_ip_address);
+    CHECK(!hook_valid (hook));
+    /* The socket received is connected to the peer. */
+    LONGS_EQUAL(4, write (test_network_connect_cb_sock, "test", 4));
+    close (test_network_connect_cb_sock);
+    test_network_connect_cb_sock = -1;
+    close (sv[0]);
+    close (sv[1]);
+
+    /* No IP address and no socket received. */
+    new_hook (NULL);
+    child_write ("000000", 6);
+    network_connect_child_read_cb (hook, NULL, 0);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_OK, test_network_connect_cb_status);
+    LONGS_EQUAL(-1, test_network_connect_cb_sock);
+    STRCMP_EQUAL("(null)", test_network_connect_cb_ip_address);
+
+    /* IP address truncated. */
+    new_hook (NULL);
+    child_write ("0000101.2.3", 11);
+    network_connect_child_read_cb (hook, NULL, 0);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_OK, test_network_connect_cb_status);
+    STRCMP_EQUAL("(null)", test_network_connect_cb_ip_address);
+
+    /*
+     * Without socketpair: socket received with the pipe; it is removed
+     * from the pool of sockets, so that it is not closed with the hook.
+     */
+    old_socketpair_ok = hook_socketpair_ok;
+    hook_socketpair_ok = 0;
+    new_hook (NULL);
+    sock = socket (AF_INET, SOCK_STREAM, 0);
+    CHECK(sock >= 0);
+    HOOK_CONNECT(hook, sock_v4[1]) = sock;
+    LONGS_EQUAL(6, write (pipe_write, "000000", 6));
+    child_write (&sock, sizeof (sock));
+    network_connect_child_read_cb (hook, NULL, 0);
+    hook_socketpair_ok = old_socketpair_ok;
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_OK, test_network_connect_cb_status);
+    LONGS_EQUAL(sock, test_network_connect_cb_sock);
+    CHECK(fcntl (sock, F_GETFD) != -1);
+
+    LONGS_EQUAL(4, test_network_connect_cb_count);
+}
+
+/*
+ * Test functions:
+ *   network_connect_child_timer_cb
+ */
+
+TEST(CoreNetworkConnect, ChildTimerCb)
+{
+    struct t_hook *ptr_timer;
+
+    new_hook (NULL);
+    ptr_timer = hook_timer (NULL, 60000, 0, 1, &test_network_timer_cb,
+                            NULL, NULL);
+    CHECK(ptr_timer);
+    HOOK_CONNECT(hook, hook_child_timer) = ptr_timer;
+    LONGS_EQUAL(WEECHAT_RC_OK, network_connect_child_timer_cb (hook, NULL, 0));
+    LONGS_EQUAL(1, test_network_connect_cb_count);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_TIMEOUT, test_network_connect_cb_status);
+    LONGS_EQUAL(-1, test_network_connect_cb_sock);
+    CHECK(!hook_valid (hook));
+    /* The timer is not removed: it is the timer being executed. */
+    CHECK(hook_valid (ptr_timer));
+    unhook (ptr_timer);
+}
+
+/*
+ * Test functions:
+ *   network_connect_child_read_cb (TLS)
+ *   network_connect_gnutls_handshake_fd_cb
+ */
+
+TEST(CoreNetworkConnect, TlsHandshake)
+{
+    int i, sock, flags;
+
+    tls_new ();
+    child_write ("0000071.2.3.4", 13);
+
+    /* Handshake started: waiting for the server (non-blocking socket). */
+    network_connect_child_read_cb (hook, NULL, 0);
+    LONGS_EQUAL(0, test_network_connect_cb_count);
+    CHECK(hook_valid (hook));
+    sock = HOOK_CONNECT(hook, sock);
+    CHECK(sock >= 0);
+    CHECK(fcntl (sock, F_GETFL) & O_NONBLOCK);
+    POINTERS_EQUAL(NULL, HOOK_CONNECT(hook, hook_fd));
+    CHECK(HOOK_CONNECT(hook, handshake_hook_fd));
+    CHECK(HOOK_CONNECT(hook, handshake_hook_timer));
+    STRCMP_EQUAL("1.2.3.4", HOOK_CONNECT(hook, handshake_ip_address));
+    LONGS_EQUAL(HOOK_FD_FLAG_READ,
+                HOOK_FD(HOOK_CONNECT(hook, handshake_hook_fd), flags));
+
+    /* Still waiting for the server: flags of the fd hook are updated. */
+    HOOK_FD(HOOK_CONNECT(hook, handshake_hook_fd), flags) = HOOK_FD_FLAG_WRITE;
+    network_connect_gnutls_handshake_fd_cb (hook, NULL, sock);
+    LONGS_EQUAL(0, test_network_connect_cb_count);
+    LONGS_EQUAL(HOOK_FD_FLAG_READ,
+                HOOK_FD(HOOK_CONNECT(hook, handshake_hook_fd), flags));
+
+    /* Handshake with the server until the client has finished. */
+    for (i = 0; (i < 20) && (test_network_connect_cb_count == 0); i++)
+    {
+        gnutls_handshake (server_session);
+        network_connect_gnutls_handshake_fd_cb (hook, NULL, sock);
+    }
+    LONGS_EQUAL(1, test_network_connect_cb_count);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_OK, test_network_connect_cb_status);
+    LONGS_EQUAL(sock, test_network_connect_cb_sock);
+    STRCMP_EQUAL("(null)", test_network_connect_cb_error);
+    STRCMP_EQUAL("1.2.3.4", test_network_connect_cb_ip_address);
+    CHECK(!hook_valid (hook));
+
+    /* Flags of the socket restored (blocking). */
+    flags = fcntl (sock, F_GETFL);
+    CHECK(flags != -1);
+    LONGS_EQUAL(0, flags & O_NONBLOCK);
+}
+
+/*
+ * Test functions:
+ *   network_connect_child_read_cb (TLS handshake error)
+ */
+
+TEST(CoreNetworkConnect, TlsHandshakeErrorChildReadCb)
+{
+    /* The server sends data which is not TLS. */
+    tls_new ();
+    LONGS_EQUAL(14, write (sock_server, "garbage data\r\n", 14));
+    child_write ("0000071.2.3.4", 13);
+    network_connect_child_read_cb (hook, NULL, 0);
+    LONGS_EQUAL(1, test_network_connect_cb_count);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_GNUTLS_HANDSHAKE_ERROR,
+                test_network_connect_cb_status);
+    CHECK(test_network_connect_cb_gnutls_rc < 0);
+    CHECK(test_network_connect_cb_sock >= 0);
+    STRCMP_EQUAL(gnutls_strerror (test_network_connect_cb_gnutls_rc),
+                 test_network_connect_cb_error);
+    STRCMP_EQUAL("1.2.3.4", test_network_connect_cb_ip_address);
+    CHECK(!hook_valid (hook));
+}
+
+/*
+ * Test functions:
+ *   network_connect_gnutls_handshake_fd_cb (TLS handshake error)
+ */
+
+TEST(CoreNetworkConnect, TlsHandshakeErrorFdCb)
+{
+    int sock;
+
+    tls_new ();
+    child_write ("0000071.2.3.4", 13);
+    network_connect_child_read_cb (hook, NULL, 0);
+    LONGS_EQUAL(0, test_network_connect_cb_count);
+    sock = HOOK_CONNECT(hook, sock);
+
+    /* The server sends data which is not TLS. */
+    LONGS_EQUAL(14, write (sock_server, "garbage data\r\n", 14));
+    network_connect_gnutls_handshake_fd_cb (hook, NULL, sock);
+    LONGS_EQUAL(1, test_network_connect_cb_count);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_GNUTLS_HANDSHAKE_ERROR,
+                test_network_connect_cb_status);
+    CHECK(test_network_connect_cb_gnutls_rc < 0);
+    LONGS_EQUAL(sock, test_network_connect_cb_sock);
+    STRCMP_EQUAL(gnutls_strerror (test_network_connect_cb_gnutls_rc),
+                 test_network_connect_cb_error);
+    STRCMP_EQUAL("1.2.3.4", test_network_connect_cb_ip_address);
+    CHECK(!hook_valid (hook));
+}
+
+/*
+ * Test functions:
+ *   network_connect_gnutls_handshake_timer_cb
+ */
+
+TEST(CoreNetworkConnect, TlsHandshakeTimerCb)
+{
+    struct t_hook *ptr_timer;
+    int sock;
+
+    tls_new ();
+    child_write ("0000071.2.3.4", 13);
+    network_connect_child_read_cb (hook, NULL, 0);
+    LONGS_EQUAL(0, test_network_connect_cb_count);
+    sock = HOOK_CONNECT(hook, sock);
+    ptr_timer = HOOK_CONNECT(hook, handshake_hook_timer);
+    CHECK(ptr_timer);
+
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                network_connect_gnutls_handshake_timer_cb (hook, NULL, 0));
+    LONGS_EQUAL(1, test_network_connect_cb_count);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_GNUTLS_HANDSHAKE_ERROR,
+                test_network_connect_cb_status);
+    LONGS_EQUAL(GNUTLS_E_EXPIRED, test_network_connect_cb_gnutls_rc);
+    LONGS_EQUAL(sock, test_network_connect_cb_sock);
+    STRCMP_EQUAL(gnutls_strerror (GNUTLS_E_EXPIRED),
+                 test_network_connect_cb_error);
+    STRCMP_EQUAL("1.2.3.4", test_network_connect_cb_ip_address);
+    CHECK(!hook_valid (hook));
+    /* The timer is not removed: it is the timer being executed. */
+    CHECK(hook_valid (ptr_timer));
+    unhook (ptr_timer);
+}
+
+/*
+ * Test functions:
+ *   network_connect_child
+ *
+ * Note: the function is called in the test process (instead of the child
+ * process), it connects to a listening socket on the loopback interface.
+ */
+
+TEST(CoreNetworkConnect, ConnectChild)
+{
+    struct sockaddr_in addr, addr_closed;
+    struct addrinfo hints, *res;
+    socklen_t addr_len;
+    int sock_listen, sock_closed, rc;
+    char str_port[16], buffer[256];
+    struct t_proxy *proxy;
+
+    /* Unknown proxy. */
+    new_hook (NULL);
+    HOOK_CONNECT(hook, child_write) = pipe_write;
+    HOOK_CONNECT(hook, proxy) = strdup ("unknown_proxy");
+    network_connect_child (hook);
+    HOOK_CONNECT(hook, child_write) = -1;
+    child_write (NULL, 0);
+    memset (buffer, 0, sizeof (buffer));
+    LONGS_EQUAL(6, read (HOOK_CONNECT(hook, child_read), buffer,
+                         sizeof (buffer) - 1));
+    STRCMP_EQUAL("400000", buffer);
+    unhook (hook);
+
+    /*
+     * The connection tests below require that "127.0.0.1" is resolved with
+     * flag AI_ADDRCONFIG, which may fail if the system has no IPv4 address
+     * other than loopback (for example in a build without network).
+     */
+    memset (&hints, 0, sizeof (hints));
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+#ifdef AI_ADDRCONFIG
+    hints.ai_flags = AI_ADDRCONFIG;
+#endif
+    res = NULL;
+    rc = getaddrinfo ("127.0.0.1", "1234", &hints, &res);
+    if (res)
+        freeaddrinfo (res);
+    if (rc != 0)
+        return;
+
+    /* Listening socket on a random port. */
+    sock_listen = socket (AF_INET, SOCK_STREAM, 0);
+    CHECK(sock_listen >= 0);
+    memset (&addr, 0, sizeof (addr));
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl (INADDR_LOOPBACK);
+    LONGS_EQUAL(0, bind (sock_listen, (struct sockaddr *)&addr, sizeof (addr)));
+    LONGS_EQUAL(0, listen (sock_listen, 5));
+    addr_len = sizeof (addr);
+    LONGS_EQUAL(0, getsockname (sock_listen, (struct sockaddr *)&addr,
+                                &addr_len));
+
+    /* Port with nothing listening (socket bound then closed). */
+    sock_closed = socket (AF_INET, SOCK_STREAM, 0);
+    CHECK(sock_closed >= 0);
+    memset (&addr_closed, 0, sizeof (addr_closed));
+    addr_closed.sin_family = AF_INET;
+    addr_closed.sin_addr.s_addr = htonl (INADDR_LOOPBACK);
+    LONGS_EQUAL(0, bind (sock_closed, (struct sockaddr *)&addr_closed,
+                         sizeof (addr_closed)));
+    addr_len = sizeof (addr_closed);
+    LONGS_EQUAL(0, getsockname (sock_closed, (struct sockaddr *)&addr_closed,
+                                &addr_len));
+    close (sock_closed);
+
+    /* Connection OK: IP address and socket sent to the parent. */
+    new_hook (NULL);
+    HOOK_CONNECT(hook, port) = ntohs (addr.sin_port);
+    HOOK_CONNECT(hook, ipv6) = WEECHAT_HOOK_CONNECT_IPV6_DISABLE;
+    HOOK_CONNECT(hook, child_write) = pipe_write;
+    HOOK_CONNECT(hook, child_send) = sock_send;
+    network_connect_child (hook);
+    HOOK_CONNECT(hook, child_write) = -1;
+    HOOK_CONNECT(hook, child_send) = -1;
+    /* Socket of the "child" (in the test process): closed here. */
+    CHECK(HOOK_CONNECT(hook, sock) >= 0);
+    close (HOOK_CONNECT(hook, sock));
+    HOOK_CONNECT(hook, sock) = -1;
+    child_write (NULL, 0);
+    network_connect_child_read_cb (hook, NULL, 0);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_OK, test_network_connect_cb_status);
+    STRCMP_EQUAL("127.0.0.1", test_network_connect_cb_ip_address);
+    CHECK(test_network_connect_cb_sock >= 0);
+    close (test_network_connect_cb_sock);
+    test_network_connect_cb_sock = -1;
+
+    /* Connection refused. */
+    new_hook (NULL);
+    HOOK_CONNECT(hook, port) = ntohs (addr_closed.sin_port);
+    HOOK_CONNECT(hook, ipv6) = WEECHAT_HOOK_CONNECT_IPV6_DISABLE;
+    HOOK_CONNECT(hook, child_write) = pipe_write;
+    network_connect_child (hook);
+    HOOK_CONNECT(hook, child_write) = -1;
+    LONGS_EQUAL(-1, HOOK_CONNECT(hook, sock));
+    child_write (NULL, 0);
+    network_connect_child_read_cb (hook, NULL, 0);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_CONNECTION_REFUSED,
+                test_network_connect_cb_status);
+
+    /* Local hostname of another family (IPv6 for an IPv4 address). */
+    new_hook (NULL);
+    HOOK_CONNECT(hook, port) = ntohs (addr.sin_port);
+    HOOK_CONNECT(hook, ipv6) = WEECHAT_HOOK_CONNECT_IPV6_DISABLE;
+    HOOK_CONNECT(hook, local_hostname) = strdup ("::1");
+    HOOK_CONNECT(hook, child_write) = pipe_write;
+    network_connect_child (hook);
+    HOOK_CONNECT(hook, child_write) = -1;
+    child_write (NULL, 0);
+    network_connect_child_read_cb (hook, NULL, 0);
+    if (test_network_connect_cb_status
+        == WEECHAT_HOOK_CONNECT_LOCAL_HOSTNAME_ERROR)
+    {
+        STRCMP_EQUAL(strerror (EAFNOSUPPORT), test_network_connect_cb_error);
+    }
+    else
+    {
+        /* "::1" not resolved with AI_ADDRCONFIG (no IPv6 address). */
+        LONGS_EQUAL(WEECHAT_HOOK_CONNECT_LOCAL_HOSTNAME_ERROR,
+                    test_network_connect_cb_status);
+    }
+
+    /* Local hostname bound (IPv4 loopback). */
+    new_hook (NULL);
+    HOOK_CONNECT(hook, port) = ntohs (addr.sin_port);
+    HOOK_CONNECT(hook, ipv6) = WEECHAT_HOOK_CONNECT_IPV6_DISABLE;
+    HOOK_CONNECT(hook, local_hostname) = strdup ("127.0.0.1");
+    HOOK_CONNECT(hook, child_write) = pipe_write;
+    HOOK_CONNECT(hook, child_send) = sock_send;
+    network_connect_child (hook);
+    HOOK_CONNECT(hook, child_write) = -1;
+    HOOK_CONNECT(hook, child_send) = -1;
+    CHECK(HOOK_CONNECT(hook, sock) >= 0);
+    close (HOOK_CONNECT(hook, sock));
+    HOOK_CONNECT(hook, sock) = -1;
+    child_write (NULL, 0);
+    network_connect_child_read_cb (hook, NULL, 0);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_OK, test_network_connect_cb_status);
+    close (test_network_connect_cb_sock);
+    test_network_connect_cb_sock = -1;
+
+    /* Proxy not reachable: connection refused. */
+    snprintf (str_port, sizeof (str_port), "%d", ntohs (addr_closed.sin_port));
+    proxy = proxy_new ("test_proxy", "http", "off", "127.0.0.1", str_port,
+                       "", "");
+    CHECK(proxy);
+    new_hook (NULL);
+    HOOK_CONNECT(hook, proxy) = strdup ("test_proxy");
+    HOOK_CONNECT(hook, child_write) = pipe_write;
+    network_connect_child (hook);
+    HOOK_CONNECT(hook, child_write) = -1;
+    child_write (NULL, 0);
+    network_connect_child_read_cb (hook, NULL, 0);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_CONNECTION_REFUSED,
+                test_network_connect_cb_status);
+    proxy_free (proxy);
+
+    LONGS_EQUAL(5, test_network_connect_cb_count);
 
     close (sock_listen);
 }
