@@ -12,12 +12,15 @@
 
 extern "C"
 {
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <regex.h>
 #include <sys/time.h>
 #include "src/core/core-config.h"
 #include "src/core/core-config-file.h"
+#include "src/core/core-hashtable.h"
 #include "src/core/core-string.h"
 #include "src/gui/gui-buffer.h"
 #include "src/gui/gui-chat.h"
@@ -25,7 +28,12 @@ extern "C"
 #include "src/gui/gui-filter.h"
 #include "src/gui/gui-hotlist.h"
 #include "src/gui/gui-line.h"
+#include "src/gui/gui-nicklist.h"
+#include "src/plugins/weechat-plugin.h"
 #include "src/gui/gui-window.h"
+
+extern int gui_line_prefix_is_same_nick (struct t_gui_line *line,
+                                         int direction);
 }
 
 #define WEE_BUILD_STR_PREFIX_MSG(__result, __prefix, __message)         \
@@ -57,6 +65,15 @@ extern "C"
                                                tags_array));            \
     gui_line_tags_free (&line_data);                                    \
     string_free_split_tags (tags_array);
+
+#define WEE_LINE_FREE(__line)                                           \
+    gui_line_free_data (__line);                                        \
+    free (__line);
+
+#define WEE_HOOK_UPDATE(__key, __value)                                 \
+    hashtable_remove_all (hashtable2);                                  \
+    hashtable_set (hashtable2, __key, __value);                         \
+    gui_line_hook_update (line, hashtable, hashtable2);
 
 #define WEE_LINE_ADD_Y(__y, __msg)                                      \
     gui_line_add_y (gui_line_new (buffer, (__y), 0, 0,                  \
@@ -160,7 +177,72 @@ TEST(GuiLine, TagsAlloc)
 
 TEST(GuiLine, PrefixIsSameNick)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *buffer, *buffer2;
+    struct t_gui_line *line1, *line2, *line3, *line4, *line5, *line6;
+
+    buffer = gui_buffer_new_user ("test_same_nick", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+
+    line1 = gui_line_new (buffer, -1, 0, 0,
+                          "notify_none,prefix_nick_green,nick_alice",
+                          "alice", "msg1", 0, NULL);
+    gui_line_add (line1, 1);
+    line2 = gui_line_new (buffer, -1, 0, 0,
+                          "notify_none,prefix_nick_green,nick_alice",
+                          "alice", "msg2", 0, NULL);
+    gui_line_add (line2, 1);
+    line3 = gui_line_new (buffer, -1, 0, 0,
+                          "notify_none,prefix_nick_blue,nick_bob",
+                          "bob", "msg3", 0, NULL);
+    gui_line_add (line3, 1);
+    line4 = gui_line_new (buffer, -1, 0, 0, "notify_none,nick_bob",
+                          "bob", "msg4", 0, NULL);
+    gui_line_add (line4, 1);
+    line5 = gui_line_new (buffer, -1, 0, 0, "notify_none,prefix_nick_blue",
+                          "bob", "msg5", 0, NULL);
+    gui_line_add (line5, 1);
+    line6 = gui_line_new (buffer, -1, 0, 0,
+                          "notify_none,prefix_nick_blue,nick_bob",
+                          "bob", "msg6", 0, NULL);
+    gui_line_add (line6, 1);
+
+    /* No previous line. */
+    LONGS_EQUAL(0, gui_line_prefix_is_same_nick (line1, -1));
+
+    /* Same nick on previous/next line. */
+    LONGS_EQUAL(1, gui_line_prefix_is_same_nick (line1, 1));
+    LONGS_EQUAL(1, gui_line_prefix_is_same_nick (line2, -1));
+
+    /* Other nick on previous/next line. */
+    LONGS_EQUAL(0, gui_line_prefix_is_same_nick (line2, 1));
+    LONGS_EQUAL(0, gui_line_prefix_is_same_nick (line3, -1));
+
+    /* Line without tag "prefix_nick_xxx" or without nick. */
+    LONGS_EQUAL(0, gui_line_prefix_is_same_nick (line4, -1));
+    LONGS_EQUAL(0, gui_line_prefix_is_same_nick (line5, -1));
+
+    /* Other line without tag "prefix_nick_xxx" or without nick. */
+    LONGS_EQUAL(0, gui_line_prefix_is_same_nick (line3, 1));
+    LONGS_EQUAL(0, gui_line_prefix_is_same_nick (line6, -1));
+
+    /* Line with highlight or not displayed. */
+    line2->data->highlight = 1;
+    LONGS_EQUAL(0, gui_line_prefix_is_same_nick (line2, -1));
+    line2->data->highlight = 0;
+    line2->data->displayed = 0;
+    LONGS_EQUAL(0, gui_line_prefix_is_same_nick (line2, -1));
+    line2->data->displayed = 1;
+
+    /* Other line in another buffer (merged buffers). */
+    buffer2 = gui_buffer_new_user ("test_same_nick2",
+                                   GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer2);
+    line1->data->buffer = buffer2;
+    LONGS_EQUAL(0, gui_line_prefix_is_same_nick (line2, -1));
+    line1->data->buffer = buffer;
+    gui_buffer_close (buffer2);
+
+    gui_buffer_close (buffer);
 }
 
 /*
@@ -170,7 +252,91 @@ TEST(GuiLine, PrefixIsSameNick)
 
 TEST(GuiLine, GetPrefixForDisplay)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *buffer;
+    struct t_gui_line *line1, *line2, *line3;
+    char *prefix, *color;
+    int length, prefix_is_nick;
+
+    buffer = gui_buffer_new_user ("test_prefix_display",
+                                  GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+
+    line1 = gui_line_new (buffer, -1, 0, 0,
+                          "notify_none,prefix_nick_green,nick_alice",
+                          "alice", "msg1", 0, NULL);
+    gui_line_add (line1, 1);
+    line2 = gui_line_new (buffer, -1, 0, 0,
+                          "notify_none,prefix_nick_green,nick_alice",
+                          "alice", "msg2", 0, NULL);
+    gui_line_add (line2, 1);
+    line3 = gui_line_new (buffer, -1, 0, 0,
+                          "notify_none,prefix_nick_green,nick_alice",
+                          "alice", "msg3", 0, NULL);
+    gui_line_add (line3, 1);
+
+    /* Option disabled (default): prefix of line. */
+    gui_line_get_prefix_for_display (line2, &prefix, &length, &color,
+                                     &prefix_is_nick);
+    STRCMP_EQUAL("alice", prefix);
+    LONGS_EQUAL(5, length);
+    POINTERS_EQUAL(NULL, color);
+    LONGS_EQUAL(1, prefix_is_nick);
+    gui_line_get_prefix_for_display (line2, NULL, NULL, NULL, NULL);
+
+    /* Same nick: prefix replaced by the option. */
+    config_file_option_set (config_look_prefix_same_nick, "+", 1);
+    gui_line_get_prefix_for_display (line3, &prefix, &length, &color,
+                                     &prefix_is_nick);
+    STRCMP_EQUAL("+", prefix);
+    LONGS_EQUAL(1, length);
+    STRCMP_EQUAL("green", color);
+    LONGS_EQUAL(0, prefix_is_nick);
+    gui_line_get_prefix_for_display (line3, NULL, NULL, NULL, NULL);
+
+    /* Not same nick (first line): prefix of line. */
+    gui_line_get_prefix_for_display (line1, &prefix, &length, &color,
+                                     &prefix_is_nick);
+    STRCMP_EQUAL("alice", prefix);
+
+    /* Same nick, option set to a space: empty prefix. */
+    config_file_option_set (config_look_prefix_same_nick, " ", 1);
+    gui_line_get_prefix_for_display (line3, &prefix, &length, &color,
+                                     &prefix_is_nick);
+    STRCMP_EQUAL("", prefix);
+    LONGS_EQUAL(0, length);
+    POINTERS_EQUAL(NULL, color);
+    LONGS_EQUAL(0, prefix_is_nick);
+    gui_line_get_prefix_for_display (line3, NULL, NULL, NULL, NULL);
+
+    /* Same nick on previous and next lines: option for middle lines. */
+    config_file_option_set (config_look_prefix_same_nick, "+", 1);
+    config_file_option_set (config_look_prefix_same_nick_middle, "|", 1);
+    gui_line_get_prefix_for_display (line2, &prefix, &length, &color,
+                                     &prefix_is_nick);
+    STRCMP_EQUAL("|", prefix);
+    LONGS_EQUAL(1, length);
+    STRCMP_EQUAL("green", color);
+    LONGS_EQUAL(0, prefix_is_nick);
+    gui_line_get_prefix_for_display (line2, NULL, NULL, NULL, NULL);
+    /* Last line: option for last line. */
+    gui_line_get_prefix_for_display (line3, &prefix, &length, &color,
+                                     &prefix_is_nick);
+    STRCMP_EQUAL("+", prefix);
+
+    /* Middle line, option set to a space: empty prefix. */
+    config_file_option_set (config_look_prefix_same_nick_middle, " ", 1);
+    gui_line_get_prefix_for_display (line2, &prefix, &length, &color,
+                                     &prefix_is_nick);
+    STRCMP_EQUAL("", prefix);
+    LONGS_EQUAL(0, length);
+    POINTERS_EQUAL(NULL, color);
+    LONGS_EQUAL(0, prefix_is_nick);
+    gui_line_get_prefix_for_display (line2, NULL, NULL, NULL, NULL);
+
+    config_file_option_reset (config_look_prefix_same_nick, 1);
+    config_file_option_reset (config_look_prefix_same_nick_middle, 1);
+
+    gui_buffer_close (buffer);
 }
 
 /*
@@ -542,7 +708,54 @@ TEST(GuiLine, IsDisplayed)
 
 TEST(GuiLine, GetFirstDisplayed)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *buffer;
+    struct t_gui_line *line1, *line2, *line3;
+
+    buffer = gui_buffer_new_user ("test_displayed",
+                                  GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+
+    POINTERS_EQUAL(NULL, gui_line_get_first_displayed (buffer));
+    POINTERS_EQUAL(NULL, gui_line_get_last_displayed (buffer));
+    POINTERS_EQUAL(NULL, gui_line_get_prev_displayed (NULL));
+    POINTERS_EQUAL(NULL, gui_line_get_next_displayed (NULL));
+
+    line1 = gui_line_new (buffer, -1, 0, 0, "notify_none", NULL, "line1",
+                          0, NULL);
+    gui_line_add (line1, 1);
+    line2 = gui_line_new (buffer, -1, 0, 0, "notify_none", NULL, "line2",
+                          0, NULL);
+    gui_line_add (line2, 1);
+    line3 = gui_line_new (buffer, -1, 0, 0, "notify_none", NULL, "line3",
+                          0, NULL);
+    gui_line_add (line3, 1);
+
+    POINTERS_EQUAL(line1, gui_line_get_first_displayed (buffer));
+    POINTERS_EQUAL(line3, gui_line_get_last_displayed (buffer));
+    POINTERS_EQUAL(line1, gui_line_get_prev_displayed (line2));
+    POINTERS_EQUAL(line3, gui_line_get_next_displayed (line2));
+    POINTERS_EQUAL(NULL, gui_line_get_prev_displayed (line1));
+    POINTERS_EQUAL(NULL, gui_line_get_next_displayed (line3));
+
+    /* Lines hidden (filtered). */
+    line1->data->displayed = 0;
+    line3->data->displayed = 0;
+    POINTERS_EQUAL(line2, gui_line_get_first_displayed (buffer));
+    POINTERS_EQUAL(line2, gui_line_get_last_displayed (buffer));
+    POINTERS_EQUAL(NULL, gui_line_get_prev_displayed (line2));
+    POINTERS_EQUAL(NULL, gui_line_get_next_displayed (line2));
+
+    /* Filters disabled: all lines are displayed. */
+    gui_filters_enabled = 0;
+    POINTERS_EQUAL(line1, gui_line_get_first_displayed (buffer));
+    POINTERS_EQUAL(line3, gui_line_get_last_displayed (buffer));
+    gui_filters_enabled = 1;
+
+    line2->data->displayed = 0;
+    POINTERS_EQUAL(NULL, gui_line_get_first_displayed (buffer));
+    POINTERS_EQUAL(NULL, gui_line_get_last_displayed (buffer));
+
+    gui_buffer_close (buffer);
 }
 
 /*
@@ -552,7 +765,7 @@ TEST(GuiLine, GetFirstDisplayed)
 
 TEST(GuiLine, GetLastDisplayed)
 {
-    /* TODO: write tests */
+    /* Tested in GetFirstDisplayed. */
 }
 
 /*
@@ -562,7 +775,7 @@ TEST(GuiLine, GetLastDisplayed)
 
 TEST(GuiLine, GetPrevDisplayed)
 {
-    /* TODO: write tests */
+    /* Tested in GetFirstDisplayed. */
 }
 
 /*
@@ -572,7 +785,7 @@ TEST(GuiLine, GetPrevDisplayed)
 
 TEST(GuiLine, GetNextDisplayed)
 {
-    /* TODO: write tests */
+    /* Tested in GetFirstDisplayed. */
 }
 
 /*
@@ -628,7 +841,80 @@ TEST(GuiLine, SearchById)
 
 TEST(GuiLine, SearchText)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *buffer;
+    struct t_gui_line *line, *line2;
+    regex_t regex;
+
+    buffer = gui_buffer_new_user ("test_search_text",
+                                  GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+    line = gui_line_new (buffer, -1, 0, 0, "tag1", "Alice",
+                         "Hello \x19" "01World", 0, NULL);
+    CHECK(line);
+
+    /* No text searched. */
+    LONGS_EQUAL(0, gui_line_search_text (buffer, NULL));
+    LONGS_EQUAL(0, gui_line_search_text (buffer, line));
+
+    /* Search in message (default), case-insensitive. */
+    gui_buffer_set (buffer, "input", "world");
+    buffer->text_search_where = GUI_BUFFER_SEARCH_IN_MESSAGE;
+    buffer->text_search_exact = 0;
+    buffer->text_search_regex = 0;
+    LONGS_EQUAL(1, gui_line_search_text (buffer, line));
+    buffer->text_search_exact = 1;
+    LONGS_EQUAL(0, gui_line_search_text (buffer, line));
+    gui_buffer_set (buffer, "input", "World");
+    LONGS_EQUAL(1, gui_line_search_text (buffer, line));
+
+    /* Text in prefix only. */
+    gui_buffer_set (buffer, "input", "Alice");
+    LONGS_EQUAL(0, gui_line_search_text (buffer, line));
+    buffer->text_search_where = GUI_BUFFER_SEARCH_IN_PREFIX;
+    LONGS_EQUAL(1, gui_line_search_text (buffer, line));
+    buffer->text_search_exact = 0;
+    gui_buffer_set (buffer, "input", "alice");
+    LONGS_EQUAL(1, gui_line_search_text (buffer, line));
+    gui_buffer_set (buffer, "input", "bob");
+    LONGS_EQUAL(0, gui_line_search_text (buffer, line));
+
+    /* Line without prefix. */
+    line2 = gui_line_new (buffer, -1, 0, 0, NULL, NULL, "test", 0, NULL);
+    CHECK(line2);
+    gui_buffer_set (buffer, "input", "test");
+    LONGS_EQUAL(0, gui_line_search_text (buffer, line2));
+    buffer->text_search_where = GUI_BUFFER_SEARCH_IN_PREFIX
+        | GUI_BUFFER_SEARCH_IN_MESSAGE;
+    LONGS_EQUAL(1, gui_line_search_text (buffer, line2));
+    WEE_LINE_FREE(line2);
+
+    /* Search in tags displayed with the message. */
+    buffer->text_search_where = GUI_BUFFER_SEARCH_IN_MESSAGE;
+    gui_buffer_set (buffer, "input", "tag1");
+    LONGS_EQUAL(0, gui_line_search_text (buffer, line));
+    gui_chat_display_tags = 1;
+    LONGS_EQUAL(1, gui_line_search_text (buffer, line));
+    gui_chat_display_tags = 0;
+
+    /* Search with a regex. */
+    LONGS_EQUAL(0, regcomp (&regex, "^Hel+o W", REG_EXTENDED | REG_NOSUB));
+    gui_buffer_set (buffer, "input", "^Hel+o W");
+    buffer->text_search_regex = 1;
+    buffer->text_search_regex_compiled = NULL;
+    LONGS_EQUAL(0, gui_line_search_text (buffer, line));
+    buffer->text_search_regex_compiled = &regex;
+    LONGS_EQUAL(1, gui_line_search_text (buffer, line));
+    buffer->text_search_where = GUI_BUFFER_SEARCH_IN_PREFIX;
+    LONGS_EQUAL(0, gui_line_search_text (buffer, line));
+    regfree (&regex);
+    LONGS_EQUAL(0, regcomp (&regex, "^Al", REG_EXTENDED | REG_NOSUB));
+    LONGS_EQUAL(1, gui_line_search_text (buffer, line));
+    regfree (&regex);
+    buffer->text_search_regex_compiled = NULL;
+    buffer->text_search_regex = 0;
+
+    WEE_LINE_FREE(line);
+    gui_buffer_close (buffer);
 }
 
 /*
@@ -638,7 +924,42 @@ TEST(GuiLine, SearchText)
 
 TEST(GuiLine, MatchRegex)
 {
-    /* TODO: write tests */
+    struct t_gui_line_data line_data;
+    regex_t regex_prefix, regex_message;
+
+    memset (&line_data, 0, sizeof (line_data));
+    LONGS_EQUAL(0, regcomp (&regex_prefix, "^al", REG_EXTENDED | REG_NOSUB));
+    LONGS_EQUAL(0, regcomp (&regex_message, "o w", REG_EXTENDED | REG_NOSUB));
+
+    LONGS_EQUAL(0, gui_line_match_regex (NULL, &regex_prefix,
+                                         &regex_message));
+    LONGS_EQUAL(0, gui_line_match_regex (&line_data, NULL, NULL));
+
+    /* Line without prefix and message. */
+    LONGS_EQUAL(0, gui_line_match_regex (&line_data, &regex_prefix, NULL));
+    LONGS_EQUAL(0, gui_line_match_regex (&line_data, NULL, &regex_message));
+
+    /* Line with prefix and message (with colors). */
+    line_data.prefix = (char *)"alice";
+    line_data.message = (char *)"hello \x19" "01world";
+    LONGS_EQUAL(1, gui_line_match_regex (&line_data, &regex_prefix, NULL));
+    LONGS_EQUAL(1, gui_line_match_regex (&line_data, NULL, &regex_message));
+    LONGS_EQUAL(1, gui_line_match_regex (&line_data, &regex_prefix,
+                                         &regex_message));
+
+    /* Prefix or message not matching. */
+    line_data.prefix = (char *)"bob";
+    LONGS_EQUAL(0, gui_line_match_regex (&line_data, &regex_prefix,
+                                         &regex_message));
+    LONGS_EQUAL(1, gui_line_match_regex (&line_data, NULL, &regex_message));
+    line_data.prefix = (char *)"alice";
+    line_data.message = (char *)"test";
+    LONGS_EQUAL(0, gui_line_match_regex (&line_data, &regex_prefix,
+                                         &regex_message));
+    LONGS_EQUAL(1, gui_line_match_regex (&line_data, &regex_prefix, NULL));
+
+    regfree (&regex_prefix);
+    regfree (&regex_message);
 }
 
 /*
@@ -859,6 +1180,55 @@ TEST(GuiLine, HasHighlight)
     gui_line_free_data (line);
     free (line);
 
+    /* Highlight disabled by a regex (global option, buffer property). */
+    line = gui_line_new (buffer, -1, 0, 0, "nick_bob", "bob",
+                         "hi alice, no hl", 0, NULL);
+    LONGS_EQUAL(1, gui_line_has_highlight (line));
+    config_file_option_set (config_look_highlight_disable_regex, "no hl", 1);
+    LONGS_EQUAL(0, gui_line_has_highlight (line));
+    config_file_option_reset (config_look_highlight_disable_regex, 1);
+    gui_buffer_set (buffer, "highlight_disable_regex", "no hl");
+    LONGS_EQUAL(0, gui_line_has_highlight (line));
+    gui_buffer_set (buffer, "highlight_disable_regex", "");
+    LONGS_EQUAL(1, gui_line_has_highlight (line));
+    WEE_LINE_FREE(line);
+
+    /* Highlight forced by a tag (global option, buffer property). */
+    line = gui_line_new (buffer, -1, 0, 0, "nick_bob,tag_hl", "bob",
+                         "test", 0, NULL);
+    LONGS_EQUAL(0, gui_line_has_highlight (line));
+    config_file_option_set (config_look_highlight_tags, "tag_hl", 1);
+    LONGS_EQUAL(1, gui_line_has_highlight (line));
+    config_file_option_reset (config_look_highlight_tags, 1);
+    gui_buffer_set (buffer, "highlight_tags", "tag_hl");
+    LONGS_EQUAL(1, gui_line_has_highlight (line));
+    gui_buffer_set (buffer, "highlight_tags", "");
+    LONGS_EQUAL(0, gui_line_has_highlight (line));
+    WEE_LINE_FREE(line);
+
+    /* Highlight restricted to some tags. */
+    line = gui_line_new (buffer, -1, 0, 0, "nick_bob", "bob", "hi alice",
+                         0, NULL);
+    gui_buffer_set (buffer, "highlight_tags_restrict", "irc_privmsg");
+    LONGS_EQUAL(0, gui_line_has_highlight (line));
+    gui_buffer_set (buffer, "highlight_tags_restrict", "nick_bob");
+    LONGS_EQUAL(1, gui_line_has_highlight (line));
+    gui_buffer_set (buffer, "highlight_tags_restrict", "");
+    WEE_LINE_FREE(line);
+
+    /* Highlight with a regex (global option, buffer property). */
+    line = gui_line_new (buffer, -1, 0, 0, "nick_bob", "bob",
+                         "hi carol", 0, NULL);
+    LONGS_EQUAL(0, gui_line_has_highlight (line));
+    config_file_option_set (config_look_highlight_regex, "car[o]l", 1);
+    LONGS_EQUAL(1, gui_line_has_highlight (line));
+    config_file_option_reset (config_look_highlight_regex, 1);
+    gui_buffer_set (buffer, "highlight_regex", "car[o]l");
+    LONGS_EQUAL(1, gui_line_has_highlight (line));
+    gui_buffer_set (buffer, "highlight_regex", "");
+    LONGS_EQUAL(0, gui_line_has_highlight (line));
+    WEE_LINE_FREE(line);
+
     gui_buffer_close (buffer);
 }
 
@@ -869,7 +1239,40 @@ TEST(GuiLine, HasHighlight)
 
 TEST(GuiLine, HasOfflineNick)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *buffer;
+    struct t_gui_line *line;
+
+    LONGS_EQUAL(0, gui_line_has_offline_nick (NULL));
+
+    buffer = gui_buffer_new_user ("test_offline_nick",
+                                  GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+
+    /* Empty nicklist: nick is never offline. */
+    line = gui_line_new (buffer, -1, 0, 0, "nick_bob", "bob", "test",
+                         0, NULL);
+    LONGS_EQUAL(0, gui_line_has_offline_nick (line));
+
+    CHECK(gui_nicklist_add_nick (buffer, NULL, "alice", NULL, NULL, NULL,
+                                 1));
+
+    /* Nick not in nicklist. */
+    LONGS_EQUAL(1, gui_line_has_offline_nick (line));
+    WEE_LINE_FREE(line);
+
+    /* Nick in nicklist. */
+    line = gui_line_new (buffer, -1, 0, 0, "nick_alice", "alice", "test",
+                         0, NULL);
+    LONGS_EQUAL(0, gui_line_has_offline_nick (line));
+    WEE_LINE_FREE(line);
+
+    /* No nick in line. */
+    line = gui_line_new (buffer, -1, 0, 0, "tag1", "alice", "test",
+                         0, NULL);
+    LONGS_EQUAL(0, gui_line_has_offline_nick (line));
+    WEE_LINE_FREE(line);
+
+    gui_buffer_close (buffer);
 }
 
 /*
@@ -879,7 +1282,32 @@ TEST(GuiLine, HasOfflineNick)
 
 TEST(GuiLine, IsAction)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *buffer;
+    struct t_gui_line *line;
+
+    buffer = gui_buffer_new_user ("test_is_action",
+                                  GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+
+    line = gui_line_new (buffer, -1, 0, 0, NULL, " *", "test", 0, NULL);
+    LONGS_EQUAL(0, gui_line_is_action (line));
+    WEE_LINE_FREE(line);
+
+    line = gui_line_new (buffer, -1, 0, 0, "tag1,action,actionx,x_actionx",
+                         " *", "test", 0, NULL);
+    LONGS_EQUAL(0, gui_line_is_action (line));
+    WEE_LINE_FREE(line);
+
+    line = gui_line_new (buffer, -1, 0, 0, "_action", " *", "test", 0, NULL);
+    LONGS_EQUAL(1, gui_line_is_action (line));
+    WEE_LINE_FREE(line);
+
+    line = gui_line_new (buffer, -1, 0, 0, "tag1,irc_action,nick_alice",
+                         " *", "alice is testing", 0, NULL);
+    LONGS_EQUAL(1, gui_line_is_action (line));
+    WEE_LINE_FREE(line);
+
+    gui_buffer_close (buffer);
 }
 
 /*
@@ -1639,7 +2067,209 @@ TEST(GuiLine, New)
 
 TEST(GuiLine, HookUpdate)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *buffer, *buffer2, *buffer_free;
+    struct t_gui_line *line;
+    struct t_hashtable *hashtable, *hashtable2;
+    char str_pointer[64];
+
+    buffer = gui_buffer_new_user ("test_hook_update",
+                                  GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+    buffer2 = gui_buffer_new_user ("test_hook_update2",
+                                   GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer2);
+    buffer_free = gui_buffer_new_user ("test_hook_update_free",
+                                       GUI_BUFFER_TYPE_FREE);
+    CHECK(buffer_free);
+    gui_buffer_set (buffer, "highlight_words", "alice");
+
+    hashtable = hashtable_new (32, WEECHAT_HASHTABLE_STRING,
+                               WEECHAT_HASHTABLE_STRING, NULL, NULL);
+    CHECK(hashtable);
+    hashtable2 = hashtable_new (32, WEECHAT_HASHTABLE_STRING,
+                                WEECHAT_HASHTABLE_STRING, NULL, NULL);
+    CHECK(hashtable2);
+    hashtable_set (hashtable, "str_time", "00:00:01");
+    hashtable_set (hashtable, "tags", "tag1");
+    hashtable_set (hashtable, "prefix", "bob");
+    hashtable_set (hashtable, "message", "test");
+
+    line = gui_line_new (buffer, -1, 1, 0, "tag1", "bob", "test", 0, NULL);
+    CHECK(line);
+    LONGS_EQUAL(GUI_HOTLIST_LOW, line->data->notify_level);
+    LONGS_EQUAL(0, line->data->highlight);
+
+    /* Nothing changed. */
+    gui_line_hook_update (line, hashtable, hashtable2);
+    POINTERS_EQUAL(buffer, line->data->buffer);
+    STRCMP_EQUAL("bob", line->data->prefix);
+    STRCMP_EQUAL("test", line->data->message);
+
+    /* Values identical to the current ones: not changed. */
+    WEE_HOOK_UPDATE("message", "test");
+    STRCMP_EQUAL("test", line->data->message);
+    WEE_HOOK_UPDATE("tags", "tag1");
+    LONGS_EQUAL(GUI_HOTLIST_LOW, line->data->notify_level);
+
+    /* Buffer by name. */
+    WEE_HOOK_UPDATE("buffer_name", "core.test_hook_update2");
+    POINTERS_EQUAL(buffer2, line->data->buffer);
+    WEE_HOOK_UPDATE("buffer_name", "core.test_hook_update");
+    POINTERS_EQUAL(buffer, line->data->buffer);
+    WEE_HOOK_UPDATE("buffer_name", "core.xxx");
+    POINTERS_EQUAL(buffer, line->data->buffer);
+    WEE_HOOK_UPDATE("buffer_name", "core.test_hook_update_free");
+    POINTERS_EQUAL(buffer, line->data->buffer);
+
+    /* Buffer by pointer. */
+    snprintf (str_pointer, sizeof (str_pointer), "0x%lx",
+              (unsigned long)buffer2);
+    WEE_HOOK_UPDATE("buffer", str_pointer);
+    POINTERS_EQUAL(buffer2, line->data->buffer);
+    line->data->buffer = buffer;
+    snprintf (str_pointer, sizeof (str_pointer), "0x%lx",
+              (unsigned long)buffer_free);
+    WEE_HOOK_UPDATE("buffer", str_pointer);
+    POINTERS_EQUAL(buffer, line->data->buffer);
+    WEE_HOOK_UPDATE("buffer", "0x1");
+    POINTERS_EQUAL(buffer, line->data->buffer);
+    WEE_HOOK_UPDATE("buffer", "0xzzz");
+    POINTERS_EQUAL(buffer, line->data->buffer);
+    WEE_HOOK_UPDATE("buffer", "abc");
+    POINTERS_EQUAL(buffer, line->data->buffer);
+
+    /* Empty buffer name or pointer: line is deleted (buffer set to NULL). */
+    WEE_HOOK_UPDATE("buffer_name", "");
+    POINTERS_EQUAL(NULL, line->data->buffer);
+    line->data->buffer = buffer;
+    WEE_HOOK_UPDATE("buffer", "");
+    POINTERS_EQUAL(NULL, line->data->buffer);
+    line->data->buffer = buffer;
+
+    /* Field "y": ignored on a buffer with formatted content. */
+    WEE_HOOK_UPDATE("y", "5");
+    LONGS_EQUAL(-1, line->data->y);
+
+    /* Notify level. */
+    WEE_HOOK_UPDATE("notify_level", "2");
+    LONGS_EQUAL(GUI_HOTLIST_PRIVATE, line->data->notify_level);
+    LONGS_EQUAL(0, line->data->highlight);
+    WEE_HOOK_UPDATE("notify_level", "4");
+    LONGS_EQUAL(GUI_HOTLIST_PRIVATE, line->data->notify_level);
+    WEE_HOOK_UPDATE("notify_level", "-2");
+    LONGS_EQUAL(GUI_HOTLIST_PRIVATE, line->data->notify_level);
+    WEE_HOOK_UPDATE("notify_level", "abc");
+    LONGS_EQUAL(GUI_HOTLIST_PRIVATE, line->data->notify_level);
+    WEE_HOOK_UPDATE("notify_level", "-1");
+    LONGS_EQUAL(-1, line->data->notify_level);
+    WEE_HOOK_UPDATE("notify_level", "3");
+    LONGS_EQUAL(GUI_HOTLIST_HIGHLIGHT, line->data->notify_level);
+    LONGS_EQUAL(1, line->data->highlight);
+
+    /* Highlight. */
+    WEE_HOOK_UPDATE("highlight", "0");
+    LONGS_EQUAL(0, line->data->highlight);
+    WEE_HOOK_UPDATE("notify_level", "1");
+    WEE_HOOK_UPDATE("highlight", "abc");
+    LONGS_EQUAL(0, line->data->highlight);
+    WEE_HOOK_UPDATE("highlight", "1");
+    LONGS_EQUAL(1, line->data->highlight);
+    LONGS_EQUAL(GUI_HOTLIST_HIGHLIGHT, line->data->notify_level);
+    WEE_HOOK_UPDATE("highlight", "0");
+    WEE_HOOK_UPDATE("notify_level", "-1");
+    WEE_HOOK_UPDATE("highlight", "1");
+    LONGS_EQUAL(1, line->data->highlight);
+    LONGS_EQUAL(-1, line->data->notify_level);
+    WEE_HOOK_UPDATE("highlight", "0");
+
+    /* Date: time string is updated. */
+    WEE_HOOK_UPDATE("date", "1700000000");
+    LONGS_EQUAL(1700000000, line->data->date);
+    CHECK(line->data->str_time);
+    WEE_HOOK_UPDATE("date", "-1");
+    LONGS_EQUAL(1700000000, line->data->date);
+    WEE_HOOK_UPDATE("date", "abc");
+    LONGS_EQUAL(1700000000, line->data->date);
+    WEE_HOOK_UPDATE("date_usec", "123456");
+    LONGS_EQUAL(123456, line->data->date_usec);
+    CHECK(line->data->str_time);
+    WEE_HOOK_UPDATE("date_usec", "1000000");
+    LONGS_EQUAL(123456, line->data->date_usec);
+    WEE_HOOK_UPDATE("date_usec", "-1");
+    LONGS_EQUAL(123456, line->data->date_usec);
+
+    /* Time string. */
+    WEE_HOOK_UPDATE("str_time", "12:34");
+    STRCMP_EQUAL("12:34", line->data->str_time);
+    WEE_HOOK_UPDATE("str_time", "00:00:01");
+    STRCMP_EQUAL("12:34", line->data->str_time);
+
+    /* Tags: notify level and highlight are updated. */
+    WEE_HOOK_UPDATE("tags", "notify_private,nick_bob");
+    LONGS_EQUAL(2, line->data->tags_count);
+    STRCMP_EQUAL("notify_private", line->data->tags_array[0]);
+    STRCMP_EQUAL("nick_bob", line->data->tags_array[1]);
+    LONGS_EQUAL(GUI_HOTLIST_PRIVATE, line->data->notify_level);
+    LONGS_EQUAL(0, line->data->highlight);
+    LONGS_EQUAL(1, line->data->displayed);
+    WEE_HOOK_UPDATE("tags", "notify_highlight");
+    LONGS_EQUAL(GUI_HOTLIST_HIGHLIGHT, line->data->notify_level);
+    LONGS_EQUAL(1, line->data->highlight);
+    WEE_HOOK_UPDATE("tags", "");
+    LONGS_EQUAL(0, line->data->tags_count);
+    LONGS_EQUAL(GUI_HOTLIST_LOW, line->data->notify_level);
+    LONGS_EQUAL(0, line->data->highlight);
+
+    /* Tags and notify level updated: notify level is kept. */
+    hashtable_remove_all (hashtable2);
+    hashtable_set (hashtable2, "tags", "notify_private");
+    hashtable_set (hashtable2, "notify_level", "1");
+    gui_line_hook_update (line, hashtable, hashtable2);
+    LONGS_EQUAL(GUI_HOTLIST_MESSAGE, line->data->notify_level);
+
+    /* Prefix. */
+    WEE_HOOK_UPDATE("prefix", "\x19" "01alice");
+    STRCMP_EQUAL("\x19" "01alice", line->data->prefix);
+    LONGS_EQUAL(5, line->data->prefix_length);
+    WEE_HOOK_UPDATE("prefix", "");
+    STRCMP_EQUAL("", line->data->prefix);
+    LONGS_EQUAL(0, line->data->prefix_length);
+
+    /* Message: only the first line is kept if input is not multiline. */
+    WEE_HOOK_UPDATE("message", "line1\nline2");
+    STRCMP_EQUAL("line1", line->data->message);
+    gui_buffer_set (buffer, "input_multiline", "1");
+    WEE_HOOK_UPDATE("message", "line1\nline2");
+    STRCMP_EQUAL("line1\nline2", line->data->message);
+    gui_buffer_set (buffer, "input_multiline", "0");
+
+    /* Highlight computed with the new tags and message. */
+    hashtable_remove_all (hashtable2);
+    hashtable_set (hashtable2, "tags", "notify_message");
+    hashtable_set (hashtable2, "message", "hello alice");
+    gui_line_hook_update (line, hashtable, hashtable2);
+    LONGS_EQUAL(1, line->data->highlight);
+    LONGS_EQUAL(GUI_HOTLIST_HIGHLIGHT, line->data->notify_level);
+
+    WEE_LINE_FREE(line);
+
+    /* Field "y" on a buffer with free content. */
+    line = gui_line_new (buffer_free, 3, 0, 0, NULL, NULL, "test", 0, NULL);
+    CHECK(line);
+    LONGS_EQUAL(3, line->data->y);
+    WEE_HOOK_UPDATE("y", "5");
+    LONGS_EQUAL(5, line->data->y);
+    WEE_HOOK_UPDATE("y", "-1");
+    LONGS_EQUAL(5, line->data->y);
+    WEE_HOOK_UPDATE("y", "abc");
+    LONGS_EQUAL(5, line->data->y);
+    WEE_LINE_FREE(line);
+
+    hashtable_free (hashtable);
+    hashtable_free (hashtable2);
+    gui_buffer_close (buffer_free);
+    gui_buffer_close (buffer2);
+    gui_buffer_close (buffer);
 }
 
 /*
