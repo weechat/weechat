@@ -149,6 +149,12 @@ if(BUILD_PLUGIN_EXEC)
   )
 endif()
 
+if(BUILD_PLUGIN_FSET)
+  list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
+    plugins/fset/test-fset-option.cpp
+  )
+endif()
+
 if(BUILD_PLUGIN_IRC)
   list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
     plugins/irc/test-irc-bar-item.cpp

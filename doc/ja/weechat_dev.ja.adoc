@@ -707,6 +707,10 @@ WeeChat "core" は以下のディレクトリに配置されています:
 |             test-exec-command.cpp               | Tests: exec commands.
 // TRANSLATION MISSING
 |             test-exec-completion.cpp            | Tests: exec completions.
+// TRANSLATION MISSING
+|          fset/                                  | Root of unit tests for Fset plugin.
+// TRANSLATION MISSING
+|             test-fset-option.cpp                | Tests: Fset options.
 |          irc/                                   | IRC プラグインの単体テストを収める最上位ディレクトリ
 // TRANSLATION MISSING
 |             test-irc-bar-item.cpp               | Tests: IRC bar items.
