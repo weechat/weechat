@@ -15,8 +15,8 @@ include::includes/attributes-de.adoc[]
 == Start von WeeChat
 
 Die bevorzugte Terminal-Emulation für X (aber nicht obligatorisch) ist
-rxvt-unicode: rxvt verfügt über eine gute UTF-8 Unterstützung und hat
-keine Probleme mit der Standard Tastaturbelegung.
+rxvt-unicode: rxvt verfügt über eine gute UTF-8-Unterstützung und hat
+keine Probleme mit der Standard-Tastaturbelegung.
 
 Programmstart aus deiner Shell:
 
@@ -54,7 +54,7 @@ der Name der entsprechenden Option).
 [[options]]
 == Optionen verändern
 
-Um Optionen zu setzen benutzt man:
+Um Optionen zu setzen, benutzt man:
 
 ----
 /set config.section.option Wert
@@ -69,7 +69,7 @@ Befehls `/save` kann das Sichern der Optionen manuell durchgeführt werden).
 [IMPORTANT]
 Es wird *nicht empfohlen* die Konfigurationsdateien manuell zu editieren, da WeeChat
 diese Dateien zu jeder Zeit überschreiben kann (zum Beispiel: `/quit`).
-Außerdem muß eine veränderte Datei manuell mit dem Befehl `/reload` neu
+Außerdem muss eine veränderte Datei manuell mit dem Befehl `/reload` neu
 geladen werden (mit dem Risiko von Datenverlust da Optionen kommentarlos überschrieben werden,
 bevor man diese ggf. gesichert hat `/save`). +
 Aus diesen Gründen sollte immer der `/set` Befehl genutzt werden, da
@@ -78,13 +78,13 @@ zusätzlich auch die Eingabe auf Plausibilität geprüft wird und Änderungen so
 Mit der _fset_ Erweiterung kann man sehr einfach Optionen finden und diese
 den eigenen Bedürfnissen anpassen.
 
-Um zum Beispiel alle WeeChat Optionen anzuzeigen:
+Um zum Beispiel alle WeeChat-Optionen anzuzeigen:
 
 ----
 /fset weechat.*
 ----
 
-zeigt alle IRC Optionen an:
+zeigt alle IRC-Optionen an:
 
 ----
 /fset irc.*
@@ -110,20 +110,20 @@ Alle Netzwerkprotokolle (z.B. IRC) werden als separate Erweiterung bereitgestell
 
 (an die treuen User: IRC war Teil des Kerns in den Versionen ≤ 0.2.6)
 
-Benutze den Befehl `/plugin` um alle Erweiterungen aufzulisten, "irc" sowie andere
+Benutze den Befehl `/plugin`, um alle Erweiterungen aufzulisten, "irc" sowie andere
 Erweiterungen sollten aufgelistet werden.
 
 [[create_irc_server]]
 == Einen IRC-Server erstellen
 
-Um eine Verbindung zu einem IRC Server herzustellen, wird der
+Um eine Verbindung zu einem IRC-Server herzustellen, wird der
 `/server` Befehl verwendet. Beispiel:
 
 ----
 /server add libera irc.libera.chat
 ----
 
-In diesem Beispiel ist `libera` der interne, von Weechat genutzte Servername.
+In diesem Beispiel ist `libera` der interne, von WeeChat genutzte Servername.
 Mit dem Befehl `/connect libera` kann jetzt die Verbindung
 zu diesem Libera-IRC-Server aufgebaut werden.
 Alle für den Server relevanten Optionen sind unter _irc.server.libera.xxx_ zu finden.
@@ -135,9 +135,9 @@ Verwende die Hilfe, falls noch Fragen offen sind:
 ----
 
 [[irc_server_options]]
-== Setzen eigener IRC-Server Optionen
+== Setzen eigener IRC-Server-Optionen
 
-WeeChat verwendet Vorgabewerte für alle Server (so genannte "fall backs"), sofern
+WeeChat verwendet Vorgabewerte für alle Server (sogenannte "fall backs"), sofern
 keine individuellen Werte für die entsprechenden Server-Optionen gesetzt worden sind.
 Die Vorgabewerte sind in den Optionen _irc.server_default.xxx_ hinterlegt.
 
@@ -145,7 +145,7 @@ Für jede Server-Option benutzt WeeChat den individuellen Wert - falls einer
 definiert ist (nicht "null"). Andernfalls verwendet WeeChat die Vorgabewerte
 (_irc.server_default.xxx_).
 
-Beispielsweise werden Standard Nicks verwendet (basierend auf dem  Un*x Login).
+Beispielsweise werden Standard-Nicks verwendet (basierend auf dem  Un*x Login).
 Sollen speziell für den libera-Server andere Nicks genutzt werden,
 können diese mit folgendem Befehl angepasst werden:
 
@@ -169,7 +169,7 @@ Beim Start von WeeChat automatisch die Verbindung zu einem Server herstellen:
 Wenn der Server SASL unterstützt,
 kann die Authentifizierung des Benutzers schon beim Aufbau der IRC-Session stattfinden.
 Der Benutzer wird auf diese Weise gegenüber dem IRC-Server identifiziert,
-noch bevor Server-Befehle übermittelt oder Cannels (Chaträume) betreten werden können.
+noch bevor Server-Befehle übermittelt oder Channels (Chaträume) betreten werden können.
 
 ----
 /set irc.server.libera.sasl_username "mynick"
@@ -265,11 +265,11 @@ her und betritt automatisch die Kanäle die in der "autojoin" Server-Option
 aufgeführt sind.
 
 [NOTE]
-Dieser Befehl kann dazu benutzt werden um einen neuen Server zu erstellen und
+Dieser Befehl kann dazu benutzt werden, um einen neuen Server zu erstellen und
 sich mit diesem zu verbinden, ohne den Befehl `/server` zu benutzen
 (siehe `/help connect`).
 
-Alle Server-Buffer und der WeeChat Kernbuffer, der sogenannte -core-Buffer-, werden
+Alle Server-Buffer und der WeeChat-Kernbuffer, der sogenannte -core-Buffer-, werden
 standardmäßig zusammengelegt. Um zwischen dem core-Buffer und den Server-Buffern
 zu wechseln, kannst Du kbd:[Ctrl+x] benutzen.
 
@@ -308,7 +308,7 @@ schließt WeeChat ebenfalls alle zum Server
 gehörenden Channels und privaten Buffer.
 
 Die Abmeldung von einem Server erfolgt im entsprechenden Server-Buffer
-mit Hilfe des Befehls:
+mithilfe des Befehls:
 
 ----
 /disconnect
@@ -387,7 +387,7 @@ Im Folgenden werden die wichtigsten Tastenbelegungen kurz erläutert:
 
 Die Tastenbelegung WeeChat's kann sowohl an deine persönlichen Vorlieben
 als auch an die Besonderheiten deiner Tastatur angepasst werden.
-Mit Hilfe des Befehls `/key` wird einer bestimmten Taste oder Tastenkombination
+Mithilfe des Befehls `/key` wird einer bestimmten Taste oder Tastenkombination
 ein WeeChat-Befehl zugeordnet.
 
 In diesem Zusammenhang ist die Standard-Tastenkombination kbd:[Alt+k] besonders
@@ -422,7 +422,7 @@ automatisch geladen (Bitte beachte die Dokumentation zum Installieren
 und Entfernen von Erweiterungen und/oder Skripten).
 
 Viele externe Skripten (von Drittprogrammierern) sind für WeeChat verfügbar.
-Diese Skripten können mit Hilfe des `/script`-Befehls heruntergeladen
+Diese Skripten können mithilfe des `/script`-Befehls heruntergeladen
 und installiert werden:
 
 ----
@@ -449,4 +449,4 @@ WeeChat kann nun verwendet werden und lesen Sie
 https://weechat.org/doc/[FAQ/documentation ^↗^^]
 falls Sie weitere Fragen haben.
 
-Viel Spass mit WeeChat!
+Viel Spaß mit WeeChat!

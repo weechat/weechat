@@ -74,7 +74,7 @@ Sie können mit dem Befehl <<{kb-user-guide}#command_weechat_key,/key>> geänder
 | kbd:[Alt+d]         | löscht das Wort rechts vom Cursor (die Zeichenkette wird dabei in die interne Zwischenablage kopiert). | `+/input delete_next_word+`
 | kbd:[Alt+k]         | zeigt den Tastencode, einschließlich des eingebundenen Befehls, einer Tastenkombination an und fügt diesen in die Befehlszeile ein. | `+/input grab_key_command+`
 | kbd:[Alt+r]         | Lösche aktuelle Zeile. | `+/input delete_line+`
-| kbd:[Alt+R]         | Lösche komplette Eingabetext. | `+/input delete_input+`
+| kbd:[Alt+R]         | Lösche kompletten Eingabetext. | `+/input delete_input+`
 |===
 
 [[key_bindings_cmdline_color_codes]]
@@ -85,7 +85,7 @@ Sie können mit dem Befehl <<{kb-user-guide}#command_weechat_key,/key>> geänder
 | Taste                 | Beschreibung | Befehl
 | kbd:[Ctrl+c], kbd:[b] | fügt Steuerzeichen für fett geschrieben Text ein. | `+/input insert \x02+`
 | kbd:[Ctrl+c], kbd:[c] | fügt Steuerzeichen für Textfarbe ein. | `+/input insert \x03+`
-| kbd:[Ctrl+c], kbd:[d] | fügt Steuerzeichen für Textfarbe ein (RGB Farbe, als hexadezimale Zahl). | `+/input insert \x04+`
+| kbd:[Ctrl+c], kbd:[d] | fügt Steuerzeichen für Textfarbe ein (RGB-Farbe, als hexadezimale Zahl). | `+/input insert \x04+`
 | kbd:[Ctrl+c], kbd:[i] | fügt Steuerzeichen für kursiven Text ein. | `+/input insert \x1D+`
 | kbd:[Ctrl+c], kbd:[o] | fügt Steuerzeichen für Standardfarbe ein. | `+/input insert \x0F+`
 | kbd:[Ctrl+c], kbd:[s] | fügt Steuerzeichen für durchgestrichenen Text ein. | `+/input insert \x1E+`
@@ -111,7 +111,7 @@ Sie können mit dem Befehl <<{kb-user-guide}#command_weechat_key,/key>> geänder
 [width="100%",cols="^.^3,.^8,.^5",options="header"]
 |===
 | Taste        | Beschreibung | Befehl
-| kbd:[Ctrl+z] | Breche den Weechat-Prozess ab | `+/sys suspend+`
+| kbd:[Ctrl+z] | Breche den WeeChat-Prozess ab | `+/sys suspend+`
 |===
 
 [[key_bindings_buffers]]
@@ -123,12 +123,12 @@ Sie können mit dem Befehl <<{kb-user-guide}#command_weechat_key,/key>> geänder
 | kbd:[Ctrl+r]                   | sucht nach Text im Befehlsverlauf (siehe <<{kb-user-guide}#key_bindings_histsearch_context,keys for context "histsearch">>). | `+/input search_history+`
 | kbd:[Ctrl+s]                   | sucht nach Text in Bufferzeilen (siehe <<{kb-user-guide}#key_bindings_search_context,keys for context "search">>). | `+/input search_text_here+`
 | kbd:[Ctrl+x]                   | Wechseln Sie den aktuellen Buffer, wenn diese zusammengefügt worden sind, z.B. zwischen IRC-Serverbuffer wechseln. | `+/buffer switch+`
-| kbd:[Alt+x]                    | Zoom eines zusammengefügten Buffers (kbd:[Alt+x] ein zweites mal: alle zusammengefügten Buffer werden angezeigt). | `+/buffer zoom+`
+| kbd:[Alt+x]                    | Zoom eines zusammengefügten Buffers (kbd:[Alt+x] ein zweites Mal: alle zusammengefügten Buffer werden angezeigt). | `+/buffer zoom+`
 | kbd:[PgUp]                     | eine Seite im Verlaufsspeicher des Buffers nach oben blättern. | `+/window page_up+`
-| kbd:[PgDn]                     | eine Seite im Verlaufsspeicher des Buffer nach unten blättern. | `+/window page_down+`
-| kbd:[Alt+PgUp]                 | einige Zeilen im Verlaufsspeicher des Buffer nach oben blättern. | `+/window scroll_up+`
-| kbd:[Alt+PgDn]                 | einige Zeilen im Verlaufsspeicher des Buffer nach unten blättern. | `+/window scroll_down+`
-| kbd:[Alt+Home]                 | springt zur ersten Zeile des Verlaufsspeichers des aktuellen Buffer.s| `+/window scroll_top+`
+| kbd:[PgDn]                     | eine Seite im Verlaufsspeicher des Buffers nach unten blättern. | `+/window page_down+`
+| kbd:[Alt+PgUp]                 | einige Zeilen im Verlaufsspeicher des Buffers nach oben blättern. | `+/window scroll_up+`
+| kbd:[Alt+PgDn]                 | einige Zeilen im Verlaufsspeicher des Buffers nach unten blättern. | `+/window scroll_down+`
+| kbd:[Alt+Home]                 | springt zur ersten Zeile des Verlaufsspeichers des aktuellen Buffers.s| `+/window scroll_top+`
 | kbd:[Alt+End]                  | springt zur letzten Zeile des Verlaufsspeichers des aktuellen Buffers. | `+/window scroll_bottom+`
 | kbd:[Alt+←] +
   kbd:[Alt+↑] +
@@ -141,11 +141,11 @@ Sie können mit dem Befehl <<{kb-user-guide}#command_weechat_key,/key>> geänder
 | kbd:[Alt+j], kbd:[Alt+f]       | wechselt zum ersten Buffer. | `+/buffer -+`
 | kbd:[Alt+j], kbd:[Alt+l] (`L`) | wechselt zum letzten Buffer. | `+/buffer ++`
 | kbd:[Alt+j], kbd:[Alt+r]       | wechselt zum IRC RAW Buffer. | `+/server raw+`
-| kbd:[Alt+j], kbd:[Alt+s]       | wechselt zum IRC Server Buffer. | `+/server jump+`
+| kbd:[Alt+j], kbd:[Alt+s]       | wechselt zum IRC-Server-Buffer. | `+/server jump+`
 | kbd:[Alt+0...9]                | wechselt zum Buffer mit der Nummer (0 = 10). | `+/buffer *N+`
-| kbd:[Alt+j], kbd:[01...99]     | wechselt zum Buffer mit der angegeben Nummer. | `+/buffer *NN+`
-| kbd:[Alt+n]                    | springt zur nächsten Highlight Nachricht. | `+/window scroll_next_highlight+`
-| kbd:[Alt+p]                    | springt zur vorherigen Highlight Nachricht. | `+/window scroll_previous_highlight+`
+| kbd:[Alt+j], kbd:[01...99]     | wechselt zum Buffer mit der angegebenen Nummer. | `+/buffer *NN+`
+| kbd:[Alt+n]                    | springt zur nächsten Highlight-Nachricht. | `+/window scroll_next_highlight+`
+| kbd:[Alt+p]                    | springt zur vorherigen Highlight-Nachricht. | `+/window scroll_previous_highlight+`
 | kbd:[Alt+u]                    | springt zur ersten ungelesenen Zeile im Buffer. | `+/window scroll_unread+`
 | kbd:[Alt+Shift+U]              | setzt für alle Buffer die Markierung für ungelesene Nachrichten. | `+/allbuf /buffer set unread+`
 | kbd:[Alt+<]                    | springt zum letzten besuchten Buffer. | `+/buffer jump prev_visited+`
@@ -318,16 +318,16 @@ wurde (Befehl: `+/mouse toggle+`).
 | kbd:[■ □ □]             | rechts       | Chat                | zum nächsten Buffer springen. | `+/window ${_window_number};/buffer +1+`
 | kbd:[■ □ □]             | links(lang)  | Chat                | wechselt zum ersten Buffer. | `+/window ${_window_number};/buffer 1+`
 | kbd:[■ □ □]             | rechts(lang) | Chat                | wechselt zum letzten Buffer. | `+/window ${_window_number};/buffer ++`
-| kbd:[▲]                 | -            | Chat                | mehrere Zeilen im Verlaufsspeicher des Buffer nach oben blättern. | `+/window scroll_up -window ${_window_number}+`
-| kbd:[▼]                 | -            | Chat                | mehrere Zeilen im Verlaufsspeicher des Buffer nach unten blättern. | `+/window scroll_down -window ${_window_number}+`
+| kbd:[▲]                 | -            | Chat                | mehrere Zeilen im Verlaufsspeicher des Buffers nach oben blättern. | `+/window scroll_up -window ${_window_number}+`
+| kbd:[▼]                 | -            | Chat                | mehrere Zeilen im Verlaufsspeicher des Buffers nach unten blättern. | `+/window scroll_down -window ${_window_number}+`
 | kbd:[Ctrl+▲]            | -            | Chat                | horizontal, nach links scrollen. | `+/window scroll_horiz -window ${_window_number} -10%+`
 | kbd:[Ctrl+▼]            | -            | Chat                | horizontal, nach rechts scrollen. | `+/window scroll_horiz -window ${_window_number} +10%+`
-| kbd:[▲]                 | -            | chat: fset Buffer   | Auswahl wird fünf Einträge nach oben bewegt, im fset Buffer. | `+/fset -up 5+`
-| kbd:[▼]                 | -            | chat: fset buffer   | Auswahl wird fünf Einträge nach unten bewegt, im fset Buffer. | `+/fset -down 5+`
-| kbd:[■ □ □]             | -            | chat: fset buffer   | springt zu einem Eintrag im fset Buffer. | `+/window ${_window_number};/fset -go ${fset_option_index}+`
+| kbd:[▲]                 | -            | chat: fset-Buffer   | Auswahl wird fünf Einträge nach oben bewegt, im fset-Buffer. | `+/fset -up 5+`
+| kbd:[▼]                 | -            | chat: fset buffer   | Auswahl wird fünf Einträge nach unten bewegt, im fset-Buffer. | `+/fset -down 5+`
+| kbd:[■ □ □]             | -            | chat: fset buffer   | springt zu einem Eintrag im fset-Buffer. | `+/window ${_window_number};/fset -go ${fset_option_index}+`
 | kbd:[□ □ ■]             | -            | chat: fset buffer   | Boolean-Wert wird umgeschaltet (an/aus) oder editiere den Wert einer Option. | `+hsignal:fset_mouse+`
-| kbd:[□ □ ■]             | left         | chat: fset buffer   | Integer/Farbwerte/Aufzählung werden verringert, andere Variabletypen werden in die Eingabezeile kopiert. | `+hsignal:fset_mouse+`
-| kbd:[□ □ ■]             | right        | chat: fset buffer   | Integer/Farbwerte/Aufzählung werden erhöht, andere Variabletypen werden in die Eingabezeile kopiert. | `+hsignal:fset_mouse+`
+| kbd:[□ □ ■]             | left         | chat: fset buffer   | Integer/Farbwerte/Aufzählung werden verringert, andere Variablentypen werden in die Eingabezeile kopiert. | `+hsignal:fset_mouse+`
+| kbd:[□ □ ■]             | right        | chat: fset buffer   | Integer/Farbwerte/Aufzählung werden erhöht, andere Variablentypen werden in die Eingabezeile kopiert. | `+hsignal:fset_mouse+`
 | kbd:[□ □ ■]             | up / down    | chat: fset buffer   | markieren/demarkieren von mehreren Optionen. | `+hsignal:fset_mouse+`
 | kbd:[▲]                 | -            | chat: /list buffer  | gehe fünf Zeilen im /list-Buffer nach oben. | `+/list -up 5+`
 | kbd:[▼]                 | -            | chat: /list buffer  | gehe fünf Zeilen im /list-Buffer nach unten. | `+/list -down 5+`
@@ -400,14 +400,14 @@ Diese Tasten und Aktionen werden im fset-Buffer verwendet (siehe <<{kb-user-guid
 |                          | `$`          | Optionen neu einlesen (markierte Optionen werden beibehalten). |
 |                          | `$$`         | Optionen neu einlesen (Markierungen von Optionen werden dabei gelöscht). |
 | kbd:[Alt+p]              | `p`          | Umschalten der Beschreibung von Erweiterungen (`pass:[plugins.desc.*]`). | `+/mute /set fset.look.show_plugins_desc toggle+`
-| kbd:[Alt+v]              | `v`          | Hilfe-Bar Ein-/Ausschalten. | `+/bar toggle fset+`
+| kbd:[Alt+v]              | `v`          | Hilfe-Bar ein-/ausschalten. | `+/bar toggle fset+`
 |                          | `s:x,y`      | sortiert Optionen nach Bereichen x,y (siehe Option <<{kb-user-guide}#option_fset.look.sort,fset.look.sort>>). | `+/mute /set fset.look.sort x,y+`
 |                          | `s:`         | setzt Sortierung wieder auf Standardwerte (siehe Option <<{kb-user-guide}#option_fset.look.sort,fset.look.sort>>). | `+/mute /unset fset.look.sort+`
 |                          | `w:xxx`      | exportiert Optionen in Datei "xxx". | `+/fset -export xxx+`
 |                          | `w-:xxx`     | exportiert Optionen in Datei "xxx", ohne Hilfstext. | `+/fset -export -nohelp xxx+`
 |                          | `w+:xxx`     | exportiert Optionen in Datei "xxx", mit Hilfstext. | `+/fset -export -help xxx+`
 | kbd:[Ctrl+x]             | `x`          | Umschalten zwischen der Darstellung von Optionen. | `+/fset -format+`
-|                          | `q`          | fset Buffer schließen. | `+/buffer close+`
+|                          | `q`          | fset-Buffer schließen. | `+/buffer close+`
 |===
 
 [NOTE]
@@ -465,8 +465,8 @@ Diese Tasten und Aktionen werden im fset-Buffer verwendet (siehe <<{kb-user-guid
 | kbd:[Alt+u]       | `u`          | Skript wird beendet. | `+/script unload+`
 | kbd:[Alt+Shift+A] | `A`          | das Skript wird in das autoload-Verzeichnis eingebunden. | `+/script toggleautoload+`
 | kbd:[Alt+h]       | `h`          | Skript wird gehalten bzw. freigegeben. | `+/script hold+`
-| kbd:[Alt+v]       | `v`          | Skript Quelltext anzeigen. | `+/script show+`
-|                   | `s:x,y`      | Sortiert Skrips nach Feldern x,y (siehe Option <<{kb-user-guide}#option_script.look.sort,script.look.sort>>). |
+| kbd:[Alt+v]       | `v`          | Skript-Quelltext anzeigen. | `+/script show+`
+|                   | `s:x,y`      | Sortiert Skripte nach Feldern x,y (siehe Option <<{kb-user-guide}#option_script.look.sort,script.look.sort>>). |
 |                   | `s:`         | Sortierung auf den Standardwert zurücksetzen (siehe Option <<{kb-user-guide}#option_script.look.sort,script.look.sort>>). |
 |                   | `$`          | Liste aktualisieren. |
 |                   | `q`          | Buffer schließen. | `+/buffer close+`

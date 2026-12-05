@@ -28,7 +28,7 @@
     (sofern diese vorhanden ist).
 
 *-t*, *--temp-dir*::
-    Erstellt ein temporäres WeeChat Heimatverzeichnis welches beim Beenden gelöscht wird
+    Erstellt ein temporäres WeeChat-Heimatverzeichnis welches beim Beenden gelöscht wird
     (nicht nutzbar mit Option "-d"). +
     Der Name des Verzeichnisses wird automatisch durch WeeChat vergeben, die Vorgabe für
     den Namen lautet: "weechat_temp_XXXXXX" ("XXXXXX" ist dabei ein zufälliger Wert).
@@ -62,7 +62,7 @@
     Skripten werden beim Programmstart nicht geladen.
 
 *--upgrade*::
-    führt ein WeeChat Upgrade mit Sitzungsdateien durch, die mittels dem Befehl `/upgrade -quit` erstellt wurden.
+    führt ein WeeChat-Upgrade mit Sitzungsdateien durch, die mittels des Befehls `/upgrade -quit` erstellt wurden.
 
 *-v*, *--version*::
     zeigt die Version von WeeChat an.
@@ -74,7 +74,7 @@
 // tag::debug[]
 *--no-dlclose*::
     die Funktion dlclose wird nicht ausgeführt, nachdem Erweiterungen beendet wurden
-    Dies ist sinnvoll für Tools wie Valgrind um den Stack für Erweiterungen anzuzeigen,
+    Dies ist sinnvoll für Tools wie Valgrind, um den Stack für Erweiterungen anzuzeigen,
     welche beendet wurden.
 
 *--no-gnutls*::

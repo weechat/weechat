@@ -9,7 +9,7 @@
 :lang: de
 include::includes/attributes-de.adoc[]
 
-Diese Anleitung beschreibt den WeeChat Chat Client und ist Teil von WeeChat.
+Diese Anleitung beschreibt den WeeChat-Chat-Client und ist Teil von WeeChat.
 
 Die neueste Version dieses Dokuments finden Sie unter
 https://weechat.org/doc/[this page ^↗^^].
@@ -46,7 +46,7 @@ https://weechat.org/about/features/[this page ^↗^^].
 [[prerequisites]]
 === Vorbereitung
 
-Um WeeChat zu installieren wird folgendes benötigt:
+Um WeeChat zu installieren wird Folgendes benötigt:
 
 * ein lauffähiges GNU/Linux System (mit Kompilierungswerkzeugen für Quellpakete),
   oder ein kompatibles OS
@@ -62,7 +62,7 @@ Um WeeChat zu installieren wird folgendes benötigt:
 Binärpakete sind für folgende Distributionen erhältlich:
 
 * Arch Linux: `pacman -S weechat`
-* Cygwin (Windows): wähle das WeeChat Paket in setup.exe aus
+* Cygwin (Windows): wähle das WeeChat-Paket in setup.exe aus
 * Debian/Ubuntu (oder Debian kompatible Distribution):
   `apt-get install weechat-curses weechat-plugins` +
   Für neueste Versionen und nächtliche Builds:
@@ -123,14 +123,14 @@ Die folgende Tabelle zeigt eine Auflistung der Pakete, die zum Erstellen von Wee
 | Ncurses Oberfläche.
 
 | libcurl4-gnutls-dev | ≥ 7.68.0
-| URL Transfer.
+| URL-Transfer.
 
 | libgcrypt20-dev | ≥ 1.8.0
-| Geschützte Daten, IRC SASL Authentifikation.
+| Geschützte Daten, IRC SASL-Authentifikation.
 
 | libgnutls28-dev | ≥ 3.6.3
-| IRC-Erweiterung: Unterstützung von TLS Verbindungen, IRC SASL Authentifikation (ECDSA-NIST256P-CHALLENGE). +
-  Relay-Erweiterung: Unterstützung von TLS Verbindungen.
+| IRC-Erweiterung: Unterstützung von TLS-Verbindungen, IRC SASL-Authentifikation (ECDSA-NIST256P-CHALLENGE). +
+  Relay-Erweiterung: Unterstützung von TLS-Verbindungen.
 
 | zlib1g-dev |
 | Logger-Erweiterung: Kompression von rotierenden Protokolldateien (gzip). +
@@ -154,13 +154,13 @@ WeeChat optional sind:
 | Paket ^(1)^ | Version | Funktionen
 
 | {cpp} compiler (pass:[g++ / clang++]) |
-| zum Erstellen der Binärdatei und um Tests auszuführen, JavaScript Erweiterung.
+| zum Erstellen der Binärdatei und um Tests auszuführen, JavaScript-Erweiterung.
 
 | gettext |
 | Internationalisierung (Übersetzung der Mitteilungen; Hauptsprache ist Englisch).
 
 | ca-certificates |
-| Zertifikate für TLS Verbindungen.
+| Zertifikate für TLS-Verbindungen.
 
 | libzstd-dev | ≥ 1.4.0
 | Logger-Erweiterung: Kompression von rotierenden Protokolldateien (zstandard). +
@@ -189,7 +189,7 @@ WeeChat optional sind:
 | Guile (scheme) Erweiterung.
 
 | libnode-dev | ≥ 20 (V8 ≥ 11.3)
-| JavaScript Erweiterung.
+| JavaScript-Erweiterung.
 
 | php-dev | ≥ 7.0
 | PHP Erweiterung.
@@ -278,7 +278,7 @@ Liste der verfügbaren Optionen:
   Ziele an: Konfiguration, Daten, Cache, Laufzeit.
 
 | BUILD_DOC | `ON`, `OFF` | OFF
-| erstellt die HTML Dokumentation.
+| erstellt die HTML-Dokumentation.
 
 | BUILD_DOC_ALLOW_INCOMPLETE | `ON`, `OFF` | OFF
 | Erstellung der Dokumentation erzwingen, auch wenn einige Erweiterungen nicht kompiliert sind
@@ -406,7 +406,7 @@ ccmake ..
 [[tests]]
 ==== Tests
 
-Folgende Pakete werden *benötigt* um Tests zu kompilieren:
+Folgende Pakete werden *benötigt*, um Tests zu kompilieren:
 
 * libcpputest-dev
 * C++ compiler
@@ -426,12 +426,12 @@ ctest -V
 ----
 
 [[git_sources]]
-=== Git Quellen
+=== Git-Quellen
 
-Warnung: Git Quellen sollten nur von erfahrenen Nutzern verwendet werden. Eventuell lassen
+Warnung: Git-Quellen sollten nur von erfahrenen Nutzern verwendet werden. Eventuell lassen
 sich die Quellen nicht kompilieren oder der Code ist nicht stabil. Sie sind hiermit gewarnt!
 
-Um die Git Quellen zu beziehen nutzen Sie folgende Befehle:
+Um die Git-Quellen zu beziehen, nutzen Sie folgende Befehle:
 
 [source,shell]
 ----
@@ -486,9 +486,9 @@ ASAN_OPTIONS="detect_odr_violation=0 log_path=asan.log" weechat
 Im Falle eines Absturzes befinden sich zusätzliche Informationen in der Datei, `asan.log`.
 
 [[core_files]]
-==== Core Dateien
+==== Core-Dateien
 
-Um _core_ Dateien zu aktivieren kann folgende Option genutzt werden:
+Um _core_ Dateien zu aktivieren, kann folgende Option genutzt werden:
 <<option_weechat.startup.sys_rlimit,weechat.startup.sys_rlimit>>:
 
 ----
@@ -525,7 +525,7 @@ Diese Core-Datei wird in dem Verzeichnis erzeugt aus welchem WeeChat gestartet w
 [NOTE]
 Auf einigen Systemen wie Archlinux, kann sich die Core-Datei in einem anderen Verzeichnis
 befinden, z.B. _/var/lib/systemd/coredump_ und es muss der `coredumpctl` Befehl genutzt
-werden um die Datei zu lesen. +
+werden, um die Datei zu lesen. +
 Weitere Informationen finden Sie hier
 https://wiki.archlinux.org/title/Core_dump[wiki page ^↗^^].
 
@@ -576,7 +576,7 @@ Danke für Ihre Mithilfe!
 [[debug_running_weechat]]
 ==== Eine laufende Sitzung von WeeChat debuggen
 
-Um eine laufende Sitzung von WeeChat zu debuggen (zum Beispiel wenn WeeChat nicht
+Um eine laufende Sitzung von WeeChat zu debuggen (zum Beispiel, wenn WeeChat nicht
 mehr reagieren sollte) sollte man gdb mit der Prozess-ID starten (_12345_ muss durch
 die PID des laufenden weechat Prozesses ersetzt werden):
 
@@ -594,7 +594,7 @@ Sollte WeeChat abgestürzt sein, muss der Befehl `bt full` genutzt werden:
 [[running_weechat]]
 == WeeChat starten
 
-Um WeeChat zu starten muss folgender Befehl ausgeführt werden:
+Um WeeChat zu starten, muss folgender Befehl ausgeführt werden:
 
 [source,shell]
 ----
@@ -710,15 +710,15 @@ verwendet und festgelegt:
 Die Konfigurationsdateien werden beim ersten Ausführen von WeeChat mit Standardwerten erstellt.
 
 [[weechat_directories]]
-==== WeeChat Verzeichnisse
+==== WeeChat-Verzeichnisse
 
-Es gibt folgende WeeChat Verzeichnisse:
+Es gibt folgende WeeChat-Verzeichnisse:
 
 [width="100%",cols="1m,3",options="header"]
 |===
 | Pfad ^(1)^              | Beschreibung
-| ~/.config/weechat/      | WeeChat Konfigurationsdateien: `*.conf`, Zertifikate, etc.
-| ~/.local/share/weechat/ | WeeChat Daten: Protokolldateien, Skripts, Skriptdaten, xfer-Daten, etc.
+| ~/.config/weechat/      | WeeChat-Konfigurationsdateien: `*.conf`, Zertifikate, etc.
+| ~/.local/share/weechat/ | WeeChat-Daten: Protokolldateien, Skripts, Skriptdaten, xfer-Daten, etc.
 |    logs/                | Logdateien (eine Datei pro Buffer).
 |    python/              | Python-Skripten.
 |       autoload/         | Python-Skripten die beim Start automatisch ausgeführt werden ^(2)^.
@@ -736,16 +736,16 @@ Es gibt folgende WeeChat Verzeichnisse:
 |       autoload/         | JavaScript-Skripten die beim Start automatisch ausgeführt werden ^(2)^.
 |    php/                 | PHP-Skripten.
 |       autoload/         | PHP-Skripten die beim Start automatisch ausgeführt werden ^(2)^.
-| ~/.cache/weechat/       | WeeChat Cache-Dateien: Skriptcache.
-| /run/user/1000/weechat/ | WeeChat Laufzeitdateien: FIFO-Pipe, Relay UNIX sockets.
+| ~/.cache/weechat/       | WeeChat-Cache-Dateien: Skriptcache.
+| /run/user/1000/weechat/ | WeeChat-Laufzeitdateien: FIFO-Pipe, Relay UNIX sockets.
 |===
 
 [NOTE]
 ^(1)^ XDG-Verzeichnisse können je nach Umgebungsvariablen unterschiedlich sein `XDG_*`. +
-^(2)^ Das Verzeichnis besteht meistens aus symbolischen Links welche auf das eigentliche Skript zeigen.
+^(2)^ Das Verzeichnis besteht meistens aus symbolischen Links, welche auf das eigentliche Skript zeigen.
 
 [[weechat_files]]
-==== WeeChat Dateien
+==== WeeChat-Dateien
 
 Folgende Dateien befinden sich im WeeChat-Heimatverzeichnis:
 
@@ -753,7 +753,7 @@ Folgende Dateien befinden sich im WeeChat-Heimatverzeichnis:
 |===
 | Datei           | Beschreibung                               | sensible Daten
 | weechat.conf    | Hauptkonfiguration von WeeChat             | möglich (Beispiel: Auflistung der Kanäle im Buffers-Layout).
-| sec.conf        | Konfigurationsdatei mit sensiblen Daten    | *Ja, hoch sensibel*: diese Datei sollte niemals weitergegeben werden.
+| sec.conf        | Konfigurationsdatei mit sensiblen Daten    | *Ja, hochsensibel*: diese Datei sollte niemals weitergegeben werden.
 | plugins.conf    | Konfigurationsdatei für Erweiterungen      | möglich, hängt von der Erweiterung/Skript ab.
 | alias.conf      | Konfigurationsdatei: Alias-Erweiterung     | möglich, hängt von den Aliasen ab.
 | buflist.conf    | Konfiguration für _buflist_-Erweiterung    | Nein.
@@ -778,7 +778,7 @@ Folgende Dateien befinden sich im WeeChat-Heimatverzeichnis:
 | trigger.conf    | Konfiguration für _trigger_-Erweiterung    | möglich, hängt von den Triggern ab.
 | typing.conf     | Konfiguration für _typing_-Erweiterung     | Nein.
 | xfer.conf       | Konfiguration für _xfer_-Erweiterung       | Nein.
-| weechat.log     | WeeChat Logdateien                         | Nein.
+| weechat.log     | WeeChat-Logdateien                         | Nein.
 |===
 
 [IMPORTANT]
@@ -797,16 +797,16 @@ Wenn eine neue stabile Version von WeeChat veröffentlicht wird, ist es Zeit
 auf diese neue Version zu wechseln.
 
 Zunächst müssen Sie die neue WeeChat Version als Binärdatei installieren.
-Entweder installieren Sie WeeChat mittels Ihrem Paketmanager oder Sie
+Entweder installieren Sie WeeChat mittels Ihres Paketmanagers oder Sie
 kompilieren WeeChat selber. Dadurch befindet sich die `weechat`-Binärdatei
 und alle erforderlichen Dateien in denselben Pfaden. +
 Diese Installation kann durchgeführt werden, während WeeChat ausgeführt wird.
 
 [[upgrade_command]]
-=== Upgrade Befehl
+=== Upgrade-Befehl
 
-WeeChat kann die neue Binärdatei mit Hilfe des <<command_weechat_upgrade,/upgrade>>
-Befehls starten: der Bufferinhalt und nicht-TLS Verbindungen bleiben dabei erhalten. +
+WeeChat kann die neue Binärdatei mithilfe des <<command_weechat_upgrade,/upgrade>>
+Befehls starten: der Bufferinhalt und nicht-TLS-Verbindungen bleiben dabei erhalten. +
 Eine TLS-Verbindung wird während des Upgrades getrennt und wird automatisch,
 nach dem Beenden des Upgrades, wiederhergestellt (das Aufrechterhalten einer
 TLS-Sitzung ist derzeit, mit GnuTLS, nicht möglich).
@@ -931,16 +931,16 @@ Die _status_-Bar besitzt als Standardeinträge:
 | Item                  | Beispiel               | Beschreibung
 | time                  | `12:55`                | Uhrzeit.
 | buffer_last_number    | `5`                    | Nummer des letzten Buffers (kann sich unterscheiden von `buffer_count` wenn Option <<option_weechat.look.buffer_auto_renumber,weechat.look.buffer_auto_renumber>> deaktiviert (`off`) ist).
-| buffer_plugin         | `irc/libera`           | Erweiterung des aktuellen Buffers (IRC Erweiterung setzt den IRC Servername für den Buffer).
+| buffer_plugin         | `irc/libera`           | Erweiterung des aktuellen Buffers (IRC-Erweiterung setzt den IRC-Servername für den Buffer).
 | buffer_number         | `2`                    | Aktuelle Nummer des Buffers.
 | buffer_name           | `#test`                | Name des aktuellen Buffers.
-| buffer_modes          | `+n`                   | IRC Kanal-Modi.
+| buffer_modes          | `+n`                   | IRC-Kanal-Modi.
 | buffer_nicklist_count | `4`                    | Anzahl der Nicks die in der Nickliste angezeigt werden.
 | buffer_zoom           | !                      | `!` bedeutet, dass ein zusammengefügter Buffer gezoomt (nur dieser Buffer wird angezeigt) wird.
 | buffer_filter         | `+*+`                  | Filteranzeige: `+*+` bedeutet, dass Zeilen gefiltert (unterdrückt) werden. Ein leerer Eintrag zeigt an, dass alle Zeilen dargestellt werden.
 | otr                   | `OTR:SEC,!AUTH,!LOG`   | OTR-Status des aktuellen privaten Buffers (leer, falls für den IRC-Account kein privater OTR-Schlüssel vorhanden ist), siehe <<otr_status_bar,OTR-Statusleiste>>.
 | mouse_status          | `M`                    | Mausstatus (leer, falls die Maus deaktiviert ist), siehe Befehl <<command_weechat_mouse,/mouse>> und <<key_bindings_toggle_keys,Tasten zum Umschalten von Funktionen>>.
-| scroll                | `-MORE(50)-`           | Scroll Indikator, zeigt an wie viele Zeilen unterhalb der zur Zeit dargestellten Zeile vorhanden sind.
+| scroll                | `-MORE(50)-`           | Scroll Indikator, zeigt an wie viele Zeilen unterhalb der zurzeit dargestellten Zeile vorhanden sind.
 | lag                   | `Lag: 2.5`             | Verzögerungsanzeige, in Sekunden (keine Anzeige falls Verzögerung gering).
 | hotlist               | `H: 3:#abc(2,5), 5`    | Liste der Buffer mit Aktivität (ungelesene Nachrichten) (für das Beispiel: 2 Highlights und 5 ungelesene Nachrichten im Kanal _#abc_, eine ungelesene Nachricht in Buffer #5).
 | typing                | `Typing: bob, (alice)` | Schreibbenachrichtigung, siehe <<typing_notifications,Schreibbenachrichtigung>>.
@@ -1000,20 +1000,18 @@ andere Items die zur Verfügung stehen (die aber nicht standardmäßig in einer 
 | buflist4                     | `1.weechat`              | Liste der Buffer, viertes Bar-Item (siehe Option <<option_buflist.look.use_items,buflist.look.use_items>>).
 | buflist5                     | `1.weechat`              | Liste der Buffer, fünftes Bar-Item (siehe Option <<option_buflist.look.use_items,buflist.look.use_items>>).
 | fset                         | `+buflist.look.sort: …+` | Hilfstext zur aktuell ausgewählten Option im Fset-Buffer.
-| irc_channel                  | `#test`                  | aktueller Name des IRC Kanals.
-| irc_host                     | `+user@host.com+`        | aktueller IRC Host.
-| irc_nick                     | `+Flashy+`               | aktueller IRC Nick.
-| irc_nick_host                | `+Flashy!user@host.com+` | aktueller IRC Nick und Host.
-| irc_nick_modes               | `i`                      | IRC Modi für den eigenen Nick.
-| irc_nick_prefix              | `@`                      | IRC Nick-Präfix für den Kanal.
+| irc_channel                  | `#test`                  | aktueller Name des IRC-Kanals.
+| irc_host                     | `+user@host.com+`        | aktueller IRC-Host.
+| irc_nick                     | `+Flashy+`               | aktueller IRC-Nick.
+| irc_nick_host                | `+Flashy!user@host.com+` | aktueller IRC-Nick und Host.
+| irc_nick_modes               | `i`                      | IRC-Modi für den eigenen Nick.
+| irc_nick_prefix              | `@`                      | IRC-Nick-Präfix für den Kanal.
 | spacer                       |                          | spezielles Item um Text in einer Bar auszurichten, siehe <<item_spacer,Spacer item>>.
-| spell_dict                   | `de,en`                  | zeigt an welche Wörterbücher für die Rechtschreibung im aktuellen Buffer genutzt werden.
+| spell_dict                   | `de,en`                  | zeigt an, welche Wörterbücher für die Rechtschreibung im aktuellen Buffer genutzt werden.
 | spell_suggest                | `Glück,Glocke,Block`     | Vorschläge für ein falsch geschriebenes Wort.
-// TRANSLATION MISSING
-| tls_cipher                   | `AES-256-GCM`            | TLS cipher in use for current IRC server.
-// TRANSLATION MISSING
-| tls_group                    | `X25519-MLKEM768`        | TLS key exchange group in use for current IRC server (color shows whether it is post-quantum).
-| tls_version                  | `TLS1.3`                 | TLS Version die für den IRC Server genutzt wird.
+| tls_cipher                   | `AES-256-GCM`            | TLS-Cipher, der für den aktuellen IRC-Server genutzt wird.
+| tls_group                    | `X25519-MLKEM768`        | TLS-Schlüsselaustauschgruppe, die für den aktuellen IRC-Server genutzt wird (die Farbe zeigt an, ob sie Post-Quanten-sicher ist).
+| tls_version                  | `TLS1.3`                 | TLS-Version, die für den IRC-Server genutzt wird.
 | window_number                | `2`                      | Nummer des aktuellen Fensters.
 |===
 
@@ -1029,7 +1027,7 @@ und Buffern zu behalten.
 [[command_line]]
 === Befehlszeile
 
-In der WeeChat Befehlszeile (am unteren Rand des Fensters) können Befehle ausgeführt oder
+In der WeeChat-Befehlszeile (am unteren Rand des Fensters) können Befehle ausgeführt oder
 ein Text in den Buffer geschrieben werden.
 
 [[command_line_syntax]]
@@ -1059,7 +1057,7 @@ Dazu muss dem ersten "/" ein zweites "/" vorangestellt werden. Um den Befehl `/s
 [[command_line_colors]]
 ==== Farbkodierung
 
-Für einige Erweiterungen wie z.B. der IRC Erweiterung können Farbkodierungen und Attribute für den
+Für einige Erweiterungen wie z.B. der IRC-Erweiterung können Farbkodierungen und Attribute für den
 Text gesetzt werden. Dazu muss die Tastenkombination kbd:[Ctrl+c], gefolgt von einem der folgenden
 Zeichen, genutzt werden:
 
@@ -1114,7 +1112,7 @@ kbd:[Ctrl+c] kbd:[pass:[_]] kbd:[Ctrl+c] kbd:[c] +
 kbd:[!]
 
 [NOTE]
-Die Farben können in der IRC Erweiterung neu belegt werden,
+Die Farben können in der IRC-Erweiterung neu belegt werden,
 mittels der Option <<option_irc.color.mirc_remap,irc.color.mirc_remap>>.
 
 [[buffers_and_windows]]
@@ -1125,10 +1123,10 @@ werden (und noch anderen Daten).
 
 Beispiele von Buffern:
 
-* Core Buffer (wird durch WeeChat beim Programmstart erstellt und kann nicht geschlossen werden!)
-* IRC Server  (hier werden die Nachrichten ausgegeben die der Server verschickt)
-* IRC Kanal
-* IRC Privat  (wird auch Query-Buffer genannt)
+* Core-Buffer (wird durch WeeChat beim Programmstart erstellt und kann nicht geschlossen werden!)
+* IRC-Server  (hier werden die Nachrichten ausgegeben die der Server verschickt)
+* IRC-Kanal
+* IRC-Privat  (wird auch Query-Buffer genannt)
 
 Ein _Fenster_ ist ein Bildschirmbereich der Buffer darstellt. Es ist möglich
 den Bildschirm in mehrere Fenster aufzuteilen (Beispiele:
@@ -1246,7 +1244,7 @@ Beispiele für eine vertikale und horizontale Fensteraufteilung:
 [[bare_display]]
 ==== einfacher Anzeigemodus
 
-Ein vereinfachter Anzeigemodus, mit Namen "bare", kann aktiviert werden um
+Ein vereinfachter Anzeigemodus, mit Namen "bare", kann aktiviert werden, um
 überlange URLs ganz einfach mit der Maus anzuklicken oder um Text mit der
 Maus zu markieren.
 
@@ -1256,7 +1254,7 @@ Der vereinfachte Anzeigemodus hat folgende Funktionen:
   Aufteilung des Fensters statt, es werden keine Bars angezeigt (Title, Nicklist,
   Status, Input, ...)
 * die Mausunterstützung ist deaktiviert (sofern sie aktiviert war): die Maus kann
-  wie in einem Terminal genutzt werden um URLs anzuklicken oder Text zu markieren
+  wie in einem Terminal genutzt werden, um URLs anzuklicken oder Text zu markieren
 * ncurses wird nicht genutzt, deshalb werden URLs am Ende der Zeile nicht abgeschnitten.
 
 Der Standardtastenbefehl um den vereinfachten Textmodus zu aktivieren ist kbd:[Alt+l] (`L`),
@@ -1339,13 +1337,13 @@ natürlich voraus, dass das Terminal das Anwählen von URLs unterstützt).
 [[lines_format]]
 ==== Format von Zeilen
 
-Zeilen die in einem formatierten Buffer dargestellt werden haben folgende Felder:
+Zeilen, die in einem formatierten Buffer dargestellt werden haben folgende Felder:
 
 [width="100%",cols="2,2,10",options="header"]
 |===
 | Feld                 | Ansicht               | Beschreibung
 | Datum/Zeit(Nachricht)| Ja                    | Datum/Zeit einer Nachricht (möglicherweise die Vergangenheit).
-| Datum/Zeit(Ausgabe)  | Nein                  | Datum/Zeit wenn WeeChat eine Nachricht ausgibt.
+| Datum/Zeit(Ausgabe)  | Nein                  | Datum/Zeit, wenn WeeChat eine Nachricht ausgibt.
 | Präfix               | Ja                    | Präfix einer Nachricht, gewöhnlich der Nick.
 | Nachricht            | Ja                    | Die eigentliche Nachricht.
 | Ansicht              | Nein                  | Boolean: wahr, falls Zeile angezeigt wird, unwahr, falls die Zeile gefiltert wird. Siehe Befehl <<command_weechat_filter,/filter>>.
@@ -1366,9 +1364,9 @@ WeeChat nutzt Tags für unterschiedliche Aufgaben:
 * logging
 * für Befehle <<command_weechat_filter,/filter>>
 
-Tags kann man sich mit dem Befehl `/debug tags` anzeigen lassen (den Befehl ein zweites Mal ausführen um die Tags wieder unsichtbar zu machen).
+Tags kann man sich mit dem Befehl `/debug tags` anzeigen lassen (den Befehl ein zweites Mal ausführen, um die Tags wieder unsichtbar zu machen).
 
-Tags die häufig verwendet werden (keine vollständige Auflistung):
+Tags, die häufig verwendet werden (keine vollständige Auflistung):
 
 [width="100%",cols="1m,4",options="header"]
 |===
@@ -1378,20 +1376,20 @@ Tags die häufig verwendet werden (keine vollständige Auflistung):
 | no_log           | Zeile wird nicht in die Log-Datei geschrieben.
 | log0 … log9      | Grad der Protokollierung (siehe den Befehl <<command_logger_logger,/logger>>).
 | notify_none      | Diese Zeile erzeugt keinen Hotlist-Eintrag. ^(1)^
-| notify_message   | Diese Zeile ist eine User Nachricht. ^(1)^
+| notify_message   | Diese Zeile ist eine User-Nachricht. ^(1)^
 | notify_private   | Diese Zeile ist eine private Nachricht. ^(1)^
-| notify_highlight | Diese Zeile beinhaltet eine Highlight Nachricht. ^(1)^
+| notify_highlight | Diese Zeile beinhaltet eine Highlight-Nachricht. ^(1)^
 | self_msg         | eigene Nachricht.
 | nick_xxx         | Nachricht ist vom Nick "xxx".
 | prefix_nick_ccc  | Präfix für den Nick mit der Farbe "ccc".
 | host_xxx         | Username und Host in der Nachricht.
-| irc_xxx          | IRC Nachricht "xxx" (kann ein Befehl oder eine dreistellige Zahl sein).
+| irc_xxx          | IRC-Nachricht "xxx" (kann ein Befehl oder eine dreistellige Zahl sein).
 | irc_numeric      | IRC numerische Nachricht.
-| irc_error        | Fehler vom IRC Server.
+| irc_error        | Fehler vom IRC-Server.
 | irc_action       | Action von einem Nick (Befehl `/me`).
-| irc_ctcp         | CTCP Nachricht.
-| irc_ctcp_reply   | Antwort auf eine CTCP Nachricht.
-| irc_smart_filter | IRC Nachricht die mittels "smart filter" unterdrückt werden kann.
+| irc_ctcp         | CTCP-Nachricht.
+| irc_ctcp_reply   | Antwort auf eine CTCP-Nachricht.
+| irc_smart_filter | IRC-Nachricht die mittels "smart filter" unterdrückt werden kann.
 | away_info        | Nachricht mit "away" Information.
 |===
 
@@ -1440,15 +1438,15 @@ Standardmäßig interpretieren WeeChat und seine Standard-Erweiterungen diese Va
 
 | away
 | beliebige Zeichenkette
-| Abwesenheitsnotiz auf dem Server, wird durch IRC Erweiterung genutzt.
+| Abwesenheitsnotiz auf dem Server, wird durch IRC-Erweiterung genutzt.
 
 | channel
 | beliebige Zeichenkette
-| Name des Kanals, wird durch irc/xfer Erweiterung und dem Debug-Buffer von relay/trigger Erweiterung genutzt.
+| Name des Kanals, wird durch irc/xfer-Erweiterung und dem Debug-Buffer von relay/trigger Erweiterung genutzt.
 
 | charset_modifier
 | beliebige Zeichenkette
-| Charset modifier für den Server-Buffer, wird durch IRC Erweiterung genutzt.
+| Charset modifier für den Server-Buffer, wird durch IRC-Erweiterung genutzt.
 
 | completion_default_template
 | beliebige Zeichenkette
@@ -1462,7 +1460,7 @@ Standardmäßig interpretieren WeeChat und seine Standard-Erweiterungen diese Va
 
 | host
 | beliebige Zeichenkette
-| eigener Host (sofern bekannt), wird durch IRC Erweiterung genutzt.
+| eigener Host (sofern bekannt), wird durch IRC-Erweiterung genutzt.
 
 | irc_caps
 | beliebige Zeichenkette
@@ -1476,7 +1474,7 @@ Standardmäßig interpretieren WeeChat und seine Standard-Erweiterungen diese Va
 
 | lag
 | beliebige Zeichenkette
-| Verzögerung auf dem Server, wird durch IRC Erweiterung genutzt.
+| Verzögerung auf dem Server, wird durch IRC-Erweiterung genutzt.
 
 | multiline_max_bytes
 | integer
@@ -1498,7 +1496,7 @@ Standardmäßig interpretieren WeeChat und seine Standard-Erweiterungen diese Va
 
 | nick
 | beliebige Zeichenkette
-| eigener Nick, wird durch IRC und xfer Erweiterung genutzt.
+| eigener Nick, wird durch IRC und xfer-Erweiterung genutzt.
 
 | no_log
 | `1` (oder jede andere nicht leere Zeichenkette)
@@ -1506,7 +1504,7 @@ Standardmäßig interpretieren WeeChat und seine Standard-Erweiterungen diese Va
 
 | plugin
 | beliebige Zeichenkette
-| Name der Erweiterung welche den Buffer erstellt hat (`core` für WeeChat-Buffer).
+| Name der Erweiterung, welche den Buffer erstellt hat (`core` für WeeChat-Buffer).
 
 | script_close_cb
 | beliebige Zeichenkette
@@ -1526,41 +1524,37 @@ Standardmäßig interpretieren WeeChat und seine Standard-Erweiterungen diese Va
 
 | script_name
 | beliebige Zeichenkette
-| Name des Skriptes welches den Buffer erstellt hat.
+| Name des Skriptes, welches den Buffer erstellt hat.
 
 | server
 | beliebige Zeichenkette
-| Servername, wird durch IRC Erweiterung genutzt und durch den Debug-Buffer von relay/trigger Erweiterung.
+| Servername, wird durch IRC-Erweiterung genutzt und durch den Debug-Buffer von relay/trigger Erweiterung.
 
 | spell_suggest
 | beliebige Zeichenkette
 | falsch geschriebenes Wort und Korrekturvorschläge (Format: "fehlerhaftes Wort:Korrekturvorschläge"), wird durch
   spell-Erweiterung definiert.
 
-// TRANSLATION MISSING
 | tls_cipher
-| any string
-| TLS cipher in use on the server (for example `AES-256-GCM`), set by irc
-  plugin when connected with TLS.
+| beliebige Zeichenkette
+| TLS-Cipher, der auf dem Server genutzt wird (zum Beispiel `AES-256-GCM`), wird
+  durch die IRC-Erweiterung bei einer TLS-Verbindung gesetzt.
 
-// TRANSLATION MISSING
 | tls_group
-| any string
-| TLS key exchange group in use on the server (for example `X25519-MLKEM768`),
-  or key exchange algorithm if no group is used (for example `RSA`), set by irc
-  plugin when connected with TLS.
+| beliebige Zeichenkette
+| TLS-Schlüsselaustauschgruppe, die auf dem Server genutzt wird (zum Beispiel `X25519-MLKEM768`),
+  oder Schlüsselaustauschalgorithmus, falls keine Gruppe genutzt wird (zum Beispiel `RSA`), wird
+  durch die IRC-Erweiterung bei einer TLS-Verbindung gesetzt.
 
-// TRANSLATION MISSING
 | tls_pq
-| `0` or `1`
-| `1` if the TLS key exchange group in use on the server is post-quantum
-  (ML-KEM or Kyber), otherwise `0`, set by irc plugin when connected with TLS.
+| `0` oder `1`
+| `1`, falls die auf dem Server genutzte TLS-Schlüsselaustauschgruppe Post-Quanten-sicher ist
+  (ML-KEM oder Kyber), ansonsten `0`; wird durch die IRC-Erweiterung bei einer TLS-Verbindung gesetzt.
 
-// TRANSLATION MISSING
 | tls_version
-| any string
-| TLS version in use on the server (for example `TLS1.3`), `?` if unknown, or
-  `cleartext` if TLS is not used, set by irc plugin when connected.
+| beliebige Zeichenkette
+| TLS-Version, die auf dem Server genutzt wird (zum Beispiel `TLS1.3`), `?`, falls unbekannt, oder
+  `cleartext`, falls kein TLS genutzt wird; wird durch die IRC-Erweiterung beim Verbinden gesetzt.
 
 | trigger_filter
 | beliebige Zeichenkette
@@ -1639,7 +1633,7 @@ include::includes/key_bindings.de.adoc[]
 [[fset]]
 === Fset
 
-Die fset Erweiterung stellt eine Liste aller Optionen in einem Buffer dar und erleichtert
+Die fset-Erweiterung stellt eine Liste aller Optionen in einem Buffer dar und erleichtert
 die Konfiguration von WeeChat und Erweiterungen.
 
 Beispiel des fset-Buffers, der Optionen anzeigt, die mit `weechat.look` beginnen:
@@ -1706,7 +1700,7 @@ Basisfarben in WeeChat sind:
 [width="75%",cols="1m,4",options="header"]
 |===
 | Name         | Farbe
-| default      | Standard Terminalfarbe (transparent für Hintergrund)
+| default      | Standard-Terminalfarbe (transparent für Hintergrund)
 | black        | Schwarz
 | darkgray     | Dunkelgrau
 | red          | Dunkelrot
@@ -1753,8 +1747,8 @@ oder falls man den Hintergrund der Statusleiste in einem sehr dunklen Grün habe
 [[colors_aliases]]
 ==== Alias
 
-Man kann einer Farbe einen Alias zuordnen um diesen Alias anstelle der Farbzahl in
-die Optionen einzutragen. Um einen Alias zu definieren nutzt man den Befehl
+Man kann einer Farbe einen Alias zuordnen, um diesen Alias anstelle der Farbzahl in
+die Optionen einzutragen. Um einen Alias zu definieren, nutzt man den Befehl
 `/color alias`.
 
 Beispiel:
@@ -1793,7 +1787,7 @@ darzustellen:
 ----
 
 Um einer Standard-Terminalfarbe (-1) ein Attribut hinzuzufügen muss eine Zahl
-gewählt werden die größer ist als die letzte genutzte Farbe des Terminals.
+gewählt werden, die größer ist als die letzte genutzte Farbe des Terminals.
 Zum Beispiel: maximale Farbwahl in WeeChat: 99999.
 
 Um der Vordergrundfarbe des Terminals das Attribut "fett" zuzuordnen:
@@ -2008,7 +2002,7 @@ Es existiert ein Standardzeichensatz zum De-/Kodieren und spezielle Zeichensätz
 für Buffer (oder Gruppen von Buffern).
 
 Diese Erweiterung ist optional, sie wird aber empfohlen. Wenn diese Erweiterung
-nicht genutzt wird steht WeeChat lediglich UTF-8 zur Verfügung.
+nicht genutzt wird, steht WeeChat lediglich UTF-8 zur Verfügung.
 
 Die Charset Erweiterung wird automatisch von WeeChat geladen. Um sicherzugehen,
 dass diese Erweiterung geladen wurde führen Sie folgenden Befehl aus:
@@ -2028,7 +2022,7 @@ Wird die Erweiterung nicht geladen dann sollten Sie WeeChat nochmals mit allen
 Erweiterungen und der Charset Unterstützung kompilieren.
 
 Wird die Charset Erweiterung gestartet dann wird der Terminal- und der interne
-Zeichensatz genutzt. Welcher Terminal Zeichensatz genutzt wird hängt davon ab
+Zeichensatz genutzt. Welcher Terminal-Zeichensatz genutzt wird hängt davon ab
 welchen Zeichensatz Sie lokal nutzen. Intern wird UTF-8 genutzt.
 
 Beispiel:
@@ -2057,7 +2051,7 @@ der Standardzeichensatz _ISO-8859-1_.
 Der Standardwert zum Kodieren ist nicht gesetzt. Deshalb wird der interne Zeichensatz
 (UTF-8) genutzt.
 
-Um einen Zeichensatz für IRC Server einzustellen wird der Befehl `/charset` im Server
+Um einen Zeichensatz für IRC-Server einzustellen wird der Befehl `/charset` im Server
 Buffer ausgeführt. Wird nur der Zeichensatz als Argument übergeben wird dieser sowohl
 zum Kodieren als auch zum Dekodieren genutzt.
 
@@ -2077,7 +2071,7 @@ ist identisch mit den Befehlen:
 Um den Zeichensatz in einem IRC-Kanal (oder in einem privaten Buffer) zu ändern
 wird derselbe Befehl im entsprechenden Buffer genutzt.
 
-Um die Zeichenkodierung für alle Kanäle und privaten Buffer eines IRC Server zu ändern:
+Um die Zeichenkodierung für alle Kanäle und privaten Buffer eines IRC-Server zu ändern:
 
 ----
 /set charset.encode.irc.libera ISO-8859-15
@@ -2151,7 +2145,7 @@ Der Standardwert ist _all_.
 |===
 
 Benachrichtigungsstufen können für mehrere Buffer definiert werden. Zum Beispiel
-für alle Buffer des IRC Servers "libera":
+für alle Buffer des IRC-Servers "libera":
 
 ----
 /set weechat.notify.irc.libera message
@@ -2175,7 +2169,7 @@ Befehl festgelegt werden:
 ==== Maximaler Hotlist-Level für Nicks
 
 Es ist möglich den sogenannten maximalen Hotlist-Level für einzelne Nicks einzustellen,
-per Buffer oder für mehrere Gruppen (wie IRC Server).
+per Buffer oder für mehrere Gruppen (wie IRC-Server).
 
 Die Buffer-Eigenschaft "hotlist_max_level_nicks" kann mit einer Anzahl von Nicks genutzt werden
 und für jeden einzelnen Nick kann ein maximaler Hotlist-Level eingestellt werden. Mögliche Stufen sind:
@@ -2211,7 +2205,7 @@ mit "flash" zwischen spitzen Klammern beginnt:
 /set weechat.look.highlight_disable_regex "<flash.*>"
 ----
 
-Dies kann auch mit der Buffereigenschaft „highlight_disable_regex“ eingestellt werden.
+Dies kann auch mit der Buffereigenschaft "highlight_disable_regex" eingestellt werden.
 
 Gleiches Beispiel, spezifisch für den aktuellen Buffer:
 
@@ -2299,27 +2293,27 @@ Buffer oder aber für eine Anzahl von Buffern festgelegt werden.
 Mögliche Level sind hierbei 0 bis 9. Null bedeutet, es findet keine Protokollierung
 statt und neun, dass alle Nachrichten protokolliert werden.
 
-Erweiterungen nutzen unterschiedliche Level um Nachrichten anzuzeigen.
-Die IRC Erweiterung nutzt folgende Level:
+Erweiterungen nutzen unterschiedliche Level, um Nachrichten anzuzeigen.
+Die IRC-Erweiterung nutzt folgende Level:
 
 * Level 1: Nachrichten eines Users (im Kanal oder privat)
 * Level 2: Nick wurde geändert (der eigene oder von einer anderen Person)
-* Level 3: jedwede Server Nachricht (ausgenommen join/part/quit)
-* Level 4: Server Nachrichten join/part/quit
+* Level 3: jedwede Server-Nachricht (ausgenommen join/part/quit)
+* Level 4: Server-Nachrichten join/part/quit
 
-Setzen Sie also den Grad der Protokollierung für einen IRC Kanal auf "3"
+Setzen Sie also den Grad der Protokollierung für einen IRC-Kanal auf "3"
 wird WeeChat alle Nachrichten protokollieren, ausgenommen join/part/quit
 Nachrichten.
 
 weitere Beispiele:
 
-* Level 3 für IRC Kanal #weechat nutzen:
+* Level 3 für IRC-Kanal #weechat nutzen:
 
 ----
 /set logger.level.irc.libera.#weechat 3
 ----
 
-* Level 3 für libera Server Buffer nutzen:
+* Level 3 für libera Server-Buffer nutzen:
 
 ----
 /set logger.level.irc.server.libera 3
@@ -2331,7 +2325,7 @@ weitere Beispiele:
 /set logger.level.irc.libera 3
 ----
 
-* Level 2 für alle IRC Buffer nutzen:
+* Level 2 für alle IRC-Buffer nutzen:
 
 ----
 /set logger.level.irc 2
@@ -2340,7 +2334,7 @@ weitere Beispiele:
 [[logger_filenames_masks]]
 ==== Dateinamenmaske
 
-Es ist möglich eine Dateinamenmaske für jeden Buffer zu erstellen und diese Maske
+Es ist möglich, eine Dateinamenmaske für jeden Buffer zu erstellen und diese Maske
 mit lokalen Buffervariablen zu füllen. Um sich die verfügbaren lokalen Variablen
 für den aktuellen Buffer anzeigen zu lassen:
 
@@ -2361,14 +2355,14 @@ logger.mask.irc
 logger.file.mask
 ----
 
-Dies bedeutet dass man eine Maske speziell für einen IRC Server
+Dies bedeutet, dass man eine Maske speziell für einen IRC-Server
 ("logger.mask.irc.libera") anlegen kann oder aber global für
 die Erweiterung ("logger.mask.irc").
 
 [[logger_files_by_date]]
 ===== Protokolldatei nach Datum
 
-Um Protokolldateien mit einer Datumsrelevanz zu erstellen müssen
+Um Protokolldateien mit einer Datumsrelevanz zu erstellen, müssen
 Datumsspezifikationen in der Maske genutzt werden (siehe
 `man strftime` für das Format, zusätzliche Platzhalter werden unterstützt, siehe link:weechat_plugin_api.en.html#_util_strftimeval[WeeChat plugin API reference / util_strftimeval ^↗^^]). Zum Beispiel:
 
@@ -2399,7 +2393,7 @@ Erstellt eine Struktur in folgender Form:
 [[logger_irc_files_by_server_channel]]
 ===== Protokolldateien nach Server und Kanälen
 
-Soll für jeden IRC Server ein Verzeichnis erstellt werden mit jeweils
+Soll für jeden IRC-Server ein Verzeichnis erstellt werden mit jeweils
 einer Protokolldatei für jeden Kanal:
 
 ----
@@ -2494,7 +2488,7 @@ include::{autogendir}/autogen_user_options.de.adoc[tag=logger_options]
 === Mausunterstützung
 
 WeeChat unterstützt Maustasten als auch Mausgesten. Dies funktioniert sowohl im
-lokalen Terminal wie auch über eine Remote Verbindung via SSH.
+lokalen Terminal als auch über eine Remote-Verbindung via SSH.
 
 [[mouse_enable]]
 ==== Mausunterstützung aktivieren
@@ -2656,7 +2650,7 @@ Beispiel in einem französischen Kanal:
 ----
 
 Um einer Gruppe von Buffern dasselbe Wörterbuch zuzuordnen, zum Beispiel das
-deutsche Wörterbuch für alle Kanäle auf dem libera IRC Server:
+deutsche Wörterbuch für alle Kanäle auf dem libera IRC-Server:
 
 ----
 /set spell.dict.irc.libera de
@@ -2667,7 +2661,7 @@ Für weitere Informationen, siehe den Befehl <<command_spell_spell,/spell>>.
 [[spell_speller_options]]
 ==== Optionen für Rechtschreibprüfung
 
-Optionen für die Rechtschreibprüfung können definiert werden indem man die entsprechende
+Optionen für die Rechtschreibprüfung können definiert werden, indem man die entsprechende
 Option in die Sektion "option" der Aspell-Konfiguration hinzufügt.
 
 Den Namen der Option findet man in der ASpell-Konfigurationsdatei. Eine Auflistung aller
@@ -2762,7 +2756,7 @@ Aufzählung von Bar-Optionen:
 | Position der Bar: ober- oder unterhalb des Chatfensters, oder links/rechts davon.
 
 | priority | integer ≥ 0
-| Priorität für die Bar: legt die Reihenfolge fest in der die Bars angeordnet werden sollen,
+| Priorität für die Bar: legt die Reihenfolge fest, in der die Bars angeordnet werden sollen,
   wenn mehrere Bars denselben Typ und Position besitzen. +
   Die Bars werden vom Rand zur Mitte des Bildschirms gezeichnet. Eine höhere Priorität
   bewirkt, dass die Bar näher am Rand gezeichnet wird. +
@@ -2770,7 +2764,7 @@ Aufzählung von Bar-Optionen:
   gezeichnet, da diese lediglich eine Priorität von 500 besitzt.
 
 | size | integer ≥ 0
-| Die Größe der Bar: Anzahl der Spalten, falls die Bar links/rechts bzw. Anzahl an Zeilen falls
+| Die Größe der Bar: Anzahl der Spalten, falls die Bar links/rechts bzw. Anzahl an Zeilen, falls
   die Bar oben/unten dargestellt wird. Wird eine Größe `0` gewählt, dann wird die Größe der Bar
   automatisch bestimmt.
 
@@ -2840,7 +2834,7 @@ Beispiel einer Bar mit den Items,
 
 Ein Item namens `spacer` (Abstandshalter) kann verwendet werden, um Items auszurichten (links, mittig, rechts).
 
-Wenn mindestens ein `spacer` in einer Bar Verwendung findet, wird die gesamte Breite der Bar verwendet:
+Wenn mindestens ein `spacer` in einer Bar-Verwendung findet, wird die gesamte Breite der Bar verwendet:
 Die Abstandshalter werden automatisch mit der gleichen Größe (oder fast) erweitert. +
 Falls eine Bar nicht groß genug für alle Elemente ist, werden keine Abstandshalter angezeigt.
 
@@ -2899,9 +2893,9 @@ Beispiele für Bedingungen:
 | Bedingung | Beschreibung
 | `${window}` | Wird nur in Fenster-Bars angezeigt
 | `${buffer.number} == 1` | Wird in allen Buffern angezeigt, wo die Nummer =1 ist
-| `${buffer.plugin.name} == irc` | Wird in allen IRC Buffern angezeigt
-| `${type} == channel` | Element wird in den Buffern angezeigt wo die lokale Variable `type` vom Typ `channel` gesetzt ist (Beispiel: alle IRC Kanäle)
-| `${type} == private` | Element wird in den Buffern angezeigt wo die lokale Variable `type` vom Typ `private` gesetzt ist (Beispiel: alle privaten IRC Buffer)
+| `${buffer.plugin.name} == irc` | Wird in allen IRC-Buffern angezeigt
+| `${type} == channel` | Element wird in den Buffern angezeigt, wo die lokale Variable `type` vom Typ `channel` gesetzt ist (Beispiel: alle IRC-Kanäle)
+| `${type} == private` | Element wird in den Buffern angezeigt, wo die lokale Variable `type` vom Typ `private` gesetzt ist (Beispiel: alle privaten IRC-Buffer)
 |===
 
 [NOTE]
@@ -2914,7 +2908,7 @@ Weitere Informationen und Beispiele finden Sie unter dem Befehl <<command_weecha
 [[bar_filling]]
 ==== Darstellung innerhalb einer Bar
 
-Es gibt folgende vier Möglichkeiten um Text innerhalb einer Bar darzustellen:
+Es gibt folgende vier Möglichkeiten, um Text innerhalb einer Bar darzustellen:
 
 * `+horizontal+`: die Items werden horizontal, von links nach rechts, dargestellt.
    Sollten neue Zeilen dargestellt werden, dann werden diese durch ein Leerzeichen
@@ -2994,14 +2988,14 @@ Einige Beispiele, wie die Bar _nicklist_ dargestellt werden kann:
 [[bar_conditions]]
 ==== Bedingungen
 
-Der Inhalt der Option _conditions_ ist evaluiert um festzulegen ob die entsprechende
+Der Inhalt der Option _conditions_ ist evaluiert, um festzulegen, ob die entsprechende
 Bar angezeigt werden soll oder nicht.
 
 Folgende Zeichenketten sind möglich:
 
 * _active_  : das Fenster muss das aktive Fenster sein
 * _inactive_: das Fenster muss ein inaktives Fenster sein
-* _nicklist_: der Buffer der in einem Fenster dargestellt wird, muss eine
+* _nicklist_: der Buffer, der in einem Fenster dargestellt wird, muss eine
               Benutzerliste anzeigen.
 * ein Ausdruck: wird als boolescher Wert ausgewertet (siehe Befehl
   <<command_weechat_eval,/eval>>)
@@ -3042,7 +3036,7 @@ WeeChat kann Passwörter oder sensible Daten verschlüsseln und in der
 Datei _sec.conf_ speichern.
 
 Diese Konfigurationsdatei wird vor allen anderen Dateien geladen und die
-gespeicherten Daten können in verschiedenen WeeChat Optionen bzw.
+gespeicherten Daten können in verschiedenen WeeChat-Optionen bzw.
 Erweiterungen und Skripten genutzt werden.
 
 Es kann eine Passphrase genutzt werden um die Daten in _sec.conf_ zu
@@ -3107,15 +3101,15 @@ Die Entschlüsselung findet in drei Schritten statt:
 ==== Umgang mit sensiblen Daten
 
 Um sensible Daten zu schützen wird der Befehl `/secure set` verwendet. Es folgt
-ein Beispiel wie man das Passwort für den IRC Server _libera_ schützt:
+ein Beispiel wie man das Passwort für den IRC-Server _libera_ schützt:
 
 ----
 /secure set libera meinPasswort
 ----
 
-Um einen Überblick über seine schutzwürdigen Daten zu erhalten kann ein
+Um einen Überblick über seine schutzwürdigen Daten zu erhalten, kann ein
 gesonderter Buffer geöffnet werden. In diesem Buffer kann man sich mittels
-kbd:[Alt+v] seine Passwörter anzeigen lassen. Um den Buffer zu öffnen nutzt
+kbd:[Alt+v] seine Passwörter anzeigen lassen. Um den Buffer zu öffnen, nutzt
 man:
 
 ----
@@ -3123,9 +3117,9 @@ man:
 ----
 
 Verschlüsselte Daten können in einigen Optionen verwendet werden, die z.B.
-Passwörter beinhalten. Dies dient dazu Passwörter nicht im Klartext als
+Passwörter beinhalten. Dies dient dazu Passwörter nicht im Klartext, als
 Wert einer Option zu sichern. Dazu wird folgendes Format, anstelle des
-Passwortes, verwendet: "${sec.data.xxx}". "xxx" ist hierbei der Name den man
+Passwortes, verwendet: "${sec.data.xxx}". "xxx" ist hierbei der Name, den man
 dem Passwort zugeordnet hat (siehe oben, mittels `/secure set xxx ...`). +
 Für eine vollständige Liste der unterstützten Optionen, siehe den Befehl <<command_weechat_secure,/secure>>.
 
@@ -3172,7 +3166,7 @@ Sektionen in Datei _alias.conf_:
 === Befehle und Optionen
 
 [[weechat_commands]]
-==== WeeChat Befehle
+==== WeeChat-Befehle
 
 include::{autogendir}/autogen_user_commands.de.adoc[tag=weechat_commands]
 
@@ -3193,7 +3187,7 @@ Optionen:
 include::{autogendir}/autogen_user_options.de.adoc[tag=sec_options]
 
 [[weechat_options]]
-==== WeeChat Optionen
+==== WeeChat-Optionen
 
 Sektion in Datei _weechat.conf_:
 
@@ -3210,8 +3204,8 @@ Sektion in Datei _weechat.conf_:
 | completion | /set weechat.completion.*                  | Optionen für Vervollständigung.
 | history    | /set weechat.history.*                     | Optionen für Befehlsverlauf (Befehle und Buffer).
 | proxy      | <<command_weechat_proxy,/proxy>>           +
-               /set weechat.proxy.*                       | Proxy Optionen.
-| network    | /set weechat.network.*                     | Netzwerk/TLS Optionen.
+               /set weechat.proxy.*                       | Proxy-Optionen.
+| network    | /set weechat.network.*                     | Netzwerk/TLS-Optionen.
 | plugin     | /set weechat.plugin.*                      | Optionen für Erweiterungen.
 | signal     | /set weechat.signal.*                      | Optionen für Signale.
 | bar        | <<command_weechat_bar,/bar>>               +
@@ -3233,15 +3227,15 @@ include::{autogendir}/autogen_user_options.de.adoc[tag=weechat_options]
 [[irc]]
 == IRC
 
-Die IRC Erweiterung ist konzipiert um mittels des IRC-Protokolls mit anderen Menschen zu chatten.
+Die IRC-Erweiterung ist konzipiert, um mittels des IRC-Protokolls mit anderen Menschen zu chatten.
 
-Die Erweiterung ist Multi-Server fähig und verfügt über alle IRC Befehle, einschließlich DCC Chat
-und Datenübertragung (via xfer Erweiterung, siehe <<xfer,Xfer Erweiterung>>).
+Die Erweiterung ist Multi-Server fähig und verfügt über alle IRC-Befehle, einschließlich DCC-Chat
+und Datenübertragung (via xfer-Erweiterung, siehe <<xfer,Xfer Erweiterung>>).
 
 [[irc_command_line_options]]
 === Kommandozeilen Befehle
 
-Es ist möglich eine oder mehrere URLs von IRC Servern zu übergeben:
+Es ist möglich eine oder mehrere URLs von IRC-Servern zu übergeben:
 
 ----
 irc[6][s]://[nick[:password]@]irc.example.org[:port][/channel][,channel[...]]
@@ -3379,12 +3373,12 @@ geerbten Wert verwendet, der jetzt `on` anstelle des Standardwerts `off` ist:
 ----
 
 [[irc_tls_certificates]]
-==== TLS Zertifikate
+==== TLS-Zertifikate
 
-Wenn eine Verbindung mittels TLS zu einem IRC Server hergestellt wird dann überprüft
-WeeChat immer ob diese Verbindung sicher ist.
+Wenn eine Verbindung mittels TLS zu einem IRC-Server hergestellt wird, dann überprüft
+WeeChat immer, ob diese Verbindung sicher ist.
 
-Einige Optionen dienen dazu eine TLS Verbindung zu nutzen:
+Einige Optionen dienen dazu eine TLS-Verbindung zu nutzen:
 
 weechat.network.gnutls_ca_system::
     lädt beim Start die standardmäßigen vertrauenswürdigen Zertifizierungsstellen des Systems
@@ -3393,7 +3387,7 @@ weechat.network.gnutls_ca_user::
     zusätzliche Datei(en) von Zertifizierungsstellen
 
 irc.server.xxx.tls_cert::
-    Datei mit den TLS Zertifikaten die genutzt werden um automatisch Ihren Nick
+    Datei mit den TLS-Zertifikaten die genutzt werden, um automatisch Ihren Nick
     zu identifizieren (zum Beispiel CertFP auf oftc, siehe unten)
 
 irc.server.xxx.tls_dhkey_size::
@@ -3401,10 +3395,10 @@ irc.server.xxx.tls_dhkey_size::
     der Diffie-Hellman Methode (Standardwert: 2048)
 
 irc.server.xxx.tls_verify::
-    überprüft ob der TLS Verbindung uneingeschränkt vertraut werden kann (Standardwert: AN)
+    überprüft ob der TLS-Verbindung uneingeschränkt vertraut werden kann (Standardwert: AN)
 
 [NOTE]
-Die Option "tls_verify" ist standardmäßig immer eingeschaltet. Das gewährleistet dass
+Die Option "tls_verify" ist standardmäßig immer eingeschaltet. Das gewährleistet, dass
 die Verifizierung sehr streng genommen wird und dadurch vielleicht versagt. Auch wenn
 die Verbindung mit einer vorherigen Version (<0.3.1) funktioniert hat.
 
@@ -3424,7 +3418,7 @@ Sie müssen `~/.config/weechat` durch den Pfad zu Ihrem WeeChat-Konfigurationsve
 das auch beispielsweise `~/.weechat` sein kann.
 
 [NOTE]
-Es ist möglich mehrere Zertifikate in der Datei CAs.pem zu verwenden.
+Es ist möglich, mehrere Zertifikate in der Datei CAs.pem zu verwenden.
 
 * In WeeChat, sofern der Server "oftc" schon hinzugefügt wurde:
 
@@ -3460,22 +3454,22 @@ Weitere Informationen finden Sie unter
 https://www.oftc.net/NickServ/CertFP/[this page ^↗^^].
 
 [[irc_sasl_authentication]]
-==== SASL Authentifizierung
+==== SASL-Authentifizierung
 
-WeeChat unterstützt eine SASL Authentifikation, mittels verschiedener Mechanismen:
+WeeChat unterstützt eine SASL-Authentifikation, mittels verschiedener Mechanismen:
 
-* _plain_: Passwort liegt in Klarschrift vor (Standard)
+* _plain_: Passwort liegt in Klartext vor (Standard)
 * _scram-sha-1_: SCRAM mit SHA-1 Digest-Algorithmus
 * _scram-sha-256_: SCRAM mit SHA-256 Digest-Algorithmus
 * _scram-sha-512_: SCRAM mit SHA-512 Digest-Algorithmus
 * _ecdsa-nist256p-challenge_: Abgleich von öffentlichem/privatem Schlüssel
-* _external_: TLS Zertifikat welches auf Client Seite vorliegt
+* _external_: TLS-Zertifikat welches auf Client-Seite vorliegt
 
 Optionen für Server sind:
 
 * _sasl_mechanism_: Mechanismus welcher genutzt werden soll (siehe oben)
 * _sasl_timeout_: Zeitüberschreitung für Authentifizierung (in Sekunden)
-* _sasl_fail_: auszuführende Aktion falls die SASL Authentifizierung fehlschlägt
+* _sasl_fail_: auszuführende Aktion, falls die SASL-Authentifizierung fehlschlägt
 * _sasl_username_: Username (Nickname)
 * _sasl_password_: Passwort
 * _sasl_key_: Datei mit privatem ECC Schlüssel (für den
@@ -3517,7 +3511,7 @@ im Beispiel muss durch den eigenen öffentlichen Schlüssel ersetzt werden):
 /msg nickserv set pubkey Av8k1FOGetUDq7sPMBfufSIZ5c2I/QYWgiwHtNXkVe/q
 ----
 
-Konfiguration der SASL Optionen des Servers:
+Konfiguration der SASL-Optionen des Servers:
 
 ----
 /set irc.server.libera.sasl_mechanism ecdsa-nist256p-challenge
@@ -3579,8 +3573,8 @@ Im ersten Schritt muss Tor installiert werden. Für Debian (und Derivate):
 sudo apt-get install tor
 ----
 
-In WeeChat muss nun ein socks5-Proxy für den Tor Service erstellt werden (Hostname/IP
-und Port müssen dabei an die eigene Tor Konfiguration angepasst werden):
+In WeeChat muss nun ein socks5-Proxy für den Tor-Service erstellt werden (Hostname/IP
+und Port müssen dabei an die eigene Tor-Konfiguration angepasst werden):
 
 ----
 /proxy add tor socks5 127.0.0.1 9050
@@ -3599,7 +3593,7 @@ Nun einen Proxy für Tor anlegen:
 /set irc.server.irc-tor.proxy "tor"
 ----
 
-SASL Authentifikation mit ECDSA-NIST256P-CHALLENGE nutzen (siehe Kapitel
+SASL-Authentifikation mit ECDSA-NIST256P-CHALLENGE nutzen (siehe Kapitel
 <<irc_sasl_ecdsa_nist256p_challenge,SASL ECDSA-NIST256P-CHALLENGE>> um einen
 privaten Schlüssel zu generieren):
 
@@ -3783,7 +3777,7 @@ ACTION CTCP-Nachrichten, die mit dem Befehl <<command_irc_me,/me>> gesendet werd
 durch diese Fähigkeit. Das bedeutet, dass mehrzeilige Aktionen als Mehrfachaktionen gesendet werden.
 
 [WARNING]
-Da es sich bei der Spezifikation um einen „Entwurf“ handelt, kann sich diese Spezifikation ändern und
+Da es sich bei der Spezifikation um einen "Entwurf" handelt, kann sich diese Spezifikation ändern und
 die Mehrzeilenunterstützung in WeeChat abbrechen. +
 Die Funktion wird automatisch aktiviert, wenn der Server sie unterstützt und kann mit folgendem
 Befehl deaktiviert werden:
@@ -3791,7 +3785,7 @@ Befehl deaktiviert werden:
 Wenn die Funktion deaktiviert ist, wird eine mehrzeilige Nachricht einfach in mehreren Nachrichten gesendet,
 als ob Sie die Nachrichten nacheinander an den Server gesendet hätten.
 
-Beispiel einer IRC Nutzer Nachricht, die über zwei Zeilen geht (`Dies ist ein Test`
+Beispiel einer IRC-Nutzer Nachricht, die über zwei Zeilen geht (`Dies ist ein Test`
 / `über zwei Zeilen`), und im Kanal #test gesendet wird:
 
 ....
@@ -3925,7 +3919,7 @@ Wenn die Zeit in einer Nachricht empfangen wird, verwendet WeeChat diese, um die
 (diese Nachricht kann dann mit einem zurückliegenden Datum angezeigt werden).
 
 Der <<relay_irc_proxy,IRC-Proxy>> der Relay-Erweiterung unterstützt diese Funktion,
-deshalb sollte jeder IRC-Client der mit dem Relay verbunden ist, diese Funktion aktivieren,
+deshalb sollte jeder IRC-Client, der mit dem Relay verbunden ist, diese Funktion aktivieren,
 um die korrekte Uhrzeit der Nachricht im Verlaufsspeicher anzuzeigen.
 
 [[irc_ircv3_setname]]
@@ -3990,7 +3984,7 @@ Verbindung zum Kanal trennen (der Buffer bleibt geöffnet):
 /part [quit message]
 ----
 
-Kanäle die man betreten hat, werden nicht gesichert. Um diese Kanäle
+Kanäle, die man betreten hat, werden nicht gesichert. Um diese Kanäle
 automatisch bei einer Verbindung zum Server zu betreten, müssen diese
 Kanäle in der `autojoin` Option des Servers eingetragen werden:
 
@@ -4002,7 +3996,7 @@ Kanäle in der `autojoin` Option des Servers eingetragen werden:
 Es gibt Skripte, die dabei helfen das zu automatisieren,
 siehe `/script search autojoin`.
 
-Geben Sie acht, Leerzeichen werden verwendet um die Liste der Kanäle
+Geben Sie acht, Leerzeichen werden verwendet, um die Liste der Kanäle
 von den Schlüsseln zu trennen. Ein Beispiel, wenn `#channel1` einen
 Schlüssel erfordert, aber nicht `#channel2`:
 
@@ -4049,7 +4043,7 @@ Person in einem Kanal, eine vorgegebene Zeit, nicht geschrieben hat:
 - chghost: Person ändert Name oder Host
 - mode: Modus des Kanals wurde geändert
 - nick: Person hat seinen Nick geändert
-- setname: Person hat seinen Realname geändert
+- setname: Person hat seinen Realnamen geändert
 
 Die intelligente Filterung ist standardmäßig aktiviert, es muss jedoch ein Filter hinzugefügt werden,
 damit die Zeilen im Buffer unterdrückt werden. Zum Beispiel:
@@ -4076,12 +4070,12 @@ standardmäßig in dem Kanal ausgeblendet. Um diese trotzdem angezeigt zu bekomm
 muss man die Taste kbd:[Alt+=] (Filter umschalten) drücken.
 
 [[irc_ctcp_replies]]
-=== CTCP Antworten
+=== CTCP-Antworten
 
-Sie haben die Möglichkeit CTCP Antworten anzupassen oder aber bestimmte CTCP
+Sie haben die Möglichkeit CTCP-Antworten anzupassen oder aber bestimmte CTCP
 Anfragen zu sperren (es wird nicht darauf geantwortet).
 
-Beispiel: Um eine Antwort auf die CTCP Anfrage "VERSION" anzupassen nutzen Sie
+Beispiel: Um eine Antwort auf die CTCP-Anfrage "VERSION" anzupassen nutzen Sie
 folgenden Befehl:
 
 ----
@@ -4099,49 +4093,49 @@ geantwortet) dann löschen Sie einfach den Rückgabe-String:
 /set irc.ctcp.version ""
 ----
 
-Selbst bisher unbekannte CTCP Anfragen können beantwortet werden. Nehmen wir
+Selbst bisher unbekannte CTCP-Anfragen können beantwortet werden. Nehmen wir
 zum Beispiel die Anfrage CTCP "BLABLA":
 
 ----
 /set irc.ctcp.blabla "Dies ist meine Antwort auf CTCP BLABLA"
 ----
 
-Auch kann man CTCP Antworten für jeden einzelnen Server anpassen. Dazu muss
-man lediglich den internen Servernamen vor die CTCP Anfrage setzen:
+Auch kann man CTCP-Antworten für jeden einzelnen Server anpassen. Dazu muss
+man lediglich den internen Servernamen vor die CTCP-Anfrage setzen:
 
 ----
 /set irc.ctcp.libera.version "WeeChat ${version} (for libera)"
 ----
 
-Sollen die CTCP Antworten wieder auf die Standardeinstellungen zurückgesetzt werden
+Sollen die CTCP-Antworten wieder auf die Standardeinstellungen zurückgesetzt werden
 dann müssen Sie lediglich die Option löschen:
 
 ----
 /unset irc.ctcp.version
 ----
 
-Die CTCP Antworten sind evaluiert (siehe Befehl <<command_weechat_eval,/eval>>) und
+Die CTCP-Antworten sind evaluiert (siehe Befehl <<command_weechat_eval,/eval>>) und
 die folgenden zusätzlichen Variablen sind verfügbar:
 
 [width="100%",cols="2,4,8",options="header"]
 |===
 | Variable           | Beschreibung                        | Wert/Beispiel
-| `+${clientinfo}+`  | Liste der CTCP Antworten            | `+ACTION DCC CLIENTINFO PING SOURCE TIME VERSION+`
+| `+${clientinfo}+`  | Liste der CTCP-Antworten            | `+ACTION DCC CLIENTINFO PING SOURCE TIME VERSION+`
 | `+${version}+`     | WeeChat Version                     | `+4.1.0-dev+`
 | `+${versiongit}+`  | WeeChat Version + Git version ^(1)^ | `+4.1.0-dev (git: v4.0.0-51-g8f98b922a)+`
-| `+${git}+`         | Git Version ^(1)^                   | `+v4.0.0-51-g8f98b922a+`
+| `+${git}+`         | Git-Version ^(1)^                   | `+v4.0.0-51-g8f98b922a+`
 | `+${compilation}+` | Datum der Kompilierung              | `+Jul  8 2023 20:14:23+`
 | `+${osinfo}+`      | Info über das genutzte OS           | `+Linux 5.10.0-23-amd64 / x86_64+`
-| `+${site}+`        | WeeChat Seite                       | `+https://weechat.org/+`
+| `+${site}+`        | WeeChat-Seite                       | `+https://weechat.org/+`
 | `+${download}+`    | WeeChat, Download Seite             | `+https://weechat.org/download/+`
 | `+${time}+`        | Aktuelle Uhrzeit/Datum              | `+Sat, 08 Jul 2023 21:11:19 +0200+`
-| `+${username}+`    | Username beim IRC Server            | `+Name+`
-| `+${realname}+`    | Realname beim IRC Server            | `+John Doe+`
+| `+${username}+`    | Username beim IRC-Server            | `+Name+`
+| `+${realname}+`    | Realname beim IRC-Server            | `+John Doe+`
 |===
 
 [NOTE]
-^(1)^ Die Git Version wird durch die Ausgabe des Befehls `git describe` ermittelt.
-Dies erfordert, dass WeeChat aus dem Git Repository heraus kompiliert wurde
+^(1)^ Die Git-Version wird durch die Ausgabe des Befehls `git describe` ermittelt.
+Dies erfordert, dass WeeChat aus dem Git-Repository heraus kompiliert wurde
 und dass Git überhaupt installiert ist.
 
 Die Standard-CTCP-Antworten sind:
@@ -4156,22 +4150,22 @@ Die Standard-CTCP-Antworten sind:
 |===
 
 [[irc_target_buffer]]
-=== Zielbuffer für IRC Nachrichten
+=== Zielbuffer für IRC-Nachrichten
 
-Sie können einen Zielbuffer einstellen in welchem IRC Nachrichten dargestellt werden sollen.
+Sie können einen Zielbuffer einstellen in welchem IRC-Nachrichten dargestellt werden sollen.
 Dazu dienen die Optionen `+irc.msgbuffer.*+`.
 
-Für einige IRC Nachrichten (siehe unten) können zusätzliche Werte angepasst werden:
+Für einige IRC-Nachrichten (siehe unten) können zusätzliche Werte angepasst werden:
 
 current::
-    aktueller Buffer (falls es ein IRC Buffer ist, ansonsten im entsprechenden Server Buffer)
+    aktueller Buffer (falls es ein IRC-Buffer ist, ansonsten im entsprechenden Server-Buffer)
 
 private::
-    privaten Buffer, oder im aktuellen/Server Buffer falls nicht vorhanden (gemäß der Einstellung
+    privaten Buffer, oder im aktuellen/Server-Buffer falls nicht vorhanden (gemäß der Einstellung
     in der Option _irc.look.msgbuffer_fallback_)
 
 server::
-    Server Buffer
+    Server-Buffer
 
 weechat::
     WeeChat "core" Buffer
@@ -4179,7 +4173,7 @@ weechat::
 Falls die Option nicht gesetzt ist (Standard) wählt WeeChat einen geeigneten Buffer aus,
 üblicherweise handelt es sich dabei um einen Server oder Channel-Buffer.
 
-Unvollständige Liste der IRC Nachrichten bzw. Alias die angepasst werden können:
+Unvollständige Liste der IRC-Nachrichten bzw. Alias die angepasst werden können:
 
 [width="100%",cols="^2m,^3m,15",options="header"]
 |===
@@ -4219,7 +4213,7 @@ Unvollständige Liste der IRC Nachrichten bzw. Alias die angepasst werden könne
 | 326       | whois         | whois (hat oper privs)
 | 327       | whois         | whois (Host)
 | 328       |               | Channel URL
-| 329       |               | Erstellungsdatum des Channel
+| 329       |               | Erstellungsdatum des Channels
 | 330       | whois         | whois (eingeloggt als)
 | 331       |               | kein Topic für Channel
 | 332       |               | Channel-Topic
@@ -4234,7 +4228,7 @@ Unvollständige Liste der IRC Nachrichten bzw. Alias die angepasst werden könne
 | 347       | invitelist    | Einladungsliste (Ende)
 | 348       | exceptionlist | exception Liste
 | 349       | exceptionlist | exception Liste (Ende)
-| 351       |               | Server Version
+| 351       |               | Server-Version
 | 352       | who           | who
 | 353       | names         | Liste von Usern im Channel
 | 366       | names         | Ende der /names Liste
@@ -4247,7 +4241,7 @@ Unvollständige Liste der IRC Nachrichten bzw. Alias die angepasst werden könne
 | 402       | whois         | kein solcher Server
 | 432       |               | fehlerhafter Nickname
 | 433       |               | Nickname wird schon verwendet
-| 438       |               | nicht autorisiert um Nicknamen zu ändern
+| 438       |               | nicht autorisiert, um Nicknamen zu ändern
 | 671       | whois         | whois (sichere Verbindung)
 | 728       | quietlist     | quiet Liste
 | 729       | quietlist     | Ende der quiet Liste
@@ -4258,8 +4252,8 @@ Unvollständige Liste der IRC Nachrichten bzw. Alias die angepasst werden könne
 
 Andere numerische Befehle können angepasst werden.
 
-Den IRC Nachrichten kann der Servername vorangestellt werden um zu spezifizieren
-von welchem IRC Server die Nachricht gekommen ist. Zum Beispiel: `libera.whois`.
+Den IRC-Nachrichten kann der Servername vorangestellt werden um zu spezifizieren
+von welchem IRC-Server die Nachricht gekommen ist. Zum Beispiel: `libera.whois`.
 
 einige Beispiele:
 
@@ -4269,7 +4263,7 @@ einige Beispiele:
 /set irc.msgbuffer.whois private
 ----
 
-* stellt die Ausgabe von whois wieder auf Standardbuffer zurück (Server Buffer):
+* stellt die Ausgabe von whois wieder auf Standardbuffer zurück (Server-Buffer):
 
 ----
 /unset irc.msgbuffer.whois
@@ -4438,7 +4432,7 @@ Ihr Gesprächspartner antwortet mit:
 /otr smp respond Berlin
 ----
 
-Das Geheimnis bei `/otr smp respond` ist der Rest der Zeile, genau so wie er eingegeben
+Das Geheimnis bei `/otr smp respond` ist der Rest der Zeile, genauso wie er eingegeben
 wurde: es kann Leerzeichen und Anführungszeichen enthalten, ohne dass es in
 Anführungszeichen gesetzt werden muss (zum Beispiel
 `/otr smp respond im "Café Berlin"`).
@@ -4533,7 +4527,7 @@ WeeChat-Datenverzeichnisses (standardmäßig _~/.local/share/weechat/otr_):
 
 | otr.private_key
 | Ihre privaten Schlüssel (einer pro Account: Ihr Nick auf einem Server).
-| *Ja, hoch sensibel*: diese Datei darf niemals weitergegeben werden.
+| *Ja, hochsensibel*: diese Datei darf niemals weitergegeben werden.
 
 | otr.fingerprints
 | Fingerprints Ihrer Gesprächspartner und deren Vertrauensstufe.
@@ -4586,11 +4580,11 @@ include::{autogendir}/autogen_user_options.de.adoc[tag=otr_options]
 [[xfer]]
 == Xfer
 
-Mit der xfer Erweiterung kann man:
+Mit der xfer-Erweiterung kann man:
 
 * einen direkten Chat nutzen (zwischen zwei Hosts, ohne Server): zum Beispiel "DCC Chat"
-  mittels IRC Erweiterung
-* Datentransfer, zum Beispiel "DCC" mittels IRC Erweiterung
+  mittels IRC-Erweiterung
+* Datentransfer, zum Beispiel "DCC" mittels IRC-Erweiterung
 
 [[xfer_commands]]
 === Befehle
@@ -4719,8 +4713,8 @@ include::{autogendir}/autogen_user_options.de.adoc[tag=typing_options]
 Die Relay-Erweiterung wird genutzt um Daten, mittels unterschiedlicher Protokolle,
 über ein Netzwerk zu übermitteln:
 
-* _irc_: IRC Proxy: um mittels einem oder mehreren IRC-Clients eine Verbindung zu
-  IRC Servern zu unterhalten.
+* _irc_: IRC-Proxy: um mittels eines oder mehrerer IRC-Clients eine Verbindung zu
+  IRC-Servern zu unterhalten.
 * _api_: HTTP REST API, wird von WeeChat und Remote-Schnittstellen zur Anzeige und
    Interaktion mit WeeChat verwendet
 * _weechat_: von Remote-Schnittstellen verwendetes Protokoll zur Anzeige und Interaktion mit
@@ -4760,7 +4754,7 @@ Ein Einmal-Passwort kann mit folgenden Anwendungen erstellt werden, zum Beispiel
   https://apps.apple.com/fr/app/google-authenticator/id388497605[iOS ^↗^^]
 
 Die geheime TOTP Zeichenkette muss in WeeChat und der Anwendung gesetzt werden, welche
-für die Erstellung des Einmal-Passwort zuständig ist.
+für die Erstellung des Einmal-Passworts zuständig ist.
 
 Die Zeichenkette muss base32 enkodiert sein, ausschließlich Buchstaben und Zahlen zwischen 2 und 7
 sind erlaubt, zum Beispiel:
@@ -4788,7 +4782,7 @@ gesetzt ist, muss die IP-Adresse mit beiden Optionen übereinstimmen.
 === TLS
 
 Man kann TLS mittels eines selbst erstellten Zertifikates und eines privaten
-Schlüssels nutzen. Um TLS für die Verbindung zu aktivieren stellt man dem
+Schlüssels nutzen. Um TLS für die Verbindung zu aktivieren, stellt man dem
 Protokollnamen ein "tls" voran.
 
 Der Standardpfad zum Zertifikat/Schlüssel wird durch die Option definiert
@@ -4824,7 +4818,7 @@ Passwort mittels PBKDF2 gehasht, wobei die Anzahl der Iterationen durch die Opti
 festgelegt wird. Ein Client, der eine Vielzahl von Authentifizierungsversuchen sendet,
 kann daher WeeChat verlangsamen.
 
-Wenn das Relay aus dem Internet erreichbar ist, wird folgendes empfohlen:
+Wenn das Relay aus dem Internet erreichbar ist, wird Folgendes empfohlen:
 
 * Beschränken Sie Verbindungen auf bestimmte Netzwerke (siehe <<relay_allowed_networks,Allowed networks>>).
 * Geben Sie den Relay-Port nicht direkt frei: Stellen Sie eine Verbindung über ein VPN oder einen SSH-Tunnel her,
@@ -4837,36 +4831,36 @@ Wenn das Relay aus dem Internet erreichbar ist, wird folgendes empfohlen:
   Ein höherer Wert erschwert Brute-Force-Angriffe, erhöht jedoch den CPU-Aufwand bei jedem Authentifizierungsversuch.
 
 [[relay_irc_proxy]]
-=== IRC Proxy
+=== IRC-Proxy
 
-Die Relay Erweiterung kann wie ein IRC Proxy genutzt werden. Dabei simuliert
-die Erweiterung einen IRC Server und man kann sich mit jedem IRC Client zu WeeChat
+Die Relay-Erweiterung kann wie ein IRC-Proxy genutzt werden. Dabei simuliert
+die Erweiterung einen IRC-Server und man kann sich mit jedem IRC-Client zu WeeChat
 verbinden.
 
-Es kann für jeden IRC Server ein Port definiert werden, oder aber man nutzt einen Port
+Es kann für jeden IRC-Server ein Port definiert werden, oder aber man nutzt einen Port
 für alle Server.
 
 Wird ein Port für alle Server genutzt, dann muss der Client den internen Namen
-des zu nutzenden Servers mit dem IRC Befehl "PASS" anfordern (siehe folgendes Beispiel):
+des zu nutzenden Servers mit dem IRC-Befehl "PASS" anfordern (siehe folgendes Beispiel):
 
 ----
 PASS server:meinPasswort
 ----
 
-Beispiel: IRC Proxy mit TLS für einen beliebigen Server (Client wählt aus):
+Beispiel: IRC-Proxy mit TLS für einen beliebigen Server (Client wählt aus):
 
 ----
 /relay add tls.irc 8000
 ----
 
-Beispiel: IRC Proxy ohne TLS und nur für "libera":
+Beispiel: IRC-Proxy ohne TLS und nur für "libera":
 
 ----
 /relay add irc.libera 8000
 ----
 
-Nun kann man eine Verbindung zum Port 8000 mit jedem beliebigen IRC Client
-herstellen, indem man das Server Passwort "meinPasswort" nutzt (oder
+Nun kann man eine Verbindung zum Port 8000 mit jedem beliebigen IRC-Client
+herstellen, indem man das Server-Passwort "meinPasswort" nutzt (oder
 "libera:meinPasswort" sofern kein Server angegeben wurde).
 
 Wenn Sie beispielsweise WeeChat als IRC-Client über das Relay mit einem Server namens
@@ -4896,7 +4890,7 @@ Zum Beispiel:
 ----
 
 Jetzt kann man sich über Port 9000 mit einem WeeChat oder einer Remote-Schnittstelle
-verbinden, indem das Passwort „mypassword“ verwendet wird.
+verbinden, indem das Passwort "mypassword" verwendet wird.
 
 Um eine lokale Verbindung via _api_ Relay mittels WeeChat herzustellen:
 
@@ -4919,16 +4913,16 @@ Daher wird dringend empfohlen, auf dem Remote- und dem lokalen Client genau
 dieselbe WeeChat-Version zu verwenden.
 
 [[relay_weechat_protocol]]
-=== WeeChat Protokoll
+=== WeeChat-Protokoll
 
-Die Relay-Erweiterung kann Daten, mittels dem WeeChat Protokoll, an eine
+Die Relay-Erweiterung kann Daten, mittels dem WeeChat-Protokoll, an eine
 externe Oberfläche senden.
 
 Sie können eine Verbindung mit einer Remote-Schnittstelle herstellen, siehe
 https://weechat.org/about/interfaces/[this page ^↗^^].
 
 [IMPORTANT]
-Eine WeeChat Instanz kann sich NICHT mit einer anderen WeeChat Instanz über
+Eine WeeChat-Instanz kann sich NICHT mit einer anderen WeeChat-Instanz über
 dieses Protokoll verbinden.
 
 Zum Beispiel:
@@ -4944,22 +4938,22 @@ Nun kann man über den Port 9500 mittels einer Oberfläche und dem Passwort
 === WebSocket
 
 Das WebSocket Protokoll (https://datatracker.ietf.org/doc/html/rfc6455[RFC 6455 ^↗^^])
-wird nun in der Relay Erweiterung unterstützt.
+wird nun in der Relay-Erweiterung unterstützt.
 
 Der WebSocket Handshake wird automatisch erkannt und der Socket ist sofort
 funktionsfähig, sofern die benötigten Header gefunden werden und die Herkunft
 bestätigt wurde (siehe Option <<option_relay.network.websocket_allowed_origins,relay.network.websocket_allowed_origins>>).
 
-Ein WebSocket kann in HTML5, mit einer JavaScript Zeile, geöffnet werden:
+Ein WebSocket kann in HTML5, mit einer JavaScript-Zeile, geöffnet werden:
 
 [source,javascript]
 ----
 websocket = new WebSocket("ws://example.com:9500/weechat");
 ----
 
-Der Port (im Beispiel: 9500) ist der Port der in der Relay Erweiterung angegeben wurde.
+Der Port (im Beispiel: 9500) ist der Port der in der Relay-Erweiterung angegeben wurde.
 
-Die URI muss mit „/weechat“ für die Protokolle _irc_ und _weechat_ und mit „/api“
+Die URI muss mit "/weechat" für die Protokolle _irc_ und _weechat_ und mit "/api"
 für das Protokoll _api_ enden.
 
 [[relay_unix_socket]]
@@ -4975,7 +4969,7 @@ man einen Pfad angibt. Zum Beispiel:
 
 Das erlaubt es Clients sich mittels dem weechat Protokoll mit
 _/run/user/1000/weechat/relay_socket_ zu verbinden. Dies ist besonders zu
-empfehlen um SSH forwarding für relay Clients zu nutzen, falls
+empfehlen, um SSH forwarding für relay Clients zu nutzen, falls
 andere Ports nicht geöffnet werden können.
 
 OpenSSH nutzen:
@@ -4985,8 +4979,8 @@ OpenSSH nutzen:
 ssh -L 9000:.weechat/relay_socket user@hostname
 ----
 
-Dies leitet lokale relay Client Verbindungen von Port 9000 um, zu
-einer WeeChat Instanz welche auf "hostname" hört.
+Dies leitet lokale relay Client-Verbindungen von Port 9000 um, zu
+einer WeeChat-Instanz welche auf "hostname" hört.
 
 [[relay_commands]]
 === Befehle
@@ -5004,7 +4998,7 @@ Sektionen in Datei _relay.conf_:
 | look    | /set relay.look.*                  | Erscheinungsbild.
 | color   | /set relay.color.*                 | Farben.
 | network | /set relay.network.*               | Netzwerkoptionen.
-| irc     | /set relay.irc.*                   | für das IRC Protokoll spezifische Optionen (IRC Proxy).
+| irc     | /set relay.irc.*                   | für das IRC-Protokoll spezifische Optionen (IRC-Proxy).
 | port    | <<command_relay_relay,/relay add>> +
             /set relay.port.*                  | Ports zur Nutzung der Relay-Erweiterung (Optionen können in Sektion hinzugefügt/entfernt werden).
 |===
@@ -5044,7 +5038,7 @@ include::{autogendir}/autogen_user_options.de.adoc[tag=exec_options]
 [[fifo_pipe]]
 == FIFO Pipe
 
-Sie können WeeChat fernsteuern indem Sie Befehle oder einen Text an die FIFO Pipe
+Sie können WeeChat fernsteuern, indem Sie Befehle oder einen Text an die FIFO Pipe
 schicken (dazu muss die Option "fifo.file.enabled" aktiviert sein, standardmäßig
 ist diese Option aktiviert).
 
@@ -5068,7 +5062,7 @@ damit kann man beispielsweise mehrzeilige Nachrichten senden:
 
 einige Beispiele:
 
-* Ändert den eigenen Nick auf dem IRC Server libera in "newnick":
+* Ändert den eigenen Nick auf dem IRC-Server libera in "newnick":
 
 [source,shell]
 ----
@@ -5082,7 +5076,7 @@ echo 'irc.server.libera */nick newnick' >/run/user/1000/weechat/weechat_fifo_123
 echo 'irc.libera.#weechat *hello!' >/run/user/1000/weechat/weechat_fifo_12345
 ----
 
-* Sendet eine mehrzeilige Nachricht in den IRC Kanal #test, wenn die Fähigkeit "draft/multiline"
+* Sendet eine mehrzeilige Nachricht in den IRC-Kanal #test, wenn die Fähigkeit "draft/multiline"
   auf dem Ergo Server aktiviert ist:
 
 [source,shell]
@@ -5097,7 +5091,7 @@ echo 'irc.ergo.#test \hello\n...on two lines!' >/run/user/1000/weechat/weechat_f
 echo '*hello!' >/run/user/1000/weechat/weechat_fifo_12345
 ----
 
-* Sendet zwei Befehle um alle Python-Skripten zu entfernen und dann neu zu laden (die beiden Befehle müssen
+* Sendet zwei Befehle, um alle Python-Skripten zu entfernen und dann neu zu laden (die beiden Befehle müssen
   mit "\n" getrennt werden):
 
 [source,shell]
@@ -5131,12 +5125,12 @@ include::{autogendir}/autogen_user_options.de.adoc[tag=fifo_options]
 Trigger ist das Schweizer Armeemesser für WeeChat. Es können verschiedene
 Hooks überwacht werden (signal, modifier, print, ...), der Inhalt von
 Daten kann verändert werden, es können ein- oder mehrere Befehle ausgeführt
-werden. Eine Bedingung kann genutzt werden um damit zu verhindern, dass der
+werden. Eine Bedingung kann genutzt werden, um damit zu verhindern, dass der
 Trigger unter bestimmten Umständen ausgeführt wird.
 
 Um Trigger nutzen zu können ist es von Vorteil zu wissen wie signals,
 modifiers, ... in WeeChat überhaupt funktionieren. Deshalb sollte man überlegen,
-ob man nicht folgende Anleitung lesen sollte link:weechat_plugin_api.en.html#hooks[Anleitung für API Erweiterung / Hooks ^↗^^] (Englisch).
+ob man nicht folgende Anleitung lesen sollte link:weechat_plugin_api.en.html#hooks[Anleitung für API-Erweiterung / Hooks ^↗^^] (Englisch).
 
 [[trigger_default]]
 === standardmäßige Trigger
@@ -5190,7 +5184,7 @@ Ein Trigger hat folgende Optionen (Benennung ist
 | hook | `+signal+`, `+hsignal+`, `+modifier+`, `+line+`, `+print+`, `+command+`,
   `+command_run+`, `+timer+`, `+config+`, `+focus+`, `+info+`, `+info_hashtable+`
 | Der hook welcher durch Trigger genutzt werden soll. Für weitere Informationen siehe
-  link:weechat_plugin_api.en.html#hooks[Anleitung für API Erweiterung / Hooks ^↗^^] (Englisch).
+  link:weechat_plugin_api.en.html#hooks[Anleitung für API-Erweiterung / Hooks ^↗^^] (Englisch).
 
 | arguments | string
 | Argumente welche der Hook nutzen soll. Dies ist davon abhängig welcher Hook-Typ genutzt wird.
@@ -5200,7 +5194,7 @@ Ein Trigger hat folgende Optionen (Benennung ist
   (siehe Befehl <<command_weechat_eval,/eval>>).
 
 | regex | string
-| Einer oder mehrere erweiterte reguläre POSIX Ausdrücke, um die empfangenen Daten
+| Einer oder mehrere erweiterte reguläre POSIX-Ausdrücke, um die empfangenen Daten
   im Hook-Callback zu ändern (oder Daten die durch die Trigger-Erweiterung hinzugefügt
   worden sind), siehe <<trigger_regex,reguläre Ausdrücke>>.
 
@@ -5209,11 +5203,11 @@ Ein Trigger hat folgende Optionen (Benennung ist
   voneinander getrennt werden); Inhalt ist evaluiert (siehe Befehl <<command_weechat_eval,/eval>>).
 
 | return_code | `+ok+`, `+ok_eat+`, `+error+`
-| Rückgabewert des Callback (Standardwert: `ok`, sollte für fast jeden Trigger
+| Rückgabewert des Callbacks (Standardwert: `ok`, sollte für fast jeden Trigger
   genutzt werden. Die anderen Werte werden höchst selten verwendet).
 
 | post_action | `none`, `disable`, `delete`
-| Aktion welche nach der Abarbeitung des Triggers ausgeführt werden soll
+| Aktion, welche nach der Abarbeitung des Triggers ausgeführt werden soll
   (Standardwert ist `none` und sollte in den meisten Fällen zur Anwendung
   kommen.)
 |===
@@ -5243,7 +5237,7 @@ abgearbeitet:
 . ein oder mehrere Befehle werden ausgeführt (sofern im Trigger definiert)
 . Beendigung mit einem Rückgabewert (ausgenommen sind die Hooks _modifier_,
   _line_, _focus_, _info_ und _info_hashtable_)
-. Aktion welche nach der Abarbeitung des Triggers ausgeführt werden soll (falls der Wert abweichend von `none` sein sollte).
+. Aktion, welche nach der Abarbeitung des Triggers ausgeführt werden soll (falls der Wert abweichend von `none` sein sollte).
 
 [[trigger_hook_arguments]]
 === Hook Argumente
@@ -5371,7 +5365,7 @@ ein Semikolon getrennt.
 [[trigger_conditions]]
 === Bedingungen
 
-Bedingungen werden benötigt um eine Ausführung am Laufen zu halten oder um
+Bedingungen werden benötigt, um eine Ausführung am Laufen zu halten oder um
 diese zu stoppen.
 
 Diese sind evaluiert und die Daten im Callback können verwendet werden
@@ -5473,7 +5467,7 @@ regulären Ausdruck vorhanden ist.
 [[trigger_regex_translate_chars]]
 ==== Zeichen ersetzen
 
-Für den Befehl „y“ ist das Format: „y/chars1/chars2“ oder „y/chars1/chars2/var“.
+Für den Befehl "y" ist das Format: "y/chars1/chars2" oder "y/chars1/chars2/var".
 (wobei _var_ eine Variable der Hashtabelle ist).
 
 Beispiel: ersetze "a", "b" und "c" durch Großbuchstaben:
@@ -5588,7 +5582,7 @@ Der Callback von "signal" legt folgende Variablen in der Hashtable an:
 | tg_signal_data | string | Daten, die vom Signal gesendet wurden.
 |===
 
-Sollte das Signal eine IRC Nachricht beinhalten, wird die Nachricht analysiert
+Sollte das Signal eine IRC-Nachricht beinhalten, wird die Nachricht analysiert
 und die Daten in einer Hashtable gesichert:
 
 [width="100%",cols="3m,2,14",options="header"]
@@ -5601,8 +5595,8 @@ und die Daten in einer Hashtable gesichert:
 | message_without_tags | string  | Nachricht ohne Tags.
 | nick                 | string  | Nick. ^(1)^
 | host                 | string  | Hostname.
-| command              | string  | IRC Befehl (Beispiel: "PRIVMSG", "NOTICE", ...).
-| channel              | string  | IRC Channel.
+| command              | string  | IRC-Befehl (Beispiel: "PRIVMSG", "NOTICE", ...).
+| channel              | string  | IRC-Channel.
 | arguments            | string  | Argumente des Befehls (Beinhaltet Wert von _channel_).
 | text                 | string  | Text (zum Beispiel eine Nachricht eines Users).
 | pos_command          | string  | Index von _command_ innerhalb einer Nachricht ("-1" falls _command_ nicht gefunden wird).
@@ -5616,8 +5610,8 @@ und die Daten in einer Hashtable gesichert:
 Der eigene Nick für den Server ist `${irc_server.nick}`.
 
 Sofern es sich bei den Daten um einen Pointer handelt, kann die Variable `+tg_signal_data+`
-wie im folgenden Beispiel genutzt werden um den Inhalt von hdata zu lesen (im Beispiel
-wird der Pointer eines Buffer verwendet):
+wie im folgenden Beispiel genutzt werden, um den Inhalt von hdata zu lesen (im Beispiel
+wird der Pointer eines Buffers verwendet):
 
 ----
 ${buffer[${tg_signal_data}].full_name}
@@ -5665,7 +5659,7 @@ vorhanden sind (siehe <<trigger_data_print,hook print>> weiter unten), und nachf
 | tg_message_nocolor | string  | Nachricht die ausgegeben werden soll, ohne Farbcodes.
 |===
 
-Sollte das Signal eine IRC Nachricht beinhalten, wird die Nachricht analysiert
+Sollte das Signal eine IRC-Nachricht beinhalten, wird die Nachricht analysiert
 und die Daten in einer Hashtable gesichert (siehe <<trigger_data_signal,hook signal>>).
 
 [[trigger_data_line]]
@@ -5704,13 +5698,13 @@ Variablen die mittels Tags in der Nachricht gesetzt werden:
 | tg_tag_prefix_nick | string | Nickfarbe für Präfix (extrahiert aus Tag "prefix_nick_ccc").
 | tg_tag_host        | string | Username und Host, Format: username@host (extrahiert aus Tag "host_xxx").
 | tg_tag_notify      | string | Benachrichtigungsstufe (_none_, _message_, _private_, _highlight_).
-| tg_tag_irc_xxx     | string | Tag einer IRC Nachricht (Schlüssel "xxx"). ^(1)^
+| tg_tag_irc_xxx     | string | Tag einer IRC-Nachricht (Schlüssel "xxx"). ^(1)^
 | tg_notify          | string | Benachrichtigungsstufe, falls von _none_ abweichend.
 | tg_msg_pv          | string | "1" für eine private Nachricht, andernfalls "0".
 |===
 
 [NOTE]
-^(1)^ Kommas werden durch Semikolon ersetzt in IRC Tag (Schlüssel und Wert).
+^(1)^ Kommas werden durch Semikolon ersetzt in IRC-Tag (Schlüssel und Wert).
 
 [[trigger_data_print]]
 ==== Print
@@ -5741,13 +5735,13 @@ Variablen die mittels Tags in der Nachricht gesetzt werden:
 | tg_tag_prefix_nick | string | Nickfarbe für Präfix (extrahiert aus Tag "prefix_nick_ccc").
 | tg_tag_host        | string | Username und Host, Format: username@host (extrahiert aus Tag "host_xxx").
 | tg_tag_notify      | string | Benachrichtigungsstufe (_none_, _message_, _private_, _highlight_).
-| tg_tag_irc_xxx     | string | Tag einer IRC Nachricht (Schlüssel "xxx"). ^(1)^
+| tg_tag_irc_xxx     | string | Tag einer IRC-Nachricht (Schlüssel "xxx"). ^(1)^
 | tg_notify          | string | Benachrichtigungsstufe, falls von _none_ abweichend.
 | tg_msg_pv          | string | "1" für eine private Nachricht, andernfalls "0".
 |===
 
 [NOTE]
-^(1)^ Kommas werden durch Semikolon ersetzt in IRC Tag (Schlüssel und Wert).
+^(1)^ Kommas werden durch Semikolon ersetzt in IRC-Tag (Schlüssel und Wert).
 
 [[trigger_data_command]]
 ==== Command
@@ -5854,7 +5848,7 @@ Zeigt URLs in grün an:
 ----
 
 [NOTE]
-Dies ist ein einfacher regulärer Ausdruck der möglicherweise nicht alle URLs
+Dies ist ein einfacher regulärer Ausdruck, der möglicherweise nicht alle URLs
 erkennt, dafür ist er aber wesentlich schneller als ein komplexer regulärer Ausdruck.
 
 [[trigger_example_auto_pong]]
@@ -5870,7 +5864,7 @@ automatisch eine `pong` Antwort:
 [[trigger_example_responsive_layout]]
 ==== Reaktives Layout
 
-Der nachfolgende Trigger kann verwendet werden um Anpassungen vorzunehmen, falls
+Der nachfolgende Trigger kann verwendet werden, um Anpassungen vorzunehmen, falls
 sich die Größe des Terminalfensters verändert:
 
 ----
@@ -5940,17 +5934,17 @@ Funktionalität erweitert werden.
 Es ist wichtig zwischen _Erweiterung_ und _Skript_ zu unterscheiden. Eine Erweiterung
 ist eine Binärdatei die kompiliert wurde und mit dem Befehl `/plugin` geladen wird.
 Dem gegenüber ist ein _Skript_ eine Textdatei die durch eine Erweiterung z.B. _python_
-mittels dem Befehl `/python` geladen wird.
+mittels des Befehls `/python` geladen wird.
 
 [[plugins]]
 === Erweiterungen
 
-Eine WeeChat Erweiterung ist eine dynamische Bibliothek (library), die in C geschrieben
+Eine WeeChat-Erweiterung ist eine dynamische Bibliothek (library), die in C geschrieben
 und kompiliert ist. Unter GNU/Linux besitzt eine Erweiterung als Dateiendung ".so", unter
 Windows ".dll".
 
 Erweiterungen die gefunden werden, werden beim Start von WeeChat automatisch geladen.
-Natürlich ist es möglich während einer laufenden Sitzung von WeeChat Erweiterungen
+Natürlich ist es möglich während einer laufenden Sitzung von WeeChat-Erweiterungen
 nachträglich zu laden oder zu entfernen.
 
 Mit dem Befehl `/plugin` kann eine Erweiterung geladen bzw. entfernt werden. Auch können
@@ -5984,7 +5978,7 @@ Standarderweiterungen:
 | exec        | ausführen von externen Befehlen aus WeeChat heraus.
 | fifo        | FIFO Pipe die zur Fernsteuerung von WeeChat genutzt werden kann.
 | fset        | Optionen von WeeChat und Erweiterungen schnell anpassen.
-| irc         | IRC Chat-Protokoll.
+| irc         | IRC-Chat-Protokoll.
 | logger      | erstellt Protokolldateien von Buffern.
 | otr         | Ende-zu-Ende-Verschlüsselung privater IRC-Nachrichten mit Off-the-Record (OTR) Messaging.
 | relay       | Daten via Netzwerk übermitteln.
@@ -6004,7 +5998,7 @@ Standarderweiterungen:
 |===
 
 Um mehr über Erweiterungen- und Skriptenprogrammierung (mittels API) zu erfahren,
-sollten Sie die link:weechat_plugin_api.en.html[Anleitung für API Erweiterung ^↗^^] (Englisch) oder
+sollten Sie die link:weechat_plugin_api.en.html[Anleitung für API-Erweiterung ^↗^^] (Englisch) oder
 link:weechat_scripting.de.html[WeeChat scripting guide ^↗^^] lesen.
 
 [[scripts]]
@@ -6020,7 +6014,7 @@ bitte die link:weechat_scripting.de.html[WeeChat scripting Guide ^↗^^].
 [[script_manager]]
 ==== Skriptmanager
 
-Der Skriptmanager (Befehl <<command_script_script,/script>>) wird benutzt um
+Der Skriptmanager (Befehl <<command_script_script,/script>>) wird benutzt, um
 Skripte jeder Sprache zu starten/beenden, sowie Skripte aus dem WeeChat
 Skriptrepositorium zu installieren/entfernen, diese sind aufgelistet auf
 https://weechat.org/scripts/[this page ^↗^^].
@@ -6072,7 +6066,7 @@ mit dem Befehl <<command_script_script,/script>>, anzeigen lassen:
 ....
 
 [[script_commands]]
-===== Skript Befehle
+===== Skript-Befehle
 
 include::{autogendir}/autogen_user_commands.de.adoc[tag=script_commands]
 
@@ -6239,7 +6233,7 @@ include::{autogendir}/autogen_user_options.de.adoc[tag=php_options]
 [[support]]
 == Unterstützung
 
-Bevor man nach Unterstützung fragt sollte man sicherstellen, dass man sowohl die
+Bevor man nach Unterstützung fragt, sollte man sicherstellen, dass man sowohl die
 Dokumentation als auch die FAQ gelesen hat, welche mit WeeChat bereitgestellt wird.
 
 Unterstützung im IRC findet man auf dem Server _irc.libera.chat_:

@@ -11,7 +11,7 @@ Mit der IRC-Erweiterung können Sie sich mit einer URL wie der folgenden mit ein
 
     irc[6][s]://[[nickname][:password]@]server[:port][/#channel1[,#channel2...]]
 
-Um dem WeeChat IRC Support-Channel, mit dem Nick "mynick", beizutreten:
+Um dem WeeChat IRC-Support-Channel, mit dem Nick "mynick", beizutreten:
 
     irc://mynick@irc.libera.chat/#weechat
 
@@ -101,10 +101,10 @@ $HOME/.config/weechat/xfer.conf::
     Konfigurationsdatei für _xfer_ Erweiterung
 
 $HOME/.local/share/weechat/weechat.log::
-    WeeChat Protokolldatei
+    WeeChat-Protokolldatei
 
 $HOME/.local/share/weechat/otr/otr.private_key::
-    private Schlüssel für _otr_ Erweiterung (hoch sensibel: diese Datei niemals weitergeben)
+    private Schlüssel für _otr_ Erweiterung (hochsensibel: diese Datei niemals weitergeben)
 
 $HOME/.local/share/weechat/otr/otr.fingerprints::
     Fingerprints der Gesprächspartner für _otr_ Erweiterung
