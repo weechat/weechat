@@ -18,6 +18,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - core: fix copy of empty files and files with a size multiple of 64 KB in function file_copy
 - core: fix read of empty files and files with a size multiple of 1024 bytes in function file_get_content
 - api: fix pointer to a freed hook returned by function hook_connect when the connection can not be started (TLS init error, pipe or fork error)
+- irc: fix memory leak when the client TLS certificate is invalid (option tls_cert)
 - irc: fix memory leak when sending a DCC file or starting a DCC chat
 
 ### Security

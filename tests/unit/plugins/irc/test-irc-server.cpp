@@ -28,8 +28,13 @@
 extern "C"
 {
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+#include <gnutls/gnutls.h>
+#include <gnutls/x509.h>
 #include "src/core/core-config-file.h"
+#include "src/core/core-string.h"
 #include "src/gui/gui-buffer.h"
 #include "src/plugins/plugin.h"
 #include "src/plugins/irc/irc-channel.h"
@@ -40,9 +45,30 @@ extern "C"
 extern int irc_server_fingerprint_search_algo_with_size (int size);
 extern char *irc_server_eval_fingerprint (struct t_irc_server *server);
 extern char *irc_server_build_autojoin (struct t_irc_server *server);
+extern int irc_server_gnutls_callback (const void *pointer, void *data,
+                                       gnutls_session_t tls_session,
+                                       const gnutls_datum_t *req_ca, int nreq,
+                                       const gnutls_pk_algorithm_t *pk_algos,
+                                       int pk_algos_len,
+                                       gnutls_retr2_st *answer,
+                                       int action);
 }
 
 #define IRC_FAKE_SERVER "fake"
+
+/* self-signed certificate (EC P-256, CN=weechat.test), without private key */
+#define IRC_TEST_CERT                                                   \
+    "-----BEGIN CERTIFICATE-----\n"                                     \
+    "MIIBhDCCASugAwIBAgIUFV/1wDW8MZC8yAaFkAtGtqDKitUwCgYIKoZIzj0EAwIw\n" \
+    "FzEVMBMGA1UEAwwMd2VlY2hhdC50ZXN0MCAXDTI2MTEwNDIwMzcxMloYDzIxMjYx\n" \
+    "MDExMjAzNzEyWjAXMRUwEwYDVQQDDAx3ZWVjaGF0LnRlc3QwWTATBgcqhkjOPQIB\n" \
+    "BggqhkjOPQMBBwNCAATYSec4mq4mTKXVrEKBEHKxiD2ptHgmeSVr57qATeci/Ivr\n" \
+    "dIPhoI0mrBFUwdOzjnHwHtKerQR1Eobrxub/b0hvo1MwUTAdBgNVHQ4EFgQUZrh/\n" \
+    "OVFjfDjYpGP3lfjlYXqcVvEwHwYDVR0jBBgwFoAUZrh/OVFjfDjYpGP3lfjlYXqc\n" \
+    "VvEwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNHADBEAiARL0WkLAD1JZON\n" \
+    "nSvJm2xpJyxjrYx6n9SHj959rbWlvwIgG1SYsjdSsZqTnyz3FIkdl9B7hR8ulkJa\n" \
+    "XlUUmOWG29E=\n"                                                     \
+    "-----END CERTIFICATE-----\n"
 
 TEST_GROUP(IrcServer)
 {
@@ -1609,7 +1635,86 @@ TEST(IrcServer, CheckCertificateFingerprint)
 
 TEST(IrcServer, GnutlsCallback)
 {
-    /* TODO: write tests */
+    struct t_irc_server *server;
+    gnutls_retr2_st answer;
+    char *path;
+    FILE *file;
+
+    memset (&answer, 0, sizeof (answer));
+
+    LONGS_EQUAL(-1,
+                irc_server_gnutls_callback (
+                    NULL, NULL, NULL, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_SET_CERT));
+
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+
+    path = string_eval_path_home ("${weechat_config_dir}/test_tls_cert.pem",
+                                  NULL, NULL, NULL);
+    CHECK(path);
+
+    /* set certificate: no certificate */
+    LONGS_EQUAL(0,
+                irc_server_gnutls_callback (
+                    server, NULL, NULL, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_SET_CERT));
+    POINTERS_EQUAL(NULL, server->tls_cert);
+    POINTERS_EQUAL(NULL, server->tls_cert_key);
+
+    /* set certificate: file not found */
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_CERT],
+                            path, 1);
+    unlink (path);
+    LONGS_EQUAL(0,
+                irc_server_gnutls_callback (
+                    server, NULL, NULL, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_SET_CERT));
+    POINTERS_EQUAL(NULL, server->tls_cert);
+    POINTERS_EQUAL(NULL, server->tls_cert_key);
+
+    /* set certificate: empty file */
+    file = fopen (path, "w");
+    CHECK(file);
+    fclose (file);
+    LONGS_EQUAL(0,
+                irc_server_gnutls_callback (
+                    server, NULL, NULL, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_SET_CERT));
+    POINTERS_EQUAL(NULL, server->tls_cert);
+    POINTERS_EQUAL(NULL, server->tls_cert_key);
+
+    /* set certificate: invalid file (certificate without private key) */
+    file = fopen (path, "w");
+    CHECK(file);
+    fputs (IRC_TEST_CERT, file);
+    fclose (file);
+    LONGS_EQUAL(-1,
+                irc_server_gnutls_callback (
+                    server, NULL, NULL, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_SET_CERT));
+    LONGS_EQUAL(0, answer.ncerts);
+    gnutls_x509_crt_deinit (server->tls_cert);
+    server->tls_cert = NULL;
+    gnutls_x509_privkey_deinit (server->tls_cert_key);
+    server->tls_cert_key = NULL;
+
+    /* same with TLS verification disabled: no error returned */
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_VERIFY],
+                            "off", 1);
+    LONGS_EQUAL(0,
+                irc_server_gnutls_callback (
+                    server, NULL, NULL, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_SET_CERT));
+    LONGS_EQUAL(0, answer.ncerts);
+    gnutls_x509_crt_deinit (server->tls_cert);
+    server->tls_cert = NULL;
+    gnutls_x509_privkey_deinit (server->tls_cert_key);
+    server->tls_cert_key = NULL;
+
+    unlink (path);
+    free (path);
+    irc_server_free (server);
 }
 
 /*
