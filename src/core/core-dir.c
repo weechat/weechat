@@ -1380,7 +1380,7 @@ dir_file_compare (const char *filename1, const char *filename2)
     struct stat st;
     off_t size1, size2;
     size_t count1, count2;
-    int rc, eof1, eof2;
+    int rc;
 
     if (!filename1 || !filename1[0] || !filename2 || !filename2[0])
         return 2;
@@ -1438,38 +1438,24 @@ dir_file_compare (const char *filename1, const char *filename2)
 
     while (1)
     {
-        eof1 = feof (f1);
-        eof2 = feof (f2);
-        if ((eof1 && !eof2) || (!eof1 && eof2))
-        {
-            /* Different content */
-            rc = 1;
-            goto end;
-        }
-        if (eof1 && eof2)
-        {
-            /* Same content */
-            rc = 0;
-            goto end;
-        }
         count1 = fread (buffer1, sizeof (char), sizeof (buffer1), f1);
         count2 = fread (buffer2, sizeof (char), sizeof (buffer2), f2);
-        if (count1 != count2)
-        {
-            /* Different content */
-            rc = 1;
-            goto end;
-        }
-        if ((count1 == 0) || (count2 == 0))
+        if (ferror (f1) || ferror (f2))
         {
             /* Read error */
             rc = 2;
             goto end;
         }
-        if (memcmp (buffer1, buffer2, count1) != 0)
+        if ((count1 != count2) || (memcmp (buffer1, buffer2, count1) != 0))
         {
             /* Different content */
             rc = 1;
+            goto end;
+        }
+        if (count1 < sizeof (buffer1))
+        {
+            /* Same content */
+            rc = 0;
             goto end;
         }
     }
