@@ -269,6 +269,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - javascript: fix crash in callbacks receiving hashtables when they are called from the main loop (for example callback of hook_url)
 - javascript: fix arguments of functions upgrade_new, upgrade_close and hdata_get_list
 - javascript, lua, perl, php, ruby, tcl: fix return value of function hdata_longlong
+- logger: fix exit of the child process compressing a rotated log file
 - logger: display an error if the directory of a log file can not be created
 - logger: add support of extra date/time specifiers like "%@" (UTC date) in options logger.file.mask, logger.file.path and logger.mask.* ([#2361](https://github.com/weechat/weechat/issues/2361))
 - lua: fix crash when a script loads another script during its initialization

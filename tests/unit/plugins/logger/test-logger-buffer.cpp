@@ -12,11 +12,13 @@
 
 extern "C"
 {
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include "src/core/core-config-file.h"
 #include "src/core/core-hook.h"
 #include "src/core/core-infolist.h"
@@ -28,6 +30,7 @@ extern "C"
 #include "src/plugins/logger/logger-buffer.h"
 #include "src/plugins/logger/logger-config.h"
 
+extern int hook_process_check_end (struct t_hook *hook_process);
 extern int logger_buffer_compress_cb (const void *pointer, void *data,
                                       const char *command, int return_code,
                                       const char *out, const char *err);
@@ -514,12 +517,15 @@ TEST(LoggerBuffer, Rotate)
  * Test functions:
  *   logger_buffer_rotate (with compression)
  *   logger_buffer_compress_cb
+ *   logger_buffer_compress_file
  */
 
 TEST(LoggerBuffer, RotateCompress)
 {
     struct t_hook *ptr_hook;
     char line[512], *content;
+    siginfo_t info;
+    int rc;
 
     /* Invalid logger buffer: ignored. */
     LONGS_EQUAL(WEECHAT_RC_OK,
@@ -564,18 +570,37 @@ TEST(LoggerBuffer, RotateCompress)
     CHECK(file_exists (".1"));
     CHECK(!file_exists (".1.gz"));
 
-    /*
-     * Compression in a child process (not started here): process hooked,
-     * then the end of process resets the flag "compressing".
-     */
+    /* Compression in a child process. */
     ptr_hook = last_weechat_hook[HOOK_TYPE_PROCESS];
     CHECK(ptr_hook);
     STRCMP_EQUAL("func:compress", HOOK_PROCESS(ptr_hook, command));
     POINTERS_EQUAL(ptr_logger_buffer, ptr_hook->callback_pointer);
-    LONGS_EQUAL(0, HOOK_PROCESS(ptr_hook, child_pid));
-    unhook (ptr_hook);
-    hook_process_pending = 0;
-    LONGS_EQUAL(1, ptr_logger_buffer->compressing);
+    fflush (stdout);
+    fflush (stderr);
+    hook_process_exec ();
+    CHECK(HOOK_PROCESS(ptr_hook, child_pid) > 0);
+    do
+    {
+        memset (&info, 0, sizeof (info));
+        rc = waitid (P_PID, HOOK_PROCESS(ptr_hook, child_pid), &info,
+                     WEXITED | WNOWAIT);
+    } while ((rc < 0) && (errno == EINTR));
+    LONGS_EQUAL(0, rc);
+    LONGS_EQUAL(CLD_EXITED, info.si_code);
+    LONGS_EQUAL(0, info.si_status);
+    LONGS_EQUAL(1, hook_process_check_end (ptr_hook));
+    LONGS_EQUAL(0, ptr_logger_buffer->compressing);
+
+    /* Rotated file is compressed with gzip. */
+    CHECK(!file_exists (".1"));
+    content = read_file (".1.gz");
+    CHECK(content);
+    BYTES_EQUAL(0x1f, (unsigned char)content[0]);
+    BYTES_EQUAL(0x8b, (unsigned char)content[1]);
+    free (content);
+
+    /* End of compression: flag "compressing" is reset. */
+    ptr_logger_buffer->compressing = 1;
     LONGS_EQUAL(WEECHAT_RC_OK,
                 logger_buffer_compress_cb (ptr_logger_buffer, NULL,
                                            "func:compress", 0, NULL, NULL));
