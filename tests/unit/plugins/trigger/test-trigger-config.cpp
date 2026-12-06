@@ -16,7 +16,9 @@ extern "C"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "src/core/weechat.h"
 #include "src/core/core-config-file.h"
+#include "src/core/core-dir.h"
 #include "src/core/core-hook.h"
 #include "src/core/core-string.h"
 #include "src/plugins/weechat-plugin.h"
@@ -27,6 +29,8 @@ extern void trigger_config_create_option_temp (struct t_trigger *temp_trigger,
                                                int index_option,
                                                const char *value);
 extern void trigger_config_use_temp_triggers (void);
+extern int config_file_write_internal (struct t_config_file *config_file,
+                                       int default_options);
 extern int trigger_config_trigger_read_cb (const void *pointer, void *data,
                                            struct t_config_file *config_file,
                                            struct t_config_section *section,
@@ -730,7 +734,39 @@ TEST(TriggerConfig, TriggerReadCb)
 
 TEST(TriggerConfig, TriggerWriteDefaultCb)
 {
-    /* TODO: write tests */
+    char *path, *content;
+
+    /* Write the file with default triggers. */
+    LONGS_EQUAL(WEECHAT_CONFIG_WRITE_OK,
+                config_file_write_internal (trigger_config_file, 1));
+    string_asprintf (&path, "%s/%s", weechat_config_dir,
+                     trigger_config_file->filename);
+    CHECK(path);
+    content = dir_file_get_content (path);
+    free (path);
+    CHECK(content);
+
+    /*
+     * Quotes only around arguments, conditions, regex and command, default
+     * value for empty return code and post action.
+     */
+    CHECK(strstr (content,
+                  "\n[trigger]\n"
+                  "beep.enabled = on\n"
+                  "beep.hook = print\n"
+                  "beep.arguments = \"\"\n"
+                  "beep.conditions = \"${tg_displayed} && "));
+    CHECK(strstr (content,
+                  "beep.regex = \"\"\n"
+                  "beep.command = \"/print -beep\"\n"
+                  "beep.return_code = ok\n"
+                  "beep.post_action = none\n"
+                  "cmd_pass.enabled = on\n"
+                  "cmd_pass.hook = modifier\n"));
+    free (content);
+
+    /* Write the file with current triggers. */
+    LONGS_EQUAL(WEECHAT_CONFIG_WRITE_OK, trigger_config_write ());
 }
 
 /*

@@ -613,6 +613,7 @@ trigger_config_trigger_write_default_cb (const void *pointer, void *data,
 {
     int i, j, quotes;
     char option_name[512];
+    const char *ptr_value;
 
     /* Make C compiler happy. */
     (void) pointer;
@@ -629,11 +630,21 @@ trigger_config_trigger_write_default_cb (const void *pointer, void *data,
                       "%s.%s",
                       trigger_config_default_list[i][0],
                       trigger_option_string[j]);
-            quotes = (j & (TRIGGER_OPTION_ARGUMENTS | TRIGGER_OPTION_CONDITIONS |
-                           TRIGGER_OPTION_REGEX | TRIGGER_OPTION_COMMAND));
+            /* Quotes are added only around values of string options. */
+            quotes = ((j == TRIGGER_OPTION_ARGUMENTS)
+                      || (j == TRIGGER_OPTION_CONDITIONS)
+                      || (j == TRIGGER_OPTION_REGEX)
+                      || (j == TRIGGER_OPTION_COMMAND));
+            ptr_value = trigger_config_default_list[i][j + 1];
+            /*
+             * An empty value without quotes would be written as a section
+             * name: write the default value of the option instead.
+             */
+            if (!quotes && !ptr_value[0])
+                ptr_value = trigger_option_default[j];
             if (!weechat_config_write_line (config_file, option_name, "%s%s%s",
                                             (quotes) ? "\"" : "",
-                                            trigger_config_default_list[i][j + 1],
+                                            ptr_value,
                                             (quotes) ? "\"" : ""))
             {
                 return WEECHAT_CONFIG_WRITE_ERROR;
