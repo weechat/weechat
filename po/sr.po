@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-06 10:04+0100\n"
+"POT-Creation-Date: 2026-12-06 20:08+0100\n"
 "PO-Revision-Date: 2026-11-05 11:07+0400\n"
 "Last-Translator: Ivan Pešić <ivan.pesic@gmail.com>\n"
 "Language-Team: Serbian <ivan.pesic@gmail.com>\n"
@@ -18442,8 +18442,9 @@ msgstr "%s%s: нема довољно слободне меморије за р�
 msgid "%s%s: invalid return code: \"%s\""
 msgstr "%s%s: неважећи повратни кôд: „%s”"
 
-#, c-format
-msgid "%s%s: invalid post action \"%s\""
+#, fuzzy, c-format
+#| msgid "%s%s: invalid post action \"%s\""
+msgid "%s%s: invalid post action: \"%s\""
 msgstr "%s%s: неважећа пост акција „%s”"
 
 #, c-format

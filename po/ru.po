@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-06 10:04+0100\n"
+"POT-Creation-Date: 2026-12-06 20:08+0100\n"
 "PO-Revision-Date: 2026-11-28 15:35+0100\n"
 "Last-Translator: Aleksey V Zapparov AKA ixti <ixti@member.fsf.org>\n"
 "Language-Team: Russian <weechat-dev@nongnu.org>\n"
@@ -16932,7 +16932,7 @@ msgid "%s%s: invalid return code: \"%s\""
 msgstr "%s не могу отвязать клавишу \"%s\"\n"
 
 #, fuzzy, c-format
-msgid "%s%s: invalid post action \"%s\""
+msgid "%s%s: invalid post action: \"%s\""
 msgstr "%s не могу отвязать клавишу \"%s\"\n"
 
 #, c-format

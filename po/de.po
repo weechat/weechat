@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-06 10:04+0100\n"
+"POT-Creation-Date: 2026-12-06 20:08+0100\n"
 "PO-Revision-Date: 2026-12-05 19:44+0100\n"
 "Last-Translator: Nils Görs <weechatter@arcor.de>\n"
 "Language-Team: German <weechatter@arcor.de>\n"
@@ -19364,8 +19364,9 @@ msgstr "%s%s: Nicht genügend Speicher für regulären Ausdruck vorhanden: \"%s\
 msgid "%s%s: invalid return code: \"%s\""
 msgstr "%s%s: ungültiger Rückgabewert: \"%s\""
 
-#, c-format
-msgid "%s%s: invalid post action \"%s\""
+#, fuzzy, c-format
+#| msgid "%s%s: invalid post action \"%s\""
+msgid "%s%s: invalid post action: \"%s\""
 msgstr "%s%s: ungültige nachfolgende Aktion: \"%s\""
 
 #, c-format

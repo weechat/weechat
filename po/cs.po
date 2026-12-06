@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-06 10:04+0100\n"
+"POT-Creation-Date: 2026-12-06 20:08+0100\n"
 "PO-Revision-Date: 2026-11-28 15:34+0100\n"
 "Last-Translator: Ondřej Súkup <mimi.vx@gmail.com>\n"
 "Language-Team: Czech <weechat-dev@nongnu.org>\n"
@@ -17728,7 +17728,7 @@ msgid "%s%s: invalid return code: \"%s\""
 msgstr "%s%s: neplatný návratový kód \"%s\""
 
 #, fuzzy, c-format
-msgid "%s%s: invalid post action \"%s\""
+msgid "%s%s: invalid post action: \"%s\""
 msgstr "%s%s: neplatný návratový kód \"%s\""
 
 #, c-format

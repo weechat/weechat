@@ -194,7 +194,7 @@ TEST(TriggerCommand, Add)
     cmd ("/trigger add test_1 signal \"test\" \"\" \"\" \"\" \"xxx\"");
     WEE_CHECK_MSG_ERROR("trigger: invalid return code: \"xxx\"");
     cmd ("/trigger add test_1 signal \"test\" \"\" \"\" \"\" \"ok\" \"xxx\"");
-    WEE_CHECK_MSG_ERROR("trigger: invalid post action \"xxx\"");
+    WEE_CHECK_MSG_ERROR("trigger: invalid post action: \"xxx\"");
     POINTERS_EQUAL(NULL, trigger_search ("test_1"));
 
     /* Add a trigger. */

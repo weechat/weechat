@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-06 10:04+0100\n"
+"POT-Creation-Date: 2026-12-06 20:08+0100\n"
 "PO-Revision-Date: 2026-11-28 15:35+0100\n"
 "Last-Translator: AYANOKOUZI, Ryuunosuke <i38w7i3@yahoo.co.jp>\n"
 "Language-Team: Japanese <weechat-dev@nongnu.org>\n"
@@ -18711,8 +18711,9 @@ msgstr "%s%s: 正規表現用のメモリが足りません"
 msgid "%s%s: invalid return code: \"%s\""
 msgstr "%s%s: リターンコードが間違っています: \"%s\""
 
-#, c-format
-msgid "%s%s: invalid post action \"%s\""
+#, fuzzy, c-format
+#| msgid "%s%s: invalid post action \"%s\""
+msgid "%s%s: invalid post action: \"%s\""
 msgstr "%s%s: トリガ実行後処理の設定値が間違っています: \"%s\""
 
 #, c-format

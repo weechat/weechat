@@ -742,7 +742,7 @@ trigger_command_trigger (const void *pointer, void *data,
             && (trigger_search_post_action (sargv[7]) < 0))
         {
             weechat_printf_date_tags (NULL, 0, "no_trigger",
-                                      _("%s%s: invalid post action \"%s\""),
+                                      _("%s%s: invalid post action: \"%s\""),
                                       weechat_prefix ("error"),
                                       TRIGGER_PLUGIN_NAME,
                                       sargv[7]);
