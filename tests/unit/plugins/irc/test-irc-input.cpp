@@ -479,6 +479,12 @@ TEST(IrcInputWithServer, SendCb)
     CHECK_SENT("PRIVMSG #test :/msg user");
 
 
+    /* Message starting with "/" (escaped with "//"). */
+    input_send (IRC_FAKE_SERVER ";#test;;;//msg slash");
+    CHECK_SENT("PRIVMSG #test :/msg slash");
+    input_send (IRC_FAKE_SERVER ";#test;user_message;;//msg slash");
+    CHECK_SENT("PRIVMSG #test ://msg slash");
+
     /* Message with tags, default tags are reset after send. */
     input_send (IRC_FAKE_SERVER ";#test;;tag1,tag2;msg tags");
     CHECK_SENT("PRIVMSG #test :msg tags");
