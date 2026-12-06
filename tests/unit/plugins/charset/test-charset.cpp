@@ -289,6 +289,20 @@ TEST(Charset, Get)
                  charset_get (charset_config_section_decode,
                               "irc", charset_default_decode));
 
+    /* Empty parts in name. */
+    STRCMP_EQUAL("iso-8859-15",
+                 charset_get (charset_config_section_decode,
+                              "irc.", charset_default_decode));
+    STRCMP_EQUAL("iso-8859-15",
+                 charset_get (charset_config_section_decode,
+                              "irc..#test", charset_default_decode));
+    STRCMP_EQUAL("koi8-r",
+                 charset_get (charset_config_section_decode,
+                              ".irc", charset_default_decode));
+    STRCMP_EQUAL("koi8-r",
+                 charset_get (charset_config_section_decode,
+                              "...", charset_default_decode));
+
     /* No option found: default charset. */
     STRCMP_EQUAL("koi8-r",
                  charset_get (charset_config_section_decode,

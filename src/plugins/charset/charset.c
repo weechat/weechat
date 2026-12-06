@@ -314,22 +314,22 @@ charset_check (const char *charset)
 /*
  * Read a charset in configuration file.
  *
- * First tries with all arguments, then removes one by one to find charset (from
- * specific to general charset).
+ * First try with the full name, then remove the last part of the name (after
+ * the last dot) until a charset is found (from specific to general charset).
+ * If no charset is found, return the default charset (NULL if not set).
  */
 
 const char *
 charset_get (struct t_config_section *section, const char *name,
              struct t_config_option *default_charset)
 {
-    char *option_name, *ptr_end;
+    char *option_name, *pos;
     struct t_config_option *ptr_option;
 
     option_name = strdup (name);
     if (option_name)
     {
-        ptr_end = option_name + strlen (option_name);
-        while (ptr_end >= option_name)
+        while (1)
         {
             ptr_option = weechat_config_search_option (charset_config_file,
                                                        section,
@@ -339,22 +339,13 @@ charset_get (struct t_config_section *section, const char *name,
                 free (option_name);
                 return weechat_config_string (ptr_option);
             }
-            ptr_end--;
-            while ((ptr_end >= option_name) && (ptr_end[0] != '.'))
-            {
-                ptr_end--;
-            }
-            if ((ptr_end >= option_name) && (ptr_end[0] == '.'))
-                ptr_end[0] = '\0';
+            /* Remove the last part of name (after the last dot). */
+            pos = strrchr (option_name, '.');
+            if (!pos)
+                break;
+            pos[0] = '\0';
         }
-        ptr_option = weechat_config_search_option (charset_config_file,
-                                                   section,
-                                                   option_name);
-
         free (option_name);
-
-        if (ptr_option)
-            return weechat_config_string (ptr_option);
     }
 
     /* Nothing found => return default decode/encode charset (if set). */
