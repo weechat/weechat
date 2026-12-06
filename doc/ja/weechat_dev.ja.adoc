@@ -698,6 +698,18 @@ WeeChat "core" は以下のディレクトリに配置されています:
 // TRANSLATION MISSING
 |             test-alias.cpp                      | Tests: aliases.
 // TRANSLATION MISSING
+|          buflist/                               | Root of unit tests for buflist plugin.
+// TRANSLATION MISSING
+|             test-buflist.cpp                    | Tests: buflist.
+// TRANSLATION MISSING
+|             test-buflist-bar-item.cpp           | Tests: buflist bar items.
+// TRANSLATION MISSING
+|             test-buflist-command.cpp            | Tests: buflist commands.
+// TRANSLATION MISSING
+|             test-buflist-info.cpp               | Tests: buflist info/infolists.
+// TRANSLATION MISSING
+|             test-buflist-mouse.cpp              | Tests: buflist mouse actions.
+// TRANSLATION MISSING
 |          exec/                                  | Root of unit tests for exec plugin.
 // TRANSLATION MISSING
 |             test-exec.cpp                       | Tests: executed commands.

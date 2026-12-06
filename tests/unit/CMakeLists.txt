@@ -140,6 +140,16 @@ if(BUILD_PLUGIN_ALIAS)
   )
 endif()
 
+if(BUILD_PLUGIN_BUFLIST)
+  list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
+    plugins/buflist/test-buflist.cpp
+    plugins/buflist/test-buflist-bar-item.cpp
+    plugins/buflist/test-buflist-command.cpp
+    plugins/buflist/test-buflist-info.cpp
+    plugins/buflist/test-buflist-mouse.cpp
+  )
+endif()
+
 if(BUILD_PLUGIN_EXEC)
   list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
     plugins/exec/test-exec.cpp
