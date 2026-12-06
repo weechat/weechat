@@ -556,6 +556,8 @@ Le cœur de WeeChat est situé dans les répertoires suivants :
 |             test-buflist-command.cpp            | Tests : commandes buflist.
 |             test-buflist-info.cpp               | Tests : info/infolists buflist.
 |             test-buflist-mouse.cpp              | Tests : actions souris buflist.
+|          charset/                               | Racine des tests unitaires pour l'extension charset.
+|             test-charset.cpp                    | Tests : charset.
 |          exec/                                  | Racine des tests unitaires pour l'extension exec.
 |             test-exec.cpp                       | Tests : commandes exécutées.
 |             test-exec-buffer.cpp                | Tests : tampons exec.

@@ -154,6 +154,12 @@ if(BUILD_PLUGIN_BUFLIST)
   )
 endif()
 
+if(BUILD_PLUGIN_CHARSET)
+  list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
+    plugins/charset/test-charset.cpp
+  )
+endif()
+
 if(BUILD_PLUGIN_EXEC)
   list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
     plugins/exec/test-exec.cpp
