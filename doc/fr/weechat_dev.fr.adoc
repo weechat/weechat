@@ -546,6 +546,10 @@ Le cœur de WeeChat est situé dans les répertoires suivants :
 |          test-plugins.cpp                       | Tests : extensions.
 |          alias/                                 | Racine des tests unitaires pour l'extension alias.
 |             test-alias.cpp                      | Tests : alias.
+|             test-alias-command.cpp              | Tests : commandes alias.
+|             test-alias-completion.cpp           | Tests : complétions alias.
+|             test-alias-config.cpp               | Tests : configuration alias.
+|             test-alias-info.cpp                 | Tests : info/infolists alias.
 |          buflist/                               | Racine des tests unitaires pour l'extension buflist.
 |             test-buflist.cpp                    | Tests : buflist.
 |             test-buflist-bar-item.cpp           | Tests : objets de barre buflist.

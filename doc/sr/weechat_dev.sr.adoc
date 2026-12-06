@@ -572,6 +572,14 @@ WeeChat „језгро” се налази у следећим директо�
 |          alias/                                 | Корен unit тестова за alias додатак.
 |             test-alias.cpp                      | Тестови: алијаси.
 // TRANSLATION MISSING
+|             test-alias-command.cpp              | Tests: alias commands.
+// TRANSLATION MISSING
+|             test-alias-completion.cpp           | Tests: alias completions.
+// TRANSLATION MISSING
+|             test-alias-config.cpp               | Tests: alias configuration.
+// TRANSLATION MISSING
+|             test-alias-info.cpp                 | Tests: alias info/infolists.
+// TRANSLATION MISSING
 |          buflist/                               | Root of unit tests for buflist plugin.
 // TRANSLATION MISSING
 |             test-buflist.cpp                    | Tests: buflist.

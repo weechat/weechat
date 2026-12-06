@@ -137,6 +137,10 @@ set(LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
 if(BUILD_PLUGIN_ALIAS)
   list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
     plugins/alias/test-alias.cpp
+    plugins/alias/test-alias-command.cpp
+    plugins/alias/test-alias-completion.cpp
+    plugins/alias/test-alias-config.cpp
+    plugins/alias/test-alias-info.cpp
   )
 endif()
 
