@@ -157,6 +157,7 @@ msg
 msgN
 msgbuffer
 multiline
+myvar
 ncurses
 newbuffer
 nf

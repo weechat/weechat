@@ -3889,7 +3889,9 @@ config_weechat_init_options (void)
                "\"-priority,buffer.number\" for sort on hotlist priority then by "
                "buffer number, "
                "\"-~buffer.full_name\" for case-insensitive and reverse "
-               "sort on buffer full name"),
+               "sort on buffer full name, "
+               "\"-priority,buffer.local_variables.myvar\" for sort on hotlist "
+               "priority then by value of buffer local variable \"myvar\""),
             NULL, 0, 0, "-priority,time,time_usec", NULL, 0,
             NULL, NULL, NULL,
             &config_change_hotlist_sort, NULL, NULL,
