@@ -268,7 +268,7 @@ TEST(AliasCommand, Del)
     run_cmd_quiet ("/alias add test_1 /print one");
     run_cmd_quiet ("/alias addcompletion %(nicks) test_2 /print two");
     run_cmd_quiet ("/alias add test_3 /print three");
-    run_cmd_quiet ("/alias add test_4 /print four");
+    run_cmd_quiet ("/alias addcompletion %(nicks) test_4 /print four");
 
     record_start ();
 
@@ -301,6 +301,9 @@ TEST(AliasCommand, Del)
     WEE_CHECK_MSG("Alias \"test_4\" removed");
     POINTERS_EQUAL(NULL, alias_search ("test_3"));
     POINTERS_EQUAL(NULL, alias_search ("test_4"));
+    POINTERS_EQUAL(NULL, option_cmd ("test_3"));
+    POINTERS_EQUAL(NULL, option_cmd ("test_4"));
+    POINTERS_EQUAL(NULL, option_completion ("test_4"));
 }
 
 /*

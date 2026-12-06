@@ -251,18 +251,22 @@ alias_command_cb (const void *pointer, void *data,
                 {
                     name = strdup (ptr_alias->name);
                     alias_free (ptr_alias);
-                    ptr_option = weechat_config_search_option (
-                        alias_config_file,
-                        alias_config_section_cmd,
-                        ptr_alias_name);
-                    weechat_config_option_free (ptr_option);
-                    ptr_option = weechat_config_search_option (
-                        alias_config_file,
-                        alias_config_section_completion,
-                        ptr_alias_name);
-                    weechat_config_option_free (ptr_option);
-                    weechat_printf (NULL, _("Alias \"%s\" removed"), name);
-                    free (name);
+                    if (name)
+                    {
+                        ptr_option = weechat_config_search_option (
+                            alias_config_file,
+                            alias_config_section_cmd,
+                            name);
+                        weechat_config_option_free (ptr_option);
+                        ptr_option = weechat_config_search_option (
+                            alias_config_file,
+                            alias_config_section_completion,
+                            name);
+                        weechat_config_option_free (ptr_option);
+                        weechat_printf (NULL, _("Alias \"%s\" removed"),
+                                        name);
+                        free (name);
+                    }
                 }
                 ptr_alias = ptr_next_alias;
             }
