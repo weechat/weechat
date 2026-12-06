@@ -330,6 +330,9 @@ logger_buffer_create_log_file (struct t_logger_buffer *logger_buffer)
 
 /*
  * Compress a log file, in the child process.
+ *
+ * Note: the child process is ended by WeeChat after the return of this
+ * function (with "_exit"), so this function must not exit by itself.
  */
 
 void
@@ -375,8 +378,6 @@ logger_buffer_compress_file (struct t_logger_buffer *logger_buffer)
         default:
             break;
     }
-
-    exit (0);
 }
 
 /*

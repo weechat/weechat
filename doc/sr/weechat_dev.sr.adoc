@@ -524,6 +524,8 @@ WeeChat „језгро” се налази у следећим директо�
 |          logger/                                | Корен unit тестова за logger додатак.
 |             test-logger.cpp                     | Тестови: logger.
 |             test-logger-backlog.cpp             | Тестови: logger заостатак.
+// TRANSLATION MISSING
+|             test-logger-buffer.cpp              | Tests: logger buffer functions.
 |             test-logger-tail.cpp                | Тестови: logger tail функције.
 |          relay/                                 | Корен unit тестова за Релеј додатак.
 |             test-relay-auth.cpp                 | Тестови: аутентификација клијената.

@@ -23,6 +23,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - irc: fix memory leak of the client TLS certificate and its private key on each connection (option tls_cert)
 - irc: fix memory leak when the client TLS certificate is invalid (option tls_cert)
 - irc: fix memory leak when sending a DCC file or starting a DCC chat
+- logger: fix exit of the child process compressing a rotated log file
 
 ### Security
 
