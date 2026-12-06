@@ -189,6 +189,7 @@ if(BUILD_PLUGIN_LOGGER)
   list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
     plugins/logger/test-logger.cpp
     plugins/logger/test-logger-backlog.cpp
+    plugins/logger/test-logger-buffer.cpp
     plugins/logger/test-logger-tail.cpp
   )
 endif()

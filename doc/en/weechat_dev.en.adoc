@@ -581,6 +581,7 @@ WeeChat "core" is located in following directories:
 |          logger/                                | Root of unit tests for logger plugin.
 |             test-logger.cpp                     | Tests: logger.
 |             test-logger-backlog.cpp             | Tests: logger backlog.
+|             test-logger-buffer.cpp              | Tests: logger buffer functions.
 |             test-logger-tail.cpp                | Tests: logger tail functions.
 |          otr/                                   | Root of unit tests for OTR plugin.
 |             test-otr-bar-item.cpp               | Tests: OTR bar item.
