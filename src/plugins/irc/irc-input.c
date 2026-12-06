@@ -566,7 +566,8 @@ irc_input_send_cb (const void *pointer, void *data,
                 || weechat_string_input_for_buffer (ptr_message))
             {
                 /* text as input */
-                irc_input_data (ptr_buffer, ptr_message, flags, 1);
+                irc_input_data (ptr_buffer, ptr_message, flags,
+                                force_user_message);
             }
             else
             {

@@ -516,6 +516,8 @@ WeeChat „језгро” се налази у следећим директо�
 |             test-irc-ctcp.cpp                   | Тестови: IRC CTCP.
 |             test-irc-ignore.cpp                 | Тестови: IRC игнорисања.
 |             test-irc-info.cpp                   | Тестови: IRC информације.
+// TRANSLATION MISSING
+|             test-irc-input.cpp                  | Tests: IRC input.
 |             test-irc-join.cpp                   | Тестови: IRC функције приступања.
 |             test-irc-list.cpp                   | Тестови: IRC бафер за одговор на /list команду.
 |             test-irc-message.cpp                | Тестови: IRC поруке.

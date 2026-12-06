@@ -516,6 +516,7 @@ Le cœur de WeeChat est situé dans les répertoires suivants :
 |             test-irc-ctcp.cpp                   | Tests : CTCP IRC.
 |             test-irc-ignore.cpp                 | Tests : ignores IRC.
 |             test-irc-info.cpp                   | Tests : infos IRC.
+|             test-irc-input.cpp                  | Tests : entrée IRC.
 |             test-irc-join.cpp                   | Tests : fonctions de join IRC.
 |             test-irc-list.cpp                   | Tests : tampon IRC pour la réponse à la commande /list.
 |             test-irc-message.cpp                | Tests : messages IRC.

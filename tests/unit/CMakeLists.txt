@@ -151,6 +151,7 @@ if(ENABLE_IRC)
     plugins/irc/test-irc-ctcp.cpp
     plugins/irc/test-irc-info.cpp
     plugins/irc/test-irc-ignore.cpp
+    plugins/irc/test-irc-input.cpp
     plugins/irc/test-irc-join.cpp
     plugins/irc/test-irc-list.cpp
     plugins/irc/test-irc-message.cpp

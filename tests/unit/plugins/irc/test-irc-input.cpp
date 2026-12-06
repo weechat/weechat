@@ -1,0 +1,135 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Sébastien Helleu <flashcode@flashtux.org>
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/* Test IRC input functions */
+
+#include "CppUTest/TestHarness.h"
+
+#include "tests.h"
+#include "tests-record.h"
+
+extern "C"
+{
+#include <stdio.h>
+#include <string.h>
+#include "src/core/core-config-file.h"
+#include "src/core/core-hook.h"
+#include "src/core/core-string.h"
+#include "src/plugins/plugin.h"
+#include "src/plugins/irc/irc-channel.h"
+#include "src/plugins/irc/irc-input.h"
+#include "src/plugins/irc/irc-server.h"
+#include "src/plugins/logger/logger-config.h"
+}
+
+#define IRC_FAKE_SERVER "fake_input"
+#define SRV_BUFFER "irc.server." IRC_FAKE_SERVER
+
+/* check messages sent to the server (separated by "\n") */
+#define CHECK_SENT(__messages)                                          \
+    STRCMP_EQUAL(__messages, *sent);
+
+TEST_GROUP(IrcInputWithServer)
+{
+    struct t_irc_server *server = NULL;
+    struct t_hook *hook_irc_out = NULL;
+    char **sent = NULL;
+
+    /* save messages sent to the server (separated by "\n") */
+    static int irc_out_cb (const void *pointer, void *data,
+                           const char *signal, const char *type_data,
+                           void *signal_data)
+    {
+        char **ptr_sent;
+
+        (void) data;
+        (void) signal;
+        (void) type_data;
+
+        ptr_sent = (char **)pointer;
+        if ((*ptr_sent)[0])
+            string_dyn_concat (ptr_sent, "\n", -1);
+        string_dyn_concat (ptr_sent, (const char *)signal_data, -1);
+        return WEECHAT_RC_OK;
+    }
+
+    void server_recv (const char *message)
+    {
+        char str_command[8192];
+
+        snprintf (str_command, sizeof (str_command),
+                  "/command -buffer " SRV_BUFFER " irc "
+                  "/server fakerecv \"%s\"",
+                  message);
+        run_cmd_quiet (str_command);
+    }
+
+    /* send signal "irc_input_send" */
+    void input_send (const char *signal_data)
+    {
+        string_dyn_copy (sent, NULL);
+        LONGS_EQUAL(WEECHAT_RC_OK,
+                    irc_input_send_cb (NULL, NULL, "irc_input_send",
+                                       WEECHAT_HOOK_SIGNAL_STRING,
+                                       (void *)signal_data));
+    }
+
+    void setup ()
+    {
+        sent = string_dyn_alloc (256);
+        config_file_option_set (logger_config_look_backlog, "0", 1);
+        run_cmd_quiet ("/mute /server add " IRC_FAKE_SERVER " fake:127.0.0.1 "
+                       "-nicks=alice -anti_flood=0");
+        run_cmd_quiet ("/mute /connect " IRC_FAKE_SERVER);
+        server = irc_server_search (IRC_FAKE_SERVER);
+        CHECK(server);
+        server_recv (":server 001 alice :Welcome");
+        server_recv (":alice!user_a@host_a JOIN #test");
+        CHECK(irc_channel_search (server, "#test"));
+        hook_irc_out = hook_signal (NULL, IRC_FAKE_SERVER ",irc_out1_*",
+                                    &irc_out_cb, sent, NULL);
+    }
+
+    void teardown ()
+    {
+        unhook (hook_irc_out);
+        hook_irc_out = NULL;
+        run_cmd_quiet ("/mute /disconnect " IRC_FAKE_SERVER);
+        run_cmd_quiet ("/mute /server del " IRC_FAKE_SERVER);
+        server = NULL;
+        string_dyn_free (sent, 1);
+        sent = NULL;
+        config_file_option_reset (logger_config_look_backlog, 1);
+    }
+};
+
+/*
+ * Test functions:
+ *   irc_input_send_cb
+ */
+
+TEST(IrcInputWithServer, SendCb)
+{
+    /* invalid data: nothing sent */
+    input_send ("");
+    input_send (IRC_FAKE_SERVER ";#test;;");
+    input_send ("xxx;#test;;;msg unknown server");
+    CHECK_SENT("");
+
+    /* message to channel */
+    input_send (IRC_FAKE_SERVER ";#test;;;msg chan");
+    CHECK_SENT("PRIVMSG #test :msg chan");
+
+    /* message starting with "/" (escaped with "//") */
+    input_send (IRC_FAKE_SERVER ";#test;;;//msg slash");
+    CHECK_SENT("PRIVMSG #test :/msg slash");
+    input_send (IRC_FAKE_SERVER ";#test;user_message;;//msg slash");
+    CHECK_SENT("PRIVMSG #test ://msg slash");
+
+    /* command executed on server buffer */
+    input_send (IRC_FAKE_SERVER ";;;;/join #test2");
+    CHECK_SENT("JOIN #test2");
+}
