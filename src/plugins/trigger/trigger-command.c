@@ -1003,29 +1003,34 @@ trigger_command_trigger (const void *pointer, void *data,
                                       argv[2]);
             goto end;
         }
+        name = weechat_string_remove_quotes (argv_eol[3], "'\"");
+        if (!name)
+            goto end;
         /* Check that new name is valid. */
-        if (!trigger_name_valid (argv[3]))
+        if (!trigger_name_valid (name))
         {
             weechat_printf_date_tags (NULL, 0, "no_trigger",
                                       _("%s%s: invalid trigger name: \"%s\""),
                                       weechat_prefix ("error"),
                                       TRIGGER_PLUGIN_NAME,
-                                      argv[3]);
+                                      name);
+            free (name);
             goto end;
         }
         /* Check that no trigger already exists with the new name. */
-        if (trigger_search (argv[3]))
+        if (trigger_search (name))
         {
             weechat_printf_date_tags (NULL, 0, "no_trigger",
                                       _("%s%s: trigger \"%s\" already "
                                         "exists"),
                                       weechat_prefix ("error"),
                                       TRIGGER_PLUGIN_NAME,
-                                      argv[3]);
+                                      name);
+            free (name);
             goto end;
         }
         /* Copy the trigger. */
-        ptr_trigger2 = trigger_copy (ptr_trigger, argv[3]);
+        ptr_trigger2 = trigger_copy (ptr_trigger, name);
         if (ptr_trigger2)
         {
             weechat_printf_date_tags (NULL, 0, "no_trigger",
@@ -1041,6 +1046,7 @@ trigger_command_trigger (const void *pointer, void *data,
                                       TRIGGER_PLUGIN_NAME,
                                       ptr_trigger->name);
         }
+        free (name);
         goto end;
     }
 

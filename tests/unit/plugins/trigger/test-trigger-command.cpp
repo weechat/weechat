@@ -416,7 +416,9 @@ TEST(TriggerCommand, SetRenameCopy)
     WEE_CHECK_MSG_ERROR("trigger: invalid trigger name: \"test.5\"");
     cmd ("/trigger copy test_4 test_2");
     WEE_CHECK_MSG_ERROR("trigger: trigger \"test_2\" already exists");
-    cmd ("/trigger copy test_4 test_5");
+    cmd ("/trigger copy test_4 \"test 5\"");
+    WEE_CHECK_MSG_ERROR("trigger: invalid trigger name: \"test 5\"");
+    cmd ("/trigger copy test_4 \"test_5\"");
     WEE_CHECK_MSG_TRIGGER("Trigger \"test_4\" copied to \"test_5\"");
     CHECK(trigger_search ("test_4"));
     ptr_trigger = trigger_search ("test_5");
