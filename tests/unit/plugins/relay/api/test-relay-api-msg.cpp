@@ -397,7 +397,8 @@ TEST(RelayApiMsg, BufferToJson)
     WEE_CHECK_OBJ_BOOL(0, json_nick, "visible");
     relay_json_free (json);
 
-    gui_buffer_set (gui_buffers, "key_unbind_meta-y", "");
+    gui_buffer_set (gui_buffers, "key_unbind_meta-y,1", "");
+    gui_buffer_set (gui_buffers, "key_unbind_meta-y,2", "");
 
     gui_buffer_close (buffer);
 
