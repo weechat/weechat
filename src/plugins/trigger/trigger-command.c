@@ -697,30 +697,33 @@ trigger_command_trigger (const void *pointer, void *data,
                 case 0: /* OK */
                     break;
                 case -1: /* Format error */
-                    weechat_printf (NULL,
-                                    _("%s%s: invalid format for regular "
-                                      "expression: \"%s\""),
-                                    weechat_prefix ("error"),
-                                    TRIGGER_PLUGIN_NAME,
-                                    sargv[4]);
+                    weechat_printf_date_tags (
+                        NULL, 0, "no_trigger",
+                        _("%s%s: invalid format for regular "
+                          "expression: \"%s\""),
+                        weechat_prefix ("error"),
+                        TRIGGER_PLUGIN_NAME,
+                        sargv[4]);
                     goto end;
                     break;
                 case -2: /* Regex compilation error */
-                    weechat_printf (NULL,
-                                    _("%s%s: invalid regular expression "
-                                      "(compilation failed): \"%s\""),
-                                    weechat_prefix ("error"),
-                                    TRIGGER_PLUGIN_NAME,
-                                    sargv[4]);
+                    weechat_printf_date_tags (
+                        NULL, 0, "no_trigger",
+                        _("%s%s: invalid regular expression "
+                          "(compilation failed): \"%s\""),
+                        weechat_prefix ("error"),
+                        TRIGGER_PLUGIN_NAME,
+                        sargv[4]);
                     goto end;
                     break;
                 case -3: /* Memory error */
-                    weechat_printf (NULL,
-                                    _("%s%s: not enough memory for regular "
-                                      "expression: \"%s\""),
-                                    weechat_prefix ("error"),
-                                    TRIGGER_PLUGIN_NAME,
-                                    sargv[4]);
+                    weechat_printf_date_tags (
+                        NULL, 0, "no_trigger",
+                        _("%s%s: not enough memory for regular "
+                          "expression: \"%s\""),
+                        weechat_prefix ("error"),
+                        TRIGGER_PLUGIN_NAME,
+                        sargv[4]);
                     goto end;
                     break;
             }
@@ -1228,10 +1231,11 @@ trigger_command_trigger (const void *pointer, void *data,
         }
         else
         {
-            weechat_printf (NULL,
-                            _("%s%s: \"-yes\" argument is required for "
-                              "restoring default triggers (security reason)"),
-                            weechat_prefix ("error"), TRIGGER_PLUGIN_NAME);
+            weechat_printf_date_tags (
+                NULL, 0, "no_trigger",
+                _("%s%s: \"-yes\" argument is required for "
+                  "restoring default triggers (security reason)"),
+                weechat_prefix ("error"), TRIGGER_PLUGIN_NAME);
         }
         goto end;
     }

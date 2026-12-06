@@ -46,9 +46,12 @@ extern char *trigger_command_escape_argument (const char *argument);
     string_free_split (argv);
 
 #define WEE_CHECK_MSG_TRIGGER(__message)                                \
-    RECORD_CHECK_MSG("core.weechat", "", __message, NULL);
+    RECORD_CHECK_MSG("core.weechat", "", __message, "no_trigger");
 
 #define WEE_CHECK_MSG_ERROR(__message)                                  \
+    RECORD_CHECK_MSG("core.weechat", "=!=", __message, "no_trigger");
+
+#define WEE_CHECK_MSG_CMD_ERROR(__message)                              \
     RECORD_CHECK_MSG("core.weechat", "=!=", __message, NULL);
 
 TEST_GROUP(TriggerCommand)
@@ -154,8 +157,8 @@ TEST(TriggerCommand, EnableDisableAll)
 
     /* Restart requires a trigger name. */
     cmd ("/trigger restart");
-    WEE_CHECK_MSG_ERROR("Error with command \"/trigger restart\" "
-                        "(help on command: /help trigger)");
+    WEE_CHECK_MSG_CMD_ERROR("Error with command \"/trigger restart\" "
+                            "(help on command: /help trigger)");
 }
 
 /*
@@ -169,11 +172,11 @@ TEST(TriggerCommand, Add)
 
     /* Missing arguments. */
     cmd ("/trigger add");
-    WEE_CHECK_MSG_ERROR("Error with command \"/trigger add\" "
-                        "(help on command: /help trigger)");
+    WEE_CHECK_MSG_CMD_ERROR("Error with command \"/trigger add\" "
+                            "(help on command: /help trigger)");
     cmd ("/trigger add test_1");
-    WEE_CHECK_MSG_ERROR("Error with command \"/trigger add test_1\" "
-                        "(help on command: /help trigger)");
+    WEE_CHECK_MSG_CMD_ERROR("Error with command \"/trigger add test_1\" "
+                            "(help on command: /help trigger)");
 
     /* Invalid name, hook, regex, return code, post action. */
     cmd ("/trigger add -test signal");
@@ -278,8 +281,8 @@ TEST(TriggerCommand, Input)
 
     /* Missing argument, trigger not found. */
     cmd ("/trigger input");
-    WEE_CHECK_MSG_ERROR("Error with command \"/trigger input\" "
-                        "(help on command: /help trigger)");
+    WEE_CHECK_MSG_CMD_ERROR("Error with command \"/trigger input\" "
+                            "(help on command: /help trigger)");
     cmd ("/trigger input test_xxx");
     WEE_CHECK_MSG_ERROR("trigger: trigger \"test_xxx\" not found");
 
@@ -346,8 +349,8 @@ TEST(TriggerCommand, SetRenameCopy)
 
     /* Set option. */
     cmd ("/trigger set test_1 command");
-    WEE_CHECK_MSG_ERROR("Error with command \"/trigger set test_1 command\" "
-                        "(help on command: /help trigger)");
+    WEE_CHECK_MSG_CMD_ERROR("Error with command \"/trigger set test_1 command\" "
+                            "(help on command: /help trigger)");
     cmd ("/trigger set test_xxx command /print test");
     WEE_CHECK_MSG_ERROR("trigger: trigger \"test_xxx\" not found");
     cmd ("/trigger set test_1 xxx test");
@@ -380,8 +383,8 @@ TEST(TriggerCommand, SetRenameCopy)
 
     /* Rename. */
     cmd ("/trigger rename test_3");
-    WEE_CHECK_MSG_ERROR("Error with command \"/trigger rename test_3\" "
-                        "(help on command: /help trigger)");
+    WEE_CHECK_MSG_CMD_ERROR("Error with command \"/trigger rename test_3\" "
+                            "(help on command: /help trigger)");
     cmd ("/trigger rename test_xxx test_4");
     WEE_CHECK_MSG_ERROR("trigger: trigger \"test_xxx\" not found");
     cmd ("/trigger rename test_3 \"test 4\"");
@@ -408,8 +411,8 @@ TEST(TriggerCommand, SetRenameCopy)
 
     /* Copy. */
     cmd ("/trigger copy test_4");
-    WEE_CHECK_MSG_ERROR("Error with command \"/trigger copy test_4\" "
-                        "(help on command: /help trigger)");
+    WEE_CHECK_MSG_CMD_ERROR("Error with command \"/trigger copy test_4\" "
+                            "(help on command: /help trigger)");
     cmd ("/trigger copy test_xxx test_5");
     WEE_CHECK_MSG_ERROR("trigger: trigger \"test_xxx\" not found");
     cmd ("/trigger copy test_4 test.5");
@@ -484,8 +487,8 @@ TEST(TriggerCommand, EnableDisableDel)
 
     /* Delete triggers. */
     cmd ("/trigger del");
-    WEE_CHECK_MSG_ERROR("Error with command \"/trigger del\" "
-                        "(help on command: /help trigger)");
+    WEE_CHECK_MSG_CMD_ERROR("Error with command \"/trigger del\" "
+                            "(help on command: /help trigger)");
     cmd ("/trigger del test_xxx test_*");
     WEE_CHECK_MSG_TRIGGER("Trigger \"test_1\" removed");
     WEE_CHECK_MSG_TRIGGER("Trigger \"test_2\" removed");
@@ -535,8 +538,8 @@ TEST(TriggerCommand, List)
     /* Detailed info on a trigger. */
     record_start ();
     cmd ("/trigger show");
-    WEE_CHECK_MSG_ERROR("Error with command \"/trigger show\" "
-                        "(help on command: /help trigger)");
+    WEE_CHECK_MSG_CMD_ERROR("Error with command \"/trigger show\" "
+                            "(help on command: /help trigger)");
     cmd ("/trigger show test_xxx");
     WEE_CHECK_MSG_ERROR("trigger: trigger \"test_xxx\" not found");
     cmd ("/trigger show test_1");
@@ -597,8 +600,8 @@ TEST(TriggerCommand, RestoreDefault)
 
     /* Restore a modified default trigger. */
     cmd ("/trigger restore");
-    WEE_CHECK_MSG_ERROR("Error with command \"/trigger restore\" "
-                        "(help on command: /help trigger)");
+    WEE_CHECK_MSG_CMD_ERROR("Error with command \"/trigger restore\" "
+                            "(help on command: /help trigger)");
     run_cmd_quiet ("/mute /trigger set beep command /print beep");
     run_cmd_quiet ("/mute /trigger del cmd_pass");
     POINTERS_EQUAL(NULL, trigger_search ("cmd_pass"));
