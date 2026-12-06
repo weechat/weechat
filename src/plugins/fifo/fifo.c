@@ -310,7 +310,8 @@ fifo_fd_cb (const void *pointer, void *data, int fd)
                 ptr_buf = NULL;
             }
 
-            if (ptr_buf)
+            /* execute line (empty lines are ignored) */
+            if (ptr_buf && ptr_buf[0])
                 fifo_exec (ptr_buf);
 
             ptr_buf = next_ptr_buf;

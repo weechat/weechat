@@ -19,6 +19,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - core: fix read of empty files and files with a size multiple of 1024 bytes in function file_get_content
 - api: fix pointer to a freed hook returned by function hook_connect when the connection can not be started (TLS init error, pipe or fork error)
 - buflist: ignore mouse click and gesture on a line without buffer in buflist bar
+- fifo: ignore empty lines received in pipe
 - fifo: fix commands lost when lines ending with `\n` and `\r\n` are received together
 - irc: fix crash in SASL authentication with mechanism "ecdsa-nist256p-challenge" when the private key is an Ed25519 key
 - irc: fix completion of `/topic` when the topic starts with the name of another channel
