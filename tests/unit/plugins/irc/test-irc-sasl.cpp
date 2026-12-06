@@ -9,12 +9,16 @@
 #include "CppUTest/TestHarness.h"
 
 #include "tests.h"
+#include "tests-record.h"
 
 extern "C"
 {
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <gnutls/gnutls.h>
+#include <gnutls/abstract.h>
 #include "src/core/core-crypto.h"
 #include "src/core/core-string.h"
 #include "src/plugins/plugin.h"
@@ -268,6 +272,124 @@ TEST(IrcSasl, MechanismScram)
 
 /*
  * Test functions:
+ *   irc_sasl_mechanism_scram (errors)
+ */
+
+TEST(IrcSasl, MechanismScramErrors)
+{
+    struct t_irc_server *server;
+    char *str, str_decoded[1024], *error, nonce_client[256], msg[1024];
+    char msg_base64[2048];
+    int i;
+    const char *msg_proto_error[] = {
+        ",",
+        "x=unknown",
+        "s=c2FsdA==,i=4096",
+        "r=%sserver,i=4096",
+        "r=%sserver,s=c2FsdA==",
+        "r=%sserver,s=c2FsdA==,i=abc",
+        "r=%sserver,s=c2FsdA==,i=-4096",
+        NULL,
+    };
+
+    server = irc_server_alloc ("my_ircd");
+
+    /* Characters "=" and "," are escaped in username. */
+    error = NULL;
+    str = irc_sasl_mechanism_scram (server, "sha256", "+",
+                                    "user=a,b", "secret", &error);
+    STRCMP_EQUAL(NULL, error);
+    CHECK(string_base64_decode (0, str, str_decoded) > 0);
+    CHECK(strncmp (str_decoded, "n,,n=user=3Da=2Cb,r=", 20) == 0);
+    free (str);
+
+    /* Start a new exchange. */
+    error = NULL;
+    str = irc_sasl_mechanism_scram (server, "sha256", "+",
+                                    "user1", "secret", &error);
+    STRCMP_EQUAL(NULL, error);
+    CHECK(string_base64_decode (0, str, str_decoded) > 0);
+    CHECK(strncmp (str_decoded, "n,,n=user1,r=", 13) == 0);
+    CHECK(strlen (str_decoded + 13) < sizeof (nonce_client));
+    snprintf (nonce_client, sizeof (nonce_client), "%.*s",
+              (int)sizeof (nonce_client) - 1, str_decoded + 13);
+    free (str);
+
+    /* Invalid base64 sent by the server. */
+    error = NULL;
+    POINTERS_EQUAL(NULL, irc_sasl_mechanism_scram (server, "sha256",
+                                                   "abc!", "user1",
+                                                   "secret", &error));
+    STRCMP_EQUAL("base64 decode error", error);
+    free (error);
+
+    /* No crash if sasl_error is NULL. */
+    POINTERS_EQUAL(NULL, irc_sasl_mechanism_scram (server, "sha256",
+                                                   "abc!", "user1",
+                                                   "secret", NULL));
+
+    /* Server-first message with missing or invalid attributes. */
+    for (i = 0; msg_proto_error[i]; i++)
+    {
+        snprintf (msg, sizeof (msg), msg_proto_error[i], nonce_client);
+        string_base64_encode (0, msg, strlen (msg), msg_base64);
+        error = NULL;
+        POINTERS_EQUAL(NULL, irc_sasl_mechanism_scram (server, "sha256",
+                                                       msg_base64, "user1",
+                                                       "secret", &error));
+        STRCMP_EQUAL_TEXT("protocol error", error, msg);
+        free (error);
+    }
+
+    /* Server-first message with an invalid salt. */
+    snprintf (msg, sizeof (msg), "r=%sserver,s=!!!!,i=4096", nonce_client);
+    string_base64_encode (0, msg, strlen (msg), msg_base64);
+    error = NULL;
+    POINTERS_EQUAL(NULL, irc_sasl_mechanism_scram (server, "sha256",
+                                                   msg_base64, "user1",
+                                                   "secret", &error));
+    STRCMP_EQUAL("base64 decode error", error);
+    free (error);
+    POINTERS_EQUAL(NULL, server->sasl_scram_salted_pwd);
+
+    /* Valid server-first message (hash algorithm SHA-512). */
+    snprintf (msg, sizeof (msg), "r=%sserver,s=c2FsdA==,i=4096",
+              nonce_client);
+    string_base64_encode (0, msg, strlen (msg), msg_base64);
+    error = NULL;
+    str = irc_sasl_mechanism_scram (server, "sha512", msg_base64,
+                                    "user1", "secret", &error);
+    STRCMP_EQUAL(NULL, error);
+    CHECK(str);
+    free (str);
+    LONGS_EQUAL(512 / 8, server->sasl_scram_salted_pwd_size);
+
+    /* Server-final message with an invalid base64 signature. */
+    snprintf (msg, sizeof (msg), "v=!!!!");
+    string_base64_encode (0, msg, strlen (msg), msg_base64);
+    error = NULL;
+    POINTERS_EQUAL(NULL, irc_sasl_mechanism_scram (server, "sha512",
+                                                   msg_base64, "user1",
+                                                   "secret", &error));
+    STRCMP_EQUAL("base64 decode error", error);
+    free (error);
+
+    /* Server-final message with a signature of wrong size. */
+    snprintf (msg, sizeof (msg), "v=YWJjZA==");
+    string_base64_encode (0, msg, strlen (msg), msg_base64);
+    error = NULL;
+    POINTERS_EQUAL(NULL, irc_sasl_mechanism_scram (server, "sha512",
+                                                   msg_base64, "user1",
+                                                   "secret", &error));
+    STRCMP_EQUAL("cryptography error", error);
+    free (error);
+    LONGS_EQUAL(IRC_SASL_SCRAM_STATUS_PENDING, server->sasl_scram_status);
+
+    irc_server_free (server);
+}
+
+/*
+ * Test functions:
  *   irc_sasl_get_key_content
  */
 
@@ -385,6 +507,111 @@ TEST(IrcSasl, MechanismEcdsaNist256pChallenge)
     STRCMP_EQUAL("unable to read private key in file \"/does/not/exist.pem\"",
                  error);
     free (error);
+
+    irc_server_free (server);
+}
+
+/*
+ * Test functions:
+ *   irc_sasl_mechanism_ecdsa_nist256p_challenge (signature)
+ */
+
+TEST(IrcSasl, MechanismEcdsaNist256pChallengeSign)
+{
+    /* Private key generated for this test only. */
+    const char *key_ec = "-----BEGIN EC PRIVATE KEY-----\n"
+        "MHcCAQEEIC3cUM/nPetBwvUFoED/xpgRbhq8478V0YiIWvcmWE8BoAoGCCqGSM49\n"
+        "AwEHoUQDQgAEOE+7hBFx3xQ6MyJGSPgE+5hB9LPs9Wp6b2o8fcbZIBUTudWkFcPa\n"
+        "JuFZkfd/ZzWJu/aC/f04OWDMeQC8y5h+QA==\n"
+        "-----END EC PRIVATE KEY-----\n";
+    const char *key_invalid = "-----BEGIN EC PRIVATE KEY-----\n"
+        "not a real key\n"
+        "-----END EC PRIVATE KEY-----\n";
+    const char *sasl_key = "${weechat_config_dir}/test_sasl_ecdsa.pem";
+    const char *challenge = "0123456789abcdef0123456789abcdef";
+    struct t_irc_server *server;
+    char *path, *str, *error, challenge_base64[256], signature[1024];
+    int signature_size;
+    FILE *file;
+    gnutls_x509_privkey_t x509_privkey;
+    gnutls_privkey_t privkey;
+    gnutls_pubkey_t pubkey;
+    gnutls_datum_t datum_key, datum_hash, datum_sig;
+
+    server = irc_server_alloc ("test_ecdsa");
+
+    path = string_eval_path_home (sasl_key, NULL, NULL, NULL);
+    CHECK(path);
+
+    string_base64_encode (0, challenge, strlen (challenge), challenge_base64);
+
+    /* Invalid private key. */
+    file = fopen (path, "w");
+    CHECK(file);
+    fwrite (key_invalid, 1, strlen (key_invalid), file);
+    fclose (file);
+    error = NULL;
+    POINTERS_EQUAL(NULL,
+                   irc_sasl_mechanism_ecdsa_nist256p_challenge (
+                       server, challenge_base64, "alice", sasl_key, &error));
+    CHECK(error);
+    CHECK(strncmp (error, "invalid private key file: error ", 32) == 0);
+    free (error);
+
+    /* No crash if sasl_error is NULL. */
+    POINTERS_EQUAL(NULL,
+                   irc_sasl_mechanism_ecdsa_nist256p_challenge (
+                       server, challenge_base64, "alice", sasl_key, NULL));
+
+    /* Valid private key: the challenge is signed. */
+    file = fopen (path, "w");
+    CHECK(file);
+    fwrite (key_ec, 1, strlen (key_ec), file);
+    fclose (file);
+    error = NULL;
+    record_start ();
+    str = irc_sasl_mechanism_ecdsa_nist256p_challenge (
+        server, challenge_base64, "alice", sasl_key, &error);
+    record_stop ();
+    STRCMP_EQUAL(NULL, error);
+    CHECK(str);
+    RECORD_CHECK_MSG("core.weechat", "--",
+                     "irc: signing the challenge with ECC public key: "
+                     "AjhPu4QRcd8UOjMiRkj4BPuYQfSz7PVqem9qPH3G2SAV",
+                     NULL);
+
+    /* Verify the signature with the public key. */
+    signature_size = string_base64_decode (0, str, signature);
+    CHECK(signature_size > 0);
+    free (str);
+    gnutls_x509_privkey_init (&x509_privkey);
+    gnutls_privkey_init (&privkey);
+    gnutls_pubkey_init (&pubkey);
+    datum_key.data = (unsigned char *)key_ec;
+    datum_key.size = strlen (key_ec);
+    LONGS_EQUAL(GNUTLS_E_SUCCESS,
+                gnutls_x509_privkey_import (x509_privkey, &datum_key,
+                                            GNUTLS_X509_FMT_PEM));
+    LONGS_EQUAL(GNUTLS_E_SUCCESS,
+                gnutls_privkey_import_x509 (privkey, x509_privkey, 0));
+    LONGS_EQUAL(GNUTLS_E_SUCCESS,
+                gnutls_pubkey_import_privkey (pubkey, privkey, 0, 0));
+    datum_hash.data = (unsigned char *)challenge;
+    datum_hash.size = strlen (challenge);
+    datum_sig.data = (unsigned char *)signature;
+    datum_sig.size = signature_size;
+    CHECK(gnutls_pubkey_verify_hash2 (pubkey, GNUTLS_SIGN_ECDSA_SHA256, 0,
+                                      &datum_hash, &datum_sig) >= 0);
+    /* Signature of another challenge is refused. */
+    datum_hash.data = (unsigned char *)"0123456789abcdef0123456789abcdeX";
+    CHECK(gnutls_pubkey_verify_hash2 (pubkey, GNUTLS_SIGN_ECDSA_SHA256, 0,
+                                      &datum_hash, &datum_sig) < 0);
+    gnutls_pubkey_deinit (pubkey);
+    gnutls_privkey_deinit (privkey);
+    gnutls_x509_privkey_deinit (x509_privkey);
+
+    unlink (path);
+    free (path);
 
     irc_server_free (server);
 }
