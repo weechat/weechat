@@ -1117,7 +1117,7 @@ Other items available (not used in bars by default):
 // TRANSLATION MISSING
 | tls_cipher                   | `AES-256-GCM`            | TLS cipher in use for current IRC server.
 // TRANSLATION MISSING
-| tls_group                    | `X25519-MLKEM768`        | TLS key exchange group in use for current IRC server (color shows whether it is post-quantum).
+| tls_group                    | `X25519-MLKEM768`        | TLS key exchange group in use for current IRC server (color shows the security: post-quantum, classical or without forward secrecy).
 | tls_version                  | `TLS1.3`                 | TLS version in use for current IRC server.
 | window_number                | `2`                      | Current window number.
 |===

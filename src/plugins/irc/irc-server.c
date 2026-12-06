@@ -1389,6 +1389,25 @@ irc_server_tls_group_is_pq (const char *group_name)
 }
 
 /*
+ * Check if a key exchange group is used in a TLS session: there is no group
+ * when the key exchange is done without (EC)DHE in TLS 1.2 (for example with
+ * RSA or PSK), and then the session has no forward secrecy.
+ *
+ * Return:
+ *   1: a key exchange group is used
+ *   0: no key exchange group (or session is NULL)
+ */
+
+int
+irc_server_tls_has_group (gnutls_session_t session)
+{
+    if (!session)
+        return 0;
+
+    return (gnutls_group_get (session) != GNUTLS_GROUP_INVALID) ? 1 : 0;
+}
+
+/*
  * Get name of key exchange group used in a TLS session (for example
  * "X25519-MLKEM768"); if there is no group (key exchange without
  * (EC)DHE in TLS 1.2), return the name of key exchange algorithm.

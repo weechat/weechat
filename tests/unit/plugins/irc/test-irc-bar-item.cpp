@@ -230,6 +230,22 @@ TEST(IrcBarItem, TlsGroupCipher)
                                           server->buffer, NULL));
     test_irc_server_tls_disconnect (server, tls);
 
+    /* Server connected with TLS 1.2, no group (no forward secrecy). */
+    tls = test_irc_server_tls_connect (
+        server,
+        "NORMAL:-VERS-ALL:+VERS-TLS1.2:-KX-ALL:+PSK:"
+        "-CIPHER-ALL:+AES-256-GCM");
+    CHECK(tls);
+    snprintf (expected, sizeof (expected), "%sPSK",
+              gui_color_get_custom ("red"));
+    WEE_TEST_STR(expected,
+                 irc_bar_item_tls_group (NULL, NULL, NULL, NULL,
+                                         server->buffer, NULL));
+    WEE_TEST_STR("AES-256-GCM",
+                 irc_bar_item_tls_cipher (NULL, NULL, NULL, NULL,
+                                          server->buffer, NULL));
+    test_irc_server_tls_disconnect (server, tls);
+
     run_cmd_quiet ("/mute /disconnect test_tls_item");
     run_cmd_quiet ("/mute /server del test_tls_item");
 }

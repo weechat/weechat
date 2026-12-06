@@ -379,6 +379,7 @@ extern void irc_server_set_clienttagdeny (struct t_irc_server *server,
                                           const char *clienttagdeny);
 extern void irc_server_set_lag (struct t_irc_server *server);
 extern int irc_server_tls_group_is_pq (const char *group_name);
+extern int irc_server_tls_has_group (gnutls_session_t session);
 extern const char *irc_server_tls_group_name (gnutls_session_t session);
 extern const char *irc_server_tls_cipher_name (gnutls_session_t session);
 extern void irc_server_set_tls_version (struct t_irc_server *server);

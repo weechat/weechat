@@ -521,7 +521,12 @@ irc_bar_item_tls_version (const void *pointer, void *data,
 
 /*
  * Return content of bar item "tls_group": bar item with TLS key exchange
- * group (for example "X25519-MLKEM768").
+ * group (for example "X25519-MLKEM768"), or key exchange algorithm if there
+ * is no group (for example "RSA").
+ *
+ * The color is "modern" for a post-quantum group, "acceptable" for a group
+ * which is not post-quantum and "insecure" if there is no group (no forward
+ * secrecy).
  */
 
 char *
@@ -532,7 +537,7 @@ irc_bar_item_tls_group (const void *pointer, void *data,
 {
     char buf[128];
     struct t_irc_server *server;
-    const char *group;
+    const char *group, *color;
 
     /* Make C compiler happy. */
     (void) pointer;
@@ -555,10 +560,14 @@ irc_bar_item_tls_group (const void *pointer, void *data,
     if (!group)
         return NULL;
 
-    snprintf (buf, sizeof (buf), "%s%s",
-              (irc_server_tls_group_is_pq (group)) ?
-              IRC_COLOR_ITEM_TLS_MODERN : IRC_COLOR_ITEM_TLS_ACCEPTABLE,
-              group);
+    if (!irc_server_tls_has_group (server->gnutls_sess))
+        color = IRC_COLOR_ITEM_TLS_INSECURE;
+    else if (irc_server_tls_group_is_pq (group))
+        color = IRC_COLOR_ITEM_TLS_MODERN;
+    else
+        color = IRC_COLOR_ITEM_TLS_ACCEPTABLE;
+
+    snprintf (buf, sizeof (buf), "%s%s", color, group);
     return strdup (buf);
 }
 

@@ -4002,7 +4002,9 @@ irc_config_init (void)
             irc_config_file, irc_config_section_color,
             "item_tls_insecure", "color",
             N_("color for insecure TLS security in bar items: insecure TLS "
-               "version or connection without TLS in \"tls_version\""),
+               "version or connection without TLS in \"tls_version\", key "
+               "exchange without forward secrecy (no key exchange group) in "
+               "\"tls_group\""),
             NULL, -1, 0, "red", NULL, 0,
             NULL, NULL, NULL,
             &irc_config_change_color_item_tls, NULL, NULL,

@@ -1933,6 +1933,7 @@ TEST(IrcServer, TlsGroupIsPq)
 
 /*
  * Test functions:
+ *   irc_server_tls_has_group
  *   irc_server_tls_group_name
  *   irc_server_tls_cipher_name
  */
@@ -1941,6 +1942,7 @@ TEST(IrcServer, TlsGroupCipherName)
 {
     struct t_test_irc_tls *tls;
 
+    LONGS_EQUAL(0, irc_server_tls_has_group (NULL));
     POINTERS_EQUAL(NULL, irc_server_tls_group_name (NULL));
     POINTERS_EQUAL(NULL, irc_server_tls_cipher_name (NULL));
 
@@ -1949,6 +1951,7 @@ TEST(IrcServer, TlsGroupCipherName)
         "NORMAL:-VERS-ALL:+VERS-TLS1.3:-KX-ALL:+ECDHE-PSK:"
         "-CIPHER-ALL:+AES-128-GCM:-GROUP-ALL:+GROUP-SECP256R1");
     CHECK(tls);
+    LONGS_EQUAL(1, irc_server_tls_has_group (tls->client.session));
     STRCMP_EQUAL("SECP256R1", irc_server_tls_group_name (tls->client.session));
     STRCMP_EQUAL("SECP256R1", irc_server_tls_group_name (tls->server.session));
     STRCMP_EQUAL("AES-128-GCM",
@@ -1961,6 +1964,7 @@ TEST(IrcServer, TlsGroupCipherName)
         "-CIPHER-ALL:+AES-256-CBC:-MAC-ALL:+SHA384:"
         "-GROUP-ALL:+GROUP-SECP384R1");
     CHECK(tls);
+    LONGS_EQUAL(1, irc_server_tls_has_group (tls->client.session));
     STRCMP_EQUAL("SECP384R1", irc_server_tls_group_name (tls->client.session));
     STRCMP_EQUAL("AES-256-CBC",
                  irc_server_tls_cipher_name (tls->client.session));
@@ -1971,6 +1975,7 @@ TEST(IrcServer, TlsGroupCipherName)
         "NORMAL:-VERS-ALL:+VERS-TLS1.2:-KX-ALL:+PSK:"
         "-CIPHER-ALL:+AES-256-GCM");
     CHECK(tls);
+    LONGS_EQUAL(0, irc_server_tls_has_group (tls->client.session));
     STRCMP_EQUAL("PSK", irc_server_tls_group_name (tls->client.session));
     STRCMP_EQUAL("AES-256-GCM",
                  irc_server_tls_cipher_name (tls->client.session));
