@@ -233,6 +233,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - guile: fix crash when a script loads another script during its initialization
 - guile, php, python: display error in core buffer instead of returning it in info "xxx_eval" ([#1362](https://github.com/weechat/weechat/issues/1362))
 - guile: fix return value of functions mkdir_home, mkdir and mkdir_parents when the directory cannot be created
+- irc: fix crash when signal "irc_input_send" is sent with NULL data
 - irc: fix server name with one char ignored in signal "irc_input_send"
 - irc: fix text starting with `//` sent without unescaping by signal "irc_input_send"
 - irc: fix crash in SASL authentication with mechanism "ecdsa-nist256p-challenge" when the private key is an Ed25519 key

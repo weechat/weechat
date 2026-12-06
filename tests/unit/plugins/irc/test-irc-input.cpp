@@ -450,6 +450,7 @@ TEST(IrcInputWithServer, SendCb)
     struct t_hook *hook_irc_out_x;
 
     /* Invalid data: nothing sent. */
+    input_send (NULL);
     input_send ("");
     input_send ("abc");
     input_send (IRC_FAKE_SERVER);

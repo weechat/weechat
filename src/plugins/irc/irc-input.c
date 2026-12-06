@@ -483,6 +483,8 @@ irc_input_send_cb (const void *pointer, void *data,
     (void) type_data;
 
     ptr_string = (const char *)signal_data;
+    if (!ptr_string)
+        return WEECHAT_RC_OK;
 
     server = NULL;
     channel = NULL;
