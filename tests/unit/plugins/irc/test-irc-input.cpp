@@ -116,6 +116,7 @@ TEST(IrcInputWithServer, SendCb)
     struct t_hook *hook_irc_out_x;
 
     /* invalid data: nothing sent */
+    input_send (NULL);
     input_send ("");
     input_send (IRC_FAKE_SERVER ";#test;;");
     input_send ("xxx;#test;;;msg unknown server");
