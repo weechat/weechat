@@ -542,6 +542,19 @@ TEST(IrcCompletionWithServer, ChannelTopic)
     WEE_CHECK_COMPLETION("#test #TEST is a test channel", channel_topic,
                          "irc_channel_topic", ptr_channel->buffer);
 
+    /* Topic starting with another channel name: channel name added before. */
+    irc_channel_set_topic (ptr_channel, "#other is another channel");
+    WEE_CHECK_COMPLETION("#test #other is another channel", channel_topic,
+                         "irc_channel_topic", ptr_channel->buffer);
+    irc_channel_set_topic (ptr_channel, "&local channel");
+    WEE_CHECK_COMPLETION("#test &local channel", channel_topic,
+                         "irc_channel_topic", ptr_channel->buffer);
+
+    /* Topic starting with a char that is not a channel type. */
+    irc_channel_set_topic (ptr_channel, "!test topic");
+    WEE_CHECK_COMPLETION("!test topic", channel_topic,
+                         "irc_channel_topic", ptr_channel->buffer);
+
     irc_channel_set_topic (ptr_channel, NULL);
 }
 

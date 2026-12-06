@@ -223,6 +223,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - guile: fix crash when a script loads another script during its initialization
 - guile, php, python: display error in core buffer instead of returning it in info "xxx_eval" ([#1362](https://github.com/weechat/weechat/issues/1362))
 - guile: fix return value of functions mkdir_home, mkdir and mkdir_parents when the directory cannot be created
+- irc: fix completion of `/topic` when the topic starts with the name of another channel
 - irc: fix memory leak of the client TLS certificate and its private key on each connection (option tls_cert)
 - irc: fix memory leak when the client TLS certificate is invalid (option tls_cert)
 - irc: fix memory leak when sending a DCC file or starting a DCC chat
