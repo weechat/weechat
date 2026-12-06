@@ -26,6 +26,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - irc: fix memory leak when sending a DCC file or starting a DCC chat
 - logger: fix exit of the child process compressing a rotated log file
 - trigger: fix post action of default trigger "server_pass" written as "(null)" in a new file trigger.conf
+- typing: fix typing status not sent when only option typing.look.enabled_self is enabled
 
 ### Security
 

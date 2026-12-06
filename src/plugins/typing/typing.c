@@ -504,9 +504,6 @@ typing_setup_hooks (void)
             typing_modifier_input_text_for_buffer = weechat_hook_modifier (
                 "input_text_for_buffer",
                 &typing_input_text_for_buffer_modifier_cb, NULL, NULL);
-            typing_timer = weechat_hook_timer (
-                1000, 0, 0,
-                &typing_timer_cb, NULL, NULL);
         }
     }
     else
@@ -524,8 +521,6 @@ typing_setup_hooks (void)
             typing_signal_input_text_changed = NULL;
             weechat_unhook (typing_modifier_input_text_for_buffer);
             typing_modifier_input_text_for_buffer = NULL;
-            weechat_unhook (typing_timer);
-            typing_timer = NULL;
             if (typing_status_self)
             {
                 weechat_hashtable_free (typing_status_self);
@@ -550,12 +545,6 @@ typing_setup_hooks (void)
                 "typing_reset_buffer",
                 &typing_typing_reset_buffer_signal_cb, NULL, NULL);
         }
-        if (!typing_timer)
-        {
-            typing_timer = weechat_hook_timer (
-                1000, 0, 0,
-                &typing_timer_cb, NULL, NULL);
-        }
     }
     else
     {
@@ -576,6 +565,21 @@ typing_setup_hooks (void)
                 typing_status_nicks = NULL;
             }
         }
+    }
+
+    /* timer is used by both self typing and nicks typing */
+    if (weechat_config_boolean (typing_config_look_enabled_self)
+        || weechat_config_boolean (typing_config_look_enabled_nicks))
+    {
+        if (!typing_timer)
+        {
+            typing_timer = weechat_hook_timer (
+                1000, 0, 0,
+                &typing_timer_cb, NULL, NULL);
+        }
+    }
+    else if (typing_timer)
+    {
         weechat_unhook (typing_timer);
         typing_timer = NULL;
     }

@@ -28,6 +28,10 @@
 extern "C"
 {
 #include "src/plugins/typing/typing.h"
+
+extern struct t_hook *typing_signal_buffer_closing;
+extern struct t_hook *typing_timer;
+extern struct t_hook *typing_signal_typing_set_nick;
 }
 
 TEST_GROUP(Typing)
@@ -141,5 +145,32 @@ TEST(Typing, TypingResetBufferSignalCb)
 
 TEST(Typing, SetupHooks)
 {
-    /* TODO: write tests */
+    /* default: typing disabled */
+    POINTERS_EQUAL(NULL, typing_signal_buffer_closing);
+    POINTERS_EQUAL(NULL, typing_signal_typing_set_nick);
+    POINTERS_EQUAL(NULL, typing_timer);
+
+    /* self typing only */
+    run_cmd_quiet ("/mute /set typing.look.enabled_self on");
+    CHECK(typing_signal_buffer_closing);
+    POINTERS_EQUAL(NULL, typing_signal_typing_set_nick);
+    CHECK(typing_timer);
+
+    /* self and nicks typing */
+    run_cmd_quiet ("/mute /set typing.look.enabled_nicks on");
+    CHECK(typing_signal_buffer_closing);
+    CHECK(typing_signal_typing_set_nick);
+    CHECK(typing_timer);
+
+    /* nicks typing only */
+    run_cmd_quiet ("/mute /set typing.look.enabled_self off");
+    POINTERS_EQUAL(NULL, typing_signal_buffer_closing);
+    CHECK(typing_signal_typing_set_nick);
+    CHECK(typing_timer);
+
+    /* typing disabled */
+    run_cmd_quiet ("/mute /set typing.look.enabled_nicks off");
+    POINTERS_EQUAL(NULL, typing_signal_buffer_closing);
+    POINTERS_EQUAL(NULL, typing_signal_typing_set_nick);
+    POINTERS_EQUAL(NULL, typing_timer);
 }
