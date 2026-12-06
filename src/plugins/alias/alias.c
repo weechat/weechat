@@ -574,7 +574,7 @@ alias_remove_from_list (struct t_alias *alias)
  *
  * Return:
  *   1: OK
- *   0: error
+ *   0: error (invalid new name or alias already existing with new name)
  */
 
 int
@@ -582,7 +582,7 @@ alias_rename (struct t_alias *alias, const char *new_name)
 {
     struct t_config_option *ptr_option;
 
-    if (!alias || !new_name || !new_name[0] || alias_search (new_name))
+    if (!alias || !alias_name_valid (new_name) || alias_search (new_name))
         return 0;
 
     /* Rename options. */

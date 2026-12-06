@@ -316,7 +316,35 @@ TEST(Alias, RemoveFromList)
 
 TEST(Alias, Rename)
 {
-    /* TODO: write tests */
+    struct t_alias *alias1, *alias2;
+
+    alias1 = alias_new ("test_alias1", "/print one", NULL);
+    alias2 = alias_new ("test_alias2", "/print two", NULL);
+    CHECK(alias1);
+    CHECK(alias2);
+
+    LONGS_EQUAL(0, alias_rename (NULL, NULL));
+    LONGS_EQUAL(0, alias_rename (NULL, "test_alias3"));
+    LONGS_EQUAL(0, alias_rename (alias1, NULL));
+    LONGS_EQUAL(0, alias_rename (alias1, ""));
+
+    /* Invalid name. */
+    LONGS_EQUAL(0, alias_rename (alias1, "test alias3"));
+    LONGS_EQUAL(0, alias_rename (alias1, "test/alias3"));
+    LONGS_EQUAL(0, alias_rename (alias1, "/test_alias3"));
+
+    /* Name already used. */
+    LONGS_EQUAL(0, alias_rename (alias1, "test_alias2"));
+
+    STRCMP_EQUAL("test_alias1", alias1->name);
+
+    LONGS_EQUAL(1, alias_rename (alias1, "test_alias3"));
+    STRCMP_EQUAL("test_alias3", alias1->name);
+    POINTERS_EQUAL(NULL, alias_search ("test_alias1"));
+    POINTERS_EQUAL(alias1, alias_search ("test_alias3"));
+
+    alias_free (alias1);
+    alias_free (alias2);
 }
 
 /*

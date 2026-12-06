@@ -330,6 +330,15 @@ TEST(AliasCommand, Rename)
     run_cmd ("/alias rename xxx test_3");
     WEE_CHECK_MSG_ERROR("Alias \"xxx\" not found");
 
+    /* Invalid new name. */
+    run_cmd ("/alias rename test_1 test/3");
+    WEE_CHECK_MSG_ERROR("alias: invalid alias name: \"test/3\"");
+    run_cmd ("/alias rename test_1 //test_3");
+    WEE_CHECK_MSG_ERROR("alias: invalid alias name: \"/test_3\"");
+    CHECK(alias_search ("test_1"));
+    POINTERS_EQUAL(NULL, option_cmd ("test/3"));
+    POINTERS_EQUAL(NULL, option_cmd ("/test_3"));
+
     /* New name already exists. */
     run_cmd ("/alias rename test_1 test_2");
     WEE_CHECK_MSG_ERROR("Alias \"test_2\" already exists");

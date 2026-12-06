@@ -292,6 +292,14 @@ alias_command_cb (const void *pointer, void *data,
                             ptr_alias_name);
             return WEECHAT_RC_ERROR;
         }
+        else if (!alias_name_valid (ptr_alias_name2))
+        {
+            weechat_printf (NULL,
+                            _("%s%s: invalid alias name: \"%s\""),
+                            weechat_prefix ("error"), ALIAS_PLUGIN_NAME,
+                            ptr_alias_name2);
+            return WEECHAT_RC_ERROR;
+        }
         else
         {
             /* Check if target name already exists. */
