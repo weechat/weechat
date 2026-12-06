@@ -210,6 +210,13 @@ TEST(CoreSecureConfig, GetPassphraseFromCommand)
     str = secure_config_get_passphrase_from_command (
         "i=0; while [ $i -lt 3000 ]; do i=$((i+1)); done; echo abc");
     setitimer (ITIMER_REAL, &old_timer, NULL);
+    /*
+     * Discard any signal SIGALRM still pending, possibly on another thread
+     * (macOS), before restoring the old action (default action terminates
+     * the process).
+     */
+    action.sa_handler = SIG_IGN;
+    sigaction (SIGALRM, &action, NULL);
     sigaction (SIGALRM, &old_action, NULL);
     CHECK(test_secure_config_sigalrm_count > 0);
     STRCMP_EQUAL("abc", str);
