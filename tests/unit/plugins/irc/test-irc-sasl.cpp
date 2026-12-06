@@ -524,6 +524,9 @@ TEST(IrcSasl, MechanismEcdsaNist256pChallengeSign)
         "AwEHoUQDQgAEOE+7hBFx3xQ6MyJGSPgE+5hB9LPs9Wp6b2o8fcbZIBUTudWkFcPa\n"
         "JuFZkfd/ZzWJu/aC/f04OWDMeQC8y5h+QA==\n"
         "-----END EC PRIVATE KEY-----\n";
+    const char *key_ed25519 = "-----BEGIN PRIVATE KEY-----\n"
+        "MC4CAQAwBQYDK2VwBCIEILv9ZuacHiqeQO3oawhNAZ2e2GPHAH91DpGC4kdcQ3cJ\n"
+        "-----END PRIVATE KEY-----\n";
     const char *key_invalid = "-----BEGIN EC PRIVATE KEY-----\n"
         "not a real key\n"
         "-----END EC PRIVATE KEY-----\n";
@@ -562,6 +565,22 @@ TEST(IrcSasl, MechanismEcdsaNist256pChallengeSign)
     POINTERS_EQUAL(NULL,
                    irc_sasl_mechanism_ecdsa_nist256p_challenge (
                        server, challenge_base64, "alice", sasl_key, NULL));
+
+    /* Ed25519 key: not a NIST P-256 key, the challenge is not signed. */
+    file = fopen (path, "w");
+    CHECK(file);
+    fwrite (key_ed25519, 1, strlen (key_ed25519), file);
+    fclose (file);
+    error = NULL;
+    record_start ();
+    POINTERS_EQUAL(NULL,
+                   irc_sasl_mechanism_ecdsa_nist256p_challenge (
+                       server, challenge_base64, "alice", sasl_key, &error));
+    record_stop ();
+    CHECK(error);
+    CHECK(strncmp (error, "unable to sign the hashed data: error ", 38) == 0);
+    free (error);
+    RECORD_CHECK_NO_MSG();
 
     /* Valid private key: the challenge is signed. */
     file = fopen (path, "w");
