@@ -678,6 +678,8 @@ WeeChat „језгро” се налази у следећим директо�
 |                test-relay-irc.cpp               | Тестови: Релеј „irc” протокол.
 |             weechat/                            | Корен unit тестова за Релеј „weechat” протокол.
 |                test-relay-weechat-msg.cpp       | Тестови: Релеј „weechat” протокол: поруке.
+// TRANSLATION MISSING
+|                test-relay-weechat-nicklist.cpp  | Tests: Relay "weechat" protocol: nicklist.
 |                test-relay-weechat-protocol.cpp  | Тестови: Релеј „weechat” протокол: протокол.
 |          script/                                | Корен unit тестова за script додатак.
 |             test-script-repo.cpp                | Тестови: script репозиторијум.
