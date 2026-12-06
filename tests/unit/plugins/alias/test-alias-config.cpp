@@ -108,6 +108,18 @@ TEST(AliasConfig, Cmd)
     STRCMP_EQUAL("/print three", ptr_alias->command);
     STRCMP_EQUAL("%(nicks)", ptr_alias->completion);
 
+    /* Change option to an empty value: alias is removed. */
+    run_cmd_quiet ("/set alias.cmd.test_1 \"\"");
+    CHECK(option_cmd ("test_1"));
+    POINTERS_EQUAL(NULL, alias_search ("test_1"));
+
+    /* Change option: alias is created again. */
+    run_cmd_quiet ("/set alias.cmd.test_1 \"/print four\"");
+    ptr_alias = alias_search ("test_1");
+    CHECK(ptr_alias);
+    STRCMP_EQUAL("/print four", ptr_alias->command);
+    STRCMP_EQUAL("%(nicks)", ptr_alias->completion);
+
     /* Delete option: alias and completion are deleted. */
     run_cmd_quiet ("/unset alias.cmd.test_1");
     POINTERS_EQUAL(NULL, option_cmd ("test_1"));

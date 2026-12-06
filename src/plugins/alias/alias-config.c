@@ -58,6 +58,8 @@ char *alias_default[][3] =
 
 /*
  * Callback for changes on options in section "cmd" (command).
+ *
+ * The alias is removed if the new value is empty.
  */
 
 void
@@ -65,17 +67,27 @@ alias_config_cmd_change_cb (const void *pointer, void *data,
                             struct t_config_option *option)
 {
     struct t_config_option *ptr_option_completion;
+    const char *ptr_name, *ptr_value;
 
     /* Make C compiler happy. */
     (void) pointer;
     (void) data;
 
+    ptr_name = weechat_config_option_get_pointer (option, "name");
+    ptr_value = weechat_config_option_get_pointer (option, "value");
+
+    if (!ptr_value || !ptr_value[0])
+    {
+        alias_free (alias_search (ptr_name));
+        return;
+    }
+
     ptr_option_completion = weechat_config_search_option (alias_config_file,
                                                           alias_config_section_completion,
-                                                          weechat_config_option_get_pointer (option, "name"));
+                                                          ptr_name);
 
-    alias_new (weechat_config_option_get_pointer (option, "name"),
-               weechat_config_option_get_pointer (option, "value"),
+    alias_new (ptr_name,
+               ptr_value,
                (ptr_option_completion) ?
                weechat_config_option_get_pointer (ptr_option_completion, "value") : NULL);
 }

@@ -213,6 +213,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - api: fix error code not set in function hook_url (and exit code of hook_process with "url:") when the URL transfer fails
 - api: fix crash in function config_write_line when the file is not opened
 - api: fix crash in function upgrade_write_object when the upgrade file is invalid
+- alias: remove alias when its option is set to an empty value
 - alias: display an error for an invalid new name in command `/alias rename`
 - alias: remove options of aliases deleted with a mask in command `/alias del`
 - **breaking:** alias: allow escaping buffer local variables with `\$`, do not replace buffer local variables in the arguments given to the alias ([#896](https://github.com/weechat/weechat/issues/896))
