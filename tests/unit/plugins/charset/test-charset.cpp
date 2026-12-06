@@ -429,6 +429,13 @@ TEST(Charset, Set)
     WEE_CHECK_MSG("charset: encode, \"test.set\": removed");
     WEE_CHECK_OPTION(charset_config_section_encode, "test.set", NULL);
 
+    /* Remove a charset not set: nothing done. */
+    record_stop ();
+    record_start ();
+    charset_set (charset_config_section_encode, "encode", "test.set", NULL);
+    charset_set (charset_config_section_encode, "encode", "test.set", "");
+    RECORD_CHECK_NO_MSG();
+
     /* Error: no message displayed. */
     record_stop ();
     record_start ();
@@ -522,6 +529,18 @@ TEST(Charset, Command)
     WEE_CHECK_MSG("charset: encode, \"core.weechat\": removed");
     WEE_CHECK_OPTION(charset_config_section_decode, "core.weechat", NULL);
     WEE_CHECK_OPTION(charset_config_section_encode, "core.weechat", NULL);
+
+    /* Reset charsets: only the charsets set are removed. */
+    record_stop ();
+    record_start ();
+    run_cmd ("/charset reset");
+    RECORD_CHECK_NO_MSG();
+    run_cmd ("/charset encode cp1252");
+    record_stop ();
+    record_start ();
+    run_cmd ("/charset reset");
+    WEE_CHECK_MSG("charset: encode, \"core.weechat\": removed");
+    LONGS_EQUAL(1, record_count_messages ());
 
     /* Local variable "charset_modifier" in buffer. */
     record_stop ();

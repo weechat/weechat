@@ -426,12 +426,21 @@ charset_encode_cb (const void *pointer, void *data,
 
 /*
  * Set a charset.
+ *
+ * If value is NULL or empty, the charset is removed (nothing is done and no
+ * message is displayed if the charset is not set).
  */
 
 void
 charset_set (struct t_config_section *section, const char *type,
              const char *name, const char *value)
 {
+    if ((!value || !value[0])
+        && !weechat_config_search_option (charset_config_file, section, name))
+    {
+        return;
+    }
+
     if (charset_config_create_option (NULL, NULL,
                                       charset_config_file,
                                       section,
