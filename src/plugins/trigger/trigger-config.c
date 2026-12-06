@@ -277,23 +277,26 @@ trigger_config_change_trigger_regex (const void *pointer, void *data,
         case 0: /* OK */
             break;
         case -1: /* Format error */
-            weechat_printf (NULL,
-                            _("%s%s: invalid format for option \"regex\", "
-                              "see /help trigger.trigger.%s.regex"),
-                            weechat_prefix ("error"), TRIGGER_PLUGIN_NAME,
-                            ptr_trigger->name);
+            weechat_printf_date_tags (
+                NULL, 0, "no_trigger",
+                _("%s%s: invalid format for option \"regex\", "
+                  "see /help trigger.trigger.%s.regex"),
+                weechat_prefix ("error"), TRIGGER_PLUGIN_NAME,
+                ptr_trigger->name);
             break;
         case -2: /* Regex compilation error */
-            weechat_printf (NULL,
-                            _("%s%s: invalid regular expression in option "
-                              "\"regex\", see /help trigger.trigger.%s.regex"),
-                            weechat_prefix ("error"), TRIGGER_PLUGIN_NAME,
-                            ptr_trigger->name);
+            weechat_printf_date_tags (
+                NULL, 0, "no_trigger",
+                _("%s%s: invalid regular expression in option "
+                  "\"regex\", see /help trigger.trigger.%s.regex"),
+                weechat_prefix ("error"), TRIGGER_PLUGIN_NAME,
+                ptr_trigger->name);
             break;
         case -3: /* Memory error */
-            weechat_printf (NULL,
-                            _("%s%s: not enough memory"),
-                            weechat_prefix ("error"), TRIGGER_PLUGIN_NAME);
+            weechat_printf_date_tags (
+                NULL, 0, "no_trigger",
+                _("%s%s: not enough memory"),
+                weechat_prefix ("error"), TRIGGER_PLUGIN_NAME);
             break;
     }
 }
@@ -584,12 +587,13 @@ trigger_config_trigger_read_cb (const void *pointer, void *data,
         }
         else
         {
-            weechat_printf (NULL,
-                            _("%sWarning: unknown option for section \"%s\": "
-                              "%s (value: \"%s\")"),
-                            weechat_prefix ("error"),
-                            TRIGGER_CONFIG_SECTION_TRIGGER,
-                            option_name, value);
+            weechat_printf_date_tags (
+                NULL, 0, "no_trigger",
+                _("%sWarning: unknown option for section \"%s\": "
+                  "%s (value: \"%s\")"),
+                weechat_prefix ("error"),
+                TRIGGER_CONFIG_SECTION_TRIGGER,
+                option_name, value);
         }
     }
 

@@ -452,8 +452,15 @@ TEST(TriggerConfig, ChangeTriggerArguments)
                             "test1;test2;test3", 1);
     LONGS_EQUAL(3, ptr_trigger->hooks_count);
 
+    /* No arguments: hook not created. */
+    record_start ();
     config_file_option_set (ptr_trigger->options[TRIGGER_OPTION_ARGUMENTS],
                             "", 1);
+    RECORD_CHECK_MSG("core.weechat", "=!=",
+                     "trigger: unable to create hook for trigger "
+                     "\"test_1\" (bad arguments)",
+                     "no_trigger");
+    record_stop ();
     LONGS_EQUAL(0, ptr_trigger->hooks_count);
 }
 
@@ -464,7 +471,7 @@ TEST(TriggerConfig, ChangeTriggerArguments)
 
 TEST(TriggerConfig, ChangeTriggerRegex)
 {
-    struct t_trigger *ptr_trigger;
+    struct t_trigger *ptr_trigger, *ptr_trigger2;
 
     ptr_trigger = new_trigger ("test_1", "signal", "test");
     LONGS_EQUAL(0, ptr_trigger->regex_count);
@@ -489,7 +496,7 @@ TEST(TriggerConfig, ChangeTriggerRegex)
     RECORD_CHECK_MSG("core.weechat", "=!=",
                      "trigger: invalid format for option \"regex\", see "
                      "/help trigger.trigger.test_1.regex",
-                     NULL);
+                     "no_trigger");
     LONGS_EQUAL(0, ptr_trigger->regex_count);
     POINTERS_EQUAL(NULL, ptr_trigger->regex);
 
@@ -499,9 +506,19 @@ TEST(TriggerConfig, ChangeTriggerRegex)
     RECORD_CHECK_MSG("core.weechat", "=!=",
                      "trigger: invalid regular expression in option "
                      "\"regex\", see /help trigger.trigger.test_1.regex",
-                     NULL);
+                     "no_trigger");
     LONGS_EQUAL(0, ptr_trigger->regex_count);
     POINTERS_EQUAL(NULL, ptr_trigger->regex);
+
+    /* Trigger created with an invalid regex. */
+    ptr_trigger2 = trigger_new ("test_2", "on", "signal", "test", "", "abc",
+                                "", "", "");
+    CHECK(ptr_trigger2);
+    RECORD_CHECK_MSG("core.weechat", "=!=",
+                     "trigger: invalid regular expression in trigger: "
+                     "\"test_2\"",
+                     "no_trigger");
+    LONGS_EQUAL(0, ptr_trigger2->regex_count);
 
     record_stop ();
 
@@ -652,7 +669,7 @@ TEST(TriggerConfig, TriggerReadCb)
     RECORD_CHECK_MSG("core.weechat", "=!=",
                      "Warning: unknown option for section \"trigger\": "
                      "test_1.xxx (value: \"test\")",
-                     NULL);
+                     "no_trigger");
     record_stop ();
     CHECK(triggers_temp);
     STRCMP_EQUAL("test_1", triggers_temp->name);

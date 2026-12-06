@@ -571,11 +571,12 @@ trigger_hook (struct t_trigger *trigger)
 
     if (!trigger->hooks)
     {
-        weechat_printf (NULL,
-                        _("%s%s: unable to create hook for trigger \"%s\" "
-                          "(bad arguments)"),
-                        weechat_prefix ("error"), TRIGGER_PLUGIN_NAME,
-                        trigger->name);
+        weechat_printf_date_tags (
+            NULL, 0, "no_trigger",
+            _("%s%s: unable to create hook for trigger \"%s\" "
+              "(bad arguments)"),
+            weechat_prefix ("error"), TRIGGER_PLUGIN_NAME,
+            trigger->name);
     }
 
     weechat_string_free_split (argv);
@@ -999,11 +1000,12 @@ trigger_new_with_options (const char *name, struct t_config_option **options)
                              &new_trigger->regex_count,
                              &new_trigger->regex) < 0)
     {
-        weechat_printf (NULL,
-                        _("%s%s: invalid regular expression in trigger: "
-                          "\"%s\""),
-                        weechat_prefix ("error"), TRIGGER_PLUGIN_NAME,
-                        name);
+        weechat_printf_date_tags (
+            NULL, 0, "no_trigger",
+            _("%s%s: invalid regular expression in trigger: "
+              "\"%s\""),
+            weechat_prefix ("error"), TRIGGER_PLUGIN_NAME,
+            name);
     }
 
     trigger_split_command (weechat_config_string (new_trigger->options[TRIGGER_OPTION_COMMAND]),
