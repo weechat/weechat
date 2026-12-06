@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-06 20:08+0100\n"
+"POT-Creation-Date: 2026-12-06 21:58+0100\n"
 "PO-Revision-Date: 2026-11-28 15:35+0100\n"
 "Last-Translator: AYANOKOUZI, Ryuunosuke <i38w7i3@yahoo.co.jp>\n"
 "Language-Team: Japanese <weechat-dev@nongnu.org>\n"
@@ -7469,6 +7469,10 @@ msgstr "別名 \"%s\" が削除されました"
 msgid "%sAlias \"%s\" not found"
 msgstr "%s別名 \"%s\" が見つかりません"
 
+#, c-format
+msgid "%s%s: invalid alias name: \"%s\""
+msgstr "%s%s: 別名が間違っています: \"%s\""
+
 #, fuzzy, c-format
 #| msgid "Layout \"%s\" has been renamed to \"%s\""
 msgid "Alias \"%s\" has been renamed to \"%s\""
@@ -7484,9 +7488,9 @@ msgstr "別名コマンドのリストアップ、追加、削除"
 #| "<completion> <alias> [<command>[;<command>...]] || del <alias> "
 #| "[<alias>...]"
 msgid ""
-"list [<name>] || add|addreplace <name> [<command>[;<command>...]] || "
-"addcompletion|addreplacecompletion <completion> <name> [<command>[;"
-"<command>...]] || del <name>|<mask>... || rename <name> <new_name> || missing"
+"list [<name>] || add|addreplace <name> <command>[;<command>...] || "
+"addcompletion|addreplacecompletion <completion> <name> <command>[;"
+"<command>...] || del <name>|<mask>... || rename <name> <new_name> || missing"
 msgstr ""
 "list [<alias>] || add <alias> [<command>[;<command>...]] || addcompletion "
 "<completion> <alias> [<command>[;<command>...]] || del <alias> [<alias>...]"
@@ -7598,10 +7602,6 @@ msgstr "別名コマンド"
 #, c-format
 msgid "%s%s: error, circular reference when calling alias \"%s\""
 msgstr "%s%s: エラー、別名 \"%s\" の呼び出し中に循環参照を検知"
-
-#, c-format
-msgid "%s%s: invalid alias name: \"%s\""
-msgstr "%s%s: 別名が間違っています: \"%s\""
 
 msgid "bar item with list of buffers"
 msgstr "バッファのリストを表示するバー要素"

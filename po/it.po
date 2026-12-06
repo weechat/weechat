@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-06 20:08+0100\n"
+"POT-Creation-Date: 2026-12-06 21:58+0100\n"
 "PO-Revision-Date: 2026-11-28 15:34+0100\n"
 "Last-Translator: Esteban I. Ruiz Moreno <exio4.com@gmail.com>\n"
 "Language-Team: Italian <weechat-dev@nongnu.org>\n"
@@ -7262,6 +7262,10 @@ msgid "%sAlias \"%s\" not found"
 msgstr "%sAlias \"%s\" non trovato"
 
 #, fuzzy, c-format
+msgid "%s%s: invalid alias name: \"%s\""
+msgstr "%s%s: set di caratter invalido: \"%s\""
+
+#, fuzzy, c-format
 #| msgid "Layout \"%s\" has been renamed to \"%s\""
 msgid "Alias \"%s\" has been renamed to \"%s\""
 msgstr "Il layout \"%s\" è stato rinominato in \"%s\""
@@ -7276,9 +7280,9 @@ msgstr "elenca, aggiunge o rimuove server IRC"
 #| "list || add <name> <type> <address> <port> [<username> [<password>]] || "
 #| "del <name>|-all || set <name> <option> <value>"
 msgid ""
-"list [<name>] || add|addreplace <name> [<command>[;<command>...]] || "
-"addcompletion|addreplacecompletion <completion> <name> [<command>[;"
-"<command>...]] || del <name>|<mask>... || rename <name> <new_name> || missing"
+"list [<name>] || add|addreplace <name> <command>[;<command>...] || "
+"addcompletion|addreplacecompletion <completion> <name> <command>[;"
+"<command>...] || del <name>|<mask>... || rename <name> <new_name> || missing"
 msgstr ""
 "list || add <nome> <tipo> <indirizzo> <porta> [<nomeutente> [<password>]] || "
 "del <nome>|-all || set <nome> <opzione> <valore>"
@@ -7390,10 +7394,6 @@ msgstr "Alias dei comandi"
 #, c-format
 msgid "%s%s: error, circular reference when calling alias \"%s\""
 msgstr "%s%s: errore, riferimento circolare alla chiamata dell'alias \"%s\""
-
-#, fuzzy, c-format
-msgid "%s%s: invalid alias name: \"%s\""
-msgstr "%s%s: set di caratter invalido: \"%s\""
 
 #, fuzzy
 msgid "bar item with list of buffers"

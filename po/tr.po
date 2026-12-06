@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-06 20:08+0100\n"
+"POT-Creation-Date: 2026-12-06 21:58+0100\n"
 "PO-Revision-Date: 2026-11-28 15:35+0100\n"
 "Last-Translator: Emir SARI <emir_sari@icloud.com>\n"
 "Language-Team: Turkish <emir_sari@icloud.com>\n"
@@ -7447,6 +7447,10 @@ msgid "%sAlias \"%s\" not found"
 msgstr "%s\"%s\" arması bulunamadı"
 
 #, c-format
+msgid "%s%s: invalid alias name: \"%s\""
+msgstr "%s%s: geçersiz arma adı: \"%s\""
+
+#, c-format
 msgid "Alias \"%s\" has been renamed to \"%s\""
 msgstr "\"%s\" armasının adı \"%s\" olarak değiştirildi"
 
@@ -7455,12 +7459,12 @@ msgstr "komut armalarını listele, ekle veya kaldır"
 
 #. TRANSLATORS: only text between angle brackets (eg: "<name>") may be translated.
 msgid ""
-"list [<name>] || add|addreplace <name> [<command>[;<command>...]] || "
-"addcompletion|addreplacecompletion <completion> <name> [<command>[;"
-"<command>...]] || del <name>|<mask>... || rename <name> <new_name> || missing"
+"list [<name>] || add|addreplace <name> <command>[;<command>...] || "
+"addcompletion|addreplacecompletion <completion> <name> <command>[;"
+"<command>...] || del <name>|<mask>... || rename <name> <new_name> || missing"
 msgstr ""
-"list [<ad>] || add|addreplace <ad> [<komut>[;<komut>...]] || addcompletion|"
-"addreplacecompletion <tamamlama> <ad> [<komut>[;<komut>...]] || del <ad>|"
+"list [<ad>] || add|addreplace <ad> <komut>[;<komut>...] || addcompletion|"
+"addreplacecompletion <tamamlama> <ad> <komut>[;<komut>...] || del <ad>|"
 "<maske>... || rename <ad> <yeni_ad> || missing"
 
 msgid "raw[list]: list aliases (without argument, this list is displayed)"
@@ -7565,10 +7569,6 @@ msgstr "Arma komutları"
 #, c-format
 msgid "%s%s: error, circular reference when calling alias \"%s\""
 msgstr "%s%s: hata, \"%s\" arması çağrılırken dairesel başvuru"
-
-#, c-format
-msgid "%s%s: invalid alias name: \"%s\""
-msgstr "%s%s: geçersiz arma adı: \"%s\""
 
 msgid "bar item with list of buffers"
 msgstr "arabellek listesini içeren çubuk ögesi"

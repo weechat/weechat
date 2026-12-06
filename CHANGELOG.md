@@ -213,6 +213,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - api: fix error code not set in function hook_url (and exit code of hook_process with "url:") when the URL transfer fails
 - api: fix crash in function config_write_line when the file is not opened
 - api: fix crash in function upgrade_write_object when the upgrade file is invalid
+- alias: fix syntax of command `/alias` in help, the command of the alias is required
 - alias: remove alias when its option is set to an empty value
 - alias: display an error for an invalid new name in command `/alias rename`
 - alias: remove options of aliases deleted with a mask in command `/alias del`

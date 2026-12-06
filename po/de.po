@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-06 20:08+0100\n"
+"POT-Creation-Date: 2026-12-06 21:58+0100\n"
 "PO-Revision-Date: 2026-12-05 19:44+0100\n"
 "Last-Translator: Nils Görs <weechatter@arcor.de>\n"
 "Language-Team: German <weechatter@arcor.de>\n"
@@ -8023,6 +8023,10 @@ msgid "%sAlias \"%s\" not found"
 msgstr "%sAlias \"%s\" nicht gefunden"
 
 #, c-format
+msgid "%s%s: invalid alias name: \"%s\""
+msgstr "%s%s: ungültiger Alias-Name: \"%s\""
+
+#, c-format
 msgid "Alias \"%s\" has been renamed to \"%s\""
 msgstr "Alias \"%s\" wurde umbenannt. Der neue Name lautet \"%s\""
 
@@ -8031,13 +8035,13 @@ msgstr "auflisten, hinzufügen oder entfernen von Alternativnamen"
 
 #. TRANSLATORS: only text between angle brackets (eg: "<name>") may be translated.
 msgid ""
-"list [<name>] || add|addreplace <name> [<command>[;<command>...]] || "
-"addcompletion|addreplacecompletion <completion> <name> [<command>[;"
-"<command>...]] || del <name>|<mask>... || rename <name> <new_name> || missing"
+"list [<name>] || add|addreplace <name> <command>[;<command>...] || "
+"addcompletion|addreplacecompletion <completion> <name> <command>[;"
+"<command>...] || del <name>|<mask>... || rename <name> <new_name> || missing"
 msgstr ""
-"list [<name>] || add|addreplace <name> [<command>[;<command>...]] || "
-"addcompletion|addreplacecompletion <completion> <name> [<command>[;"
-"<command>...]] || del <name>|<mask>... || rename <name> <new_name> || missing"
+"list [<name>] || add|addreplace <name> <command>[;<command>...] || "
+"addcompletion|addreplacecompletion <completion> <name> <command>[;"
+"<command>...] || del <name>|<mask>... || rename <name> <new_name> || missing"
 
 msgid "raw[list]: list aliases (without argument, this list is displayed)"
 msgstr ""
@@ -8160,10 +8164,6 @@ msgstr "Alias-Befehle"
 #, c-format
 msgid "%s%s: error, circular reference when calling alias \"%s\""
 msgstr "%s%s: Fehler, Zirkelbezug beim Aufruf des Alias \"%s\""
-
-#, c-format
-msgid "%s%s: invalid alias name: \"%s\""
-msgstr "%s%s: ungültiger Alias-Name: \"%s\""
 
 msgid "bar item with list of buffers"
 msgstr "Bar-Item mit der Liste von Buffern"

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-06 20:08+0100\n"
+"POT-Creation-Date: 2026-12-06 21:58+0100\n"
 "PO-Revision-Date: 2026-11-28 15:35+0100\n"
 "Last-Translator: Krzysztof Korościk <soltys@soltys.info>\n"
 "Language-Team: Polish <soltys@soltys.info>\n"
@@ -7644,6 +7644,10 @@ msgid "%sAlias \"%s\" not found"
 msgstr "%sAlias \"%s\" nie został znaleziony"
 
 #, c-format
+msgid "%s%s: invalid alias name: \"%s\""
+msgstr "%s%s: nieprawidłowe nazwa aliasu: \"%s\""
+
+#, c-format
 msgid "Alias \"%s\" has been renamed to \"%s\""
 msgstr "Zmieniono nazwę aliasu \"%s\" na \"%s\""
 
@@ -7652,13 +7656,13 @@ msgstr "wyświetla, dodaje lub usuwa aliasy komend"
 
 #. TRANSLATORS: only text between angle brackets (eg: "<name>") may be translated.
 msgid ""
-"list [<name>] || add|addreplace <name> [<command>[;<command>...]] || "
-"addcompletion|addreplacecompletion <completion> <name> [<command>[;"
-"<command>...]] || del <name>|<mask>... || rename <name> <new_name> || missing"
+"list [<name>] || add|addreplace <name> <command>[;<command>...] || "
+"addcompletion|addreplacecompletion <completion> <name> <command>[;"
+"<command>...] || del <name>|<mask>... || rename <name> <new_name> || missing"
 msgstr ""
-"list [<nazwa>] || add|addreplace <nazwa> [<komenda>[;<komenda>...]] || "
-"addcompletion|addreplacecompletion <dopełnienie> <nazwa> [<komenda>[;"
-"<komenda>...]] || del <nazwa>|<maska>... || rename <nazwa> <nowa_nazwa> || "
+"list [<nazwa>] || add|addreplace <nazwa> <komenda>[;<komenda>...] || "
+"addcompletion|addreplacecompletion <dopełnienie> <nazwa> <komenda>[;"
+"<komenda>...] || del <nazwa>|<maska>... || rename <nazwa> <nowa_nazwa> || "
 "missing"
 
 msgid "raw[list]: list aliases (without argument, this list is displayed)"
@@ -7772,10 +7776,6 @@ msgstr "Aliasy komend"
 #, c-format
 msgid "%s%s: error, circular reference when calling alias \"%s\""
 msgstr "%s%s: błąd, cykliczna referencja przy wywoływaniu aliasu \"%s\""
-
-#, c-format
-msgid "%s%s: invalid alias name: \"%s\""
-msgstr "%s%s: nieprawidłowe nazwa aliasu: \"%s\""
 
 msgid "bar item with list of buffers"
 msgstr "element paska z listą buforów"
