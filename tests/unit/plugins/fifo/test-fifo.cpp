@@ -187,6 +187,9 @@ TEST(Fifo, FdCb)
     send_fifo ("*/print fifo_4\n*/print fifo_5\n");
     WEE_CHECK_MSG("fifo_4");
     WEE_CHECK_MSG("fifo_5");
+    send_fifo ("*/print fifo_mix_1\n*/print fifo_mix_2\r\n");
+    WEE_CHECK_MSG("fifo_mix_1");
+    WEE_CHECK_MSG("fifo_mix_2");
 
     /* Unterminated line. */
     record_stop ();
