@@ -364,6 +364,8 @@ TEST(TriggerCommand, SetRenameCopy)
     /* Rename with "set": invalid or existing name. */
     cmd ("/trigger set test_1 name test.3");
     WEE_CHECK_MSG_ERROR("trigger: invalid trigger name: \"test.3\"");
+    cmd ("/trigger set test_1 name \"test 3\"");
+    WEE_CHECK_MSG_ERROR("trigger: invalid trigger name: \"test 3\"");
     cmd ("/trigger set test_1 name test_2");
     WEE_CHECK_MSG_ERROR("trigger: trigger \"test_2\" already exists");
     POINTERS_EQUAL(ptr_trigger, trigger_search ("test_1"));
@@ -382,6 +384,11 @@ TEST(TriggerCommand, SetRenameCopy)
                         "(help on command: /help trigger)");
     cmd ("/trigger rename test_xxx test_4");
     WEE_CHECK_MSG_ERROR("trigger: trigger \"test_xxx\" not found");
+    cmd ("/trigger rename test_3 \"test 4\"");
+    WEE_CHECK_MSG_ERROR("trigger: invalid trigger name: \"test 4\"");
+    cmd ("/trigger rename test_3 test_4 test_5");
+    WEE_CHECK_MSG_ERROR("trigger: invalid trigger name: \"test_4 test_5\"");
+    POINTERS_EQUAL(ptr_trigger, trigger_search ("test_3"));
     cmd ("/trigger rename test_3 test_4");
     WEE_CHECK_MSG_TRIGGER("Trigger \"test_3\" renamed to \"test_4\"");
     POINTERS_EQUAL(ptr_trigger, trigger_search ("test_4"));

@@ -936,7 +936,7 @@ trigger_command_trigger (const void *pointer, void *data,
         }
         if (weechat_strcmp (argv[3], "name") == 0)
         {
-            trigger_command_rename (ptr_trigger, argv[4]);
+            trigger_command_rename (ptr_trigger, argv_eol[4]);
             goto end;
         }
         value = weechat_string_remove_quotes (argv_eol[4], "'\"");
@@ -984,7 +984,7 @@ trigger_command_trigger (const void *pointer, void *data,
             trigger_command_error_running (ptr_trigger, argv[1]);
             goto end;
         }
-        trigger_command_rename (ptr_trigger, argv[3]);
+        trigger_command_rename (ptr_trigger, argv_eol[3]);
         goto end;
     }
 
