@@ -113,6 +113,8 @@ TEST_GROUP(IrcInputWithServer)
 
 TEST(IrcInputWithServer, SendCb)
 {
+    struct t_hook *hook_irc_out_x;
+
     /* invalid data: nothing sent */
     input_send ("");
     input_send (IRC_FAKE_SERVER ";#test;;");
@@ -132,4 +134,18 @@ TEST(IrcInputWithServer, SendCb)
     /* command executed on server buffer */
     input_send (IRC_FAKE_SERVER ";;;;/join #test2");
     CHECK_SENT("JOIN #test2");
+
+    /* server with a name of one char */
+    run_cmd_quiet ("/mute /server add x fake:127.0.0.1 -nicks=alice");
+    run_cmd_quiet ("/mute /connect x");
+    run_cmd_quiet ("/command -buffer irc.server.x irc "
+                   "/server fakerecv \":server 001 alice :Welcome\"");
+    CHECK(irc_server_search ("x"));
+    hook_irc_out_x = hook_signal (NULL, "x,irc_out1_*",
+                                  &irc_out_cb, sent, NULL);
+    input_send ("x;;;;/join #test4");
+    unhook (hook_irc_out_x);
+    run_cmd_quiet ("/mute /disconnect x");
+    run_cmd_quiet ("/mute /server del x");
+    CHECK_SENT("JOIN #test4");
 }

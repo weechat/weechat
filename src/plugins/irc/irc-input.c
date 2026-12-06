@@ -485,7 +485,7 @@ irc_input_send_cb (const void *pointer, void *data,
     pos_semicol1 = strchr (ptr_string, ';');
     if (pos_semicol1)
     {
-        if (pos_semicol1 > ptr_string + 1)
+        if (pos_semicol1 > ptr_string)
         {
             server = weechat_strndup (ptr_string, pos_semicol1 - ptr_string);
         }
