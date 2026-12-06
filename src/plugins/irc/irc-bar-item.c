@@ -487,13 +487,13 @@ irc_bar_item_tls_version (const void *pointer, void *data,
                 switch (version)
                 {
                     case GNUTLS_TLS1_3:
-                        color = IRC_COLOR_ITEM_TLS_VERSION_OK;
+                        color = IRC_COLOR_ITEM_TLS_MODERN;
                         break;
                     case GNUTLS_TLS1_2:
-                        color = IRC_COLOR_ITEM_TLS_VERSION_DEPRECATED;
+                        color = IRC_COLOR_ITEM_TLS_ACCEPTABLE;
                         break;
                     default:
-                        color = IRC_COLOR_ITEM_TLS_VERSION_INSECURE;
+                        color = IRC_COLOR_ITEM_TLS_INSECURE;
                 }
                 snprintf (buf, sizeof (buf), "%s%s", color,
                           gnutls_protocol_get_name (version));
@@ -502,14 +502,14 @@ irc_bar_item_tls_version (const void *pointer, void *data,
             else
             {
                 snprintf (buf, sizeof (buf),
-                          "%s?", IRC_COLOR_ITEM_TLS_VERSION_INSECURE);
+                          "%s?", IRC_COLOR_ITEM_TLS_INSECURE);
                 return strdup (buf);
             }
         }
         else
         {
             snprintf (buf, sizeof (buf), "%s%s",
-                      IRC_COLOR_ITEM_TLS_VERSION_INSECURE,
+                      IRC_COLOR_ITEM_TLS_INSECURE,
                       /* TRANSLATORS: this is displayed in a bar item and must be as short as possible. */
                       _("cleartext"));
             return strdup (buf);
@@ -557,7 +557,7 @@ irc_bar_item_tls_group (const void *pointer, void *data,
 
     snprintf (buf, sizeof (buf), "%s%s",
               (irc_server_tls_group_is_pq (group)) ?
-              IRC_COLOR_ITEM_TLS_VERSION_OK : IRC_COLOR_ITEM_TLS_VERSION_DEPRECATED,
+              IRC_COLOR_ITEM_TLS_MODERN : IRC_COLOR_ITEM_TLS_ACCEPTABLE,
               group);
     return strdup (buf);
 }

@@ -10,7 +10,7 @@
 #define IRC_CONFIG_NAME "irc"
 #define IRC_CONFIG_PRIO_NAME (TO_STR(IRC_PLUGIN_PRIORITY) "|" IRC_CONFIG_NAME)
 
-#define IRC_CONFIG_VERSION 5
+#define IRC_CONFIG_VERSION 6
 
 enum t_irc_config_look_server_buffer
 {
@@ -165,9 +165,9 @@ extern struct t_config_option *irc_config_color_input_nick;
 extern struct t_config_option *irc_config_color_item_lag_counting;
 extern struct t_config_option *irc_config_color_item_lag_finished;
 extern struct t_config_option *irc_config_color_item_nick_modes;
-extern struct t_config_option *irc_config_color_item_tls_version_deprecated;
-extern struct t_config_option *irc_config_color_item_tls_version_insecure;
-extern struct t_config_option *irc_config_color_item_tls_version_ok;
+extern struct t_config_option *irc_config_color_item_tls_acceptable;
+extern struct t_config_option *irc_config_color_item_tls_insecure;
+extern struct t_config_option *irc_config_color_item_tls_modern;
 extern struct t_config_option *irc_config_color_list_buffer_line_selected;
 extern struct t_config_option *irc_config_color_list_buffer_line_selected_bg;
 extern struct t_config_option *irc_config_color_message_account;

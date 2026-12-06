@@ -351,6 +351,20 @@ The text displayed before nick and after nick/target is set by options
 between nick and target is set by option `irc.look.notice_target_separator` (default: `:`),
 and their color is set by option `irc.color.notice`.
 
+### IRC colors of TLS bar items
+
+The colors of IRC bar items "tls_version" and "tls_group" have been renamed, to describe the
+level of security:
+
+| Old option                              | New option                      |
+| --------------------------------------- | ------------------------------- |
+| `irc.color.item_tls_version_ok`         | `irc.color.item_tls_modern`     |
+| `irc.color.item_tls_version_deprecated` | `irc.color.item_tls_acceptable` |
+| `irc.color.item_tls_version_insecure`   | `irc.color.item_tls_insecure`   |
+
+The options are automatically renamed in file irc.conf, but any script or command using the
+old names must be updated.
+
 ### Multiline messages in log files
 
 The next lines of a multiline message are now written in log files with an empty date and prefix

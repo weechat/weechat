@@ -133,9 +133,9 @@ struct t_config_option *irc_config_color_input_nick = NULL;
 struct t_config_option *irc_config_color_item_lag_counting = NULL;
 struct t_config_option *irc_config_color_item_lag_finished = NULL;
 struct t_config_option *irc_config_color_item_nick_modes = NULL;
-struct t_config_option *irc_config_color_item_tls_version_deprecated = NULL;
-struct t_config_option *irc_config_color_item_tls_version_insecure = NULL;
-struct t_config_option *irc_config_color_item_tls_version_ok = NULL;
+struct t_config_option *irc_config_color_item_tls_acceptable = NULL;
+struct t_config_option *irc_config_color_item_tls_insecure = NULL;
+struct t_config_option *irc_config_color_item_tls_modern = NULL;
 struct t_config_option *irc_config_color_list_buffer_line_selected = NULL;
 struct t_config_option *irc_config_color_list_buffer_line_selected_bg = NULL;
 struct t_config_option *irc_config_color_message_account = NULL;
@@ -792,12 +792,12 @@ irc_config_change_color_item_nick_modes (const void *pointer, void *data,
 }
 
 /*
- * Callback for changes on options "irc.color.item_tls_version_*".
+ * Callback for changes on options "irc.color.item_tls_*".
  */
 
 void
-irc_config_change_color_item_tls_version (const void *pointer, void *data,
-                                          struct t_config_option *option)
+irc_config_change_color_item_tls (const void *pointer, void *data,
+                                  struct t_config_option *option)
 {
     /* Make C compiler happy. */
     (void) pointer;
@@ -2953,8 +2953,14 @@ irc_config_update_cb (const void *pointer, void *data,
 {
     const char *ptr_config, *ptr_section, *ptr_option, *ptr_value, *pos_option;
     const char *option_autojoin_delay = "autojoin_delay";
+    const char *options_color_renamed[][2] = {
+        { "item_tls_version_ok", "item_tls_modern" },
+        { "item_tls_version_deprecated", "item_tls_acceptable" },
+        { "item_tls_version_insecure", "item_tls_insecure" },
+        { NULL, NULL },
+    };
     char *new_option, *pos_new_option, *new_value;
-    int changes, length;
+    int i, changes, length;
 
     /* Make C compiler happy. */
     (void) pointer;
@@ -3169,6 +3175,39 @@ irc_config_update_cb (const void *pointer, void *data,
                     weechat_hashtable_set (data_read, "value", new_value);
                     changes++;
                     free (new_value);
+                }
+            }
+        }
+    }
+
+    if (version_read < 6)
+    {
+        /*
+         * Changes in v6 (WeeChat 5.0.0):
+         *   - options "irc.color.item_tls_version_*" renamed to
+         *     "irc.color.item_tls_*" (used by bar items "tls_version" and
+         *     "tls_group"): "ok" => "modern", "deprecated" => "acceptable",
+         *     "insecure" => "insecure".
+         */
+        ptr_section = weechat_hashtable_get (data_read, "section");
+        ptr_option = weechat_hashtable_get (data_read, "option");
+        if (ptr_section
+            && ptr_option
+            && (strcmp (ptr_section, "color") == 0))
+        {
+            for (i = 0; options_color_renamed[i][0]; i++)
+            {
+                if (strcmp (ptr_option, options_color_renamed[i][0]) == 0)
+                {
+                    weechat_printf (
+                        NULL,
+                        _("IRC option renamed: \"irc.%s.%s\" => \"irc.%s.%s\""),
+                        ptr_section, ptr_option,
+                        ptr_section, options_color_renamed[i][1]);
+                    weechat_hashtable_set (data_read, "option",
+                                           options_color_renamed[i][1]);
+                    changes++;
+                    break;
                 }
             }
         }
@@ -3949,33 +3988,34 @@ irc_config_init (void)
             NULL, NULL, NULL,
             &irc_config_change_color_item_nick_modes, NULL, NULL,
             NULL, NULL, NULL);
-        irc_config_color_item_tls_version_deprecated = weechat_config_new_option (
+        irc_config_color_item_tls_acceptable = weechat_config_new_option (
             irc_config_file, irc_config_section_color,
-            "item_tls_version_deprecated", "color",
-            N_("color for deprecated TLS versions in bar item \"tls_version\" "
-               "and key exchange groups which are not post-quantum in bar "
-               "item \"tls_group\""),
+            "item_tls_acceptable", "color",
+            N_("color for acceptable TLS security in bar items: deprecated "
+               "TLS version in \"tls_version\", key exchange group which is "
+               "not post-quantum in \"tls_group\""),
             NULL, -1, 0, "yellow", NULL, 0,
             NULL, NULL, NULL,
-            &irc_config_change_color_item_tls_version, NULL, NULL,
+            &irc_config_change_color_item_tls, NULL, NULL,
             NULL, NULL, NULL);
-        irc_config_color_item_tls_version_insecure = weechat_config_new_option (
+        irc_config_color_item_tls_insecure = weechat_config_new_option (
             irc_config_file, irc_config_section_color,
-            "item_tls_version_insecure", "color",
-            N_("color for insecure TLS versions in bar item \"tls_version\""),
+            "item_tls_insecure", "color",
+            N_("color for insecure TLS security in bar items: insecure TLS "
+               "version or connection without TLS in \"tls_version\""),
             NULL, -1, 0, "red", NULL, 0,
             NULL, NULL, NULL,
-            &irc_config_change_color_item_tls_version, NULL, NULL,
+            &irc_config_change_color_item_tls, NULL, NULL,
             NULL, NULL, NULL);
-        irc_config_color_item_tls_version_ok = weechat_config_new_option (
+        irc_config_color_item_tls_modern = weechat_config_new_option (
             irc_config_file, irc_config_section_color,
-            "item_tls_version_ok", "color",
-            N_("color for higher supported TLS version in bar item "
-               "\"tls_version\" and post-quantum key exchange groups in bar "
-               "item \"tls_group\""),
+            "item_tls_modern", "color",
+            N_("color for modern TLS security in bar items: highest supported "
+               "TLS version in \"tls_version\", post-quantum key exchange "
+               "group in \"tls_group\""),
             NULL, -1, 0, "green", NULL, 0,
             NULL, NULL, NULL,
-            &irc_config_change_color_item_tls_version, NULL, NULL,
+            &irc_config_change_color_item_tls, NULL, NULL,
             NULL, NULL, NULL);
         irc_config_color_list_buffer_line_selected = weechat_config_new_option (
             irc_config_file, irc_config_section_color,

@@ -27,7 +27,7 @@ const char *irc_theme_light[][2] =
 {
     { "irc.color.input_nick",                  "cyan" },
     { "irc.color.item_lag_finished",           "94" },
-    { "irc.color.item_tls_version_deprecated", "202" },
+    { "irc.color.item_tls_acceptable",         "202" },
     { "irc.color.list_buffer_line_selected",   "default" },
     { "irc.color.message_chghost",             "94" },
     { "irc.color.message_setname",             "94" },
