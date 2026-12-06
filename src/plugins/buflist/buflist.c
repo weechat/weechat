@@ -148,10 +148,13 @@ buflist_buffer_get_irc_pointers (struct t_gui_buffer *buffer,
  *     weechat
  *     libera
  *
+ * The result is reversed by the sort on "-active" (default sort), so that
+ * the buffer with the highest priority is displayed first.
+ *
  * Return:
- *   -1: buffer1 must be sorted before buffer2
- *    0: no sort (buffer2 will be after buffer1 by default)
- *    1: buffer2 must be sorted after buffer1
+ *   -1: buffer1 has a lower priority than buffer2
+ *    0: same priority (same buffer)
+ *    1: buffer1 has a higher priority than buffer2
  */
 
 int
