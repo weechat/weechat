@@ -594,6 +594,7 @@ Le cœur de WeeChat est situé dans les répertoires suivants :
 |             test-irc-message.cpp                | Tests : messages IRC.
 |             test-irc-mode.cpp                   | Tests : modes IRC.
 |             test-irc-modelist.cpp               | Tests : listes de modes de canaux IRC.
+|             test-irc-msgbuffer.cpp              | Tests : tampon cible pour les messages IRC.
 |             test-irc-nick.cpp                   | Tests : pseudos IRC.
 |             test-irc-notify.cpp                 | Tests : listes de notification IRC.
 |             test-irc-protocol.cpp               | Tests : protocole IRC.
