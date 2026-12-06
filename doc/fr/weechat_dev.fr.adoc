@@ -640,6 +640,7 @@ Le cœur de WeeChat est situé dans les répertoires suivants :
 |             test-trigger.cpp                    | Tests : triggers.
 |             test-trigger-callback.cpp           | Tests : callbacks des triggers.
 |             test-trigger-command.cpp            | Tests : commandes trigger.
+|             test-trigger-completion.cpp         | Tests : complétions trigger.
 |             test-trigger-config.cpp             | Tests : configuration trigger.
 |          typing/                                | Racine des tests unitaires pour l'extension typing.
 |             test-typing.cpp                     | Tests : typing.

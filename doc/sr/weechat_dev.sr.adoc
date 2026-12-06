@@ -705,6 +705,8 @@ WeeChat „језгро” се налази у следећим директо�
 // TRANSLATION MISSING
 |             test-trigger-callback.cpp           | Tests: trigger callbacks.
 |             test-trigger-command.cpp            | Тестови: команде окидача.
+// TRANSLATION MISSING
+|             test-trigger-completion.cpp         | Tests: trigger completions.
 |             test-trigger-config.cpp             | Тестови: конфигурација окидача.
 |          typing/                                | Корен unit тестова за typing додатак.
 |             test-typing.cpp                     | Тестови: typing.

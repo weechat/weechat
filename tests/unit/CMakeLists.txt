@@ -268,6 +268,7 @@ if(BUILD_PLUGIN_TRIGGER)
     plugins/trigger/test-trigger.cpp
     plugins/trigger/test-trigger-callback.cpp
     plugins/trigger/test-trigger-command.cpp
+    plugins/trigger/test-trigger-completion.cpp
     plugins/trigger/test-trigger-config.cpp
   )
 endif()
