@@ -208,8 +208,7 @@ TEST(Charset, ConfigCreateOption)
                                               charset_config_section_decode,
                                               "test.decode2", "utf-8"));
     WEE_CHECK_MSG_ERROR(MSG_UTF8_NOT_ALLOWED);
-    WEE_CHECK_MSG_ERROR(
-        "charset: error creating charset \"test.decode2\" => \"utf-8\"");
+    LONGS_EQUAL(1, record_count_messages ());
     WEE_CHECK_OPTION(charset_config_section_decode, "test.decode2", NULL);
     record_stop ();
     record_start ();
@@ -219,8 +218,7 @@ TEST(Charset, ConfigCreateOption)
                                               charset_config_section_decode,
                                               "test.decode", "utf-8"));
     WEE_CHECK_MSG_ERROR(MSG_UTF8_NOT_ALLOWED);
-    WEE_CHECK_MSG_ERROR(
-        "charset: error creating charset \"test.decode\" => \"utf-8\"");
+    LONGS_EQUAL(1, record_count_messages ());
     WEE_CHECK_OPTION(charset_config_section_decode, "test.decode", "cp1252");
 
     /* UTF-8 allowed in encode section. */
@@ -442,9 +440,7 @@ TEST(Charset, Set)
     charset_set (charset_config_section_decode, "decode", "test.set",
                  "utf-8");
     WEE_CHECK_MSG_ERROR(MSG_UTF8_NOT_ALLOWED);
-    WEE_CHECK_MSG_ERROR(
-        "charset: error creating charset \"test.set\" => \"utf-8\"");
-    LONGS_EQUAL(2, record_count_messages ());
+    LONGS_EQUAL(1, record_count_messages ());
     WEE_CHECK_OPTION(charset_config_section_decode, "test.set", NULL);
 }
 

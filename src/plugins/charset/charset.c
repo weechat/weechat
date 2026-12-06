@@ -125,6 +125,14 @@ charset_config_create_option (const void *pointer, void *data,
 
     if (option_name)
     {
+        /* Check the decoding charset (an error is displayed if not allowed). */
+        if ((section == charset_config_section_decode)
+            && value && value[0]
+            && !charset_decode_is_allowed (value))
+        {
+            return WEECHAT_CONFIG_OPTION_SET_ERROR;
+        }
+
         ptr_option = weechat_config_search_option (config_file, section,
                                                    option_name);
         if (ptr_option)
@@ -141,19 +149,15 @@ charset_config_create_option (const void *pointer, void *data,
         {
             if (value && value[0])
             {
-                if ((section != charset_config_section_decode)
-                    || charset_decode_is_allowed (value))
-                {
-                    ptr_option = weechat_config_new_option (
-                        config_file, section,
-                        option_name, "string", NULL,
-                        NULL, 0, 0, "", value, 0,
-                        (section == charset_config_section_decode) ? &charset_check_charset_decode_cb : NULL, NULL, NULL,
-                        NULL, NULL, NULL,
-                        NULL, NULL, NULL);
-                    rc = (ptr_option) ?
-                        WEECHAT_CONFIG_OPTION_SET_OK_SAME_VALUE : WEECHAT_CONFIG_OPTION_SET_ERROR;
-                }
+                ptr_option = weechat_config_new_option (
+                    config_file, section,
+                    option_name, "string", NULL,
+                    NULL, 0, 0, "", value, 0,
+                    (section == charset_config_section_decode) ? &charset_check_charset_decode_cb : NULL, NULL, NULL,
+                    NULL, NULL, NULL,
+                    NULL, NULL, NULL);
+                rc = (ptr_option) ?
+                    WEECHAT_CONFIG_OPTION_SET_OK_SAME_VALUE : WEECHAT_CONFIG_OPTION_SET_ERROR;
             }
             else
                 rc = WEECHAT_CONFIG_OPTION_SET_OK_SAME_VALUE;

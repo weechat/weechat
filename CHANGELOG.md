@@ -220,6 +220,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - **breaking:** alias: allow escaping buffer local variables with `\$`, do not replace buffer local variables in the arguments given to the alias ([#896](https://github.com/weechat/weechat/issues/896))
 - buflist: ignore mouse click and gesture on a line without buffer in buflist bar
 - fset, irc, script: fix freeze when the fset, script or `/list` buffer is scrolled in a window too small to display the chat area
+- charset: display only one error when UTF-8 is used as decoding charset
 - charset: display an error on missing charset in commands `/charset decode` and `/charset encode`
 - charset: do not display a message for charsets not set in command `/charset reset`
 - exec: fix memory leak when command `/exec` fails with options -pipe or -hsignal
