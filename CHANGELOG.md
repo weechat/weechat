@@ -314,6 +314,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - tcl: fix errors when a script loads another script during its initialization
 - tcl: return 0 instead of raising an error in functions mkdir_home, mkdir and mkdir_parents when the directory cannot be created
 - tcl: add missing function completion_free
+- trigger: fix post action of default trigger "server_pass" written as "(null)" in a new file trigger.conf
 - trigger: add tag "no_trigger" in errors about invalid regex or hook arguments of a trigger and unknown options in file trigger.conf
 - trigger: add missing colon in error displayed for an invalid post action in command `/trigger add`
 - trigger: add tag "no_trigger" in errors displayed for an invalid regex in command `/trigger add` and a missing `-yes` in command `/trigger default`
