@@ -654,12 +654,17 @@ irc_sasl_mechanism_ecdsa_nist256p_challenge (struct t_irc_server *server,
             return NULL;
         }
 
-        /* read raw values in key, to display public key */
+        /*
+         * read raw values in key, to display public key (only for a key on
+         * curve NIST P-256: with an EdDSA key, "y" is not set)
+         */
         ret = gnutls_x509_privkey_export_ecc_raw (x509_privkey,
                                                   &curve, &x, &y, &k);
         if (ret == GNUTLS_E_SUCCESS)
         {
-            pubkey = malloc (x.size + 1);
+            pubkey = ((curve == GNUTLS_ECC_CURVE_SECP256R1)
+                      && (x.size > 0) && (y.size > 0)) ?
+                malloc (x.size + 1) : NULL;
             if (pubkey)
             {
                 pubkey[0] = (y.data[y.size - 1] & 1) ? 0x03 : 0x02;

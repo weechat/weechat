@@ -24,10 +24,12 @@
 #include "CppUTest/TestHarness.h"
 
 #include "tests.h"
+#include "tests-record.h"
 
 extern "C"
 {
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include "src/core/core-crypto.h"
@@ -388,6 +390,75 @@ TEST(IrcSasl, MechanismEcdsaNist256pChallenge)
     STRCMP_EQUAL("unable to read private key in file \"/does/not/exist.pem\"",
                  error);
     free (error);
+
+    irc_server_free (server);
+}
+
+/*
+ * Test functions:
+ *   irc_sasl_mechanism_ecdsa_nist256p_challenge (signature)
+ */
+
+TEST(IrcSasl, MechanismEcdsaNist256pChallengeSign)
+{
+    /* private keys generated for this test only */
+    const char *key_ec = "-----BEGIN EC PRIVATE KEY-----\n"
+        "MHcCAQEEIC3cUM/nPetBwvUFoED/xpgRbhq8478V0YiIWvcmWE8BoAoGCCqGSM49\n"
+        "AwEHoUQDQgAEOE+7hBFx3xQ6MyJGSPgE+5hB9LPs9Wp6b2o8fcbZIBUTudWkFcPa\n"
+        "JuFZkfd/ZzWJu/aC/f04OWDMeQC8y5h+QA==\n"
+        "-----END EC PRIVATE KEY-----\n";
+    const char *key_ed25519 = "-----BEGIN PRIVATE KEY-----\n"
+        "MC4CAQAwBQYDK2VwBCIEILv9ZuacHiqeQO3oawhNAZ2e2GPHAH91DpGC4kdcQ3cJ\n"
+        "-----END PRIVATE KEY-----\n";
+    const char *sasl_key = "${weechat_config_dir}/test_sasl_ecdsa.pem";
+    const char *challenge = "0123456789abcdef0123456789abcdef";
+    struct t_irc_server *server;
+    char *path, *str, *error, challenge_base64[256];
+    FILE *file;
+
+    server = irc_server_alloc ("test_ecdsa");
+
+    path = string_eval_path_home (sasl_key, NULL, NULL, NULL);
+    CHECK(path);
+
+    string_base64_encode (0, challenge, strlen (challenge), challenge_base64);
+
+    /* Ed25519 key: not a NIST P-256 key, the challenge is not signed */
+    file = fopen (path, "w");
+    CHECK(file);
+    fwrite (key_ed25519, 1, strlen (key_ed25519), file);
+    fclose (file);
+    error = NULL;
+    record_start ();
+    POINTERS_EQUAL(NULL,
+                   irc_sasl_mechanism_ecdsa_nist256p_challenge (
+                       server, challenge_base64, "alice", sasl_key, &error));
+    record_stop ();
+    CHECK(error);
+    CHECK(strncmp (error, "unable to sign the hashed data: error ", 38) == 0);
+    free (error);
+    RECORD_CHECK_NO_MSG();
+
+    /* NIST P-256 key: the challenge is signed */
+    file = fopen (path, "w");
+    CHECK(file);
+    fwrite (key_ec, 1, strlen (key_ec), file);
+    fclose (file);
+    error = NULL;
+    record_start ();
+    str = irc_sasl_mechanism_ecdsa_nist256p_challenge (
+        server, challenge_base64, "alice", sasl_key, &error);
+    record_stop ();
+    STRCMP_EQUAL(NULL, error);
+    CHECK(str);
+    free (str);
+    RECORD_CHECK_MSG("core.weechat", "--",
+                     "irc: signing the challenge with ECC public key: "
+                     "AjhPu4QRcd8UOjMiRkj4BPuYQfSz7PVqem9qPH3G2SAV",
+                     NULL);
+
+    unlink (path);
+    free (path);
 
     irc_server_free (server);
 }
