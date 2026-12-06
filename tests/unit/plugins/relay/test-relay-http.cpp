@@ -40,6 +40,8 @@ extern int relay_http_parse_header (struct t_relay_http_request *request,
 extern void relay_http_add_to_body (struct t_relay_http_request *request,
                                     char **partial_message);
 extern int relay_http_get_auth_status (struct t_relay_client *client);
+extern void relay_http_process_websocket (struct t_relay_client *client);
+extern void relay_http_process_request (struct t_relay_client *client);
 extern char *relay_http_compress (struct t_relay_http_request *request,
                                   const char *data, int data_size,
                                   int *compressed_size,
@@ -1036,14 +1038,173 @@ TEST(RelayHttp, GetAuthStatus)
     free (client);
 }
 
+/* Data sent to the client (captured by the fake send function). */
+char **test_http_sent = NULL;
+
+TEST_GROUP(RelayHttpWithClient)
+{
+    struct t_relay_server *server = NULL;
+    struct t_relay_client *client = NULL;
+
+    static void
+    fake_send_func (void *client, const char *data, int data_size)
+    {
+        (void) client;
+
+        if (test_http_sent)
+            string_dyn_concat (test_http_sent, data, data_size);
+    }
+
+    /*
+     * Create a new client on a new relay server.
+     */
+
+    void new_client (enum t_relay_protocol protocol)
+    {
+        free_client ();
+        server = relay_server_new (
+            (protocol == RELAY_PROTOCOL_API) ? "api" : "weechat",
+            protocol, NULL,
+            9000,
+            NULL,  /* path */
+            1,  /* ipv4 */
+            0,  /* ipv6 */
+            0,  /* tls */
+            0);  /* unix_socket */
+        CHECK(server);
+        client = relay_client_new (-1, "test", server);
+        CHECK(client);
+        client->fake_send_func = &fake_send_func;
+        clear_sent ();
+    }
+
+    /*
+     * Free the client and the relay server.
+     */
+
+    void free_client ()
+    {
+        if (client)
+        {
+            relay_client_free (client);
+            client = NULL;
+        }
+        if (server)
+        {
+            relay_server_free (server);
+            server = NULL;
+        }
+    }
+
+    /*
+     * Clear data sent to the client.
+     */
+
+    void clear_sent ()
+    {
+        string_dyn_copy (test_http_sent, NULL);
+    }
+
+    /*
+     * Set a valid websocket handshake in the HTTP request of the client.
+     */
+
+    void set_websocket_handshake ()
+    {
+        client->websocket = RELAY_CLIENT_WEBSOCKET_INITIALIZING;
+        hashtable_set (client->http_req->headers, "upgrade", "websocket");
+        hashtable_set (client->http_req->headers, "sec-websocket-key",
+                       "dGhlIHNhbXBsZSBub25jZQ==");
+    }
+
+    void setup ()
+    {
+        /* Disable auto-open of relay buffer (it would pollute other tests). */
+        config_file_option_set (relay_config_look_auto_open_buffer, "off", 1);
+
+        /* Password: "secret". */
+        config_file_option_set (relay_config_network_password, "secret", 1);
+
+        test_http_sent = string_dyn_alloc (1024);
+        CHECK(test_http_sent);
+
+        new_client (RELAY_PROTOCOL_API);
+    }
+
+    void teardown ()
+    {
+        free_client ();
+        string_dyn_free (test_http_sent, 1);
+        test_http_sent = NULL;
+        config_file_option_reset (relay_config_network_password, 1);
+        config_file_option_reset (relay_config_network_totp_secret, 1);
+        config_file_option_reset (
+            relay_config_network_websocket_allowed_origins, 1);
+        config_file_option_reset (relay_config_look_auto_open_buffer, 1);
+    }
+};
+
 /*
  * Test functions:
  *   relay_http_check_auth
  */
 
-TEST(RelayHttp, CheckAuth)
+TEST(RelayHttpWithClient, CheckAuth)
 {
-    /* TODO: write tests */
+    char auth[256], auth_base64[512], auth_header[1024];
+    struct
+    {
+        const char *auth;              /* "user:pass" (NULL = no header)    */
+        const char *error;             /* error expected (NULL = auth OK)   */
+    } tests[] = {
+        { NULL, RELAY_HTTP_ERROR_MISSING_PASSWORD },
+        { "plain:test", RELAY_HTTP_ERROR_INVALID_PASSWORD },
+        { "hash:sha128:%ld:abcd", RELAY_HTTP_ERROR_INVALID_HASH_ALGO },
+        { "hash:sha256:0:abcd", RELAY_HTTP_ERROR_INVALID_TIMESTAMP },
+        { "hash:pbkdf2+sha256:%ld:10:abcd",
+          RELAY_HTTP_ERROR_INVALID_ITERATIONS },
+        { "plain:secret", NULL },
+    };
+    int i;
+
+    for (i = 0; i < (int)(sizeof (tests) / sizeof (tests[0])); i++)
+    {
+        hashtable_remove_all (client->http_req->headers);
+        if (tests[i].auth)
+        {
+            snprintf (auth, sizeof (auth), tests[i].auth, (long)time (NULL));
+            string_base_encode ("64", auth, strlen (auth), auth_base64);
+            snprintf (auth_header, sizeof (auth_header),
+                      "Basic %s", auth_base64);
+            hashtable_set (client->http_req->headers, "authorization",
+                           auth_header);
+        }
+        clear_sent ();
+        if (tests[i].error)
+        {
+            LONGS_EQUAL_TEXT(0, relay_http_check_auth (client),
+                             tests[i].error);
+            STRNCMP_EQUAL_TEXT("HTTP/1.1 401 Unauthorized\r\n",
+                               *test_http_sent, 27, tests[i].error);
+            STRCMP_CONTAINS(tests[i].error, *test_http_sent);
+        }
+        else
+        {
+            LONGS_EQUAL(1, relay_http_check_auth (client));
+            STRCMP_EQUAL("", *test_http_sent);
+        }
+    }
+
+    /* Missing and invalid TOTP. */
+    config_file_option_set (relay_config_network_totp_secret,
+                            "secretbase32", 1);
+    clear_sent ();
+    LONGS_EQUAL(0, relay_http_check_auth (client));
+    STRCMP_CONTAINS(RELAY_HTTP_ERROR_MISSING_TOTP, *test_http_sent);
+    hashtable_set (client->http_req->headers, "x-weechat-totp", "abcdef");
+    clear_sent ();
+    LONGS_EQUAL(0, relay_http_check_auth (client));
+    STRCMP_CONTAINS(RELAY_HTTP_ERROR_INVALID_TOTP, *test_http_sent);
 }
 
 /*
@@ -1051,9 +1212,66 @@ TEST(RelayHttp, CheckAuth)
  *   relay_http_process_websocket
  */
 
-TEST(RelayHttp, ProcessWebsocket)
+TEST(RelayHttpWithClient, ProcessWebsocket)
 {
-    /* TODO: write tests */
+    /* Invalid handshake: 400 Bad Request, client disconnected. */
+    client->websocket = RELAY_CLIENT_WEBSOCKET_INITIALIZING;
+    relay_http_process_websocket (client);
+    STRNCMP_EQUAL("HTTP/1.1 400 Bad Request\r\n", *test_http_sent, 26);
+    LONGS_EQUAL(RELAY_STATUS_DISCONNECTED, client->status);
+
+    /* Origin not allowed: 403 Forbidden, client disconnected. */
+    new_client (RELAY_PROTOCOL_API);
+    config_file_option_set (relay_config_network_websocket_allowed_origins,
+                            "^https://allowed\\.example\\.com$", 1);
+    set_websocket_handshake ();
+    hashtable_set (client->http_req->headers, "origin",
+                   "https://other.example.com");
+    relay_http_process_websocket (client);
+    STRNCMP_EQUAL("HTTP/1.1 403 Forbidden\r\n", *test_http_sent, 24);
+    LONGS_EQUAL(RELAY_STATUS_DISCONNECTED, client->status);
+    config_file_option_reset (relay_config_network_websocket_allowed_origins,
+                              1);
+
+    /* Protocol "api" without password: 401 Unauthorized, auth failed. */
+    new_client (RELAY_PROTOCOL_API);
+    set_websocket_handshake ();
+    relay_http_process_websocket (client);
+    STRNCMP_EQUAL("HTTP/1.1 401 Unauthorized\r\n", *test_http_sent, 27);
+    LONGS_EQUAL(RELAY_STATUS_AUTH_FAILED, client->status);
+    LONGS_EQUAL(RELAY_CLIENT_WEBSOCKET_INITIALIZING, client->websocket);
+
+    /* Protocol "api" with password: handshake sent, client connected. */
+    new_client (RELAY_PROTOCOL_API);
+    set_websocket_handshake ();
+    hashtable_set (client->http_req->headers, "authorization",
+                   "Basic cGxhaW46c2VjcmV0");  /* "plain:secret" */
+    hashtable_set (client->http_req->headers, "x-real-ip", "198.51.100.1");
+    relay_http_process_websocket (client);
+    STRNCMP_EQUAL("HTTP/1.1 101 Switching Protocols\r\n", *test_http_sent,
+                  34);
+    STRCMP_CONTAINS("Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n",
+                    *test_http_sent);
+    LONGS_EQUAL(RELAY_STATUS_CONNECTED, client->status);
+    LONGS_EQUAL(RELAY_CLIENT_WEBSOCKET_READY, client->websocket);
+    LONGS_EQUAL(RELAY_CLIENT_DATA_TEXT_MULTILINE, client->recv_data_type);
+    LONGS_EQUAL(RELAY_CLIENT_DATA_TEXT_MULTILINE, client->send_data_type);
+    STRCMP_EQUAL("198.51.100.1", client->real_ip);
+    STRCMP_CONTAINS("198.51.100.1", client->desc);
+
+    /* Protocol "weechat": no auth required for the handshake. */
+    new_client (RELAY_PROTOCOL_WEECHAT);
+    set_websocket_handshake ();
+    hashtable_set (client->http_req->headers, "origin",
+                   "https://allowed.example.com");
+    config_file_option_set (relay_config_network_websocket_allowed_origins,
+                            "^https://allowed\\.example\\.com$", 1);
+    relay_http_process_websocket (client);
+    STRNCMP_EQUAL("HTTP/1.1 101 Switching Protocols\r\n", *test_http_sent,
+                  34);
+    LONGS_EQUAL(RELAY_STATUS_AUTHENTICATING, client->status);
+    LONGS_EQUAL(RELAY_CLIENT_WEBSOCKET_READY, client->websocket);
+    POINTERS_EQUAL(NULL, client->real_ip);
 }
 
 /*
@@ -1061,9 +1279,25 @@ TEST(RelayHttp, ProcessWebsocket)
  *   relay_http_process_request
  */
 
-TEST(RelayHttp, ProcessRequest)
+TEST(RelayHttpWithClient, ProcessRequest)
 {
-    /* TODO: write tests */
+    /* Protocol "weechat", not a websocket: nothing done. */
+    new_client (RELAY_PROTOCOL_WEECHAT);
+    relay_http_process_request (client);
+    STRCMP_EQUAL("", *test_http_sent);
+    LONGS_EQUAL(RELAY_STATUS_AUTHENTICATING, client->status);
+
+    /* Websocket initializing: handshake processed. */
+    set_websocket_handshake ();
+    relay_http_process_request (client);
+    STRNCMP_EQUAL("HTTP/1.1 101 Switching Protocols\r\n", *test_http_sent,
+                  34);
+
+    /* Protocol "api", not a websocket: request processed by API. */
+    new_client (RELAY_PROTOCOL_API);
+    relay_http_parse_method_path (client->http_req, "GET /api/unknown");
+    relay_http_process_request (client);
+    STRNCMP_EQUAL("HTTP/1.1 404 Not Found\r\n", *test_http_sent, 24);
 }
 
 /*
@@ -1071,9 +1305,56 @@ TEST(RelayHttp, ProcessRequest)
  *   relay_http_recv
  */
 
-TEST(RelayHttp, Recv)
+TEST(RelayHttpWithClient, Recv)
 {
-    /* TODO: write tests */
+    const char *two_requests =
+        "GET /api/unknown1 HTTP/1.1\r\n"
+        "Authorization: Basic cGxhaW46c2VjcmV0\r\n"
+        "\r\n"
+        "GET /api/unknown2 HTTP/1.1\r\n"
+        "Authorization: Basic cGxhaW46c2VjcmV0\r\n"
+        "\r\n";
+    const char *handshake =
+        "GET /weechat HTTP/1.1\r\n"
+        "Upgrade: websocket\r\n"
+        "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+        "\r\n";
+    const char *str;
+
+    /* Request received in multiple parts. */
+    relay_http_recv (client, "GET /api/vers", 13);
+    STRCMP_EQUAL("", *test_http_sent);
+    relay_http_recv (client, "ion HTTP/1.1\r\nAuthor", 20);
+    STRCMP_EQUAL("", *test_http_sent);
+    relay_http_recv (client, "ization: Basic cGxhaW46c2VjcmV0\r\n", 33);
+    STRCMP_EQUAL("", *test_http_sent);
+    relay_http_recv (client, "\r\n", 2);
+    STRNCMP_EQUAL("HTTP/1.1 200 OK\r\n", *test_http_sent, 17);
+    STRCMP_CONTAINS("\"weechat_version\":", *test_http_sent);
+    POINTERS_EQUAL(NULL, client->partial_message);
+    LONGS_EQUAL(RELAY_HTTP_METHOD, client->http_req->status);
+
+    /* Two requests received at once (protocol "api"): both processed. */
+    clear_sent ();
+    relay_http_recv (client, two_requests, strlen (two_requests));
+    str = strstr (*test_http_sent, "HTTP/1.1 404 Not Found\r\n");
+    CHECK(str);
+    CHECK(strstr (str + 1, "HTTP/1.1 404 Not Found\r\n"));
+    POINTERS_EQUAL(NULL, client->partial_message);
+
+    /* NUL char in request: request processed immediately. */
+    new_client (RELAY_PROTOCOL_API);
+    relay_http_recv (client, "GET /api/unknown HTTP/1.1\r\n\0", 28);
+    STRNCMP_EQUAL("HTTP/1.1 404 Not Found\r\n", *test_http_sent, 24);
+    LONGS_EQUAL(RELAY_HTTP_METHOD, client->http_req->status);
+
+    /* Websocket handshake (protocol "weechat"). */
+    new_client (RELAY_PROTOCOL_WEECHAT);
+    client->websocket = RELAY_CLIENT_WEBSOCKET_INITIALIZING;
+    relay_http_recv (client, handshake, strlen (handshake));
+    STRNCMP_EQUAL("HTTP/1.1 101 Switching Protocols\r\n", *test_http_sent,
+                  34);
+    LONGS_EQUAL(RELAY_CLIENT_WEBSOCKET_READY, client->websocket);
 }
 
 /*
