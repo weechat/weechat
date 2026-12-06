@@ -208,6 +208,7 @@ if(BUILD_PLUGIN_IRC)
     plugins/irc/test-irc-list.cpp
     plugins/irc/test-irc-message.cpp
     plugins/irc/test-irc-mode.cpp
+    plugins/irc/test-irc-modelist.cpp
     plugins/irc/test-irc-nick.cpp
     plugins/irc/test-irc-notify.cpp
     plugins/irc/test-irc-protocol.cpp

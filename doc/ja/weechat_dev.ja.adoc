@@ -789,6 +789,8 @@ WeeChat "core" は以下のディレクトリに配置されています:
 // TRANSLATION MISSING
 |             test-irc-mode.cpp                   | Tests: IRC modes.
 // TRANSLATION MISSING
+|             test-irc-modelist.cpp               | Tests: IRC channel mode lists.
+// TRANSLATION MISSING
 |             test-irc-nick.cpp                   | Tests: IRC nicks.
 // TRANSLATION MISSING
 |             test-irc-notify.cpp                 | Tests: IRC notify lists.

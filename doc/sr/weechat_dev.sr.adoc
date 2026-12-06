@@ -649,6 +649,8 @@ WeeChat „језгро” се налази у следећим директо�
 |             test-irc-list.cpp                   | Тестови: IRC бафер за одговор на /list команду.
 |             test-irc-message.cpp                | Тестови: IRC поруке.
 |             test-irc-mode.cpp                   | Тестови: IRC режими.
+// TRANSLATION MISSING
+|             test-irc-modelist.cpp               | Tests: IRC channel mode lists.
 |             test-irc-nick.cpp                   | Тестови: IRC надимци.
 // TRANSLATION MISSING
 |             test-irc-notify.cpp                 | Tests: IRC notify lists.
