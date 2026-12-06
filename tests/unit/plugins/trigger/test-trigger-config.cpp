@@ -9,12 +9,29 @@
 #include "CppUTest/TestHarness.h"
 
 #include "tests.h"
+#include "tests-record.h"
 
 extern "C"
 {
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "src/core/core-config-file.h"
 #include "src/core/core-hook.h"
+#include "src/core/core-string.h"
+#include "src/plugins/weechat-plugin.h"
 #include "src/plugins/trigger/trigger.h"
+#include "src/plugins/trigger/trigger-config.h"
+
+extern void trigger_config_create_option_temp (struct t_trigger *temp_trigger,
+                                               int index_option,
+                                               const char *value);
+extern void trigger_config_use_temp_triggers (void);
+extern int trigger_config_trigger_read_cb (const void *pointer, void *data,
+                                           struct t_config_file *config_file,
+                                           struct t_config_section *section,
+                                           const char *option_name,
+                                           const char *value);
 }
 
 #define WEE_CHECK_MODIFIER(__result, __modifier, __string)              \
@@ -31,6 +48,24 @@ extern "C"
 
 TEST_GROUP(TriggerConfig)
 {
+    void teardown ()
+    {
+        record_stop ();
+        run_cmd_quiet ("/mute /trigger del test_*");
+        run_cmd_quiet ("/mute /unset trigger.look.enabled");
+    }
+
+    /* Create a trigger (enabled). */
+    struct t_trigger *new_trigger (const char *name, const char *hook,
+                                   const char *arguments)
+    {
+        struct t_trigger *ptr_trigger;
+
+        ptr_trigger = trigger_new (name, "on", hook, arguments, "", "", "",
+                                   "", "");
+        CHECK(ptr_trigger);
+        return ptr_trigger;
+    }
 };
 
 /*
@@ -345,7 +380,11 @@ TEST(TriggerConfig, DefaultTriggerServerPass)
 
 TEST(TriggerConfig, ChangeEnabled)
 {
-    /* TODO: write tests */
+    LONGS_EQUAL(1, trigger_enabled);
+    config_file_option_set (trigger_config_look_enabled, "off", 1);
+    LONGS_EQUAL(0, trigger_enabled);
+    config_file_option_set (trigger_config_look_enabled, "on", 1);
+    LONGS_EQUAL(1, trigger_enabled);
 }
 
 /*
@@ -355,7 +394,20 @@ TEST(TriggerConfig, ChangeEnabled)
 
 TEST(TriggerConfig, ChangeTriggerEnabled)
 {
-    /* TODO: write tests */
+    struct t_trigger *ptr_trigger;
+
+    ptr_trigger = new_trigger ("test_1", "signal", "test");
+    LONGS_EQUAL(1, ptr_trigger->hooks_count);
+
+    config_file_option_set (ptr_trigger->options[TRIGGER_OPTION_ENABLED],
+                            "off", 1);
+    LONGS_EQUAL(0, ptr_trigger->hooks_count);
+    POINTERS_EQUAL(NULL, ptr_trigger->hooks);
+
+    config_file_option_set (ptr_trigger->options[TRIGGER_OPTION_ENABLED],
+                            "on", 1);
+    LONGS_EQUAL(1, ptr_trigger->hooks_count);
+    CHECK(ptr_trigger->hooks);
 }
 
 /*
@@ -365,7 +417,22 @@ TEST(TriggerConfig, ChangeTriggerEnabled)
 
 TEST(TriggerConfig, ChangeTriggerHook)
 {
-    /* TODO: write tests */
+    struct t_trigger *ptr_trigger;
+
+    ptr_trigger = new_trigger ("test_1", "signal", "test");
+    LONGS_EQUAL(1, ptr_trigger->hooks_count);
+    LONGS_EQUAL(HOOK_TYPE_SIGNAL, ptr_trigger->hooks[0]->type);
+
+    /* Hooks are recreated with the new type. */
+    config_file_option_set (ptr_trigger->options[TRIGGER_OPTION_HOOK],
+                            "modifier", 1);
+    LONGS_EQUAL(1, ptr_trigger->hooks_count);
+    LONGS_EQUAL(HOOK_TYPE_MODIFIER, ptr_trigger->hooks[0]->type);
+
+    config_file_option_set (ptr_trigger->options[TRIGGER_OPTION_HOOK],
+                            "command_run", 1);
+    LONGS_EQUAL(1, ptr_trigger->hooks_count);
+    LONGS_EQUAL(HOOK_TYPE_COMMAND_RUN, ptr_trigger->hooks[0]->type);
 }
 
 /*
@@ -375,7 +442,19 @@ TEST(TriggerConfig, ChangeTriggerHook)
 
 TEST(TriggerConfig, ChangeTriggerArguments)
 {
-    /* TODO: write tests */
+    struct t_trigger *ptr_trigger;
+
+    ptr_trigger = new_trigger ("test_1", "modifier", "test");
+    LONGS_EQUAL(1, ptr_trigger->hooks_count);
+
+    /* Hooks are recreated with the new arguments. */
+    config_file_option_set (ptr_trigger->options[TRIGGER_OPTION_ARGUMENTS],
+                            "test1;test2;test3", 1);
+    LONGS_EQUAL(3, ptr_trigger->hooks_count);
+
+    config_file_option_set (ptr_trigger->options[TRIGGER_OPTION_ARGUMENTS],
+                            "", 1);
+    LONGS_EQUAL(0, ptr_trigger->hooks_count);
 }
 
 /*
@@ -385,7 +464,50 @@ TEST(TriggerConfig, ChangeTriggerArguments)
 
 TEST(TriggerConfig, ChangeTriggerRegex)
 {
-    /* TODO: write tests */
+    struct t_trigger *ptr_trigger;
+
+    ptr_trigger = new_trigger ("test_1", "signal", "test");
+    LONGS_EQUAL(0, ptr_trigger->regex_count);
+    POINTERS_EQUAL(NULL, ptr_trigger->regex);
+
+    config_file_option_set (ptr_trigger->options[TRIGGER_OPTION_REGEX],
+                            "/a/b/ /c/d/var", 1);
+    LONGS_EQUAL(2, ptr_trigger->regex_count);
+    CHECK(ptr_trigger->regex);
+    STRCMP_EQUAL("a", ptr_trigger->regex[0].str_regex);
+    STRCMP_EQUAL("b", ptr_trigger->regex[0].replace);
+    POINTERS_EQUAL(NULL, ptr_trigger->regex[0].variable);
+    STRCMP_EQUAL("c", ptr_trigger->regex[1].str_regex);
+    STRCMP_EQUAL("d", ptr_trigger->regex[1].replace);
+    STRCMP_EQUAL("var", ptr_trigger->regex[1].variable);
+
+    record_start ();
+
+    /* Invalid format. */
+    config_file_option_set (ptr_trigger->options[TRIGGER_OPTION_REGEX],
+                            "abc", 1);
+    RECORD_CHECK_MSG("core.weechat", "=!=",
+                     "trigger: invalid format for option \"regex\", see "
+                     "/help trigger.trigger.test_1.regex",
+                     NULL);
+    LONGS_EQUAL(0, ptr_trigger->regex_count);
+    POINTERS_EQUAL(NULL, ptr_trigger->regex);
+
+    /* Invalid regular expression. */
+    config_file_option_set (ptr_trigger->options[TRIGGER_OPTION_REGEX],
+                            "/a(b/c/", 1);
+    RECORD_CHECK_MSG("core.weechat", "=!=",
+                     "trigger: invalid regular expression in option "
+                     "\"regex\", see /help trigger.trigger.test_1.regex",
+                     NULL);
+    LONGS_EQUAL(0, ptr_trigger->regex_count);
+    POINTERS_EQUAL(NULL, ptr_trigger->regex);
+
+    record_stop ();
+
+    config_file_option_set (ptr_trigger->options[TRIGGER_OPTION_REGEX],
+                            "", 1);
+    LONGS_EQUAL(0, ptr_trigger->regex_count);
 }
 
 /*
@@ -395,7 +517,23 @@ TEST(TriggerConfig, ChangeTriggerRegex)
 
 TEST(TriggerConfig, ChangeTriggerCommand)
 {
-    /* TODO: write tests */
+    struct t_trigger *ptr_trigger;
+
+    ptr_trigger = new_trigger ("test_1", "signal", "test");
+    LONGS_EQUAL(0, ptr_trigger->commands_count);
+    POINTERS_EQUAL(NULL, ptr_trigger->commands);
+
+    config_file_option_set (ptr_trigger->options[TRIGGER_OPTION_COMMAND],
+                            "/print a;/print b", 1);
+    LONGS_EQUAL(2, ptr_trigger->commands_count);
+    STRCMP_EQUAL("/print a", ptr_trigger->commands[0]);
+    STRCMP_EQUAL("/print b", ptr_trigger->commands[1]);
+    POINTERS_EQUAL(NULL, ptr_trigger->commands[2]);
+
+    config_file_option_set (ptr_trigger->options[TRIGGER_OPTION_COMMAND],
+                            "", 1);
+    LONGS_EQUAL(0, ptr_trigger->commands_count);
+    POINTERS_EQUAL(NULL, ptr_trigger->commands);
 }
 
 /*
@@ -405,7 +543,23 @@ TEST(TriggerConfig, ChangeTriggerCommand)
 
 TEST(TriggerConfig, ChangeTriggerOption)
 {
-    /* TODO: write tests */
+    struct t_config_option *ptr_option;
+    int i;
+
+    POINTERS_EQUAL(NULL,
+                   trigger_config_create_trigger_option (
+                       "test_opt", TRIGGER_NUM_OPTIONS, "test"));
+
+    for (i = 0; i < TRIGGER_NUM_OPTIONS; i++)
+    {
+        ptr_option = trigger_config_create_trigger_option (
+            "test_opt", i, trigger_option_default[i]);
+        CHECK(ptr_option);
+        STRCMP_EQUAL(trigger_option_string[i],
+                     strchr (ptr_option->name, '.') + 1);
+        POINTERS_EQUAL(trigger_config_section_trigger, ptr_option->section);
+        config_file_option_free (ptr_option, 0);
+    }
 }
 
 /*
@@ -415,7 +569,20 @@ TEST(TriggerConfig, ChangeTriggerOption)
 
 TEST(TriggerConfig, CreateOptionTemp)
 {
-    /* TODO: write tests */
+    struct t_trigger *ptr_trigger;
+
+    ptr_trigger = trigger_alloc ("test_temp");
+    CHECK(ptr_trigger);
+
+    trigger_config_create_option_temp (ptr_trigger, TRIGGER_OPTION_HOOK,
+                                       "timer");
+    CHECK(ptr_trigger->options[TRIGGER_OPTION_HOOK]);
+    LONGS_EQUAL(TRIGGER_HOOK_TIMER,
+                CONFIG_ENUM(ptr_trigger->options[TRIGGER_OPTION_HOOK]));
+
+    config_file_option_free (ptr_trigger->options[TRIGGER_OPTION_HOOK], 0);
+    free (ptr_trigger->name);
+    free (ptr_trigger);
 }
 
 /*
@@ -425,7 +592,38 @@ TEST(TriggerConfig, CreateOptionTemp)
 
 TEST(TriggerConfig, UseTempTriggers)
 {
-    /* TODO: write tests */
+    struct t_trigger *ptr_trigger;
+
+    POINTERS_EQUAL(NULL, triggers_temp);
+
+    /* Read options of a trigger (missing options get default values). */
+    trigger_config_trigger_read_cb (NULL, NULL, trigger_config_file,
+                                    trigger_config_section_trigger,
+                                    "test_1.hook", "modifier");
+    trigger_config_trigger_read_cb (NULL, NULL, trigger_config_file,
+                                    trigger_config_section_trigger,
+                                    "test_1.arguments", "test1;test2");
+    trigger_config_trigger_read_cb (NULL, NULL, trigger_config_file,
+                                    trigger_config_section_trigger,
+                                    "test_1.command", "/print test");
+    CHECK(triggers_temp);
+    POINTERS_EQUAL(NULL, trigger_search ("test_1"));
+
+    trigger_config_use_temp_triggers ();
+    POINTERS_EQUAL(NULL, triggers_temp);
+    POINTERS_EQUAL(NULL, last_trigger_temp);
+
+    ptr_trigger = trigger_search ("test_1");
+    CHECK(ptr_trigger);
+    LONGS_EQUAL(1, CONFIG_BOOLEAN(ptr_trigger->options[TRIGGER_OPTION_ENABLED]));
+    LONGS_EQUAL(TRIGGER_HOOK_MODIFIER,
+                CONFIG_ENUM(ptr_trigger->options[TRIGGER_OPTION_HOOK]));
+    STRCMP_EQUAL("test1;test2",
+                 CONFIG_STRING(ptr_trigger->options[TRIGGER_OPTION_ARGUMENTS]));
+    STRCMP_EQUAL("",
+                 CONFIG_STRING(ptr_trigger->options[TRIGGER_OPTION_REGEX]));
+    LONGS_EQUAL(1, ptr_trigger->commands_count);
+    LONGS_EQUAL(2, ptr_trigger->hooks_count);
 }
 
 /*
@@ -435,7 +633,49 @@ TEST(TriggerConfig, UseTempTriggers)
 
 TEST(TriggerConfig, TriggerReadCb)
 {
-    /* TODO: write tests */
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_SAME_VALUE,
+                trigger_config_trigger_read_cb (
+                    NULL, NULL, trigger_config_file,
+                    trigger_config_section_trigger, NULL, "test"));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_SAME_VALUE,
+                trigger_config_trigger_read_cb (
+                    NULL, NULL, trigger_config_file,
+                    trigger_config_section_trigger, "test_1", "test"));
+    POINTERS_EQUAL(NULL, triggers_temp);
+
+    /* Unknown option: warning, temporary trigger created. */
+    record_start ();
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_SAME_VALUE,
+                trigger_config_trigger_read_cb (
+                    NULL, NULL, trigger_config_file,
+                    trigger_config_section_trigger, "test_1.xxx", "test"));
+    RECORD_CHECK_MSG("core.weechat", "=!=",
+                     "Warning: unknown option for section \"trigger\": "
+                     "test_1.xxx (value: \"test\")",
+                     NULL);
+    record_stop ();
+    CHECK(triggers_temp);
+    STRCMP_EQUAL("test_1", triggers_temp->name);
+
+    /* Options of the same trigger are added to the same temporary trigger. */
+    trigger_config_trigger_read_cb (NULL, NULL, trigger_config_file,
+                                    trigger_config_section_trigger,
+                                    "test_1.enabled", "off");
+    trigger_config_trigger_read_cb (NULL, NULL, trigger_config_file,
+                                    trigger_config_section_trigger,
+                                    "test_2.enabled", "on");
+    CHECK(triggers_temp);
+    STRCMP_EQUAL("test_1", triggers_temp->name);
+    CHECK(triggers_temp->options[TRIGGER_OPTION_ENABLED]);
+    CHECK(triggers_temp->next_trigger);
+    STRCMP_EQUAL("test_2", triggers_temp->next_trigger->name);
+    POINTERS_EQUAL(NULL, triggers_temp->next_trigger->next_trigger);
+
+    /* Create the triggers. */
+    trigger_config_use_temp_triggers ();
+    CHECK(trigger_search ("test_1"));
+    CHECK(trigger_search ("test_2"));
+    LONGS_EQUAL(0, CONFIG_BOOLEAN(trigger_search ("test_1")->options[TRIGGER_OPTION_ENABLED]));
 }
 
 /*
@@ -455,7 +695,30 @@ TEST(TriggerConfig, TriggerWriteDefaultCb)
 
 TEST(TriggerConfig, ReloadCb)
 {
-    /* TODO: write tests */
+    struct t_trigger *ptr_trigger;
+    int count;
+
+    new_trigger ("test_1", "signal", "test");
+    count = triggers_count;
+    LONGS_EQUAL(WEECHAT_CONFIG_WRITE_OK, trigger_config_write ());
+
+    /* Changes not saved are lost after reload. */
+    run_cmd_quiet ("/mute /trigger set test_1 arguments test2");
+    new_trigger ("test_2", "signal", "test");
+    run_cmd_quiet ("/mute /reload trigger");
+
+    LONGS_EQUAL(count, triggers_count);
+    ptr_trigger = trigger_search ("test_1");
+    CHECK(ptr_trigger);
+    STRCMP_EQUAL("test",
+                 CONFIG_STRING(ptr_trigger->options[TRIGGER_OPTION_ARGUMENTS]));
+    LONGS_EQUAL(1, ptr_trigger->hooks_count);
+    POINTERS_EQUAL(NULL, trigger_search ("test_2"));
+    CHECK(trigger_search ("beep"));
+
+    /* Save without the test trigger. */
+    run_cmd_quiet ("/mute /trigger del test_*");
+    LONGS_EQUAL(WEECHAT_CONFIG_WRITE_OK, trigger_config_write ());
 }
 
 /*
