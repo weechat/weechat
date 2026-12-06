@@ -9,20 +9,37 @@
 #include "CppUTest/TestHarness.h"
 
 #include "tests.h"
+#include "tests-record.h"
 
 extern "C"
 {
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "src/core/core-config.h"
 #include "src/core/core-hashtable.h"
+#include "src/core/core-hook.h"
 #include "src/core/core-input.h"
 #include "src/core/core-string.h"
 #include "src/gui/gui-buffer.h"
 #include "src/gui/gui-cursor.h"
 #include "src/gui/gui-key.h"
+#include "src/gui/gui-mouse.h"
 #include "src/gui/gui-window.h"
 #include "src/plugins/plugin.h"
 
+extern int gui_key_grab_command;
+extern int gui_key_grab_delay;
+extern int gui_key_buffer_alloc;
+extern int gui_key_paste_lines;
+extern struct t_hook *gui_key_paste_bracketed_timer;
+
 extern int gui_key_get_current_context ();
+extern int gui_key_grab_end_timer_cb (const void *pointer, void *data,
+                                      int remaining_calls);
+extern void gui_key_buffer_optimize (void);
+extern int gui_key_paste_bracketed_timer_cb (const void *pointer, void *data,
+                                             int remaining_calls);
 extern char *gui_key_legacy_internal_code (const char *key);
 extern char *gui_key_fix (const char *key);
 extern int gui_key_is_safe (int context, const char *key);
@@ -50,6 +67,33 @@ extern int gui_key_focus_command (const char *key, const char *key_name,
     STRCMP_EQUAL(__key_name_alias, key_name_alias);                     \
     free (key_name);                                                    \
     free (key_name_alias);
+
+int test_gui_key_signal_rc = WEECHAT_RC_OK;
+int test_gui_key_signal_count = 0;
+char test_gui_key_signal_data[128];
+
+/*
+ * Callback for signals "key_combo_*": count calls, save the combo and return
+ * the code set in the test.
+ */
+
+int
+test_gui_key_signal_cb (const void *pointer, void *data,
+                        const char *signal, const char *type_data,
+                        void *signal_data)
+{
+    /* Make C compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) signal;
+    (void) type_data;
+
+    test_gui_key_signal_count++;
+    snprintf (test_gui_key_signal_data, sizeof (test_gui_key_signal_data),
+              "%s", (const char *)signal_data);
+
+    return test_gui_key_signal_rc;
+}
 
 TEST_GROUP(GuiKey)
 {
@@ -130,7 +174,37 @@ TEST(GuiKey, GetCurrentContext)
 
 TEST(GuiKey, GrabInit)
 {
-    /* TODO: write tests */
+    int default_delay;
+
+    default_delay = CONFIG_INTEGER(config_look_key_grab_delay);
+
+    gui_key_grab_init (0, NULL);
+    LONGS_EQUAL(1, gui_key_grab);
+    LONGS_EQUAL(0, gui_key_grab_count);
+    LONGS_EQUAL(0, gui_key_grab_command);
+    LONGS_EQUAL(default_delay, gui_key_grab_delay);
+
+    gui_key_grab_count = 2;
+    gui_key_grab_init (1, "250");
+    LONGS_EQUAL(1, gui_key_grab);
+    LONGS_EQUAL(0, gui_key_grab_count);
+    LONGS_EQUAL(1, gui_key_grab_command);
+    LONGS_EQUAL(250, gui_key_grab_delay);
+
+    /* Delay 0 is replaced by 1 millisecond. */
+    gui_key_grab_init (0, "0");
+    LONGS_EQUAL(1, gui_key_grab_delay);
+
+    /* Invalid delay: default delay is used. */
+    gui_key_grab_init (0, "-5");
+    LONGS_EQUAL(default_delay, gui_key_grab_delay);
+    gui_key_grab_init (0, "abc");
+    LONGS_EQUAL(default_delay, gui_key_grab_delay);
+    gui_key_grab_init (0, "");
+    LONGS_EQUAL(default_delay, gui_key_grab_delay);
+
+    gui_key_grab = 0;
+    gui_key_grab_command = 0;
 }
 
 /*
@@ -140,7 +214,64 @@ TEST(GuiKey, GrabInit)
 
 TEST(GuiKey, GrabEndTimerCb)
 {
-    /* TODO: write tests */
+    struct t_gui_key *ptr_key;
+
+    ptr_key = gui_key_new (NULL, GUI_KEY_CONTEXT_DEFAULT, "meta-y",
+                           "/print test", 1);
+    CHECK(ptr_key);
+
+    /* Key not bound, command requested: only the key is inserted. */
+    gui_key_grab_init (1, NULL);
+    strcpy (gui_key_combo, "\x01[q");
+    LONGS_EQUAL(WEECHAT_RC_OK, gui_key_grab_end_timer_cb (NULL, NULL, 0));
+    STRCMP_EQUAL("meta-q", gui_buffers->input_buffer);
+    LONGS_EQUAL(0, gui_key_grab);
+    LONGS_EQUAL(0, gui_key_grab_count);
+    LONGS_EQUAL(0, gui_key_grab_command);
+    STRCMP_EQUAL("", gui_key_combo);
+    input_data (gui_buffers, "/input delete_line", NULL, 0, 0);
+
+    /* Key bound, command not requested. */
+    gui_key_grab_init (0, NULL);
+    strcpy (gui_key_combo, "\x01[y");
+    LONGS_EQUAL(WEECHAT_RC_OK, gui_key_grab_end_timer_cb (NULL, NULL, 0));
+    STRCMP_EQUAL("meta-y", gui_buffers->input_buffer);
+    input_data (gui_buffers, "/input delete_line", NULL, 0, 0);
+
+    /* Key bound with its raw name, command requested. */
+    gui_key_grab_init (1, NULL);
+    strcpy (gui_key_combo, "\x01[y");
+    LONGS_EQUAL(WEECHAT_RC_OK, gui_key_grab_end_timer_cb (NULL, NULL, 0));
+    STRCMP_EQUAL("meta-y /print test", gui_buffers->input_buffer);
+    input_data (gui_buffers, "/input delete_line", NULL, 0, 0);
+
+    /* Key bound with its alias ("meta-[A" is "up"), command requested. */
+    gui_key_grab_init (1, NULL);
+    strcpy (gui_key_combo, "\x01[[A");
+    LONGS_EQUAL(WEECHAT_RC_OK, gui_key_grab_end_timer_cb (NULL, NULL, 0));
+    STRCMP_EQUAL("up /input history_previous", gui_buffers->input_buffer);
+    input_data (gui_buffers, "/input delete_line", NULL, 0, 0);
+
+    /* Key with ISO chars (mouse coordinates): converted to UTF-8. */
+    gui_key_grab_init (0, NULL);
+    strcpy (gui_key_combo, "\x01[\xe9");
+    LONGS_EQUAL(WEECHAT_RC_OK, gui_key_grab_end_timer_cb (NULL, NULL, 0));
+    STRCMP_EQUAL("meta-é", gui_buffers->input_buffer);
+    input_data (gui_buffers, "/input delete_line", NULL, 0, 0);
+
+    /* Empty combo: nothing inserted. */
+    gui_key_grab_init (0, NULL);
+    gui_key_combo[0] = '\0';
+    LONGS_EQUAL(WEECHAT_RC_OK, gui_key_grab_end_timer_cb (NULL, NULL, 0));
+    STRCMP_EQUAL("", gui_buffers->input_buffer);
+    LONGS_EQUAL(0, gui_key_grab);
+
+    gui_key_free (GUI_KEY_CONTEXT_DEFAULT,
+                  &gui_keys[GUI_KEY_CONTEXT_DEFAULT],
+                  &last_gui_key[GUI_KEY_CONTEXT_DEFAULT],
+                  &gui_keys_count[GUI_KEY_CONTEXT_DEFAULT],
+                  ptr_key,
+                  1);
 }
 
 /*
@@ -1681,7 +1812,24 @@ TEST(GuiKey, Focus)
 
 TEST(GuiKey, DebugPrintKey)
 {
-    /* TODO: write tests */
+    record_start ();
+
+    gui_key_debug_print_key ("\x01[y", "meta-y", "meta-y", "/print test", 0);
+    RECORD_CHECK_MSG("core.weechat", "",
+                     "debug: \"^[y\" -> meta-y -> meta-y -> \"/print test\"",
+                     NULL);
+
+    gui_key_debug_print_key ("\x01[[A", "meta-[A", "up", NULL, 0);
+    RECORD_CHECK_MSG("core.weechat", "",
+                     "debug: \"^[[A\" -> meta-[A -> up  [no key binding]",
+                     NULL);
+
+    gui_key_debug_print_key ("\x01[[<0;10;5M", NULL, NULL, NULL, 1);
+    RECORD_CHECK_MSG("core.weechat", "",
+                     "debug: \"^[[<0;10;5M\"  [mouse]",
+                     NULL);
+
+    record_stop ();
 }
 
 /*
@@ -1691,7 +1839,241 @@ TEST(GuiKey, DebugPrintKey)
 
 TEST(GuiKey, Pressed)
 {
-    /* TODO: write tests */
+    struct t_gui_key *ptr_key1, *ptr_key2, *ptr_key_buffer;
+    struct t_hook *ptr_hook, *ptr_timer;
+
+    /* Keys of core buffer would have priority over global keys. */
+    POINTERS_EQUAL(NULL, gui_buffers->keys);
+
+    ptr_key1 = gui_key_new (NULL, GUI_KEY_CONTEXT_DEFAULT, "meta-y",
+                            "/buffer set localvar_set_test_key y", 1);
+    CHECK(ptr_key1);
+    ptr_key2 = gui_key_new (NULL, GUI_KEY_CONTEXT_DEFAULT, "meta-q",
+                            "/buffer set localvar_set_test_key q;"
+                            "/buffer set localvar_set_test_key2 q2", 1);
+    CHECK(ptr_key2);
+
+    gui_key_combo[0] = '\0';
+
+    /* Printable char not bound: inserted in input. */
+    LONGS_EQUAL(1, gui_key_pressed ("a"));
+    STRCMP_EQUAL("", gui_key_combo);
+    LONGS_EQUAL(1, gui_key_pressed ("é"));
+    STRCMP_EQUAL("", gui_key_combo);
+
+    /* Partial match: combo is kept, waiting for the next key. */
+    LONGS_EQUAL(0, gui_key_pressed ("\x01["));
+    STRCMP_EQUAL("\x01[", gui_key_combo);
+    POINTERS_EQUAL(NULL, hashtable_get (gui_buffers->local_variables,
+                                        "test_key"));
+
+    /* Exact match: command executed. */
+    LONGS_EQUAL(0, gui_key_pressed ("y"));
+    STRCMP_EQUAL("", gui_key_combo);
+    STRCMP_EQUAL("y", (const char *)hashtable_get (gui_buffers->local_variables,
+                                                   "test_key"));
+
+    /* Exact match with multiple commands. */
+    LONGS_EQUAL(0, gui_key_pressed ("\x01["));
+    LONGS_EQUAL(0, gui_key_pressed ("q"));
+    STRCMP_EQUAL("", gui_key_combo);
+    STRCMP_EQUAL("q", (const char *)hashtable_get (gui_buffers->local_variables,
+                                                   "test_key"));
+    STRCMP_EQUAL("q2", (const char *)hashtable_get (gui_buffers->local_variables,
+                                                    "test_key2"));
+
+    /* Key not bound (not a partial match): discarded. */
+    LONGS_EQUAL(0, gui_key_pressed ("\x01["));
+    LONGS_EQUAL(0, gui_key_pressed ("v"));
+    STRCMP_EQUAL("", gui_key_combo);
+    LONGS_EQUAL(1, gui_key_pressed ("\x01g"));
+    STRCMP_EQUAL("", gui_key_combo);
+
+    /* Buffer key has higher priority than the global key. */
+    ptr_key_buffer = gui_key_new (gui_buffers, GUI_KEY_CONTEXT_DEFAULT,
+                                  "meta-y",
+                                  "/buffer set localvar_set_test_key buffer",
+                                  0);
+    CHECK(ptr_key_buffer);
+    LONGS_EQUAL(0, gui_key_pressed ("\x01["));
+    LONGS_EQUAL(0, gui_key_pressed ("y"));
+    STRCMP_EQUAL("buffer",
+                 (const char *)hashtable_get (gui_buffers->local_variables,
+                                              "test_key"));
+    gui_key_free (GUI_KEY_CONTEXT_DEFAULT,
+                  &gui_buffers->keys,
+                  &gui_buffers->last_key,
+                  &gui_buffers->keys_count,
+                  ptr_key_buffer,
+                  0);
+
+    /* Signal "key_combo_default" eaten: command not executed. */
+    test_gui_key_signal_rc = WEECHAT_RC_OK_EAT;
+    test_gui_key_signal_count = 0;
+    test_gui_key_signal_data[0] = '\0';
+    ptr_hook = hook_signal (NULL, "key_combo_default",
+                            &test_gui_key_signal_cb, NULL, NULL);
+    CHECK(ptr_hook);
+    input_data (gui_buffers, "/buffer set localvar_del_test_key", NULL, 0, 0);
+    LONGS_EQUAL(0, gui_key_pressed ("\x01["));
+    LONGS_EQUAL(0, test_gui_key_signal_count);
+    LONGS_EQUAL(0, gui_key_pressed ("y"));
+    LONGS_EQUAL(1, test_gui_key_signal_count);
+    STRCMP_EQUAL("\x01[y", test_gui_key_signal_data);
+    STRCMP_EQUAL("", gui_key_combo);
+    POINTERS_EQUAL(NULL, hashtable_get (gui_buffers->local_variables,
+                                        "test_key"));
+
+    /* Signal "key_combo_default" eaten for a key not bound. */
+    LONGS_EQUAL(0, gui_key_pressed ("a"));
+    LONGS_EQUAL(2, test_gui_key_signal_count);
+    STRCMP_EQUAL("a", test_gui_key_signal_data);
+    STRCMP_EQUAL("", gui_key_combo);
+
+    /* Signal "key_combo_default" not eaten: command executed. */
+    test_gui_key_signal_rc = WEECHAT_RC_OK;
+    LONGS_EQUAL(0, gui_key_pressed ("\x01["));
+    LONGS_EQUAL(0, gui_key_pressed ("y"));
+    LONGS_EQUAL(3, test_gui_key_signal_count);
+    STRCMP_EQUAL("y", (const char *)hashtable_get (gui_buffers->local_variables,
+                                                   "test_key"));
+    LONGS_EQUAL(1, gui_key_pressed ("a"));
+    LONGS_EQUAL(4, test_gui_key_signal_count);
+    unhook (ptr_hook);
+
+    /* Search context: fallback to keys of default context. */
+    input_data (gui_buffers, "/buffer set localvar_del_test_key", NULL, 0, 0);
+    input_data (gui_buffers, "/input search_text_here", NULL, 0, 0);
+    LONGS_EQUAL(GUI_KEY_CONTEXT_SEARCH, gui_key_get_current_context ());
+    LONGS_EQUAL(0, gui_key_pressed ("\x01["));
+    LONGS_EQUAL(0, gui_key_pressed ("y"));
+    STRCMP_EQUAL("y", (const char *)hashtable_get (gui_buffers->local_variables,
+                                                   "test_key"));
+    /* Key of search context: ctrl-q = stop search. */
+    LONGS_EQUAL(0, gui_key_pressed ("\x01q"));
+    LONGS_EQUAL(GUI_KEY_CONTEXT_DEFAULT, gui_key_get_current_context ());
+
+    /* Cursor context: no fallback to keys of default context. */
+    input_data (gui_buffers, "/buffer set localvar_del_test_key", NULL, 0, 0);
+    input_data (gui_buffers, "/cursor", NULL, 0, 0);
+    LONGS_EQUAL(GUI_KEY_CONTEXT_CURSOR, gui_key_get_current_context ());
+    LONGS_EQUAL(0, gui_key_pressed ("\x01["));
+    LONGS_EQUAL(0, gui_key_pressed ("y"));
+    STRCMP_EQUAL("", gui_key_combo);
+    POINTERS_EQUAL(NULL, hashtable_get (gui_buffers->local_variables,
+                                        "test_key"));
+    LONGS_EQUAL(1, gui_key_pressed ("a"));
+    STRCMP_EQUAL("", gui_key_combo);
+    /* Signal "key_combo_cursor" eaten. */
+    test_gui_key_signal_rc = WEECHAT_RC_OK_EAT;
+    test_gui_key_signal_count = 0;
+    ptr_hook = hook_signal (NULL, "key_combo_cursor",
+                            &test_gui_key_signal_cb, NULL, NULL);
+    CHECK(ptr_hook);
+    LONGS_EQUAL(0, gui_key_pressed ("a"));
+    LONGS_EQUAL(1, test_gui_key_signal_count);
+    STRCMP_EQUAL("a", test_gui_key_signal_data);
+    STRCMP_EQUAL("", gui_key_combo);
+    unhook (ptr_hook);
+    input_data (gui_buffers, "/cursor stop", NULL, 0, 0);
+    LONGS_EQUAL(GUI_KEY_CONTEXT_DEFAULT, gui_key_get_current_context ());
+
+    /* Debug mode: keys are displayed, commands are not executed. */
+    input_data (gui_buffers, "/buffer set localvar_del_test_key", NULL, 0, 0);
+    record_start ();
+    gui_key_debug = 1;
+    LONGS_EQUAL(0, gui_key_pressed ("\x01["));
+    STRCMP_EQUAL("\x01[", gui_key_combo);
+    LONGS_EQUAL(0, gui_key_pressed ("y"));
+    STRCMP_EQUAL("", gui_key_combo);
+    RECORD_CHECK_MSG("core.weechat", "",
+                     "debug: \"^[y\" -> meta-y -> meta-y -> "
+                     "\"/buffer set localvar_set_test_key y\"",
+                     NULL);
+    POINTERS_EQUAL(NULL, hashtable_get (gui_buffers->local_variables,
+                                        "test_key"));
+    LONGS_EQUAL(0, gui_key_pressed ("\x01["));
+    LONGS_EQUAL(0, gui_key_pressed ("v"));
+    STRCMP_EQUAL("", gui_key_combo);
+    RECORD_CHECK_MSG("core.weechat", "",
+                     "debug: \"^[v\" -> meta-v -> meta-v  [no key binding]",
+                     NULL);
+    LONGS_EQUAL(0, gui_key_pressed ("a"));
+    STRCMP_EQUAL("", gui_key_combo);
+    RECORD_CHECK_MSG("core.weechat", "",
+                     "debug: \"a\" -> a -> a  [no key binding]",
+                     NULL);
+    /* Mouse event in debug mode (SGR): displayed, not executed. */
+    LONGS_EQUAL(0, gui_key_pressed ("\x01["));
+    LONGS_EQUAL(0, gui_key_pressed ("["));
+    LONGS_EQUAL(0, gui_key_pressed ("<"));
+    LONGS_EQUAL(1, gui_mouse_event_pending);
+    LONGS_EQUAL(0, gui_key_pressed ("0"));
+    LONGS_EQUAL(0, gui_key_pressed (";"));
+    LONGS_EQUAL(0, gui_key_pressed ("1"));
+    LONGS_EQUAL(0, gui_key_pressed (";"));
+    LONGS_EQUAL(0, gui_key_pressed ("1"));
+    STRCMP_EQUAL("\x01[[<0;1;1", gui_key_combo);
+    LONGS_EQUAL(0, gui_key_pressed ("M"));
+    LONGS_EQUAL(0, gui_mouse_event_pending);
+    STRCMP_EQUAL("", gui_key_combo);
+    RECORD_CHECK_MSG("core.weechat", "",
+                     "debug: \"^[[<0;1;1M\"  [mouse]",
+                     NULL);
+    LONGS_EQUAL(1, gui_key_debug);
+    /* Mouse event in debug mode (UTF-8). */
+    LONGS_EQUAL(0, gui_key_pressed ("\x01["));
+    LONGS_EQUAL(0, gui_key_pressed ("["));
+    LONGS_EQUAL(0, gui_key_pressed ("M"));
+    LONGS_EQUAL(1, gui_mouse_event_pending);
+    LONGS_EQUAL(0, gui_key_pressed ("#"));
+    LONGS_EQUAL(0, gui_key_pressed ("!"));
+    LONGS_EQUAL(1, gui_mouse_event_pending);
+    LONGS_EQUAL(0, gui_key_pressed ("!"));
+    LONGS_EQUAL(0, gui_mouse_event_pending);
+    STRCMP_EQUAL("", gui_key_combo);
+    RECORD_CHECK_MSG("core.weechat", "",
+                     "debug: \"^[[M#!!\"  [mouse]",
+                     NULL);
+    /* "q" ends debug mode. */
+    LONGS_EQUAL(0, gui_key_pressed ("q"));
+    LONGS_EQUAL(0, gui_key_debug);
+    STRCMP_EQUAL("", gui_key_combo);
+    record_stop ();
+
+    /* Grab mode: keys are added to combo, a timer is created once. */
+    gui_key_grab_init (0, NULL);
+    ptr_timer = last_weechat_hook[HOOK_TYPE_TIMER];
+    LONGS_EQUAL(0, gui_key_pressed ("\x01["));
+    CHECK(last_weechat_hook[HOOK_TYPE_TIMER] != ptr_timer);
+    ptr_timer = last_weechat_hook[HOOK_TYPE_TIMER];
+    LONGS_EQUAL(1, gui_key_grab_count);
+    LONGS_EQUAL(0, gui_key_pressed ("y"));
+    POINTERS_EQUAL(ptr_timer, last_weechat_hook[HOOK_TYPE_TIMER]);
+    LONGS_EQUAL(2, gui_key_grab_count);
+    STRCMP_EQUAL("\x01[y", gui_key_combo);
+    POINTERS_EQUAL(NULL, hashtable_get (gui_buffers->local_variables,
+                                        "test_key"));
+    unhook (ptr_timer);
+    LONGS_EQUAL(WEECHAT_RC_OK, gui_key_grab_end_timer_cb (NULL, NULL, 0));
+    STRCMP_EQUAL("meta-y", gui_buffers->input_buffer);
+    input_data (gui_buffers, "/input delete_line", NULL, 0, 0);
+
+    input_data (gui_buffers, "/buffer set localvar_del_test_key", NULL, 0, 0);
+    input_data (gui_buffers, "/buffer set localvar_del_test_key2", NULL, 0, 0);
+
+    gui_key_free (GUI_KEY_CONTEXT_DEFAULT,
+                  &gui_keys[GUI_KEY_CONTEXT_DEFAULT],
+                  &last_gui_key[GUI_KEY_CONTEXT_DEFAULT],
+                  &gui_keys_count[GUI_KEY_CONTEXT_DEFAULT],
+                  ptr_key1,
+                  1);
+    gui_key_free (GUI_KEY_CONTEXT_DEFAULT,
+                  &gui_keys[GUI_KEY_CONTEXT_DEFAULT],
+                  &last_gui_key[GUI_KEY_CONTEXT_DEFAULT],
+                  &gui_keys_count[GUI_KEY_CONTEXT_DEFAULT],
+                  ptr_key2,
+                  1);
 }
 
 /*
@@ -1721,7 +2103,31 @@ TEST(GuiKey, FreeAll)
 
 TEST(GuiKey, BufferOptimize)
 {
-    /* TODO: write tests */
+    int i;
+
+    gui_key_buffer_reset ();
+    LONGS_EQUAL(GUI_KEY_BUFFER_BLOCK_SIZE, gui_key_buffer_alloc);
+
+    /* Buffer grows by blocks. */
+    for (i = 0; i < GUI_KEY_BUFFER_BLOCK_SIZE; i++)
+    {
+        gui_key_buffer_add ('a');
+    }
+    LONGS_EQUAL(GUI_KEY_BUFFER_BLOCK_SIZE, gui_key_buffer_size);
+    LONGS_EQUAL(
+        ((GUI_KEY_BUFFER_BLOCK_SIZE * sizeof (int)) / GUI_KEY_BUFFER_BLOCK_SIZE)
+        * GUI_KEY_BUFFER_BLOCK_SIZE + GUI_KEY_BUFFER_BLOCK_SIZE,
+        gui_key_buffer_alloc);
+    LONGS_EQUAL('a', gui_key_buffer[0]);
+    LONGS_EQUAL('a', gui_key_buffer[GUI_KEY_BUFFER_BLOCK_SIZE - 1]);
+
+    /* Size reduced: buffer is shrunk. */
+    gui_key_buffer_size = 0;
+    gui_key_buffer_optimize ();
+    LONGS_EQUAL(GUI_KEY_BUFFER_BLOCK_SIZE, gui_key_buffer_alloc);
+    CHECK(gui_key_buffer);
+
+    gui_key_buffer_reset ();
 }
 
 /*
@@ -1731,7 +2137,18 @@ TEST(GuiKey, BufferOptimize)
 
 TEST(GuiKey, BufferReset)
 {
-    /* TODO: write tests */
+    gui_key_buffer_reset ();
+    buffer_add_string ("abc\ndef\n");
+    LONGS_EQUAL(8, gui_key_buffer_size);
+    LONGS_EQUAL(2, gui_key_paste_lines);
+    gui_key_last_key_pressed_sent = 3;
+
+    gui_key_buffer_reset ();
+    CHECK(gui_key_buffer);
+    LONGS_EQUAL(0, gui_key_buffer_size);
+    LONGS_EQUAL(GUI_KEY_BUFFER_BLOCK_SIZE, gui_key_buffer_alloc);
+    LONGS_EQUAL(0, gui_key_paste_lines);
+    LONGS_EQUAL(-1, gui_key_last_key_pressed_sent);
 }
 
 /*
@@ -1741,7 +2158,34 @@ TEST(GuiKey, BufferReset)
 
 TEST(GuiKey, BufferAdd)
 {
-    /* TODO: write tests */
+    gui_key_buffer_reset ();
+
+    gui_key_buffer_add ('a');
+    LONGS_EQUAL(1, gui_key_buffer_size);
+    LONGS_EQUAL('a', gui_key_buffer[0]);
+    LONGS_EQUAL(0, gui_key_paste_lines);
+
+    gui_key_buffer_add (0xE9);
+    LONGS_EQUAL(2, gui_key_buffer_size);
+    LONGS_EQUAL(0xE9, gui_key_buffer[1]);
+
+    gui_key_buffer_add ('\n');
+    LONGS_EQUAL(3, gui_key_buffer_size);
+    LONGS_EQUAL(1, gui_key_paste_lines);
+
+    gui_key_buffer_add ('\r');
+    LONGS_EQUAL(4, gui_key_buffer_size);
+    LONGS_EQUAL(2, gui_key_paste_lines);
+
+    /* Newline as first key is not counted as a pasted line. */
+    gui_key_buffer_reset ();
+    gui_key_buffer_add ('\r');
+    LONGS_EQUAL(1, gui_key_buffer_size);
+    LONGS_EQUAL(0, gui_key_paste_lines);
+    gui_key_buffer_add ('\n');
+    LONGS_EQUAL(1, gui_key_paste_lines);
+
+    gui_key_buffer_reset ();
 }
 
 /*
@@ -1751,7 +2195,34 @@ TEST(GuiKey, BufferAdd)
 
 TEST(GuiKey, BufferSearch)
 {
-    /* TODO: write tests */
+    gui_key_buffer_reset ();
+
+    /* Empty buffer. */
+    LONGS_EQUAL(-1, gui_key_buffer_search (0, -1, "a"));
+
+    buffer_add_string ("abcabc");
+
+    LONGS_EQUAL(-1, gui_key_buffer_search (0, -1, NULL));
+    LONGS_EQUAL(-1, gui_key_buffer_search (0, -1, ""));
+    LONGS_EQUAL(-1, gui_key_buffer_search (0, -1, "abcabca"));
+    LONGS_EQUAL(-1, gui_key_buffer_search (0, -1, "x"));
+    LONGS_EQUAL(-1, gui_key_buffer_search (0, -1, "cb"));
+
+    LONGS_EQUAL(0, gui_key_buffer_search (0, -1, "abcabc"));
+    LONGS_EQUAL(0, gui_key_buffer_search (0, -1, "a"));
+    LONGS_EQUAL(1, gui_key_buffer_search (0, -1, "bc"));
+    LONGS_EQUAL(4, gui_key_buffer_search (2, -1, "bc"));
+    LONGS_EQUAL(5, gui_key_buffer_search (5, -1, "c"));
+    LONGS_EQUAL(-1, gui_key_buffer_search (6, -1, "c"));
+
+    /* With max index. */
+    LONGS_EQUAL(1, gui_key_buffer_search (0, 1, "bc"));
+    LONGS_EQUAL(-1, gui_key_buffer_search (0, 0, "bc"));
+    LONGS_EQUAL(-1, gui_key_buffer_search (2, 3, "bc"));
+    LONGS_EQUAL(4, gui_key_buffer_search (2, 4, "bc"));
+    LONGS_EQUAL(4, gui_key_buffer_search (2, 100, "bc"));
+
+    gui_key_buffer_reset ();
 }
 
 /*
@@ -1761,7 +2232,26 @@ TEST(GuiKey, BufferSearch)
 
 TEST(GuiKey, BufferRemove)
 {
-    /* TODO: write tests */
+    gui_key_buffer_reset ();
+    buffer_add_string ("abcdef");
+
+    gui_key_buffer_remove (1, 2);
+    LONGS_EQUAL(4, gui_key_buffer_size);
+    LONGS_EQUAL('a', gui_key_buffer[0]);
+    LONGS_EQUAL('d', gui_key_buffer[1]);
+    LONGS_EQUAL('e', gui_key_buffer[2]);
+    LONGS_EQUAL('f', gui_key_buffer[3]);
+
+    /* Remove at end. */
+    gui_key_buffer_remove (3, 1);
+    LONGS_EQUAL(3, gui_key_buffer_size);
+    LONGS_EQUAL('e', gui_key_buffer[2]);
+
+    /* Remove everything. */
+    gui_key_buffer_remove (0, 3);
+    LONGS_EQUAL(0, gui_key_buffer_size);
+
+    gui_key_buffer_reset ();
 }
 
 /*
@@ -1771,7 +2261,34 @@ TEST(GuiKey, BufferRemove)
 
 TEST(GuiKey, PasteRemoveNewline)
 {
-    /* TODO: write tests */
+    /* Empty buffer: no change. */
+    gui_key_buffer_reset ();
+    gui_key_paste_remove_newline ();
+    LONGS_EQUAL(0, gui_key_buffer_size);
+    LONGS_EQUAL(0, gui_key_paste_lines);
+
+    /* No newline at end: no change. */
+    buffer_add_string ("abc\ndef");
+    gui_key_paste_remove_newline ();
+    LONGS_EQUAL(7, gui_key_buffer_size);
+    LONGS_EQUAL(1, gui_key_paste_lines);
+
+    /* Final "\n" removed. */
+    gui_key_buffer_reset ();
+    buffer_add_string ("abc\ndef\n");
+    LONGS_EQUAL(2, gui_key_paste_lines);
+    gui_key_paste_remove_newline ();
+    LONGS_EQUAL(7, gui_key_buffer_size);
+    LONGS_EQUAL(1, gui_key_paste_lines);
+
+    /* Final "\r" removed. */
+    gui_key_buffer_reset ();
+    buffer_add_string ("abc\r");
+    gui_key_paste_remove_newline ();
+    LONGS_EQUAL(3, gui_key_buffer_size);
+    LONGS_EQUAL(0, gui_key_paste_lines);
+
+    gui_key_buffer_reset ();
 }
 
 /*
@@ -1781,7 +2298,21 @@ TEST(GuiKey, PasteRemoveNewline)
 
 TEST(GuiKey, PasteReplaceTabs)
 {
-    /* TODO: write tests */
+    gui_key_buffer_reset ();
+    gui_key_paste_replace_tabs ();
+    LONGS_EQUAL(0, gui_key_buffer_size);
+
+    buffer_add_string ("\ta\tb\t\t");
+    gui_key_paste_replace_tabs ();
+    LONGS_EQUAL(6, gui_key_buffer_size);
+    LONGS_EQUAL(' ', gui_key_buffer[0]);
+    LONGS_EQUAL('a', gui_key_buffer[1]);
+    LONGS_EQUAL(' ', gui_key_buffer[2]);
+    LONGS_EQUAL('b', gui_key_buffer[3]);
+    LONGS_EQUAL(' ', gui_key_buffer[4]);
+    LONGS_EQUAL(' ', gui_key_buffer[5]);
+
+    gui_key_buffer_reset ();
 }
 
 /*
@@ -1807,7 +2338,18 @@ TEST(GuiKey, PasteStart)
 
 TEST(GuiKey, PasteFinish)
 {
-    /* TODO: write tests */
+    gui_key_buffer_reset ();
+    buffer_add_string ("a\tb\nc\n");
+    gui_key_paste_finish ();
+    LONGS_EQUAL(5, gui_key_buffer_size);
+    LONGS_EQUAL(1, gui_key_paste_lines);
+    LONGS_EQUAL('a', gui_key_buffer[0]);
+    LONGS_EQUAL(' ', gui_key_buffer[1]);
+    LONGS_EQUAL('b', gui_key_buffer[2]);
+    LONGS_EQUAL('\n', gui_key_buffer[3]);
+    LONGS_EQUAL('c', gui_key_buffer[4]);
+
+    gui_key_buffer_reset ();
 }
 
 /*
@@ -1817,7 +2359,42 @@ TEST(GuiKey, PasteFinish)
 
 TEST(GuiKey, GetPasteLines)
 {
-    /* TODO: write tests */
+    gui_key_buffer_reset ();
+    LONGS_EQUAL(1, gui_key_get_paste_lines ());
+
+    buffer_add_string ("abc");
+    LONGS_EQUAL(1, gui_key_get_paste_lines ());
+
+    gui_key_buffer_reset ();
+    buffer_add_string ("abc\n");
+    LONGS_EQUAL(1, gui_key_get_paste_lines ());
+
+    gui_key_buffer_reset ();
+    buffer_add_string ("abc\ndef");
+    LONGS_EQUAL(2, gui_key_get_paste_lines ());
+
+    gui_key_buffer_reset ();
+    buffer_add_string ("abc\ndef\n");
+    LONGS_EQUAL(2, gui_key_get_paste_lines ());
+
+    gui_key_buffer_reset ();
+    buffer_add_string ("abc\rdef\rghi");
+    LONGS_EQUAL(3, gui_key_get_paste_lines ());
+
+    /* End of bracketed paste is ignored. */
+    gui_key_buffer_reset ();
+    buffer_add_string ("abc\ndef\n" GUI_KEY_BRACKETED_PASTE_END);
+    LONGS_EQUAL(2, gui_key_get_paste_lines ());
+
+    gui_key_buffer_reset ();
+    buffer_add_string ("abc\ndef" GUI_KEY_BRACKETED_PASTE_END);
+    LONGS_EQUAL(2, gui_key_get_paste_lines ());
+
+    gui_key_buffer_reset ();
+    buffer_add_string (GUI_KEY_BRACKETED_PASTE_END);
+    LONGS_EQUAL(1, gui_key_get_paste_lines ());
+
+    gui_key_buffer_reset ();
 }
 
 /*
@@ -1837,7 +2414,33 @@ TEST(GuiKey, PasteCheck)
 
 TEST(GuiKey, PasteBracketedTimerCb)
 {
-    /* TODO: write tests */
+    config_file_option_set (config_look_paste_max_lines, "1", 1);
+
+    /* Bracketed paste not enabled: timer reset only. */
+    gui_key_buffer_reset ();
+    gui_key_paste_bracketed_timer_add ();
+    CHECK(gui_key_paste_bracketed_timer);
+    unhook (gui_key_paste_bracketed_timer);
+    gui_key_paste_bracketed = 0;
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                gui_key_paste_bracketed_timer_cb (NULL, NULL, 0));
+    POINTERS_EQUAL(NULL, gui_key_paste_bracketed_timer);
+    LONGS_EQUAL(0, gui_key_paste_pending);
+
+    /* Bracketed paste enabled: stopped (end not received). */
+    buffer_add_string ("abc\ndef");
+    gui_key_paste_bracketed_start ();
+    CHECK(gui_key_paste_bracketed_timer);
+    unhook (gui_key_paste_bracketed_timer);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                gui_key_paste_bracketed_timer_cb (NULL, NULL, 0));
+    POINTERS_EQUAL(NULL, gui_key_paste_bracketed_timer);
+    LONGS_EQUAL(0, gui_key_paste_bracketed);
+    LONGS_EQUAL(1, gui_key_paste_pending);
+    LONGS_EQUAL(0, gui_key_paste_complete);
+    gui_key_paste_cancel ();
+
+    config_file_option_reset (config_look_paste_max_lines, 1);
 }
 
 /*
@@ -1847,7 +2450,15 @@ TEST(GuiKey, PasteBracketedTimerCb)
 
 TEST(GuiKey, PasteBracketedTimerRemove)
 {
-    /* TODO: write tests */
+    /* No timer: no crash. */
+    POINTERS_EQUAL(NULL, gui_key_paste_bracketed_timer);
+    gui_key_paste_bracketed_timer_remove ();
+    POINTERS_EQUAL(NULL, gui_key_paste_bracketed_timer);
+
+    gui_key_paste_bracketed_timer_add ();
+    CHECK(gui_key_paste_bracketed_timer);
+    gui_key_paste_bracketed_timer_remove ();
+    POINTERS_EQUAL(NULL, gui_key_paste_bracketed_timer);
 }
 
 /*
@@ -1857,7 +2468,23 @@ TEST(GuiKey, PasteBracketedTimerRemove)
 
 TEST(GuiKey, PasteBracketedTimerAdd)
 {
-    /* TODO: write tests */
+    struct t_hook *ptr_timer;
+
+    gui_key_paste_bracketed_timer_add ();
+    ptr_timer = gui_key_paste_bracketed_timer;
+    CHECK(ptr_timer);
+    POINTERS_EQUAL(ptr_timer, last_weechat_hook[HOOK_TYPE_TIMER]);
+    LONGS_EQUAL(CONFIG_INTEGER(config_look_paste_bracketed_timer_delay) * 1000,
+                HOOK_TIMER(ptr_timer, interval));
+    LONGS_EQUAL(1, HOOK_TIMER(ptr_timer, remaining_calls));
+
+    /* Timer is replaced. */
+    gui_key_paste_bracketed_timer_add ();
+    CHECK(gui_key_paste_bracketed_timer);
+    POINTERS_EQUAL(gui_key_paste_bracketed_timer,
+                   last_weechat_hook[HOOK_TYPE_TIMER]);
+
+    gui_key_paste_bracketed_timer_remove ();
 }
 
 /*
@@ -1867,7 +2494,13 @@ TEST(GuiKey, PasteBracketedTimerAdd)
 
 TEST(GuiKey, PasteBracketedStart)
 {
-    /* TODO: write tests */
+    gui_key_paste_bracketed = 0;
+    gui_key_paste_bracketed_start ();
+    LONGS_EQUAL(1, gui_key_paste_bracketed);
+    CHECK(gui_key_paste_bracketed_timer);
+
+    gui_key_paste_bracketed = 0;
+    gui_key_paste_bracketed_timer_remove ();
 }
 
 /*
