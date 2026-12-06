@@ -86,6 +86,16 @@ TEST(TypingStatus, SelfAddSearch)
     POINTERS_EQUAL(NULL, typing_status_self_search (gui_buffers + 1));
     POINTERS_EQUAL(ptr_typing_status, typing_status_self_search (gui_buffers));
 
+    /* update existing status */
+    POINTERS_EQUAL(ptr_typing_status,
+                   typing_status_self_add (gui_buffers,
+                                           TYPING_STATUS_STATE_PAUSED,
+                                           1625390032));
+    LONGS_EQUAL(1, typing_status_self->items_count);
+    POINTERS_EQUAL(ptr_typing_status, typing_status_self_search (gui_buffers));
+    LONGS_EQUAL(TYPING_STATUS_STATE_PAUSED, ptr_typing_status->state);
+    LONGS_EQUAL(1625390032, ptr_typing_status->last_typed);
+
     hashtable_remove_all (typing_status_self);
 }
 
@@ -133,6 +143,17 @@ TEST(TypingStatus, NickAddSearchRemove)
     POINTERS_EQUAL(NULL, typing_status_nick_search (gui_buffers, "abc"));
     POINTERS_EQUAL(ptr_typing_status, typing_status_nick_search (gui_buffers,
                                                                  "alice"));
+
+    /* update existing status */
+    POINTERS_EQUAL(ptr_typing_status,
+                   typing_status_nick_add (gui_buffers, "alice",
+                                           TYPING_STATUS_STATE_PAUSED,
+                                           1625390032));
+    LONGS_EQUAL(1, ptr_nicks->items_count);
+    POINTERS_EQUAL(ptr_typing_status, typing_status_nick_search (gui_buffers,
+                                                                 "alice"));
+    LONGS_EQUAL(TYPING_STATUS_STATE_PAUSED, ptr_typing_status->state);
+    LONGS_EQUAL(1625390032, ptr_typing_status->last_typed);
 
     hashtable_remove_all (typing_status_nicks);
 }

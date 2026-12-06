@@ -101,11 +101,9 @@ typing_status_self_free_value_cb (struct t_hashtable *hashtable,
 }
 
 /*
- * Add a new self typing status.
+ * Add a new self typing status, or update it if it already exists.
  *
- * Return:
- *   1: OK
- *   0: error
+ * Return pointer to typing status, NULL if error.
  */
 
 struct t_typing_status *
@@ -145,12 +143,16 @@ typing_status_self_add (struct t_gui_buffer *buffer, int state, int last_typed)
         ptr_typing_status = malloc (sizeof (*ptr_typing_status));
         if (!ptr_typing_status)
             return NULL;
+        if (!weechat_hashtable_set (typing_status_self, buffer,
+                                    ptr_typing_status))
+        {
+            free (ptr_typing_status);
+            return NULL;
+        }
     }
 
     ptr_typing_status->state = state;
     ptr_typing_status->last_typed = last_typed;
-
-    weechat_hashtable_set (typing_status_self, buffer, ptr_typing_status);
 
     return ptr_typing_status;
 }
@@ -228,11 +230,9 @@ typing_status_nick_free_value_cb (struct t_hashtable *hashtable,
 }
 
 /*
- * Add a nick typing status for a buffer.
+ * Add a nick typing status for a buffer, or update it if it already exists.
  *
- * Return:
- *   1: OK
- *   0: error
+ * Return pointer to typing status, NULL if error.
  */
 
 struct t_typing_status *
@@ -292,12 +292,15 @@ typing_status_nick_add (struct t_gui_buffer *buffer, const char *nick,
         ptr_typing_status = malloc (sizeof (*ptr_typing_status));
         if (!ptr_typing_status)
             return NULL;
+        if (!weechat_hashtable_set (ptr_nicks, nick, ptr_typing_status))
+        {
+            free (ptr_typing_status);
+            return NULL;
+        }
     }
 
     ptr_typing_status->state = state;
     ptr_typing_status->last_typed = last_typed;
-
-    weechat_hashtable_set (ptr_nicks, nick, ptr_typing_status);
 
     return ptr_typing_status;
 }
