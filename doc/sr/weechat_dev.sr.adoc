@@ -730,6 +730,8 @@ WeeChat „језгро” се налази у следећим директо�
 |             test-trigger-config.cpp             | Тестови: конфигурација окидача.
 |          typing/                                | Корен unit тестова за typing додатак.
 |             test-typing.cpp                     | Тестови: typing.
+// TRANSLATION MISSING
+|             test-typing-bar-item.cpp            | Tests: typing bar items.
 |             test-typing-status.cpp              | Тестови: typing статус.
 |          xfer/                                  | Корен unit тестова за Xfer додатак.
 |             test-xfer.cpp                       | Тестови: xfer функције.

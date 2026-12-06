@@ -286,6 +286,7 @@ endif()
 if(BUILD_PLUGIN_TYPING)
   list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
     plugins/typing/test-typing.cpp
+    plugins/typing/test-typing-bar-item.cpp
     plugins/typing/test-typing-status.cpp
   )
 endif()

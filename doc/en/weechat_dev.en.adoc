@@ -653,6 +653,7 @@ WeeChat "core" is located in following directories:
 |             test-trigger-config.cpp             | Tests: trigger configuration.
 |          typing/                                | Root of unit tests for typing plugin.
 |             test-typing.cpp                     | Tests: typing.
+|             test-typing-bar-item.cpp            | Tests: typing bar items.
 |             test-typing-status.cpp              | Tests: typing status.
 |          xfer/                                  | Root of unit tests for Xfer plugin.
 |             test-xfer.cpp                       | Tests: xfer functions.
