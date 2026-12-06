@@ -176,7 +176,7 @@ char *trigger_config_default_list[][1 + TRIGGER_NUM_OPTIONS] =
       "5000|input_text_display;5000|history_add",
       "",
       "s==^(/(server|connect) [^\\n]*-(sasl_)?password=)([^ \\n]+)([^\\n]*)"
-      "==${re:1}${hide:*,${re:4}}${re:5}"
+      "==${re:1}${hide:*,${re:4}}${re:5}",
       "",
       "",
       "" },

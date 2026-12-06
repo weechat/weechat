@@ -30,6 +30,7 @@ extern "C"
 #include <stdio.h>
 #include "src/core/core-hook.h"
 #include "src/plugins/trigger/trigger.h"
+#include "src/plugins/trigger/trigger-config.h"
 }
 
 #define WEE_CHECK_MODIFIER(__result, __modifier, __string)              \
@@ -47,6 +48,34 @@ extern "C"
 TEST_GROUP(TriggerConfig)
 {
 };
+
+/*
+ * Test variables:
+ *   trigger_config_default_list
+ */
+
+TEST(TriggerConfig, DefaultList)
+{
+    int i, j;
+
+    for (i = 0; trigger_config_default_list[i][0]; i++)
+    {
+        /* all options are defined */
+        for (j = 1; j < 1 + TRIGGER_NUM_OPTIONS; j++)
+        {
+            CHECK(trigger_config_default_list[i][j]);
+        }
+        CHECK(trigger_search_hook_type (
+                  trigger_config_default_list[i][TRIGGER_OPTION_HOOK + 1]) >= 0);
+        CHECK(!trigger_config_default_list[i][TRIGGER_OPTION_RETURN_CODE + 1][0]
+              || (trigger_search_return_code (
+                      trigger_config_default_list[i][TRIGGER_OPTION_RETURN_CODE + 1]) >= 0));
+        CHECK(!trigger_config_default_list[i][TRIGGER_OPTION_POST_ACTION + 1][0]
+              || (trigger_search_post_action (
+                      trigger_config_default_list[i][TRIGGER_OPTION_POST_ACTION + 1]) >= 0));
+    }
+    LONGS_EQUAL(5, i);
+}
 
 /*
  * Tests default trigger "beep".
