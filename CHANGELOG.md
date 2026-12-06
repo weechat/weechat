@@ -222,6 +222,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - fset, irc, script: fix freeze when the fset, script or `/list` buffer is scrolled in a window too small to display the chat area
 - exec: fix memory leak when command `/exec` fails with options -pipe or -hsignal
 - exec: fix display of elapsed time greater than one hour in output of command `/exec -list`
+- fifo: ignore empty lines received in pipe
 - fifo: fix commands lost when lines ending with `\n` and `\r\n` are received together
 - fset: fix value of variable "string_values" in infolist "fset_option"
 - fset: fix max length of field "parent_name", used to align options in fset buffer

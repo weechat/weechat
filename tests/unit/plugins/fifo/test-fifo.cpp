@@ -191,6 +191,14 @@ TEST(Fifo, FdCb)
     WEE_CHECK_MSG("fifo_mix_1");
     WEE_CHECK_MSG("fifo_mix_2");
 
+    /* Empty lines are ignored. */
+    record_stop ();
+    record_start ();
+    send_fifo ("\n*/print fifo_empty_1\n\n\r\n*/print fifo_empty_2\n\n");
+    WEE_CHECK_MSG("fifo_empty_1");
+    WEE_CHECK_MSG("fifo_empty_2");
+    LONGS_EQUAL(2, record_count_messages ());
+
     /* Unterminated line. */
     record_stop ();
     record_start ();
