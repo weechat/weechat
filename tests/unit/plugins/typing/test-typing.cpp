@@ -624,6 +624,7 @@ TEST(Typing, SetupHooks)
     CHECK(typing_modifier_input_text_for_buffer);
     POINTERS_EQUAL(NULL, typing_signal_typing_set_nick);
     POINTERS_EQUAL(NULL, typing_signal_typing_reset_buffer);
+    CHECK(typing_timer);
 
     /* Enable nicks typing. */
     run_cmd_quiet ("/set typing.look.enabled_nicks on");
@@ -650,5 +651,13 @@ TEST(Typing, SetupHooks)
                      NULL);
     POINTERS_EQUAL(NULL, typing_signal_typing_set_nick);
     POINTERS_EQUAL(NULL, typing_signal_typing_reset_buffer);
+    POINTERS_EQUAL(NULL, typing_timer);
+
+    /* Enable and disable self typing only. */
+    run_cmd_quiet ("/set typing.look.enabled_self on");
+    CHECK(typing_signal_buffer_closing);
+    CHECK(typing_timer);
+    run_cmd_quiet ("/set typing.look.enabled_self off");
+    POINTERS_EQUAL(NULL, typing_signal_buffer_closing);
     POINTERS_EQUAL(NULL, typing_timer);
 }

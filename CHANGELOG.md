@@ -327,6 +327,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - trigger: display an error for a new name with spaces in commands `/trigger set` and `/trigger rename`, instead of renaming the trigger with the first word of the name
 - trigger: set variables "tg_trigger_name" and "tg_hook_type" in focus triggers, do not add them in the hashtable returned
 - trigger: escape backslashes in arguments displayed by commands `/trigger input|output|recreate` ([#729](https://github.com/weechat/weechat/issues/729))
+- typing: fix typing status not sent when only option typing.look.enabled_self is enabled
 - typing: fix issue with year ≥ 2038 in typing status of nicks
 - xfer: display an error if the download or upload directory can not be created
 - xfer: fix comparison of nicks with casemapping of IRC server in option xfer.file.auto_accept_nicks
