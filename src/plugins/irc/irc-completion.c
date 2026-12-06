@@ -570,16 +570,16 @@ irc_completion_channel_topic_cb (const void *pointer, void *data,
 
     if (ptr_channel && ptr_channel->topic && ptr_channel->topic[0])
     {
-        if (irc_server_strncasecmp (ptr_server, ptr_channel->topic,
-                                    ptr_channel->name,
-                                    weechat_utf8_strlen (ptr_channel->name)) == 0)
+        if (irc_channel_is_channel (ptr_server, ptr_channel->topic))
         {
             /*
-             * if topic starts with channel name, add another channel name
-             * before topic, so that completion will be:
+             * if topic starts with a channel name, add the current channel
+             * name before topic, so that completion will be:
              *   /topic #test #test is a test channel
              * instead of
              *   /topic #test is a test channel
+             * (which would set the topic "is a test channel" on #test, or
+             * on another channel if the topic starts with its name)
              */
             weechat_asprintf (&topic,
                               "%s %s",

@@ -507,6 +507,7 @@ WeeChat „језгро” се налази у следећим директо�
 |             test-irc-channel.cpp                | Тестови: IRC канали.
 |             test-irc-color.cpp                  | Тестови: IRC боје.
 |             test-irc-command.cpp                | Тестови: IRC команде.
+|             test-irc-completion.cpp             | Тестови: IRC довршавања.
 |             test-irc-config.cpp                 | Тестови: IRC конфигурација.
 |             test-irc-ctcp.cpp                   | Тестови: IRC CTCP.
 |             test-irc-ignore.cpp                 | Тестови: IRC игнорисања.
