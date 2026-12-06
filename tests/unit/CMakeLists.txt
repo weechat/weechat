@@ -163,6 +163,15 @@ if(BUILD_PLUGIN_EXEC)
   )
 endif()
 
+if(BUILD_PLUGIN_FIFO)
+  list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
+    plugins/fifo/test-fifo.cpp
+    plugins/fifo/test-fifo-command.cpp
+    plugins/fifo/test-fifo-config.cpp
+    plugins/fifo/test-fifo-info.cpp
+  )
+endif()
+
 if(BUILD_PLUGIN_FSET)
   list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
     plugins/fset/test-fset-bar-item.cpp

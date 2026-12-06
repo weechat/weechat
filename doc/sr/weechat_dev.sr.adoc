@@ -602,6 +602,16 @@ WeeChat „језгро” се налази у следећим директо�
 // TRANSLATION MISSING
 |             test-exec-completion.cpp            | Tests: exec completions.
 // TRANSLATION MISSING
+|          fifo/                                  | Root of unit tests for Fifo plugin.
+// TRANSLATION MISSING
+|             test-fifo.cpp                       | Tests: fifo.
+// TRANSLATION MISSING
+|             test-fifo-command.cpp               | Tests: fifo commands.
+// TRANSLATION MISSING
+|             test-fifo-config.cpp                | Tests: fifo configuration.
+// TRANSLATION MISSING
+|             test-fifo-info.cpp                  | Tests: fifo info.
+// TRANSLATION MISSING
 |          fset/                                  | Root of unit tests for Fset plugin.
 // TRANSLATION MISSING
 |             test-fset-bar-item.cpp              | Tests: Fset bar items.
