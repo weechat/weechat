@@ -14,6 +14,7 @@
 extern "C"
 {
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -3632,26 +3633,6 @@ TEST(IrcServer, MsgqAddBuffer)
 
 /*
  * Test functions:
- *   irc_server_msgq_flush
- */
-
-TEST(IrcServer, MsgqFlush)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_server_recv_cb
- */
-
-TEST(IrcServer, RecvCb)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
  *   irc_server_timer_sasl_cb
  */
 
@@ -5067,4 +5048,422 @@ TEST(IrcServerCallbacks, XferCb)
                                            infolist);
     STRCMP_EQUAL("", *sent);
     infolist_free (infolist);
+}
+
+/*
+ * Callback for IRC modifiers "irc_in_xxx" and "irc_in2_xxx": return the
+ * string given in pointer (NULL = no change).
+ */
+
+char *
+test_irc_server_modifier_string_cb (const void *pointer, void *data,
+                                    const char *modifier,
+                                    const char *modifier_data,
+                                    const char *string)
+{
+    /* Make C compiler happy. */
+    (void) data;
+    (void) modifier;
+    (void) modifier_data;
+    (void) string;
+
+    return (pointer) ? strdup ((const char *)pointer) : NULL;
+}
+
+/*
+ * Test functions:
+ *   irc_server_msgq_flush
+ */
+
+TEST(IrcServerCallbacks, MsgqFlush)
+{
+    struct t_hook *ptr_hook;
+    char buffer[1024];
+
+    connect ();
+
+    /* Leading spaces are ignored. */
+    snprintf (buffer, sizeof (buffer), "   PING :spaces\r\n");
+    irc_server_msgq_add_buffer (server, buffer);
+    irc_server_msgq_flush ();
+    STRCMP_EQUAL("PONG :spaces", *sent);
+    POINTERS_EQUAL(NULL, irc_recv_msgq);
+    POINTERS_EQUAL(NULL, irc_msgq_last_msg);
+    string_dyn_copy (sent, NULL);
+
+    /* Only spaces: ignored. */
+    snprintf (buffer, sizeof (buffer), "   \r\n");
+    irc_server_msgq_add_buffer (server, buffer);
+    CHECK(irc_recv_msgq);
+    irc_server_msgq_flush ();
+    STRCMP_EQUAL("", *sent);
+    POINTERS_EQUAL(NULL, irc_recv_msgq);
+
+    /* Connection lost (real server without socket): message ignored. */
+    server->fake_server = 0;
+    snprintf (buffer, sizeof (buffer), "PING :lost\r\n");
+    irc_server_msgq_add_buffer (server, buffer);
+    irc_server_msgq_flush ();
+    server->fake_server = 1;
+    STRCMP_EQUAL("", *sent);
+    POINTERS_EQUAL(NULL, irc_recv_msgq);
+
+    /* Several messages in the queue. */
+    snprintf (buffer, sizeof (buffer), "PING :1\r\nPING :2\r\nPING :3\r\n");
+    irc_server_msgq_add_buffer (server, buffer);
+    irc_server_msgq_flush ();
+    STRCMP_EQUAL("PONG :1\nPONG :2\nPONG :3", *sent);
+    string_dyn_copy (sent, NULL);
+
+    /* Modifier "irc_in_ping": message changed. */
+    ptr_hook = hook_modifier (NULL, "irc_in_ping",
+                              &test_irc_server_modifier_string_cb,
+                              "PING :modified", NULL);
+    snprintf (buffer, sizeof (buffer), "PING :orig\r\n");
+    irc_server_msgq_add_buffer (server, buffer);
+    irc_server_msgq_flush ();
+    STRCMP_EQUAL("PONG :modified", *sent);
+    LONGS_EQUAL(IRC_RAW_FLAG_SEND, last_irc_raw_message->flags);
+    STRCMP_EQUAL("PONG :modified", last_irc_raw_message->message);
+    LONGS_EQUAL(IRC_RAW_FLAG_RECV | IRC_RAW_FLAG_MODIFIED,
+                last_irc_raw_message->prev_message->flags);
+    STRCMP_EQUAL("PING :modified",
+                 last_irc_raw_message->prev_message->message);
+    string_dyn_copy (sent, NULL);
+    unhook (ptr_hook);
+
+    /* Modifier "irc_in_ping": message split in two messages. */
+    ptr_hook = hook_modifier (NULL, "irc_in_ping",
+                              &test_irc_server_modifier_string_cb,
+                              "PING :a\nPING :b", NULL);
+    snprintf (buffer, sizeof (buffer), "PING :orig\r\n");
+    irc_server_msgq_add_buffer (server, buffer);
+    irc_server_msgq_flush ();
+    STRCMP_EQUAL("PONG :a\nPONG :b", *sent);
+    string_dyn_copy (sent, NULL);
+    unhook (ptr_hook);
+
+    /* Modifier "irc_in_ping": same message (no change). */
+    ptr_hook = hook_modifier (NULL, "irc_in_ping",
+                              &test_irc_server_modifier_string_cb,
+                              "PING :orig", NULL);
+    snprintf (buffer, sizeof (buffer), "PING :orig\r\n");
+    irc_server_msgq_add_buffer (server, buffer);
+    irc_server_msgq_flush ();
+    STRCMP_EQUAL("PONG :orig", *sent);
+    LONGS_EQUAL(IRC_RAW_FLAG_RECV,
+                last_irc_raw_message->prev_message->flags);
+    STRCMP_EQUAL("PING :orig", last_irc_raw_message->prev_message->message);
+    string_dyn_copy (sent, NULL);
+    unhook (ptr_hook);
+
+    /* Modifier "irc_in_ping": message dropped. */
+    ptr_hook = hook_modifier (NULL, "irc_in_ping",
+                              &test_irc_server_modifier_string_cb,
+                              "", NULL);
+    snprintf (buffer, sizeof (buffer), "PING :orig\r\n");
+    irc_server_msgq_add_buffer (server, buffer);
+    irc_server_msgq_flush ();
+    STRCMP_EQUAL("", *sent);
+    LONGS_EQUAL(IRC_RAW_FLAG_RECV | IRC_RAW_FLAG_MODIFIED,
+                last_irc_raw_message->flags);
+    STRCMP_EQUAL("(message dropped)", last_irc_raw_message->message);
+    unhook (ptr_hook);
+
+    /* Modifier "irc_in2_ping": message changed. */
+    ptr_hook = hook_modifier (NULL, "irc_in2_ping",
+                              &test_irc_server_modifier_string_cb,
+                              "PING :modified2", NULL);
+    snprintf (buffer, sizeof (buffer), "PING :orig\r\n");
+    irc_server_msgq_add_buffer (server, buffer);
+    irc_server_msgq_flush ();
+    STRCMP_EQUAL("PONG :modified2", *sent);
+    string_dyn_copy (sent, NULL);
+    unhook (ptr_hook);
+
+    /* Modifier "irc_in2_ping": message dropped. */
+    ptr_hook = hook_modifier (NULL, "irc_in2_ping",
+                              &test_irc_server_modifier_string_cb,
+                              "", NULL);
+    snprintf (buffer, sizeof (buffer), "PING :orig\r\n");
+    irc_server_msgq_add_buffer (server, buffer);
+    irc_server_msgq_flush ();
+    STRCMP_EQUAL("", *sent);
+    unhook (ptr_hook);
+
+    /* WeeChat color codes are replaced by "?". */
+    snprintf (buffer, sizeof (buffer), "PING :a\x19" "01b\r\n");
+    irc_server_msgq_add_buffer (server, buffer);
+    irc_server_msgq_flush ();
+    STRCMP_EQUAL("PONG :a?b", *sent);
+    string_dyn_copy (sent, NULL);
+
+    /* Charset decoding on channel name or text, and with UTF8ONLY. */
+    config_file_option_set (
+        server->options[IRC_SERVER_OPTION_CHARSET_MESSAGE], "channel", 1);
+    snprintf (buffer, sizeof (buffer),
+              ":bob!user@host NOTICE #test :hello\r\n"
+              ":bob!user@host NOTICE alice :hello\r\n"
+              ":bob NOTICE alice :hello\r\n"
+              "PING :channel\r\n");
+    irc_server_msgq_add_buffer (server, buffer);
+    irc_server_msgq_flush ();
+    STRCMP_EQUAL("PONG :channel", *sent);
+    string_dyn_copy (sent, NULL);
+    config_file_option_set (
+        server->options[IRC_SERVER_OPTION_CHARSET_MESSAGE], "text", 1);
+    snprintf (buffer, sizeof (buffer), "PING :text\r\n");
+    irc_server_msgq_add_buffer (server, buffer);
+    irc_server_msgq_flush ();
+    STRCMP_EQUAL("PONG :text", *sent);
+    string_dyn_copy (sent, NULL);
+    server->utf8only = 1;
+    snprintf (buffer, sizeof (buffer), "PING :utf8only\r\n");
+    irc_server_msgq_add_buffer (server, buffer);
+    irc_server_msgq_flush ();
+    STRCMP_EQUAL("PONG :utf8only", *sent);
+    string_dyn_copy (sent, NULL);
+    server->utf8only = 0;
+}
+
+/*
+ * Test functions:
+ *   irc_server_recv_cb (without TLS)
+ */
+
+TEST(IrcServerCallbacks, RecvCb)
+{
+    int sv[2], fd_pipe[2], i;
+    char buffer[4096];
+    size_t length;
+
+    LONGS_EQUAL(WEECHAT_RC_ERROR, irc_server_recv_cb (NULL, NULL, -1));
+
+    connect ();
+
+    /* Fake server: error. */
+    LONGS_EQUAL(WEECHAT_RC_ERROR, irc_server_recv_cb (server, NULL, -1));
+
+    /* Use a socket pair: one end for WeeChat, the other for the server. */
+    LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sv));
+    LONGS_EQUAL(0, fcntl (sv[0], F_SETFL,
+                          fcntl (sv[0], F_GETFL) | O_NONBLOCK));
+    LONGS_EQUAL(0, fcntl (sv[1], F_SETFL,
+                          fcntl (sv[1], F_GETFL) | O_NONBLOCK));
+    server->fake_server = 0;
+    server->tls_connected = 0;
+    server->sock = sv[0];
+
+    /* No data available: nothing done. */
+    LONGS_EQUAL(WEECHAT_RC_OK, irc_server_recv_cb (server, NULL, sv[0]));
+    STRCMP_EQUAL("", *sent);
+    LONGS_EQUAL(1, server->is_connected);
+
+    /* Two messages. */
+    snprintf (buffer, sizeof (buffer), "PING :1\r\nPING :2\r\n");
+    LONGS_EQUAL(strlen (buffer), send (sv[1], buffer, strlen (buffer), 0));
+    LONGS_EQUAL(WEECHAT_RC_OK, irc_server_recv_cb (server, NULL, sv[0]));
+    STRCMP_EQUAL("PONG :1\nPONG :2", *sent);
+    string_dyn_copy (sent, NULL);
+    /* Messages sent by WeeChat are received by the server. */
+    snprintf (buffer, sizeof (buffer), "PONG :1\r\nPONG :2\r\n");
+    length = strlen (buffer);
+    memset (buffer, 0, sizeof (buffer));
+    LONGS_EQUAL(length, recv (sv[1], buffer, sizeof (buffer) - 1, 0));
+    STRCMP_EQUAL("PONG :1\r\nPONG :2\r\n", buffer);
+
+    /* Message received in two parts. */
+    snprintf (buffer, sizeof (buffer), "PING :par");
+    LONGS_EQUAL(strlen (buffer), send (sv[1], buffer, strlen (buffer), 0));
+    LONGS_EQUAL(WEECHAT_RC_OK, irc_server_recv_cb (server, NULL, sv[0]));
+    STRCMP_EQUAL("", *sent);
+    STRCMP_EQUAL("PING :par", server->unterminated_message);
+    snprintf (buffer, sizeof (buffer), "t\r\n");
+    LONGS_EQUAL(strlen (buffer), send (sv[1], buffer, strlen (buffer), 0));
+    LONGS_EQUAL(WEECHAT_RC_OK, irc_server_recv_cb (server, NULL, sv[0]));
+    STRCMP_EQUAL("PONG :part", *sent);
+    POINTERS_EQUAL(NULL, server->unterminated_message);
+    string_dyn_copy (sent, NULL);
+    (void) recv (sv[1], buffer, sizeof (buffer), 0);
+
+    /* Data longer than the receive buffer: read in two calls. */
+    memset (buffer, 'a', 4000);
+    buffer[4000] = '\0';
+    LONGS_EQUAL(4000, send (sv[1], buffer, 4000, 0));
+    LONGS_EQUAL(500, send (sv[1], buffer, 500, 0));
+    snprintf (buffer, sizeof (buffer), "\r\nPING :long\r\n");
+    LONGS_EQUAL(strlen (buffer), send (sv[1], buffer, strlen (buffer), 0));
+    LONGS_EQUAL(WEECHAT_RC_OK, irc_server_recv_cb (server, NULL, sv[0]));
+    STRCMP_EQUAL("", *sent);
+    CHECK(server->unterminated_message);
+    LONGS_EQUAL(WEECHAT_RC_OK, irc_server_recv_cb (server, NULL, sv[0]));
+    STRCMP_EQUAL("PONG :long", *sent);
+    POINTERS_EQUAL(NULL, server->unterminated_message);
+    string_dyn_copy (sent, NULL);
+    (void) recv (sv[1], buffer, sizeof (buffer), 0);
+
+    /*
+     * Very long line without end of line: the unterminated message is
+     * limited (data received after the limit is ignored).
+     */
+    memset (buffer, 'b', 4000);
+    for (i = 0; i < 20; i++)
+    {
+        LONGS_EQUAL(4000, send (sv[1], buffer, 4000, 0));
+        LONGS_EQUAL(WEECHAT_RC_OK, irc_server_recv_cb (server, NULL, sv[0]));
+    }
+    CHECK(server->unterminated_message);
+    length = strlen (server->unterminated_message);
+    CHECK(length >= IRC_SERVER_RECV_MSG_MAX_LENGTH);
+    CHECK(length < IRC_SERVER_RECV_MSG_MAX_LENGTH + 4096);
+    snprintf (buffer, sizeof (buffer), "\r\nPING :after\r\n");
+    LONGS_EQUAL(strlen (buffer), send (sv[1], buffer, strlen (buffer), 0));
+    LONGS_EQUAL(WEECHAT_RC_OK, irc_server_recv_cb (server, NULL, sv[0]));
+    POINTERS_EQUAL(NULL, server->unterminated_message);
+    STRCMP_EQUAL("PONG :after", *sent);
+    string_dyn_copy (sent, NULL);
+
+    /*
+     * Connection closed by peer: disconnected (data sent by WeeChat is read
+     * first, otherwise the connection is reset instead of closed).
+     */
+    while (recv (sv[1], buffer, sizeof (buffer), 0) > 0)
+    {
+    }
+    close (sv[1]);
+    record_start ();
+    LONGS_EQUAL(WEECHAT_RC_OK, irc_server_recv_cb (server, NULL, sv[0]));
+    record_stop ();
+    CHECK_CB_MSG("=!=",
+                 "irc: reading data on socket: error 0 "
+                 "(connection closed by peer)");
+    CHECK_CB_MSG("--", "irc: disconnecting from server...");
+    LONGS_EQUAL(0, server->is_connected);
+    LONGS_EQUAL(-1, server->sock);
+
+    /* Error on socket (not a socket): disconnected. */
+    connect ();
+    LONGS_EQUAL(0, pipe (fd_pipe));
+    server->fake_server = 0;
+    server->tls_connected = 0;
+    server->sock = fd_pipe[0];
+    record_start ();
+    LONGS_EQUAL(WEECHAT_RC_OK, irc_server_recv_cb (server, NULL, fd_pipe[0]));
+    record_stop ();
+    RECORD_CHECK_MSG_REGEX(IRC_CB_BUFFER,
+                           "^irc: reading data on socket: error [0-9]+ ");
+    CHECK_CB_MSG("--", "irc: disconnecting from server...");
+    LONGS_EQUAL(0, server->is_connected);
+    LONGS_EQUAL(-1, server->sock);
+    close (fd_pipe[1]);
+
+    server->fake_server = 1;
+}
+
+/*
+ * Test functions:
+ *   irc_server_recv_cb (with TLS)
+ */
+
+TEST(IrcServerCallbacks, RecvCbTls)
+{
+    struct t_test_irc_tls *tls;
+    int sv[2];
+    char buffer[8192];
+    const char *str_ping = "PING :tls\r\n";
+
+    connect ();
+
+    LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sv));
+    server->fake_server = 0;
+    server->sock = sv[0];
+
+    /* TLS connected without session: error. */
+    server->tls_connected = 1;
+    LONGS_EQUAL(WEECHAT_RC_ERROR, irc_server_recv_cb (server, NULL, sv[0]));
+    server->tls_connected = 0;
+
+    tls = test_irc_server_tls_connect (
+        server,
+        "NORMAL:-VERS-ALL:+VERS-TLS1.3:-KX-ALL:+ECDHE-PSK:"
+        "-CIPHER-ALL:+AES-128-GCM:-GROUP-ALL:+GROUP-SECP256R1");
+    CHECK(tls);
+
+    /* No data available: nothing done. */
+    LONGS_EQUAL(WEECHAT_RC_OK, irc_server_recv_cb (server, NULL, sv[0]));
+    STRCMP_EQUAL("", *sent);
+    LONGS_EQUAL(1, server->is_connected);
+
+    /* One message, the answer is received by the server. */
+    LONGS_EQUAL(strlen (str_ping),
+                gnutls_record_send (tls->server.session, str_ping,
+                                    strlen (str_ping)));
+    LONGS_EQUAL(WEECHAT_RC_OK, irc_server_recv_cb (server, NULL, sv[0]));
+    STRCMP_EQUAL("PONG :tls", *sent);
+    string_dyn_copy (sent, NULL);
+    memset (buffer, 0, sizeof (buffer));
+    LONGS_EQUAL(strlen ("PONG :tls\r\n"),
+                gnutls_record_recv (tls->server.session, buffer,
+                                    sizeof (buffer) - 1));
+    STRCMP_EQUAL("PONG :tls\r\n", buffer);
+
+    /*
+     * TLS record longer than the receive buffer: all data is read in a
+     * single call (data pending in GnuTLS buffers).
+     */
+    memset (buffer, 0, sizeof (buffer));
+    memset (buffer, 'a', 6000);
+    strcat (buffer, "\r\nPING :long\r\n");
+    LONGS_EQUAL(strlen (buffer),
+                gnutls_record_send (tls->server.session, buffer,
+                                    strlen (buffer)));
+    LONGS_EQUAL(WEECHAT_RC_OK, irc_server_recv_cb (server, NULL, sv[0]));
+    STRCMP_EQUAL("PONG :long", *sent);
+    POINTERS_EQUAL(NULL, server->unterminated_message);
+    string_dyn_copy (sent, NULL);
+    (void) gnutls_record_recv (tls->server.session, buffer, sizeof (buffer));
+
+    /* Connection closed by peer: disconnected. */
+    LONGS_EQUAL(GNUTLS_E_SUCCESS,
+                gnutls_bye (tls->server.session, GNUTLS_SHUT_WR));
+    record_start ();
+    LONGS_EQUAL(WEECHAT_RC_OK, irc_server_recv_cb (server, NULL, sv[0]));
+    record_stop ();
+    CHECK_CB_MSG("=!=",
+                 "irc: reading data on socket: error 0 "
+                 "(connection closed by peer)");
+    CHECK_CB_MSG("--", "irc: disconnecting from server...");
+    LONGS_EQUAL(0, server->is_connected);
+    LONGS_EQUAL(0, server->tls_connected);
+    LONGS_EQUAL(-1, server->sock);
+    /* The client session has been freed by WeeChat. */
+    tls->client.session = NULL;
+    test_irc_server_tls_disconnect (server, tls);
+    close (sv[1]);
+
+    /* Invalid data received: disconnected. */
+    connect ();
+    LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sv));
+    server->fake_server = 0;
+    server->sock = sv[0];
+    tls = test_irc_server_tls_connect (
+        server,
+        "NORMAL:-VERS-ALL:+VERS-TLS1.3:-KX-ALL:+ECDHE-PSK:"
+        "-CIPHER-ALL:+AES-128-GCM:-GROUP-ALL:+GROUP-SECP256R1");
+    CHECK(tls);
+    memset (tls->pipe_server_to_client.data, 0x42, 64);
+    tls->pipe_server_to_client.size = 64;
+    record_start ();
+    LONGS_EQUAL(WEECHAT_RC_OK, irc_server_recv_cb (server, NULL, sv[0]));
+    record_stop ();
+    RECORD_CHECK_MSG_REGEX(IRC_CB_BUFFER,
+                           "^irc: reading data on socket: error -[0-9]+ ");
+    CHECK_CB_MSG("--", "irc: disconnecting from server...");
+    LONGS_EQUAL(0, server->is_connected);
+    LONGS_EQUAL(-1, server->sock);
+    tls->client.session = NULL;
+    test_irc_server_tls_disconnect (server, tls);
+    close (sv[1]);
+
+    server->fake_server = 1;
 }
