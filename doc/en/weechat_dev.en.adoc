@@ -557,6 +557,12 @@ WeeChat "core" is located in following directories:
 |             test-exec-command.cpp               | Tests: exec commands.
 |             test-exec-completion.cpp            | Tests: exec completions.
 |          fset/                                  | Root of unit tests for Fset plugin.
+|             test-fset-bar-item.cpp              | Tests: Fset bar items.
+|             test-fset-buffer.cpp                | Tests: Fset buffer.
+|             test-fset-command.cpp               | Tests: Fset commands.
+|             test-fset-completion.cpp            | Tests: Fset completions.
+|             test-fset-info.cpp                  | Tests: Fset info/infolists.
+|             test-fset-mouse.cpp                 | Tests: Fset mouse actions.
 |             test-fset-option.cpp                | Tests: Fset options.
 |          irc/                                   | Root of unit tests for IRC plugin.
 |             test-irc-bar-item.cpp               | Tests: IRC bar items.

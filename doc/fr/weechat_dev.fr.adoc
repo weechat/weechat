@@ -558,6 +558,12 @@ Le cœur de WeeChat est situé dans les répertoires suivants :
 |             test-exec-command.cpp               | Tests : commandes exec.
 |             test-exec-completion.cpp            | Tests : complétions exec.
 |          fset/                                  | Racine des tests unitaires pour l'extension Fset.
+|             test-fset-bar-item.cpp              | Tests : objets de barre Fset.
+|             test-fset-buffer.cpp                | Tests : tampon Fset.
+|             test-fset-command.cpp               | Tests : commandes Fset.
+|             test-fset-completion.cpp            | Tests : complétions Fset.
+|             test-fset-info.cpp                  | Tests : info/infolists Fset.
+|             test-fset-mouse.cpp                 | Tests : actions souris Fset.
 |             test-fset-option.cpp                | Tests : options Fset.
 |          irc/                                   | Racine des tests unitaires pour l'extension IRC.
 |             test-irc-bar-item.cpp               | Tests : objets de barre IRC.

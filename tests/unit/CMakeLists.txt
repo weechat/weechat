@@ -161,6 +161,12 @@ endif()
 
 if(BUILD_PLUGIN_FSET)
   list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
+    plugins/fset/test-fset-bar-item.cpp
+    plugins/fset/test-fset-buffer.cpp
+    plugins/fset/test-fset-command.cpp
+    plugins/fset/test-fset-completion.cpp
+    plugins/fset/test-fset-info.cpp
+    plugins/fset/test-fset-mouse.cpp
     plugins/fset/test-fset-option.cpp
   )
 endif()

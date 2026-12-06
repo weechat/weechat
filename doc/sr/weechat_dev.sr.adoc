@@ -596,6 +596,18 @@ WeeChat „језгро” се налази у следећим директо�
 // TRANSLATION MISSING
 |          fset/                                  | Root of unit tests for Fset plugin.
 // TRANSLATION MISSING
+|             test-fset-bar-item.cpp              | Tests: Fset bar items.
+// TRANSLATION MISSING
+|             test-fset-buffer.cpp                | Tests: Fset buffer.
+// TRANSLATION MISSING
+|             test-fset-command.cpp               | Tests: Fset commands.
+// TRANSLATION MISSING
+|             test-fset-completion.cpp            | Tests: Fset completions.
+// TRANSLATION MISSING
+|             test-fset-info.cpp                  | Tests: Fset info/infolists.
+// TRANSLATION MISSING
+|             test-fset-mouse.cpp                 | Tests: Fset mouse actions.
+// TRANSLATION MISSING
 |             test-fset-option.cpp                | Tests: Fset options.
 |          irc/                                   | Корен unit тестова IRC додатка.
 |             test-irc-bar-item.cpp               | Тестови: IRC ставке траке.
