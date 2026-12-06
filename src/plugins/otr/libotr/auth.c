@@ -5,6 +5,9 @@
  *                           Nikita Borisov
  *                           <otr@cypherpunks.ca>
  *
+ *  Modified by Sébastien Helleu <flashcode@flashtux.org> for WeeChat:
+ *  - 2026-12-06: fix compiler warnings.
+ *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of version 2.1 of the GNU Lesser General
  *  Public License as published by the Free Software Foundation.
@@ -699,6 +702,7 @@ static gcry_error_t create_revealsig_message(OtrlAuthInfo *auth,
     bufp += 20; lenp -= 20;
 
     assert(lenp == 0);
+    (void) lenp;
 
     free(auth->lastauthmsg);
     auth->lastauthmsg = otrl_base64_otr_encode(buf, buflen);
@@ -772,6 +776,7 @@ static gcry_error_t create_signature_message(OtrlAuthInfo *auth,
     bufp += 20; lenp -= 20;
 
     assert(lenp == 0);
+    (void) lenp;
 
     free(auth->lastauthmsg);
     auth->lastauthmsg = otrl_base64_otr_encode(buf, buflen);

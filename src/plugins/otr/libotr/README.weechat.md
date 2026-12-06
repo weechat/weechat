@@ -39,7 +39,7 @@ Changes:
 
 - Fix compiler warnings:
   - remove unused constant `DH1536_MOD_LEN_BYTES` (`dh.c`)
-  - mark unused parameters and variables with `(void)` (`mem.c`, `message.c`,
-    `sm.c`)
+  - mark unused parameters and variables with `(void)` (`auth.c`, `mem.c`,
+    `message.c`, `sm.c`)
   - declare as `const` the pointers returned by `strstr` and `strchr` on a
     `const` string (`b64.c`, `message.c`, `proto.c`).
