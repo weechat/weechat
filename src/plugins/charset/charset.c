@@ -491,6 +491,12 @@ charset_command_cb (const void *pointer, void *data,
         return WEECHAT_RC_OK;
     }
 
+    if ((weechat_strcmp (argv[1], "decode") == 0)
+        || (weechat_strcmp (argv[1], "encode") == 0))
+    {
+        WEECHAT_COMMAND_MIN_ARGS(3, argv[1]);
+    }
+
     ptr_section = NULL;
 
     plugin_name = weechat_buffer_get_string (buffer, "plugin");

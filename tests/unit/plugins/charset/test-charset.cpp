@@ -490,6 +490,12 @@ TEST(Charset, Command)
     /* Errors. */
     run_cmd ("/charset invalid_charset");
     WEE_CHECK_MSG_ERROR("charset: invalid charset: \"invalid_charset\"");
+    run_cmd ("/charset decode");
+    WEE_CHECK_MSG_ERROR("Too few arguments for command \"/charset decode\" "
+                        "(help on command: /help charset)");
+    run_cmd ("/charset encode");
+    WEE_CHECK_MSG_ERROR("Too few arguments for command \"/charset encode\" "
+                        "(help on command: /help charset)");
     run_cmd ("/charset decode invalid_charset");
     WEE_CHECK_MSG_ERROR("charset: invalid charset: \"invalid_charset\"");
     run_cmd ("/charset xxx iso-8859-1");
