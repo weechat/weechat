@@ -9,6 +9,7 @@
 #include "CppUTest/TestHarness.h"
 
 #include "tests.h"
+#include "tests-record.h"
 
 extern "C"
 {
@@ -129,6 +130,7 @@ TEST_GROUP(BuflistMouse)
 
     void teardown ()
     {
+        record_stop ();
         gui_window_switch_to_buffer (gui_windows, gui_buffers, 0);
         hashtable_free (info);
         info = NULL;
@@ -383,6 +385,25 @@ TEST(BuflistMouse, HsignalCb)
     LONGS_EQUAL(1, buffer3->number);
     hsignal ("button1-gesture-down", buffer3, -1);
     POINTERS_EQUAL(buffer3, last_gui_buffer);
+
+    /* Click or gesture on a line without buffer: nothing done. */
+    build_list ();
+    gui_window_switch_to_buffer (gui_windows, buffer1, 0);
+    number1 = buffer1->number;
+    record_start ();
+    hsignal ("button1", NULL, -1);
+    hsignal ("button1", NULL, buffer2->number);
+    hsignal ("button2", NULL, -1);
+    hsignal ("button1-gesture-up", NULL, -1);
+    hsignal ("button1-gesture-down", NULL, -1);
+    RECORD_CHECK_NO_MSG();
+    record_stop ();
+    POINTERS_EQUAL(buffer1, gui_current_window->buffer);
+    LONGS_EQUAL(number1, buffer1->number);
+
+    /* Mouse wheel on a line without buffer: switch to next buffer. */
+    hsignal ("wheeldown", NULL, -1);
+    POINTERS_EQUAL(buffer2, gui_current_window->buffer);
 
     /* Mouse wheel: switch to previous/next buffer. */
     build_list ();

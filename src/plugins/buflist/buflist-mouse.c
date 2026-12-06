@@ -343,6 +343,18 @@ buflist_hsignal_cb (const void *pointer, void *data, const char *signal,
     if (!weechat_util_parse_int (ptr_number2, 10, &number2))
         return WEECHAT_RC_OK;
 
+    /*
+     * Ignore a click or a gesture on a line without buffer (for example
+     * with a format displaying a buffer on multiple lines); the mouse wheel
+     * does not depend on the buffer under the mouse.
+     */
+    if (!ptr_buffer
+        && !weechat_string_match (ptr_key, "*wheelup", 1)
+        && !weechat_string_match (ptr_key, "*wheeldown", 1))
+    {
+        return WEECHAT_RC_OK;
+    }
+
     current_buffer_number = weechat_buffer_get_integer (
         weechat_current_buffer (), "number");
 
