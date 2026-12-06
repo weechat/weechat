@@ -26,6 +26,7 @@ extern "C"
 #include "src/core/core-version.h"
 #include "src/core/weechat.h"
 #include "src/gui/gui-buffer.h"
+#include "src/gui/gui-nicklist.h"
 #include "src/gui/gui-chat.h"
 #include "src/gui/gui-filter.h"
 #include "src/gui/gui-hotlist.h"
@@ -323,26 +324,6 @@ TEST(RelayApiProtocol, BufferIsListOrRaw)
  */
 
 TEST(RelayApiProtocol, SignalBufferCb)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   relay_api_protocol_hsignal_nicklist_cb
- */
-
-TEST(RelayApiProtocol, HsignalNicklistCb)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   relay_api_protocol_signal_upgrade_cb
- */
-
-TEST(RelayApiProtocol, SignalUpgradeCb)
 {
     /* TODO: write tests */
 }
@@ -2976,4 +2957,209 @@ TEST(RelayApiProtocolWithClient, RecvHttpMethodNotAllowed)
                  "\r\n"
                  "{\"error\":\"Method Not Allowed\"}",
                  data_sent[0]);
+}
+
+/*
+ * Test functions:
+ *   relay_api_protocol_hsignal_nicklist_cb
+ */
+
+TEST(RelayApiProtocolWithClient, HsignalNicklistCb)
+{
+    struct t_gui_buffer *buffer;
+    struct t_gui_nick_group *group;
+    struct t_gui_nick *nick;
+    struct t_hashtable *hashtable;
+    char str_event[256];
+
+    /* Invalid client. */
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_api_protocol_hsignal_nicklist_cb (
+                    NULL, NULL, "nicklist_nick_added", NULL));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_api_protocol_hsignal_nicklist_cb (
+                    (void *)0x1, NULL, "nicklist_nick_added", NULL));
+
+    test_client_recv_http_raw (
+        "GET /api HTTP/1.1\r\n"
+        "Authorization: Basic cGxhaW46c2VjcmV0\r\n"
+        "Sec-WebSocket-Version: 13\r\n"
+        "Sec-WebSocket-Key: dbKbsCX3CxFBmQo09ah1OQ==\r\n"
+        "Connection: Upgrade\r\n"
+        "Upgrade: websocket\r\n"
+        "Host: 127.0.0.1:9000\r\n"
+        "\r\n");
+    STRNCMP_EQUAL("HTTP/1.1 101 Switching Protocols\r\n", data_sent[0],
+                  strlen ("HTTP/1.1 101 Switching Protocols\r\n"));
+
+    buffer = gui_buffer_new_user ("test_nicklist", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+    gui_buffer_set (buffer, "nicklist", "1");
+
+    /* No event sent if the client is not synchronized. */
+    free_data_sent ();
+    group = gui_nicklist_add_group (buffer, NULL, "group1", "blue", 1);
+    CHECK(group);
+    POINTERS_EQUAL(NULL, data_sent[0]);
+
+    test_client_recv_text ("{\"request\": \"POST /api/sync\", "
+                           "\"body\": {\"colors\": \"strip\"}}");
+    WEE_CHECK_TEXT(204, "No Content", "POST /api/sync",
+                   "{\"colors\":\"strip\"}", "null");
+
+    /* Group added. */
+    free_data_sent ();
+    CHECK(gui_nicklist_add_group (buffer, group, "group2", "red", 1));
+    CHECK(data_sent[0]);
+    POINTERS_EQUAL(NULL, data_sent[1]);
+    snprintf (str_event, sizeof (str_event),
+              "{\"code\":0,\"message\":\"Event\","
+              "\"event_name\":\"nicklist_group_added\","
+              "\"buffer_id\":%lld,\"body_type\":\"nick_group\",\"body\":{",
+              buffer->id);
+    STRNCMP_EQUAL(str_event, data_sent[0], strlen (str_event));
+    STRCMP_CONTAINS("\"name\":\"group2\",\"color_name\":\"red\"",
+                    data_sent[0]);
+
+    /* Nick added. */
+    free_data_sent ();
+    nick = gui_nicklist_add_nick (buffer, group, "nick1", "green", "@",
+                                  "lightgreen", 1);
+    CHECK(nick);
+    CHECK(data_sent[0]);
+    POINTERS_EQUAL(NULL, data_sent[1]);
+    snprintf (str_event, sizeof (str_event),
+              "{\"code\":0,\"message\":\"Event\","
+              "\"event_name\":\"nicklist_nick_added\","
+              "\"buffer_id\":%lld,\"body_type\":\"nick\",\"body\":{",
+              buffer->id);
+    STRNCMP_EQUAL(str_event, data_sent[0], strlen (str_event));
+    STRCMP_CONTAINS("\"prefix\":\"@\"", data_sent[0]);
+    STRCMP_CONTAINS("\"name\":\"nick1\",\"color_name\":\"green\"",
+                    data_sent[0]);
+
+    /* Nick changed. */
+    free_data_sent ();
+    gui_nicklist_nick_set (buffer, nick, "color", "red");
+    CHECK(data_sent[0]);
+    STRCMP_CONTAINS("\"event_name\":\"nicklist_nick_changed\"",
+                    data_sent[0]);
+    STRCMP_CONTAINS("\"name\":\"nick1\",\"color_name\":\"red\"",
+                    data_sent[0]);
+
+    /* Nick removed. */
+    free_data_sent ();
+    gui_nicklist_remove_nick (buffer, nick);
+    CHECK(data_sent[0]);
+    STRCMP_CONTAINS("\"event_name\":\"nicklist_nick_removing\"",
+                    data_sent[0]);
+    STRCMP_CONTAINS("\"name\":\"nick1\"", data_sent[0]);
+
+    /* Group changed. */
+    free_data_sent ();
+    gui_nicklist_group_set (buffer, group, "color", "yellow");
+    CHECK(data_sent[0]);
+    STRCMP_CONTAINS("\"event_name\":\"nicklist_group_changed\"",
+                    data_sent[0]);
+    STRCMP_CONTAINS("\"name\":\"group1\",\"color_name\":\"yellow\"",
+                    data_sent[0]);
+
+    hashtable = hashtable_new (32, WEECHAT_HASHTABLE_STRING,
+                               WEECHAT_HASHTABLE_POINTER, NULL, NULL);
+    CHECK(hashtable);
+
+    /* No parent group: ignored. */
+    free_data_sent ();
+    hashtable_set (hashtable, "buffer", buffer);
+    hashtable_set (hashtable, "group", group);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_api_protocol_hsignal_nicklist_cb (
+                    ptr_relay_client, NULL, "nicklist_group_added",
+                    hashtable));
+    POINTERS_EQUAL(NULL, data_sent[0]);
+
+    /* No buffer: ignored. */
+    hashtable_remove (hashtable, "buffer");
+    hashtable_set (hashtable, "parent_group", buffer->nicklist_root);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_api_protocol_hsignal_nicklist_cb (
+                    ptr_relay_client, NULL, "nicklist_group_added",
+                    hashtable));
+    POINTERS_EQUAL(NULL, data_sent[0]);
+
+    /* Unknown signal: ignored. */
+    hashtable_set (hashtable, "buffer", buffer);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_api_protocol_hsignal_nicklist_cb (
+                    ptr_relay_client, NULL, "nicklist_other", hashtable));
+    POINTERS_EQUAL(NULL, data_sent[0]);
+
+    hashtable_free (hashtable);
+
+    /* No event sent if nicks are not synchronized. */
+    test_client_recv_text ("{\"request\": \"POST /api/sync\", "
+                           "\"body\": {\"nicks\": false}}");
+    free_data_sent ();
+    CHECK(gui_nicklist_add_nick (buffer, group, "nick2", NULL, NULL, NULL,
+                                 1));
+    POINTERS_EQUAL(NULL, data_sent[0]);
+
+    gui_buffer_close (buffer);
+    free_data_sent ();
+}
+
+/*
+ * Test functions:
+ *   relay_api_protocol_signal_upgrade_cb
+ */
+
+TEST(RelayApiProtocolWithClient, SignalUpgradeCb)
+{
+    const char *signals[] = { "upgrade", "upgrade_ended", "quit", NULL };
+    char str_event[256];
+    int i;
+
+    /* Invalid client. */
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_api_protocol_signal_upgrade_cb (
+                    NULL, NULL, "upgrade", NULL, NULL));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_api_protocol_signal_upgrade_cb (
+                    (void *)0x1, NULL, "upgrade", NULL, NULL));
+
+    test_client_recv_http_raw (
+        "GET /api HTTP/1.1\r\n"
+        "Authorization: Basic cGxhaW46c2VjcmV0\r\n"
+        "Sec-WebSocket-Version: 13\r\n"
+        "Sec-WebSocket-Key: dbKbsCX3CxFBmQo09ah1OQ==\r\n"
+        "Connection: Upgrade\r\n"
+        "Upgrade: websocket\r\n"
+        "Host: 127.0.0.1:9000\r\n"
+        "\r\n");
+    STRNCMP_EQUAL("HTTP/1.1 101 Switching Protocols\r\n", data_sent[0],
+                  strlen ("HTTP/1.1 101 Switching Protocols\r\n"));
+
+    for (i = 0; signals[i]; i++)
+    {
+        free_data_sent ();
+        LONGS_EQUAL(WEECHAT_RC_OK,
+                    relay_api_protocol_signal_upgrade_cb (
+                        ptr_relay_client, NULL, signals[i], NULL, NULL));
+        snprintf (str_event, sizeof (str_event),
+                  "{\"code\":0,"
+                  "\"message\":\"Event\","
+                  "\"event_name\":\"%s\","
+                  "\"buffer_id\":-1,"
+                  "\"body_type\":null,"
+                  "\"body\":null}",
+                  signals[i]);
+        STRCMP_EQUAL(str_event, data_sent[0]);
+    }
+
+    /* Other signal: nothing sent. */
+    free_data_sent ();
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_api_protocol_signal_upgrade_cb (
+                    ptr_relay_client, NULL, "upgrade_other", NULL, NULL));
+    POINTERS_EQUAL(NULL, data_sent[0]);
 }
