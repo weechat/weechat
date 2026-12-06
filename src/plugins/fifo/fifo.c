@@ -295,26 +295,19 @@ fifo_fd_cb (const void *pointer, void *data, int fd)
         while (ptr_buf && ptr_buf[0])
         {
             next_ptr_buf = NULL;
-            pos = strstr (ptr_buf, "\r\n");
+            pos = strchr (ptr_buf, '\n');
             if (pos)
             {
+                next_ptr_buf = pos + 1;
+                /* remove "\r" before "\n" (line ending "\r\n") */
+                if ((pos > ptr_buf) && (pos[-1] == '\r'))
+                    pos--;
                 pos[0] = '\0';
-                next_ptr_buf = pos + 2;
             }
             else
             {
-                pos = strstr (ptr_buf, "\n");
-                if (pos)
-                {
-                    pos[0] = '\0';
-                    next_ptr_buf = pos + 1;
-                }
-                else
-                {
-                    fifo_unterminated = strdup (ptr_buf);
-                    ptr_buf = NULL;
-                    next_ptr_buf = NULL;
-                }
+                fifo_unterminated = strdup (ptr_buf);
+                ptr_buf = NULL;
             }
 
             if (ptr_buf)

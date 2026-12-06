@@ -133,6 +133,12 @@ if(ENABLE_ALIAS)
   )
 endif()
 
+if(ENABLE_FIFO)
+  list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
+    plugins/fifo/test-fifo.cpp
+  )
+endif()
+
 if(ENABLE_IRC)
   list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
     plugins/irc/test-irc-batch.cpp

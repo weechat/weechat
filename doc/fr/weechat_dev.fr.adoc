@@ -73,7 +73,7 @@ Les répertoires principaux de WeeChat sont :
 |       buflist/     | Extension Buflist.
 |       charset/     | Extension Charset.
 |       exec/        | Extension Exec.
-|       fifo/        | Extension Fifo (tube FIFO utilisé pour envoyer des commandes à WeeChat).
+|       fifo/       | Extension Fifo (tube FIFO utilisé pour envoyer des commandes à WeeChat).
 |       fset/        | Extension Fset (Fast Set).
 |       guile/       | API script Guile (scheme).
 |       irc/         | Extension IRC (Internet Relay Chat).
@@ -266,7 +266,7 @@ Le cœur de WeeChat est situé dans les répertoires suivants :
 |       exec-command.c               | Commandes pour Exec.
 |       exec-completion.c            | Complétions pour Exec.
 |       exec-config.c                | Options de configuration pour Exec (fichier exec.conf).
-|    fifo/                           | Extension Fifo.
+|    fifo/                          | Extension Fifo.
 |       fifo.c                       | Fonctions principales de Fifo.
 |       fifo-command.c               | Commandes pour Fifo.
 |       fifo-config.c                | Options de configuration pour Fifo (fichier fifo.conf).
@@ -503,6 +503,8 @@ Le cœur de WeeChat est situé dans les répertoires suivants :
 |          test-plugins.cpp                       | Tests : extensions.
 |          alias/                                 | Racine des tests unitaires pour l'extension alias.
 |             test-alias.cpp                      | Tests : alias.
+|          fifo/                                  | Racine des tests unitaires pour l'extension Fifo.
+|             test-fifo.cpp                       | Tests : fifo.
 |          irc/                                   | Racine des tests unitaires pour l'extension IRC.
 |             test-irc-batch.cpp                  | Tests : évènements batch IRC.
 |             test-irc-buffer.cpp                 | Tests : tampons IRC.

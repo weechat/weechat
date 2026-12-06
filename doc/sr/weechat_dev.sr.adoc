@@ -72,7 +72,7 @@ qweechat::
 |       buflist/     | Buflist додатак.
 |       charset/     | Charset додатак.
 |       exec/        | Exec додатак.
-|       fifo/        | Fifo додатак (FIFO пајп се користи за удаљено слање команди програму WeeChat).
+|       fifo/       | Fifo додатак (FIFO пајп се користи за удаљено слање команди програму WeeChat).
 |       fset/        | Fset (Fast Set) додатак.
 |       guile/       | API за Guile (scheme) скриптовање.
 |       irc/         | IRC (Internet Relay Chat) додатак.
@@ -264,7 +264,7 @@ WeeChat „језгро” се налази у следећим директо�
 |       exec-command.c               | Exec команде.
 |       exec-completion.c            | Exec довршавања.
 |       exec-config.c                | Exec опције конфиг (фајл exec.conf).
-|    fifo/                           | Fifo додатак.
+|    fifo/                          | Fifo додатак.
 |       fifo.c                       | Главне fifo функције.
 |       fifo-command.c               | Fifo команде.
 |       fifo-config.c                | Fifo опције конфиг (фајл fifo.conf).
@@ -501,6 +501,10 @@ WeeChat „језгро” се налази у следећим директо�
 |          test-plugins.cpp                       | Тестови: plugins.
 |          alias/                                 | Корен unit тестова за alias додатак.
 |             test-alias.cpp                      | Тестови: алијаси.
+// TRANSLATION MISSING
+|          fifo/                                  | Root of unit tests for Fifo plugin.
+// TRANSLATION MISSING
+|             test-fifo.cpp                       | Tests: fifo.
 |          irc/                                   | Корен unit тестова IRC додатка.
 |             test-irc-batch.cpp                  | Тестови: IRC пакетни догађаји.
 |             test-irc-buffer.cpp                 | Тестови: IRC бафери.

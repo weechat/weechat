@@ -74,7 +74,7 @@ qweechat::
 |       buflist/     | buflist プラグイン
 |       charset/     | charset プラグイン
 |       exec/        | exec プラグイン
-|       fifo/        | fifo プラグイン (WeeChat にコマンドを送信する FIFO パイプ)
+|       fifo/       | fifo プラグイン (WeeChat にコマンドを送信する FIFO パイプ)
 |       fset/        | fset (高速設定) プラグイン
 |       guile/       | guile (scheme) スクリプト用 API
 |       irc/         | IRC (Internet Relay Chat) プラグイン
@@ -285,7 +285,7 @@ WeeChat "core" は以下のディレクトリに配置されています:
 |       exec-command.c               | exec コマンド
 |       exec-completion.c            | exec 補完
 |       exec-config.c                | exec 設定オプション (exec.conf ファイル)
-|    fifo/                           | fifo プラグイン
+|    fifo/                          | fifo プラグイン
 |       fifo.c                       | fifo の主要関数
 |       fifo-command.c               | fifo コマンド
 |       fifo-config.c                | fifo 設定オプション (fifo.conf ファイル)
@@ -606,6 +606,10 @@ WeeChat "core" は以下のディレクトリに配置されています:
 |          alias/                                 | Root of unit tests for alias plugin.
 // TRANSLATION MISSING
 |             test-alias.cpp                      | Tests: aliases.
+// TRANSLATION MISSING
+|          fifo/                                  | Root of unit tests for Fifo plugin.
+// TRANSLATION MISSING
+|             test-fifo.cpp                       | Tests: fifo.
 |          irc/                                   | IRC プラグインの単体テストを収める最上位ディレクトリ
 // TRANSLATION MISSING
 |             test-irc-batch.cpp                  | Tests: IRC batched events.
