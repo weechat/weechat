@@ -38,10 +38,15 @@ extern "C"
 #include "src/plugins/relay/relay-config.h"
 #include "src/plugins/relay/relay-server.h"
 #include "src/plugins/relay/weechat/relay-weechat.h"
+#include "src/plugins/relay/weechat/relay-weechat-nicklist.h"
 #include "src/plugins/relay/weechat/relay-weechat-protocol.h"
 
 extern struct t_gui_buffer *relay_weechat_protocol_get_buffer (const char *arg);
 extern int relay_weechat_protocol_sync_flag (const char *flag);
+extern void relay_weechat_protocol_nicklist_map_cb (void *data,
+                                                    struct t_hashtable *hashtable,
+                                                    const void *key,
+                                                    const void *value);
 extern int relay_weechat_protocol_is_sync (struct t_relay_client *ptr_client,
                                            struct t_gui_buffer *buffer,
                                            int flags);
@@ -623,6 +628,67 @@ TEST_GROUP(RelayWeechatProtocolWithClient)
             return "error: no message";
         return test_msg_decode (test_msgs[index], test_msgs_size[index],
                                 mask_pointers);
+    }
+
+    /*
+     * Return all messages sent to the client, decoded, separated by "\n".
+     */
+
+    std::string all_msgs (int mask_pointers)
+    {
+        std::string str;
+        int i;
+
+        for (i = 0; i < test_msgs_count; i++)
+        {
+            if (i > 0)
+                str += "\n";
+            str += msg (i, mask_pointers);
+        }
+        return str;
+    }
+
+    /*
+     * Return all messages sent to the client, decoded, with pointers and
+     * buffer ids masked ("0x?" and "id=?").
+     */
+
+    std::string all_msgs_masked ()
+    {
+        std::string str;
+        size_t pos, pos2;
+
+        str = all_msgs (1);
+        pos = 0;
+        while ((pos = str.find ("|id=", pos)) != std::string::npos)
+        {
+            pos += 4;
+            pos2 = str.find (',', pos);
+            if (pos2 == std::string::npos)
+                break;
+            str.replace (pos, pos2 - pos, "?");
+        }
+        return str;
+    }
+
+    /*
+     * Send nicklist (as the timer would do), after removing messages
+     * already sent.
+     */
+
+    void send_nicklist ()
+    {
+        if (RELAY_WEECHAT_DATA(client, hook_timer_nicklist))
+        {
+            unhook (RELAY_WEECHAT_DATA(client, hook_timer_nicklist));
+            RELAY_WEECHAT_DATA(client, hook_timer_nicklist) = NULL;
+        }
+        free_msgs ();
+        LONGS_EQUAL(WEECHAT_RC_OK,
+                    relay_weechat_protocol_timer_nicklist_cb (client, NULL,
+                                                              0));
+        LONGS_EQUAL(0, RELAY_WEECHAT_DATA(client,
+                                          buffers_nicklist)->items_count);
     }
 
     void setup ()
@@ -1514,4 +1580,354 @@ TEST(RelayWeechatProtocolWithClient, SignalUpgradeCb)
     relay_weechat_protocol_signal_upgrade_cb (client, NULL, "upgrade_other",
                                               NULL, NULL);
     LONGS_EQUAL(0, test_msgs_count);
+}
+
+
+/*
+ * Test functions:
+ *   relay_weechat_protocol_signal_buffer_cb (signals "buffer_*", except
+ *                                            "buffer_line_*")
+ */
+
+TEST(RelayWeechatProtocolWithClient, SignalBufferCb)
+{
+    struct t_gui_buffer *buffer;
+    struct t_hashtable *buffers_sync;
+    const char *signals[] = {
+        "buffer_opened", "buffer_type_changed", "buffer_moved",
+        "buffer_merged", "buffer_unmerged", "buffer_hidden",
+        "buffer_unhidden", "buffer_renamed", "buffer_title_changed",
+        "buffer_notify_changed", "buffer_localvar_added", "buffer_cleared",
+        "buffer_line_added", "buffer_line_data_changed",
+        "buffer_line_removed", "buffer_closing", NULL,
+    };
+    int i;
+
+    buffers_sync = RELAY_WEECHAT_DATA(client, buffers_sync);
+
+    /* Invalid client. */
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_weechat_protocol_signal_buffer_cb (
+                    NULL, NULL, "buffer_opened", WEECHAT_HOOK_SIGNAL_POINTER,
+                    gui_buffer_search_main ()));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_weechat_protocol_signal_buffer_cb (
+                    (void *)0x1, NULL, "buffer_opened",
+                    WEECHAT_HOOK_SIGNAL_POINTER, gui_buffer_search_main ()));
+
+    /* Client not synchronized: nothing sent. */
+    free_msgs ();
+    buffer = gui_buffer_new_user ("test_sig", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+    gui_buffer_set (buffer, "title", "title");
+    LONGS_EQUAL(0, test_msgs_count);
+
+    recv (client, "sync * buffers");
+
+    /* No buffer/line in signal data: nothing sent. */
+    for (i = 0; signals[i]; i++)
+    {
+        LONGS_EQUAL(WEECHAT_RC_OK,
+                    relay_weechat_protocol_signal_buffer_cb (
+                        client, NULL, signals[i], WEECHAT_HOOK_SIGNAL_POINTER,
+                        NULL));
+    }
+    LONGS_EQUAL(0, test_msgs_count);
+
+    /* Buffer opened. */
+    gui_buffer_close (buffer);
+    free_msgs ();
+    buffer = gui_buffer_new_user ("test_sig", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+    STRCMP_EQUAL("(_buffer_opened) hda:buffer[id:lon,number:int,"
+                 "full_name:str,short_name:str,notify:int,nicklist:int,"
+                 "title:str,local_variables:htb,prev_buffer:ptr,"
+                 "next_buffer:ptr]"
+                 "{0x?|id=?,number=2,full_name=\"core.test_sig\","
+                 "short_name=\"test_sig\",notify=3,nicklist=0,title=null,"
+                 "local_variables={\"name\":\"test_sig\",\"plugin\":\"core\","
+                 "\"type\":\"user\"},prev_buffer=0x?,next_buffer=0x0}",
+                 all_msgs_masked ().c_str ());
+
+    /* Type changed. */
+    free_msgs ();
+    gui_buffer_set (buffer, "type", "free");
+    STRCMP_EQUAL("(_buffer_type_changed) hda:buffer[id:lon,number:int,"
+                 "full_name:str,type:int]"
+                 "{0x?|id=?,number=2,full_name=\"core.test_sig\",type=1}",
+                 all_msgs_masked ().c_str ());
+
+    /* Title changed. */
+    free_msgs ();
+    gui_buffer_set (buffer, "title", "new title");
+    STRCMP_EQUAL("(_buffer_title_changed) hda:buffer[id:lon,number:int,"
+                 "full_name:str,title:str]"
+                 "{0x?|id=?,number=2,full_name=\"core.test_sig\","
+                 "title=\"new title\"}",
+                 all_msgs_masked ().c_str ());
+
+    /* Notify changed. */
+    free_msgs ();
+    gui_buffer_set (buffer, "notify", "1");
+    STRCMP_EQUAL("(_buffer_notify_changed) hda:buffer[id:lon,number:int,"
+                 "full_name:str,notify:int]"
+                 "{0x?|id=?,number=2,full_name=\"core.test_sig\",notify=1}",
+                 all_msgs_masked ().c_str ());
+
+    /* Local variable added. */
+    free_msgs ();
+    gui_buffer_set (buffer, "localvar_set_test", "value");
+    STRCMP_EQUAL("(_buffer_localvar_added) hda:buffer[id:lon,number:int,"
+                 "full_name:str,local_variables:htb]"
+                 "{0x?|id=?,number=2,full_name=\"core.test_sig\","
+                 "local_variables={\"name\":\"test_sig\",\"plugin\":\"core\","
+                 "\"test\":\"value\",\"type\":\"user\"}}",
+                 all_msgs_masked ().c_str ());
+
+    /* Local variable removed. */
+    free_msgs ();
+    gui_buffer_set (buffer, "localvar_del_test", "");
+    STRCMP_EQUAL("(_buffer_localvar_removed) hda:buffer[id:lon,number:int,"
+                 "full_name:str,local_variables:htb]"
+                 "{0x?|id=?,number=2,full_name=\"core.test_sig\","
+                 "local_variables={\"name\":\"test_sig\",\"plugin\":\"core\","
+                 "\"type\":\"user\"}}",
+                 all_msgs_masked ().c_str ());
+
+    /* Buffer hidden/unhidden. */
+    free_msgs ();
+    gui_buffer_set (buffer, "hidden", "1");
+    STRCMP_EQUAL("(_buffer_hidden) hda:buffer[id:lon,number:int,"
+                 "full_name:str,prev_buffer:ptr,next_buffer:ptr]"
+                 "{0x?|id=?,number=2,full_name=\"core.test_sig\","
+                 "prev_buffer=0x?,next_buffer=0x0}",
+                 all_msgs_masked ().c_str ());
+    free_msgs ();
+    gui_buffer_set (buffer, "hidden", "0");
+    STRCMP_EQUAL("(_buffer_unhidden) hda:buffer[id:lon,number:int,"
+                 "full_name:str,prev_buffer:ptr,next_buffer:ptr]"
+                 "{0x?|id=?,number=2,full_name=\"core.test_sig\","
+                 "prev_buffer=0x?,next_buffer=0x0}",
+                 all_msgs_masked ().c_str ());
+
+    /* Buffer moved, merged, unmerged (same data sent). */
+    free_msgs ();
+    relay_weechat_protocol_signal_buffer_cb (
+        client, NULL, "buffer_moved", WEECHAT_HOOK_SIGNAL_POINTER, buffer);
+    relay_weechat_protocol_signal_buffer_cb (
+        client, NULL, "buffer_merged", WEECHAT_HOOK_SIGNAL_POINTER, buffer);
+    relay_weechat_protocol_signal_buffer_cb (
+        client, NULL, "buffer_unmerged", WEECHAT_HOOK_SIGNAL_POINTER, buffer);
+    STRCMP_EQUAL("(_buffer_moved) hda:buffer[id:lon,number:int,"
+                 "full_name:str,prev_buffer:ptr,next_buffer:ptr]"
+                 "{0x?|id=?,number=2,full_name=\"core.test_sig\","
+                 "prev_buffer=0x?,next_buffer=0x0}\n"
+                 "(_buffer_merged) hda:buffer[id:lon,number:int,"
+                 "full_name:str,prev_buffer:ptr,next_buffer:ptr]"
+                 "{0x?|id=?,number=2,full_name=\"core.test_sig\","
+                 "prev_buffer=0x?,next_buffer=0x0}\n"
+                 "(_buffer_unmerged) hda:buffer[id:lon,number:int,"
+                 "full_name:str,prev_buffer:ptr,next_buffer:ptr]"
+                 "{0x?|id=?,number=2,full_name=\"core.test_sig\","
+                 "prev_buffer=0x?,next_buffer=0x0}",
+                 all_msgs_masked ().c_str ());
+
+    /* Buffer cleared: sent only if synchronized with flag "buffer". */
+    free_msgs ();
+    gui_buffer_clear (buffer);
+    LONGS_EQUAL(0, test_msgs_count);
+    recv (client, "sync core.test_sig buffer");
+    LONGS_EQUAL(2, buffers_sync->items_count);
+    gui_buffer_clear (buffer);
+    STRCMP_EQUAL("(_buffer_cleared) hda:buffer[id:lon,number:int,"
+                 "full_name:str]"
+                 "{0x?|id=?,number=2,full_name=\"core.test_sig\"}",
+                 all_msgs_masked ().c_str ());
+
+    /* Buffer renamed: name is renamed in buffers synchronized. */
+    free_msgs ();
+    gui_buffer_set (buffer, "name", "test_sig2");
+    STRCMP_EQUAL("(_buffer_localvar_changed) hda:buffer[id:lon,number:int,"
+                 "full_name:str,local_variables:htb]"
+                 "{0x?|id=?,number=2,full_name=\"core.test_sig2\","
+                 "local_variables={\"name\":\"test_sig2\",\"plugin\":\"core\","
+                 "\"type\":\"user\"}}\n"
+                 "(_buffer_renamed) hda:buffer[id:lon,number:int,"
+                 "full_name:str,short_name:str,local_variables:htb]"
+                 "{0x?|id=?,number=2,full_name=\"core.test_sig2\","
+                 "short_name=\"test_sig\","
+                 "local_variables={\"name\":\"test_sig2\",\"plugin\":\"core\","
+                 "\"type\":\"user\"}}",
+                 all_msgs_masked ().c_str ());
+    LONGS_EQUAL(2, buffers_sync->items_count);
+    POINTERS_EQUAL(NULL, hashtable_get (buffers_sync, "core.test_sig"));
+    LONGS_EQUAL(RELAY_WEECHAT_PROTOCOL_SYNC_BUFFER,
+                *((int *)hashtable_get (buffers_sync, "core.test_sig2")));
+
+    /* Buffer closing: removed from buffers synchronized. */
+    free_msgs ();
+    gui_buffer_close (buffer);
+    STRCMP_EQUAL("(_buffer_closing) hda:buffer[id:lon,number:int,"
+                 "full_name:str]"
+                 "{0x?|id=?,number=2,full_name=\"core.test_sig2\"}\n"
+                 "(_buffer_localvar_removed) hda:buffer[id:lon,number:int,"
+                 "full_name:str,local_variables:htb]"
+                 "{0x?|id=?,number=2,full_name=\"core.test_sig2\","
+                 "local_variables={}}",
+                 all_msgs_masked ().c_str ());
+    LONGS_EQUAL(1, buffers_sync->items_count);
+    POINTERS_EQUAL(NULL, hashtable_get (buffers_sync, "core.test_sig2"));
+
+    free_msgs ();
+}
+
+/*
+ * Test functions:
+ *   relay_weechat_protocol_hsignal_nicklist_cb
+ *   relay_weechat_protocol_timer_nicklist_cb
+ *   relay_weechat_protocol_nicklist_map_cb
+ */
+
+TEST(RelayWeechatProtocolWithClient, HsignalNicklistCb)
+{
+    struct t_gui_buffer *buffer;
+    struct t_gui_nick_group *group1;
+    struct t_gui_nick *nick1, *nick2;
+    struct t_hashtable *buffers_nicklist, *hashtable;
+    struct t_relay_weechat_nicklist *ptr_nicklist;
+    char str_nick[32];
+    int i;
+
+    buffers_nicklist = RELAY_WEECHAT_DATA(client, buffers_nicklist);
+
+    /* Invalid client. */
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_weechat_protocol_hsignal_nicklist_cb (
+                    NULL, NULL, "nicklist_nick_added", NULL));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_weechat_protocol_hsignal_nicklist_cb (
+                    (void *)0x1, NULL, "nicklist_nick_added", NULL));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_weechat_protocol_timer_nicklist_cb (NULL, NULL, 0));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_weechat_protocol_timer_nicklist_cb ((void *)0x1, NULL,
+                                                          0));
+
+    buffer = gui_buffer_new_user ("test_nick", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+    gui_buffer_set (buffer, "nicklist", "1");
+
+    /* Client not synchronized with flag "nicklist": nothing done. */
+    recv (client, "sync * buffers");
+    group1 = gui_nicklist_add_group (buffer, NULL, "group1", "blue", 1);
+    CHECK(group1);
+    LONGS_EQUAL(0, buffers_nicklist->items_count);
+    POINTERS_EQUAL(NULL, RELAY_WEECHAT_DATA(client, hook_timer_nicklist));
+
+    recv (client, "sync core.test_nick nicklist");
+
+    /* No parent group: ignored. */
+    hashtable = hashtable_new (32, WEECHAT_HASHTABLE_STRING,
+                               WEECHAT_HASHTABLE_POINTER, NULL, NULL);
+    CHECK(hashtable);
+    hashtable_set (hashtable, "buffer", buffer);
+    hashtable_set (hashtable, "group", group1);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_weechat_protocol_hsignal_nicklist_cb (
+                    client, NULL, "nicklist_group_added", hashtable));
+    LONGS_EQUAL(0, buffers_nicklist->items_count);
+
+    /* Unknown signal: no diff and no timer. */
+    hashtable_set (hashtable, "parent_group", buffer->nicklist_root);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_weechat_protocol_hsignal_nicklist_cb (
+                    client, NULL, "nicklist_other", hashtable));
+    ptr_nicklist = (struct t_relay_weechat_nicklist *)hashtable_get (
+        buffers_nicklist, buffer);
+    CHECK(ptr_nicklist);
+    LONGS_EQUAL(0, ptr_nicklist->items_count);
+    POINTERS_EQUAL(NULL, RELAY_WEECHAT_DATA(client, hook_timer_nicklist));
+    hashtable_free (hashtable);
+
+    /* Small nicklist (only one group): full nicklist sent. */
+    nick1 = gui_nicklist_add_nick (buffer, group1, "nick1", "green", "@",
+                                   "lightgreen", 1);
+    CHECK(nick1);
+    CHECK(RELAY_WEECHAT_DATA(client, hook_timer_nicklist));
+    LONGS_EQUAL(0, ptr_nicklist->items_count);
+    send_nicklist ();
+    POINTERS_EQUAL(NULL, RELAY_WEECHAT_DATA(client, hook_timer_nicklist));
+    STRCMP_EQUAL("(_nicklist) hda:buffer/nicklist_item[group:chr,visible:chr,"
+                 "level:int,name:str,color:str,prefix:str,prefix_color:str]"
+                 "{0x?/0x?|group=1,visible=0,level=0,name=\"root\","
+                 "color=null,prefix=null,prefix_color=null}"
+                 "{0x?/0x?|group=1,visible=1,level=1,name=\"group1\","
+                 "color=\"blue\",prefix=null,prefix_color=null}"
+                 "{0x?/0x?|group=0,visible=1,level=0,name=\"nick1\","
+                 "color=\"green\",prefix=\"@\",prefix_color=\"lightgreen\"}",
+                 all_msgs_masked ().c_str ());
+
+    /* Diffs: parent group sent once, then nicks added/changed/removed. */
+    nick2 = gui_nicklist_add_nick (buffer, group1, "nick2", NULL, NULL, NULL,
+                                   1);
+    CHECK(nick2);
+    gui_nicklist_nick_set (buffer, nick1, "color", "red");
+    send_nicklist ();
+    STRCMP_EQUAL("(_nicklist_diff) hda:buffer/nicklist_item[_diff:chr,"
+                 "group:chr,visible:chr,level:int,name:str,color:str,"
+                 "prefix:str,prefix_color:str]"
+                 "{0x?/0x?|_diff=94,group=1,visible=1,level=1,"
+                 "name=\"group1\",color=\"blue\",prefix=null,"
+                 "prefix_color=null}"
+                 "{0x?/0x?|_diff=43,group=0,visible=1,level=0,"
+                 "name=\"nick2\",color=null,prefix=null,prefix_color=null}"
+                 "{0x?/0x?|_diff=42,group=0,visible=1,level=0,"
+                 "name=\"nick1\",color=\"red\",prefix=\"@\","
+                 "prefix_color=\"lightgreen\"}",
+                 all_msgs_masked ().c_str ());
+    gui_nicklist_remove_nick (buffer, nick2);
+    send_nicklist ();
+    STRCMP_EQUAL("(_nicklist_diff) hda:buffer/nicklist_item[_diff:chr,"
+                 "group:chr,visible:chr,level:int,name:str,color:str,"
+                 "prefix:str,prefix_color:str]"
+                 "{0x?/0x?|_diff=94,group=1,visible=1,level=1,"
+                 "name=\"group1\",color=\"blue\",prefix=null,"
+                 "prefix_color=null}"
+                 "{0x?/0x?|_diff=45,group=0,visible=1,level=0,"
+                 "name=\"nick2\",color=null,prefix=null,prefix_color=null}",
+                 all_msgs_masked ().c_str ());
+
+    /* Diffs bigger than nicklist: full nicklist sent. */
+    for (i = 0; i < 3; i++)
+    {
+        gui_nicklist_nick_set (buffer, nick1, "color",
+                               (i % 2 == 0) ? "blue" : "red");
+    }
+    ptr_nicklist = (struct t_relay_weechat_nicklist *)hashtable_get (
+        buffers_nicklist, buffer);
+    CHECK(ptr_nicklist);
+    CHECK(ptr_nicklist->items_count >= buffer->nicklist_count + 1);
+    send_nicklist ();
+    CHECK_PREFIX("(_nicklist) hda:buffer/nicklist_item[", all_msgs (1));
+    LONGS_EQUAL(1, test_msgs_count);
+
+    /* Buffer closed before the timer: nothing sent. */
+    for (i = 0; i < 3; i++)
+    {
+        snprintf (str_nick, sizeof (str_nick), "nick_%d", i);
+        gui_nicklist_add_nick (buffer, group1, str_nick, NULL, NULL, NULL, 1);
+    }
+    LONGS_EQUAL(1, buffers_nicklist->items_count);
+    gui_buffer_close (buffer);
+    LONGS_EQUAL(0, buffers_nicklist->items_count);
+    send_nicklist ();
+    LONGS_EQUAL(0, test_msgs_count);
+
+    /* Buffer not found (closed): nothing sent. */
+    free_msgs ();
+    relay_weechat_protocol_nicklist_map_cb (client, buffers_nicklist, buffer,
+                                            NULL);
+    LONGS_EQUAL(0, test_msgs_count);
+
+    free_msgs ();
 }
