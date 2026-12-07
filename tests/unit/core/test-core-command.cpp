@@ -20,9 +20,11 @@ extern "C"
 #include <time.h>
 #include "src/core/weechat.h"
 #include "src/core/core-command.h"
+#include "src/core/core-config-file.h"
 #include "src/core/core-debug.h"
 #include "src/core/core-hook.h"
 #include "src/core/core-input.h"
+#include "src/core/core-proxy.h"
 #include "src/core/core-string.h"
 #include "src/core/core-upgrade.h"
 #include "src/core/core-url.h"
@@ -1455,6 +1457,15 @@ TEST(CoreCommand, Proxy)
     WEE_CHECK_MSG_CORE("", "Proxy \"local\" updated");
     WEE_CMD_CORE("/proxy addreplace local http 127.0.0.1 9999 user password");
     WEE_CHECK_MSG_CORE("", "Proxy \"local\" updated");
+    /* Replace with invalid type or port: the proxy is kept. */
+    WEE_CMD_CORE_ERROR_MSG("/proxy addreplace local xxx 127.0.0.1 8888",
+                           "Invalid type \"xxx\" for proxy \"local\"");
+    CHECK(proxy_search ("local"));
+    WEE_CMD_CORE_ERROR_MSG("/proxy addreplace local http 127.0.0.1 xxx",
+                           "Invalid port \"xxx\" for proxy \"local\"");
+    CHECK(proxy_search ("local"));
+    LONGS_EQUAL(9999,
+                CONFIG_INTEGER(proxy_search ("local")->options[PROXY_OPTION_PORT]));
     WEE_CMD_CORE("/proxy del local");
     WEE_CHECK_MSG_CORE("", "Proxy \"local\" deleted");
 

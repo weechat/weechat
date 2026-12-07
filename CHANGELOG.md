@@ -145,6 +145,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: keep the proxy when its replacement fails in command `/proxy addreplace`
 - core: display an error for an invalid value in command `/proxy set`
 - core: display an error when a proxy is renamed with the name of another proxy in command `/proxy set`
 - core: fix crash in history after a memory allocation error

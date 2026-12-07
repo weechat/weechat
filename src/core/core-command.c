@@ -5858,21 +5858,13 @@ COMMAND_CALLBACK(proxy)
         COMMAND_MIN_ARGS(6, argv[1]);
         update = 0;
         ptr_proxy = proxy_search (argv[2]);
-        if (ptr_proxy)
+        if (ptr_proxy && (string_strcmp (argv[1], "addreplace") != 0))
         {
-            if (string_strcmp (argv[1], "addreplace") == 0)
-            {
-                update = 1;
-                proxy_free (ptr_proxy);
-            }
-            else
-            {
-                gui_chat_printf (NULL,
-                                 _("%sProxy \"%s\" already exists"),
-                                 gui_chat_prefix[GUI_CHAT_PREFIX_ERROR],
-                                 argv[2]);
-                return WEECHAT_RC_ERROR;
-            }
+            gui_chat_printf (NULL,
+                             _("%sProxy \"%s\" already exists"),
+                             gui_chat_prefix[GUI_CHAT_PREFIX_ERROR],
+                             argv[2]);
+            return WEECHAT_RC_ERROR;
         }
         type = proxy_search_type (argv[3]);
         if (type < 0)
@@ -5883,27 +5875,7 @@ COMMAND_CALLBACK(proxy)
                              argv[3], argv[2]);
             return WEECHAT_RC_ERROR;
         }
-        if (util_parse_int (argv[5], 10, NULL))
-        {
-            /* Add proxy. */
-            if (proxy_new (argv[2], argv[3], "auto", argv[4], argv[5],
-                           (argc >= 7) ? argv[6] : NULL,
-                           (argc >= 8) ? argv_eol[7] : NULL))
-            {
-                gui_chat_printf (
-                    NULL,
-                    (update) ? _("Proxy \"%s\" updated") : _("Proxy \"%s\" added"),
-                    argv[2]);
-            }
-            else
-            {
-                gui_chat_printf (NULL, _("%sFailed to add proxy \"%s\""),
-                                 gui_chat_prefix[GUI_CHAT_PREFIX_ERROR],
-                                 argv[2]);
-                return WEECHAT_RC_ERROR;
-            }
-        }
-        else
+        if (!util_parse_int (argv[5], 10, NULL))
         {
             gui_chat_printf (NULL,
                              _("%sInvalid port \"%s\" for proxy \"%s\""),
@@ -5911,6 +5883,26 @@ COMMAND_CALLBACK(proxy)
                              argv[5], argv[2]);
             return WEECHAT_RC_ERROR;
         }
+        /* Replace proxy only after checking the arguments. */
+        if (ptr_proxy)
+        {
+            update = 1;
+            proxy_free (ptr_proxy);
+        }
+        /* Add proxy. */
+        if (!proxy_new (argv[2], argv[3], "auto", argv[4], argv[5],
+                        (argc >= 7) ? argv[6] : NULL,
+                        (argc >= 8) ? argv_eol[7] : NULL))
+        {
+            gui_chat_printf (NULL, _("%sFailed to add proxy \"%s\""),
+                             gui_chat_prefix[GUI_CHAT_PREFIX_ERROR],
+                             argv[2]);
+            return WEECHAT_RC_ERROR;
+        }
+        gui_chat_printf (
+            NULL,
+            (update) ? _("Proxy \"%s\" updated") : _("Proxy \"%s\" added"),
+            argv[2]);
         return WEECHAT_RC_OK;
     }
 
