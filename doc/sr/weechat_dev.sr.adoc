@@ -198,6 +198,8 @@ WeeChat „језгро” се налази у следећим директо�
 |    gui-buffer.c               | Бафери.
 |    gui-chat.c                 | Функције разговора (приказ поруке, ...).
 |    gui-color.c                | Функције боја.
+// TRANSLATION MISSING
+|    gui-color-ansi.c           | ANSI color functions.
 |    gui-completion.c           | Довршавање у командној линији.
 |    gui-cursor.c               | Курсорски режим (слободно померање курсора).
 |    gui-filter.c               | Филтери.
@@ -551,6 +553,8 @@ WeeChat „језгро” се налази у следећим директо�
 |          test-gui-buffer.cpp                    | Тестови: бафер функције.
 |          test-gui-chat.cpp                      | Тестови: чет функције.
 |          test-gui-color.cpp                     | Тестови: боје.
+// TRANSLATION MISSING
+|          test-gui-color-ansi.cpp                | Tests: ANSI colors.
 |          test-gui-completion.cpp                | Тестови: функције довршавања.
 |          test-gui-filter.cpp                    | Тестови: филтери.
 |          test-gui-hotlist.cpp                   | Тестови: функције врућих листи.

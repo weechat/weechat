@@ -145,15 +145,6 @@ enum t_gui_color_enum
 #define GUI_COLOR_EXTENDED_MASK               0x00FFFFF
 #define GUI_COLOR_EXTENDED_MAX                99999
 
-#define GUI_COLOR_REGEX_ANSI_DECODE             \
-    "\33("                                      \
-    "([()].)|"                                  \
-    "([<>])|"                                   \
-    "(\\[[0-9;?]*[A-Za-z]))"
-
-#define GUI_COLOR_ANSI_DEFAULT_FG 39
-#define GUI_COLOR_ANSI_DEFAULT_BG 49
-
 #define GUI_COLOR_BUFFER_NAME "color"
 
 /* Color structure */
@@ -164,18 +155,6 @@ struct t_gui_color
     int background;                /* background color                      */
     int attributes;                /* attributes (bold, ..)                 */
     char *string;                  /* WeeChat color: "\x19??", ?? is #color */
-};
-
-/* ANSI state (colors and attributes), used to encode WeeChat colors to ANSI */
-
-struct t_gui_color_ansi_state
-{
-    char fg[32];                   /* ANSI foreground ("31", "38;5;214"),   */
-                                   /* empty string for default color        */
-    char bg[32];                   /* ANSI background ("41", "48;5;214"),   */
-                                   /* empty string for default color        */
-    int attrs;                     /* ANSI attributes: bit N set if SGR     */
-                                   /* attribute N (1 to 7) is set           */
 };
 
 /* Custom color in palette */
@@ -199,6 +178,7 @@ extern int gui_color_term256[];
 extern const char *gui_color_from_option (struct t_config_option *option);
 extern const char *gui_color_search_config (const char *color_name);
 extern int gui_color_attr_get_flag (char c);
+extern int gui_color_is_attr_char (char c);
 extern void gui_color_attr_build_string (int color, char *str_attr);
 extern const char *gui_color_get_custom (const char *color_name);
 extern int gui_color_convert_term_to_rgb (int color);
@@ -210,8 +190,6 @@ extern int gui_color_code_size_number (const char *string, int with_attr,
                                        int *number);
 extern int gui_color_code_size (const char *string);
 extern char *gui_color_decode (const char *string, const char *replacement);
-extern char *gui_color_decode_ansi (const char *string, int keep_colors);
-extern char *gui_color_encode_ansi (const char *string);
 extern char *gui_color_emphasize (const char *string, const char *search,
                                   int case_sensitive, regex_t *regex);
 extern void gui_color_free (struct t_gui_color *color);

@@ -196,6 +196,7 @@ WeeChat "core" is located in following directories:
 |    gui-buffer.c               | Buffers.
 |    gui-chat.c                 | Chat functions (display message, ...).
 |    gui-color.c                | Color functions.
+|    gui-color-ansi.c           | ANSI color functions.
 |    gui-completion.c           | Completion on command line.
 |    gui-cursor.c               | Cursor mode (free movement of cursor).
 |    gui-filter.c               | Filters.
@@ -525,6 +526,7 @@ WeeChat "core" is located in following directories:
 |          test-gui-buffer.cpp                    | Tests: buffer functions.
 |          test-gui-chat.cpp                      | Tests: chat functions.
 |          test-gui-color.cpp                     | Tests: colors.
+|          test-gui-color-ansi.cpp                | Tests: ANSI colors.
 |          test-gui-completion.cpp                | Tests: completion functions.
 |          test-gui-filter.cpp                    | Tests: filters.
 |          test-gui-hotlist.cpp                   | Tests: hotlist functions.

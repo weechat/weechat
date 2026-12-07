@@ -32,6 +32,7 @@
 #include "gui-chat.h"
 #include "gui-buffer.h"
 #include "gui-color.h"
+#include "gui-color-ansi.h"
 #include "gui-filter.h"
 #include "gui-input.h"
 #include "gui-line.h"
