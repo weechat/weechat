@@ -31,6 +31,7 @@
 #include "../gui/gui-chat.h"
 #include "../gui/gui-completion.h"
 #include "../gui/gui-color.h"
+#include "../gui/gui-color-ansi.h"
 #include "../gui/gui-filter.h"
 #include "../gui/gui-history.h"
 #include "../gui/gui-hotlist.h"
