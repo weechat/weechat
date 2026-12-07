@@ -91,9 +91,12 @@ gui_history_buffer_add (struct t_gui_buffer *buffer, const char *string)
         buffer->history = new_history;
         buffer->num_history++;
 
-        /* Remove one command if necessary. */
-        if ((CONFIG_INTEGER(config_history_max_commands) > 0)
-            && (buffer->num_history > CONFIG_INTEGER(config_history_max_commands)))
+        /*
+         * Remove oldest commands if necessary (more than one if the max
+         * number of commands has been reduced).
+         */
+        while ((CONFIG_INTEGER(config_history_max_commands) > 0)
+               && (buffer->num_history > CONFIG_INTEGER(config_history_max_commands)))
         {
             gui_history_buffer_remove_oldest (buffer);
         }
@@ -161,9 +164,12 @@ gui_history_global_add (const char *string)
         gui_history = new_history;
         num_gui_history++;
 
-        /* Remove one command if necessary. */
-        if ((CONFIG_INTEGER(config_history_max_commands) > 0)
-            && (num_gui_history > CONFIG_INTEGER(config_history_max_commands)))
+        /*
+         * Remove oldest commands if necessary (more than one if the max
+         * number of commands has been reduced).
+         */
+        while ((CONFIG_INTEGER(config_history_max_commands) > 0)
+               && (num_gui_history > CONFIG_INTEGER(config_history_max_commands)))
         {
             gui_history_global_remove_oldest ();
         }

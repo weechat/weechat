@@ -159,6 +159,7 @@ TEST(GuiHistory, BufferAdd)
     const char *texts4[] = { "cmd5", "cmd4", "cmd3", NULL };
     const char *texts5[] = { "cmd5", "cmd4", NULL };
     const char *texts6[] = { "cmd6", "cmd5", NULL };
+    const char *texts7[] = { "cmd9", "cmd8", NULL };
 
     test_history_check_list (history_buffer->history,
                              history_buffer->last_history,
@@ -249,6 +250,14 @@ TEST(GuiHistory, BufferAdd)
     gui_history_buffer_add (history_buffer, "cmd8");
     LONGS_EQUAL(4, history_buffer->num_history);
 
+    /* Max reduced to 2 commands: all extra entries are removed. */
+    config_file_option_set (config_history_max_commands, "2", 1);
+    gui_history_buffer_add (history_buffer, "cmd9");
+    test_history_check_list (history_buffer->history,
+                             history_buffer->last_history,
+                             history_buffer->num_history,
+                             texts7);
+
     gui_history_buffer_free (history_buffer);
     LONGS_EQUAL(0, history_buffer->num_history);
 
@@ -270,6 +279,7 @@ TEST(GuiHistory, GlobalAdd)
     const char *texts2[] = { "cmd2", "cmd1", NULL };
     const char *texts3[] = { "cmd4", "cmd3", "cmd2", NULL };
     const char *texts4[] = { "cmd4", "cmd3", NULL };
+    const char *texts5[] = { "cmd7", "cmd6", NULL };
 
     test_history_check_list (gui_history, last_gui_history, num_gui_history,
                              texts_empty);
@@ -321,6 +331,18 @@ TEST(GuiHistory, GlobalAdd)
     POINTERS_EQUAL(last_gui_history, gui_history_ptr);
     POINTERS_EQUAL(NULL, history_buffer->text_search_ptr_history);
     LONGS_EQUAL(0, history_buffer->text_search_found);
+
+    /* Unlimited. */
+    config_file_option_set (config_history_max_commands, "0", 1);
+    gui_history_global_add ("cmd5");
+    gui_history_global_add ("cmd6");
+    LONGS_EQUAL(4, num_gui_history);
+
+    /* Max reduced to 2 commands: all extra entries are removed. */
+    config_file_option_set (config_history_max_commands, "2", 1);
+    gui_history_global_add ("cmd7");
+    test_history_check_list (gui_history, last_gui_history, num_gui_history,
+                             texts5);
 
     gui_history_global_free ();
     LONGS_EQUAL(0, num_gui_history);
