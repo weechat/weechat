@@ -485,6 +485,7 @@ WeeChat "core" is located in following directories:
 |          test-core-input.cpp                    | Tests: input functions.
 |          test-core-list.cpp                     | Tests: lists.
 |          test-core-network.cpp                  | Tests: network functions.
+|          test-core-proxy.cpp                    | Tests: proxies.
 |          test-core-secure.cpp                   | Tests: secured data.
 |          test-core-secure-buffer.cpp            | Tests: secured data buffer.
 |          test-core-secure-config.cpp            | Tests: secured data configuration file.

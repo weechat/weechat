@@ -586,6 +586,8 @@ WeeChat "core" は以下のディレクトリに配置されています:
 |          test-core-list.cpp                     | テスト: リスト
 // TRANSLATION MISSING
 |          test-core-network.cpp                  | Tests: network functions.
+// TRANSLATION MISSING
+|          test-core-proxy.cpp                    | Tests: proxies.
 |          test-core-secure.cpp                   | テスト: データ保護
 // TRANSLATION MISSING
 |          test-core-secure-buffer.cpp            | Tests: secured data buffer.

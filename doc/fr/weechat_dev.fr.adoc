@@ -486,6 +486,7 @@ Le cœur de WeeChat est situé dans les répertoires suivants :
 |          test-core-input.cpp                    | Tests : fonctions d'entrée.
 |          test-core-list.cpp                     | Tests : listes.
 |          test-core-network.cpp                  | Tests : fonctions réseau.
+|          test-core-proxy.cpp                    | Tests : proxies.
 |          test-core-secure.cpp                   | Tests : données sécurisées.
 |          test-core-secure-buffer.cpp            | Tests : tampon des données sécurisées.
 |          test-core-secure-config.cpp            | Tests : fichier de configuration des données sécurisées.

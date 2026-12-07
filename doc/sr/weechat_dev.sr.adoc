@@ -509,6 +509,8 @@ WeeChat „језгро” се налази у следећим директо�
 |          test-core-input.cpp                    | Тестови: функције за унос.
 |          test-core-list.cpp                     | Тестови: листе.
 |          test-core-network.cpp                  | Тестови: мрежне функције.
+// TRANSLATION MISSING
+|          test-core-proxy.cpp                    | Tests: proxies.
 |          test-core-secure.cpp                   | Тестови: обезбеђени подаци.
 // TRANSLATION MISSING
 |          test-core-secure-buffer.cpp            | Tests: secured data buffer.

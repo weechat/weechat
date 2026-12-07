@@ -71,6 +71,7 @@ set(LIB_WEECHAT_UNIT_TESTS_CORE_SRC
   core/test-core-input.cpp
   core/test-core-list.cpp
   core/test-core-network.cpp
+  core/test-core-proxy.cpp
   core/test-core-secure.cpp
   core/test-core-secure-buffer.cpp
   core/test-core-secure-config.cpp
