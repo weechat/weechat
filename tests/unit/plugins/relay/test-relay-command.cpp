@@ -358,14 +358,19 @@ TEST(RelayCommand, Remote)
     WEE_CHECK_MSG("Relay remotes with \"tes\":");
     WEE_CHECK_MSG("  test: https://localhost:9002 [disconnected]");
     LONGS_EQUAL(3, record_count_messages ());
+    WEE_CMD("/remote listfull test");
+    WEE_CHECK_MSG("  autoconnect. . . . . : off");
+    WEE_CHECK_MSG("  tls_verify . . . . . : on");
     WEE_CMD("/remote list xxx");
     WEE_CHECK_MSG("No relay remote found with \"xxx\"");
     WEE_CMD("/remote listfull other");
     WEE_CHECK_MSG("Relay remotes with \"other\":");
     WEE_CHECK_MSG("Remote: other [disconnected]");
     WEE_CHECK_MSG("  url. . . . . . . . . : 'http://example.com:9001'");
+    WEE_CHECK_MSG("  autoconnect. . . . . : on");
     WEE_CHECK_MSG("  autoreconnect_delay. : 30");
     WEE_CHECK_MSG("  proxy. . . . . . . . : 'myproxy'");
+    WEE_CHECK_MSG("  tls_verify . . . . . : off");
     WEE_CHECK_MSG("  password . . . . . . : 'secret'");
     WEE_CHECK_MSG("  totp_secret. . . . . : 'secrettotp'");
 
