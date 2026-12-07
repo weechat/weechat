@@ -528,6 +528,7 @@ Le cœur de WeeChat est situé dans les répertoires suivants :
 |          test-gui-color.cpp                     | Tests : couleurs.
 |          test-gui-completion.cpp                | Tests : fonctions de complétion.
 |          test-gui-filter.cpp                    | Tests : filtres.
+|          test-gui-history.cpp                   | Tests : fonctions d'historique.
 |          test-gui-hotlist.cpp                   | Tests : fonctions hotlist.
 |          test-gui-input.cpp                     | Tests : fonctions d'entrée.
 |          test-gui-key.cpp                       | Tests : touches.
