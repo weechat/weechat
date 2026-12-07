@@ -53,6 +53,7 @@ TEST_GROUP(RelayCommand)
         record_stop ();
         run_cmd_quiet ("/mute /relay del unix.weechat");
         run_cmd_quiet ("/mute /relay del unix.api");
+        run_cmd_quiet ("/mute /relay del ipv4.irc.test");
         relay_remote_free_all ();
         config_file_option_reset (relay_config_look_auto_open_buffer, 1);
     }
@@ -69,6 +70,7 @@ TEST(RelayCommand, Relay)
 {
     struct t_relay_server *ptr_server;
     struct t_relay_client *ptr_client;
+    struct t_config_option *ptr_option;
 
     /* Errors. */
     WEE_CMD("/relay xxx");
@@ -176,6 +178,33 @@ TEST(RelayCommand, Relay)
     ptr_server = relay_server_search ("unix.weechat");
     CHECK(ptr_server);
     CHECK(ptr_server->sock >= 0);
+
+    /* Replace relay with an error: relay is kept. */
+    WEE_CMD("/relay addreplace unix.weechat " TEST_SOCKET2);
+    WEE_CHECK_MSG_ERROR("relay: error: path \"" TEST_SOCKET2 "\" is already "
+                        "used");
+    ptr_server = relay_server_search ("unix.weechat");
+    CHECK(ptr_server);
+    CHECK(ptr_server->sock >= 0);
+    ptr_option = config_file_search_option (relay_config_file,
+                                            relay_config_section_path,
+                                            "unix.weechat");
+    CHECK(ptr_option);
+    STRCMP_EQUAL(TEST_SOCKET1, CONFIG_STRING(ptr_option));
+
+    /* Replace relay on a port with an error: relay is kept. */
+    WEE_CMD("/relay add ipv4.irc.test 0");
+    CHECK(relay_server_search ("ipv4.irc.test"));
+    WEE_CMD("/relay addreplace ipv4.irc.test abc");
+    WEE_CHECK_MSG_ERROR("relay: error: invalid port \"abc\"");
+    CHECK(relay_server_search ("ipv4.irc.test"));
+    ptr_option = config_file_search_option (relay_config_file,
+                                            relay_config_section_port,
+                                            "ipv4.irc.test");
+    CHECK(ptr_option);
+    LONGS_EQUAL(0, CONFIG_INTEGER(ptr_option));
+    WEE_CMD("/relay del ipv4.irc.test");
+    POINTERS_EQUAL(NULL, relay_server_search ("ipv4.irc.test"));
 
     /* List clients: no clients. */
     WEE_CMD("/relay list");
