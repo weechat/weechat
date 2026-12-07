@@ -10,6 +10,7 @@ set(LIB_GUI_COMMON_SRC
   gui-buffer.c gui-buffer.h
   gui-chat.c gui-chat.h
   gui-color.c gui-color.h
+  gui-color-ansi.c gui-color-ansi.h
   gui-completion.c gui-completion.h
   gui-cursor.c gui-cursor.h
   gui-filter.c gui-filter.h
