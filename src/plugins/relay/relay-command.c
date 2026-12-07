@@ -195,7 +195,7 @@ relay_command_relay (const void *pointer, void *data,
 {
     struct t_relay_server *ptr_server;
     struct t_config_option *ptr_option;
-    char *path;
+    char *path, *old_value;
     int unix_socket, rc, update;
 
     /* make C compiler happy */
@@ -228,6 +228,7 @@ relay_command_relay (const void *pointer, void *data,
         {
             WEECHAT_COMMAND_MIN_ARGS(4, argv[1]);
             update = 0;
+            old_value = NULL;
             ptr_server = relay_server_search (argv[2]);
             if (ptr_server)
             {
@@ -240,6 +241,21 @@ relay_command_relay (const void *pointer, void *data,
                         relay_config_file,
                         (unix_socket) ? relay_config_section_path : relay_config_section_port,
                         argv[2]);
+                    if (ptr_option)
+                    {
+                        /* save value to restore the relay in case of error */
+                        if (unix_socket)
+                        {
+                            old_value = strdup (
+                                weechat_config_string (ptr_option));
+                        }
+                        else
+                        {
+                            weechat_asprintf (
+                                &old_value, "%d",
+                                weechat_config_integer (ptr_option));
+                        }
+                    }
                     weechat_config_option_free (ptr_option);
                 }
                 else
@@ -273,6 +289,17 @@ relay_command_relay (const void *pointer, void *data,
                     (unix_socket) ? _("path") : _("port"),
                     argv_eol[3]);
             }
+            else if (old_value)
+            {
+                /* restore the relay replaced */
+                (void) relay_config_create_option_port_path (
+                    NULL, NULL,
+                    relay_config_file,
+                    (unix_socket) ? relay_config_section_path : relay_config_section_port,
+                    argv[2],
+                    old_value);
+            }
+            free (old_value);
             return WEECHAT_RC_OK;
         }
 

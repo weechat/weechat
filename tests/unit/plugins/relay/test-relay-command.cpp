@@ -19,7 +19,12 @@ extern "C"
 #include "src/plugins/relay/relay.h"
 #include "src/plugins/relay/relay-config.h"
 #include "src/plugins/relay/relay-remote.h"
+#include "src/plugins/relay/relay-server.h"
 }
+
+#define TEST_SOCKET1 "%h/test_relay_cmd1.sock"
+/* path not evaluated, so that it is detected as already used */
+#define TEST_SOCKET2 "./tmp_weechat_test/test_relay_cmd2.sock"
 
 #define WEE_CMD(__command)                                              \
     record_stop ();                                                     \
@@ -43,10 +48,43 @@ TEST_GROUP(RelayCommand)
     void teardown ()
     {
         record_stop ();
+        run_cmd_quiet ("/mute /relay del unix.weechat");
+        run_cmd_quiet ("/mute /relay del unix.api");
         relay_remote_free_all ();
         config_file_option_reset (relay_config_look_auto_open_buffer, 1);
     }
 };
+
+/*
+ * Test functions:
+ *   relay_command_relay
+ */
+
+TEST(RelayCommand, Relay)
+{
+    struct t_relay_server *ptr_server;
+    struct t_config_option *ptr_option;
+
+    WEE_CMD("/relay add unix.weechat " TEST_SOCKET1);
+    WEE_CHECK_MSG("relay: relay \"unix.weechat\" (path: " TEST_SOCKET1
+                  ") added");
+    WEE_CMD("/relay add unix.api " TEST_SOCKET2);
+    WEE_CHECK_MSG("relay: relay \"unix.api\" (path: " TEST_SOCKET2
+                  ") added");
+
+    /* replace relay with an error: relay is kept */
+    WEE_CMD("/relay addreplace unix.weechat " TEST_SOCKET2);
+    WEE_CHECK_MSG_ERROR("relay: error: path \"" TEST_SOCKET2 "\" is already "
+                        "used");
+    ptr_server = relay_server_search ("unix.weechat");
+    CHECK(ptr_server);
+    CHECK(ptr_server->sock >= 0);
+    ptr_option = config_file_search_option (relay_config_file,
+                                            relay_config_section_path,
+                                            "unix.weechat");
+    CHECK(ptr_option);
+    STRCMP_EQUAL(TEST_SOCKET1, CONFIG_STRING(ptr_option));
+}
 
 /*
  * Test functions:
