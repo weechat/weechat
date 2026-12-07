@@ -688,7 +688,7 @@ relay_command_remote (const void *pointer, void *data,
                 weechat_prefix ("error"),
                 RELAY_PLUGIN_NAME,
                 argv[2],
-                "remote connect");
+                "remote reconnect");
             return WEECHAT_RC_ERROR;
         }
         relay_remote_reconnect (ptr_remote);
@@ -777,7 +777,7 @@ relay_command_remote (const void *pointer, void *data,
                 weechat_prefix ("error"),
                 RELAY_PLUGIN_NAME,
                 ptr_remote2->name,
-                "server rename");
+                "remote rename");
             return WEECHAT_RC_ERROR;
         }
         /* Rename remote. */

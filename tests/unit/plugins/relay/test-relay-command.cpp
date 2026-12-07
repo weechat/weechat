@@ -297,6 +297,9 @@ TEST(RelayCommand, Remote)
     WEE_CMD("/remote connect test");
     WEE_CHECK_MSG_ERROR("relay: remote relay \"test\" not found for "
                         "\"remote connect\" command");
+    WEE_CMD("/remote reconnect test");
+    WEE_CHECK_MSG_ERROR("relay: remote relay \"test\" not found for "
+                        "\"remote reconnect\" command");
     WEE_CMD("/remote disconnect test");
     WEE_CHECK_MSG_ERROR("relay: remote relay \"test\" not found for "
                         "\"remote disconnect\" command");
@@ -388,7 +391,7 @@ TEST(RelayCommand, Remote)
     /* Rename remote. */
     WEE_CMD("/remote rename test other");
     WEE_CHECK_MSG_ERROR("relay: remote relay \"other\" already exists for "
-                        "\"server rename\" command");
+                        "\"remote rename\" command");
     WEE_CMD("/remote rename test test-2");
     WEE_CHECK_MSG_ERROR("Error with command \"/remote rename test test-2\" "
                         "(help on command: /help remote)");
