@@ -1447,6 +1447,11 @@ TEST(CoreCommand, Proxy)
                            "Invalid type \"xxx\" for proxy \"local\"");
     WEE_CMD_CORE_ERROR_MSG("/proxy add local http 127.0.0.1 xxx",
                            "Invalid port \"xxx\" for proxy \"local\"");
+    WEE_CMD_CORE_ERROR_MSG("/proxy add local http 127.0.0.1 -1",
+                           "Invalid port \"-1\" for proxy \"local\"");
+    WEE_CMD_CORE_ERROR_MSG("/proxy add local http 127.0.0.1 65536",
+                           "Invalid port \"65536\" for proxy \"local\"");
+    POINTERS_EQUAL(NULL, proxy_search ("local"));
     WEE_CMD_CORE("/proxy add local http 127.0.0.1 8888");
     WEE_CHECK_MSG_CORE("", "Proxy \"local\" added");
     WEE_CMD_CORE("/proxy list");
@@ -1464,6 +1469,8 @@ TEST(CoreCommand, Proxy)
     WEE_CMD_CORE_ERROR_MSG("/proxy addreplace local http 127.0.0.1 xxx",
                            "Invalid port \"xxx\" for proxy \"local\"");
     CHECK(proxy_search ("local"));
+    WEE_CMD_CORE_ERROR_MSG("/proxy addreplace local http 127.0.0.1 99999",
+                           "Invalid port \"99999\" for proxy \"local\"");
     LONGS_EQUAL(9999,
                 CONFIG_INTEGER(proxy_search ("local")->options[PROXY_OPTION_PORT]));
     WEE_CMD_CORE("/proxy del local");

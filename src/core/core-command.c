@@ -5837,7 +5837,7 @@ COMMAND_CALLBACK(proxy)
 {
     struct t_proxy *ptr_proxy, *ptr_next_proxy;
     char *name;
-    int type, i, update;
+    int type, i, update, port;
 
     /* Make C compiler happy. */
     (void) pointer;
@@ -5875,7 +5875,8 @@ COMMAND_CALLBACK(proxy)
                              argv[3], argv[2]);
             return WEECHAT_RC_ERROR;
         }
-        if (!util_parse_int (argv[5], 10, NULL))
+        if (!util_parse_int (argv[5], 10, &port)
+            || (port < 0) || (port > 65535))
         {
             gui_chat_printf (NULL,
                              _("%sInvalid port \"%s\" for proxy \"%s\""),
