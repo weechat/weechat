@@ -12,12 +12,15 @@
 
 extern "C"
 {
+#include <stdio.h>
+#include <stdlib.h>
 #include "string.h"
 #include "src/core/core-config-file.h"
 #include "src/core/core-hashtable.h"
 #include "src/core/core-hook.h"
 #include "src/core/core-string.h"
 #include "src/plugins/plugin.h"
+#include "src/plugins/irc/irc-color.h"
 #include "src/plugins/irc/irc-config.h"
 #include "src/plugins/irc/irc-ignore.h"
 #include "src/plugins/irc/irc-message.h"
@@ -30,7 +33,8 @@ extern int irc_message_split_string (struct t_irc_message_split_context *context
                                      const char *suffix, const char delimiter,
                                      int keep_delimiter,
                                      int max_length_nick_user_host,
-                                     int max_length);
+                                     int max_length,
+                                     enum t_irc_message_split_formatting formatting);
 extern long irc_message_batch_bytes (const char *body, int concat);
 extern struct t_hashtable *irc_message_split_batch_line (const char *host,
                                                          const char *command,
@@ -39,9 +43,18 @@ extern struct t_hashtable *irc_message_split_batch_line (const char *host,
                                                          int max_length_nick_user_host,
                                                          int max_length,
                                                          int max_bytes,
+                                                         struct t_irc_color_formatting *formatting,
                                                          int *messages);
 extern char *irc_message_build_batch_tags (const char *batch_ref,
                                            const char *tags, int concat);
+extern const char *irc_message_split_skip_codes (const char *string,
+                                                 enum t_irc_message_split_formatting formatting);
+extern void irc_message_split_scan (struct t_irc_message_split_scan *scan,
+                                    const char *arguments,
+                                    const char delimiter, int keep_delimiter,
+                                    int max_length,
+                                    enum t_irc_message_split_formatting formatting,
+                                    struct t_irc_color_formatting *text_formatting);
 extern int irc_message_split_get_msg_max_length (struct t_irc_server *server);
 extern int irc_message_split_get_max_length_nick_user_host (struct t_irc_server *server);
 extern void irc_message_new_batch (struct t_irc_message_split_context *context,
@@ -1148,9 +1161,9 @@ TEST(IrcMessage, BatchHelpers)
     /* irc_message_split_batch_line */
     POINTERS_EQUAL(NULL,
                    irc_message_split_batch_line (NULL, "PRIVMSG", "#channel",
-                                                 "test", -1, 512, 4096, NULL));
+                                                 "test", -1, 512, 4096, NULL, NULL));
     hashtable = irc_message_split_batch_line (NULL, "PRIVMSG", "#channel",
-                                              "test", -1, 512, 4096, &messages);
+                                              "test", -1, 512, 4096, NULL, &messages);
     CHECK(hashtable);
     LONGS_EQUAL(1, messages);
     STRCMP_EQUAL("PRIVMSG #channel :test",
@@ -1161,7 +1174,7 @@ TEST(IrcMessage, BatchHelpers)
         memcpy (line + (i * 5), "abcd ", 5);
     line[999] = '\0';
     hashtable = irc_message_split_batch_line (NULL, "PRIVMSG", "#channel",
-                                              line, -1, 512, 4096, &messages);
+                                              line, -1, 512, 4096, NULL, &messages);
     CHECK(hashtable);
     LONGS_EQUAL(3, messages);
     /* Spaces are kept: the concatenation of messages is the line */
@@ -1183,14 +1196,14 @@ TEST(IrcMessage, BatchHelpers)
     /* Split disabled: the line is not split */
     hashtable = irc_message_split_batch_line (
         NULL, "PRIVMSG", "#channel", line, -1,
-        IRC_MESSAGE_SPLIT_MAX_LENGTH_DISABLED, 200, &messages);
+        IRC_MESSAGE_SPLIT_MAX_LENGTH_DISABLED, 200, NULL, &messages);
     CHECK(hashtable);
     LONGS_EQUAL(1, messages);
     STRCMP_EQUAL(line, (const char *)hashtable_get (hashtable, "args1"));
     hashtable_free (hashtable);
     /* Max bytes too small: the line is split with the max length */
     hashtable = irc_message_split_batch_line (NULL, "PRIVMSG", "#channel",
-                                              line, -1, 512, 1, &messages);
+                                              line, -1, 512, 1, NULL, &messages);
     CHECK(hashtable);
     LONGS_EQUAL(3, messages);
     for (i = 1; i <= messages; i++)
@@ -1202,14 +1215,14 @@ TEST(IrcMessage, BatchHelpers)
     hashtable_free (hashtable);
     /* Max bytes too small for any UTF-8 char: max length is not reduced */
     hashtable = irc_message_split_batch_line (NULL, "PRIVMSG", "#channel",
-                                              "€€€", -1, 512, 3, &messages);
+                                              "€€€", -1, 512, 3, NULL, &messages);
     CHECK(hashtable);
     LONGS_EQUAL(1, messages);
     STRCMP_EQUAL("€€€", (const char *)hashtable_get (hashtable, "args1"));
     hashtable_free (hashtable);
     /* Max bytes with room for one emoji (4 bytes) in each message */
     hashtable = irc_message_split_batch_line (NULL, "PRIVMSG", "#channel",
-                                              "😀😀", -1, 512, 5, &messages);
+                                              "😀😀", -1, 512, 5, NULL, &messages);
     CHECK(hashtable);
     LONGS_EQUAL(2, messages);
     STRCMP_EQUAL("😀", (const char *)hashtable_get (hashtable, "args1"));
@@ -1217,7 +1230,7 @@ TEST(IrcMessage, BatchHelpers)
     hashtable_free (hashtable);
     /* Messages bigger than max bytes: the max length is reduced */
     hashtable = irc_message_split_batch_line (NULL, "PRIVMSG", "#channel",
-                                              line, -1, 512, 200, &messages);
+                                              line, -1, 512, 200, NULL, &messages);
     CHECK(hashtable);
     CHECK(messages >= 5);
     for (i = 1; i <= messages; i++)
@@ -1238,6 +1251,7 @@ TEST(IrcMessage, BatchHelpers)
                                        NULL, NULL);
     CHECK(context.hashtable);
     context.number = 1;
+    context.formatting = NULL;
     multiline_args = string_dyn_alloc (64);
     CHECK(multiline_args);
     string_dyn_concat (multiline_args, "line 1\nline 2", -1);
@@ -1342,9 +1356,10 @@ TEST(IrcMessage, SplitStringTinyMaxLength)
 
     /* 2 bytes for arguments (16 - 14), "€" has 3 bytes */
     context.number = 1;
+    context.formatting = NULL;
     LONGS_EQUAL(1, irc_message_split_string (&context, NULL, NULL, "PRIVMSG",
                                              "#c", ":", "a€b", "", ' ', 0,
-                                             -1, 16));
+                                             -1, 16, IRC_MESSAGE_SPLIT_PLAIN));
     LONGS_EQUAL(4, context.number);
     STRCMP_EQUAL("PRIVMSG #c :a",
                  (const char *)hashtable_get (context.hashtable, "msg1"));
@@ -1356,9 +1371,11 @@ TEST(IrcMessage, SplitStringTinyMaxLength)
     /* 3 bytes for arguments (17 - 14), emoji has 4 bytes */
     hashtable_remove_all (context.hashtable);
     context.number = 1;
+    context.formatting = NULL;
     LONGS_EQUAL(1, irc_message_split_string (&context, NULL, NULL, "PRIVMSG",
                                              "#c", ":", "😀😀",
-                                             "", ' ', 0, -1, 17));
+                                             "", ' ', 0, -1, 17,
+                                             IRC_MESSAGE_SPLIT_PLAIN));
     LONGS_EQUAL(3, context.number);
     STRCMP_EQUAL("PRIVMSG #c :😀",
                  (const char *)hashtable_get (context.hashtable, "msg1"));
@@ -1368,9 +1385,10 @@ TEST(IrcMessage, SplitStringTinyMaxLength)
     /* Delimiters at beginning, then text too long: no empty message */
     hashtable_remove_all (context.hashtable);
     context.number = 1;
+    context.formatting = NULL;
     LONGS_EQUAL(1, irc_message_split_string (&context, NULL, NULL, "PRIVMSG",
                                              "#c", ":", " abc", "", ' ', 0,
-                                             -1, 16));
+                                             -1, 16, IRC_MESSAGE_SPLIT_PLAIN));
     LONGS_EQUAL(3, context.number);
     STRCMP_EQUAL("PRIVMSG #c :ab",
                  (const char *)hashtable_get (context.hashtable, "msg1"));
@@ -1378,9 +1396,10 @@ TEST(IrcMessage, SplitStringTinyMaxLength)
                  (const char *)hashtable_get (context.hashtable, "msg2"));
     hashtable_remove_all (context.hashtable);
     context.number = 1;
+    context.formatting = NULL;
     LONGS_EQUAL(1, irc_message_split_string (&context, NULL, NULL, "PRIVMSG",
                                              "#c", ":", "  abc", "", ' ', 0,
-                                             -1, 16));
+                                             -1, 16, IRC_MESSAGE_SPLIT_PLAIN));
     LONGS_EQUAL(3, context.number);
     STRCMP_EQUAL("PRIVMSG #c :ab",
                  (const char *)hashtable_get (context.hashtable, "msg1"));
@@ -1389,9 +1408,10 @@ TEST(IrcMessage, SplitStringTinyMaxLength)
     /* Only delimiters, longer than max length: they are sent as-is */
     hashtable_remove_all (context.hashtable);
     context.number = 1;
+    context.formatting = NULL;
     LONGS_EQUAL(1, irc_message_split_string (&context, NULL, NULL, "PRIVMSG",
                                              "#c", ":", "   ", "", ' ', 0,
-                                             -1, 16));
+                                             -1, 16, IRC_MESSAGE_SPLIT_PLAIN));
     LONGS_EQUAL(2, context.number);
     STRCMP_EQUAL("PRIVMSG #c :  ",
                  (const char *)hashtable_get (context.hashtable, "msg1"));
@@ -1400,9 +1420,10 @@ TEST(IrcMessage, SplitStringTinyMaxLength)
     long_text[600] = '\0';
     hashtable_remove_all (context.hashtable);
     context.number = 1;
+    context.formatting = NULL;
     LONGS_EQUAL(1, irc_message_split_string (&context, NULL, NULL, "PRIVMSG",
                                              "#c", ":", long_text, "", ' ', 0,
-                                             -1, 512));
+                                             -1, 512, IRC_MESSAGE_SPLIT_PLAIN));
     LONGS_EQUAL(3, context.number);
     /* 498 bytes for arguments (512 - 14): 599 "x" in 2 messages */
     STRNCMP_EQUAL("PRIVMSG #c :x",
@@ -1418,9 +1439,10 @@ TEST(IrcMessage, SplitStringTinyMaxLength)
     /* Keep delimiter: split after the space, which is kept */
     hashtable_remove_all (context.hashtable);
     context.number = 1;
+    context.formatting = NULL;
     LONGS_EQUAL(1, irc_message_split_string (&context, NULL, NULL, "PRIVMSG",
                                              "#c", ":", "ab cd", "", ' ', 1,
-                                             -1, 17));
+                                             -1, 17, IRC_MESSAGE_SPLIT_PLAIN));
     LONGS_EQUAL(3, context.number);
     STRCMP_EQUAL("ab ",
                  (const char *)hashtable_get (context.hashtable, "args1"));
@@ -1430,9 +1452,10 @@ TEST(IrcMessage, SplitStringTinyMaxLength)
     /* Keep delimiter: a space that does not fit is not used to split */
     hashtable_remove_all (context.hashtable);
     context.number = 1;
+    context.formatting = NULL;
     LONGS_EQUAL(1, irc_message_split_string (&context, NULL, NULL, "PRIVMSG",
                                              "#c", ":", "ab c", "", ' ', 1,
-                                             -1, 16));
+                                             -1, 16, IRC_MESSAGE_SPLIT_PLAIN));
     LONGS_EQUAL(3, context.number);
     STRCMP_EQUAL("ab",
                  (const char *)hashtable_get (context.hashtable, "args1"));
@@ -1445,9 +1468,10 @@ TEST(IrcMessage, SplitStringTinyMaxLength)
      */
     hashtable_remove_all (context.hashtable);
     context.number = 1;
+    context.formatting = NULL;
     LONGS_EQUAL(1, irc_message_split_string (&context, NULL, NULL, "PRIVMSG",
                                              "#c", ":", "  abc", "", ' ', 1,
-                                             -1, 16));
+                                             -1, 16, IRC_MESSAGE_SPLIT_PLAIN));
     LONGS_EQUAL(3, context.number);
     STRCMP_EQUAL(" a",
                  (const char *)hashtable_get (context.hashtable, "args1"));
@@ -1455,9 +1479,10 @@ TEST(IrcMessage, SplitStringTinyMaxLength)
                  (const char *)hashtable_get (context.hashtable, "args2"));
     hashtable_remove_all (context.hashtable);
     context.number = 1;
+    context.formatting = NULL;
     LONGS_EQUAL(1, irc_message_split_string (&context, NULL, NULL, "PRIVMSG",
                                              "#c", ":", "ab  c", "", ' ', 1,
-                                             -1, 16));
+                                             -1, 16, IRC_MESSAGE_SPLIT_PLAIN));
     LONGS_EQUAL(3, context.number);
     STRCMP_EQUAL("ab",
                  (const char *)hashtable_get (context.hashtable, "args1"));
@@ -1465,9 +1490,10 @@ TEST(IrcMessage, SplitStringTinyMaxLength)
                  (const char *)hashtable_get (context.hashtable, "args2"));
     hashtable_remove_all (context.hashtable);
     context.number = 1;
+    context.formatting = NULL;
     LONGS_EQUAL(1, irc_message_split_string (&context, NULL, NULL, "PRIVMSG",
                                              "#c", ":", "a     b", "", ' ', 1,
-                                             -1, 16));
+                                             -1, 16, IRC_MESSAGE_SPLIT_PLAIN));
     LONGS_EQUAL(3, context.number);
     STRCMP_EQUAL("a ",
                  (const char *)hashtable_get (context.hashtable, "args1"));
@@ -1477,9 +1503,10 @@ TEST(IrcMessage, SplitStringTinyMaxLength)
     /* Keep delimiter: a single space with a char bigger than max length */
     hashtable_remove_all (context.hashtable);
     context.number = 1;
+    context.formatting = NULL;
     LONGS_EQUAL(1, irc_message_split_string (&context, NULL, NULL, "PRIVMSG",
                                              "#c", ":", "ab €", "", ' ', 1,
-                                             -1, 16));
+                                             -1, 16, IRC_MESSAGE_SPLIT_PLAIN));
     LONGS_EQUAL(3, context.number);
     STRCMP_EQUAL("ab",
                  (const char *)hashtable_get (context.hashtable, "args1"));
@@ -1489,9 +1516,10 @@ TEST(IrcMessage, SplitStringTinyMaxLength)
     /* Keep delimiter: trailing spaces after the first message are dropped */
     hashtable_remove_all (context.hashtable);
     context.number = 1;
+    context.formatting = NULL;
     LONGS_EQUAL(1, irc_message_split_string (&context, NULL, NULL, "PRIVMSG",
                                              "#c", ":", "ab   ", "", ' ', 1,
-                                             -1, 16));
+                                             -1, 16, IRC_MESSAGE_SPLIT_PLAIN));
     LONGS_EQUAL(2, context.number);
     STRCMP_EQUAL("ab",
                  (const char *)hashtable_get (context.hashtable, "args1"));
@@ -1499,9 +1527,10 @@ TEST(IrcMessage, SplitStringTinyMaxLength)
     /* Keep delimiter: only spaces, longer than max length */
     hashtable_remove_all (context.hashtable);
     context.number = 1;
+    context.formatting = NULL;
     LONGS_EQUAL(1, irc_message_split_string (&context, NULL, NULL, "PRIVMSG",
                                              "#c", ":", "   ", "", ' ', 1,
-                                             -1, 16));
+                                             -1, 16, IRC_MESSAGE_SPLIT_PLAIN));
     LONGS_EQUAL(2, context.number);
     STRCMP_EQUAL("  ",
                  (const char *)hashtable_get (context.hashtable, "args1"));
@@ -1509,9 +1538,10 @@ TEST(IrcMessage, SplitStringTinyMaxLength)
     /* Keep delimiter: char bigger than max length */
     hashtable_remove_all (context.hashtable);
     context.number = 1;
+    context.formatting = NULL;
     LONGS_EQUAL(1, irc_message_split_string (&context, NULL, NULL, "PRIVMSG",
                                              "#c", ":", "a €", "", ' ', 1,
-                                             -1, 16));
+                                             -1, 16, IRC_MESSAGE_SPLIT_PLAIN));
     LONGS_EQUAL(3, context.number);
     STRCMP_EQUAL("a ",
                  (const char *)hashtable_get (context.hashtable, "args1"));
@@ -2649,6 +2679,24 @@ TEST(IrcMessage, Split)
     hashtable_free (hashtable);
 
     /*
+     * PRIVMSG with multiline and bold set in the first line: it is kept in
+     * the next line, and set again in the first line of the second batch
+     */
+    hashtable = irc_message_split (server,
+                                   "PRIVMSG #channel :\x02one\ntwo\nthree");
+    CHECK(hashtable);
+    STRCMP_EQUAL("7", (const char *)hashtable_get (hashtable, "count"));
+    STRCMP_EQUAL("\x02one", (const char *)hashtable_get (hashtable, "args2"));
+    STRCMP_EQUAL("two", (const char *)hashtable_get (hashtable, "args3"));
+    STRCMP_EQUAL("\x02three",
+                 (const char *)hashtable_get (hashtable, "args6"));
+    STRCMP_EQUAL("\x02one\ntwo",
+                 (const char *)hashtable_get (hashtable, "multiline_args1"));
+    STRCMP_EQUAL("\x02three",
+                 (const char *)hashtable_get (hashtable, "multiline_args2"));
+    hashtable_free (hashtable);
+
+    /*
      * PRIVMSG with multiline and a long line exceeding "max-bytes" (but not
      * "max-lines"): the line is split in multiple batches
      */
@@ -3027,4 +3075,648 @@ TEST(IrcMessage, Split)
         irc_config_server_default[IRC_SERVER_OPTION_SPLIT_MSG_MAX_LENGTH]);
 
     irc_server_free (server);
+}
+
+/*
+ * Test functions:
+ *   irc_message_split (with codes as long as the max length of a part)
+ */
+
+TEST(IrcMessage, SplitCodesLongerThanMaxLength)
+{
+    struct t_irc_server *server;
+    struct t_hashtable *hashtable;
+    const char *codes = "\x02\x1D\x1F\x16\x1E\x11\x04" "AABBCC,DDEEFF";
+    const char *ptr_args;
+    char msg[1024], expected[1024], text[64];
+    int i, found;
+
+    server = irc_server_alloc ("test_split_codes_max_length");
+    CHECK(server);
+
+    /* The max length of a part is 20 bytes. */
+    server->msg_max_length = 128;
+    memset (text, 'x', 44);
+    text[44] = '\0';
+
+    /*
+     * Codes longer than the max length, replaced by the codes of the
+     * formatting at their end (here only the last color), followed by text.
+     */
+    msg[0] = '\0';
+    strcat (msg, "PRIVMSG #ab :");
+    for (i = 0; i < 10; i++)
+    {
+        strcat (msg, "\x03" "04");
+    }
+    strcat (msg, text);
+    hashtable = irc_message_split (server, msg);
+    CHECK(hashtable);
+    STRCMP_EQUAL("PRIVMSG #ab :\x03" "04xxxxxxxxxxxxxxxxx",
+                 (const char *)hashtable_get (hashtable, "msg1"));
+    hashtable_free (hashtable);
+
+    /*
+     * Same with a space after the codes: the space is skipped (the text after
+     * it does not fit in the message).
+     */
+    msg[0] = '\0';
+    strcat (msg, "PRIVMSG #ab :");
+    for (i = 0; i < 10; i++)
+    {
+        strcat (msg, "\x03" "04");
+    }
+    strcat (msg, " ");
+    strcat (msg, text);
+    hashtable = irc_message_split (server, msg);
+    CHECK(hashtable);
+    STRCMP_EQUAL("PRIVMSG #ab :\x03" "04xxxxxxxxxxxxxxxxx",
+                 (const char *)hashtable_get (hashtable, "msg1"));
+    STRCMP_EQUAL("PRIVMSG #ab :\x03" "04xxxxxxxxxxxxxxxxx",
+                 (const char *)hashtable_get (hashtable, "msg2"));
+    hashtable_free (hashtable);
+
+    /*
+     * Codes of formatting as long as the max length: no text fits after
+     * them, so they are replaced by the codes that fit with text (only the
+     * attributes); they are too long to be added in the next messages (the
+     * max length is honored, no message with only the codes).
+     */
+    snprintf (msg, sizeof (msg), "PRIVMSG #ab :%s%s", codes, text);
+    hashtable = irc_message_split (server, msg);
+    CHECK(hashtable);
+    STRCMP_EQUAL("3", (const char *)hashtable_get (hashtable, "count"));
+    STRCMP_EQUAL("PRIVMSG #ab :\x02\x16\x1D\x1E\x1F\x11" "xxxxxxxxxxxxxx",
+                 (const char *)hashtable_get (hashtable, "msg1"));
+    STRCMP_EQUAL("PRIVMSG #ab :xxxxxxxxxxxxxxxxxxxx",
+                 (const char *)hashtable_get (hashtable, "msg2"));
+    STRCMP_EQUAL("PRIVMSG #ab :xxxxxxxxxx",
+                 (const char *)hashtable_get (hashtable, "msg3"));
+    hashtable_free (hashtable);
+
+    /*
+     * Nothing fits after the codes sent again (max length of 4 bytes): the
+     * codes are not sent.
+     */
+    server->msg_max_length = 112;
+    hashtable = irc_message_split (server,
+                                   "PRIVMSG #ab :\x02" "aaa"
+                                   "\xf0\x9f\x98\x80");
+    CHECK(hashtable);
+    STRCMP_EQUAL("2", (const char *)hashtable_get (hashtable, "count"));
+    STRCMP_EQUAL("\x02" "aaa", (const char *)hashtable_get (hashtable, "args1"));
+    STRCMP_EQUAL("\xf0\x9f\x98\x80",
+                 (const char *)hashtable_get (hashtable, "args2"));
+    hashtable_free (hashtable);
+
+    /*
+     * Code longer than the max length (5 bytes): the code is not sent (a
+     * code is never cut).
+     */
+    server->msg_max_length = 113;
+    hashtable = irc_message_split (server,
+                                   "PRIVMSG #ab :\x04" "AABBCC,112233xyz");
+    CHECK(hashtable);
+    STRCMP_EQUAL("1", (const char *)hashtable_get (hashtable, "count"));
+    STRCMP_EQUAL("xyz", (const char *)hashtable_get (hashtable, "args1"));
+    hashtable_free (hashtable);
+    server->msg_max_length = 128;
+
+    /*
+     * Multiline batch: the codes replaced start with "^O" (they change the
+     * formatting of the previous part if the parts are joined).
+     */
+    hashtable_set (server->cap_list, "batch", NULL);
+    hashtable_set (server->cap_list, "draft/multiline", NULL);
+    msg[0] = '\0';
+    strcat (msg, "PRIVMSG #ab :x\n\x02" "aaaaaaaaaaaaaaaaa ");
+    for (i = 0; i < 30; i++)
+    {
+        strcat (msg, "\x0F");
+    }
+    strcat (msg, "bbbb");
+    hashtable = irc_message_split (server, msg);
+    CHECK(hashtable);
+    found = 0;
+    for (i = 1; i < 10; i++)
+    {
+        snprintf (expected, sizeof (expected), "args%d", i);
+        ptr_args = (const char *)hashtable_get (hashtable, expected);
+        if (ptr_args && (strcmp (ptr_args, "\x0F" "bbbb") == 0))
+            found = 1;
+    }
+    LONGS_EQUAL(1, found);
+    hashtable_free (hashtable);
+    hashtable_remove (server->cap_list, "batch");
+    hashtable_remove (server->cap_list, "draft/multiline");
+
+    /* Codes at the end without text after them: not sent. */
+    snprintf (msg, sizeof (msg),
+              "PRIVMSG #ab :\x02" "xxxxxxxxxxxxxxxxxxx" "\x0F\x03" "04");
+    hashtable = irc_message_split (server, msg);
+    CHECK(hashtable);
+    STRCMP_EQUAL("1", (const char *)hashtable_get (hashtable, "count"));
+    STRCMP_EQUAL("PRIVMSG #ab :\x02" "xxxxxxxxxxxxxxxxxxx",
+                 (const char *)hashtable_get (hashtable, "msg1"));
+    hashtable_free (hashtable);
+
+    irc_server_free (server);
+}
+
+
+/*
+ * Test functions:
+ *   irc_message_split (PRIVMSG with IRC formatting codes)
+ */
+
+TEST(IrcMessage, SplitColors)
+{
+    struct t_irc_server *server;
+    struct t_hashtable *hashtable;
+    const char *args1, *args2, *ptr_args;
+    char text[4096], msg[8192], key[32];
+    int i, length, count;
+
+    server = irc_server_alloc ("test_split_colors");
+    CHECK(server);
+
+    /* Length of the first part of a long message without codes. */
+    memset (text, 'a', 1000);
+    text[1000] = '\0';
+    snprintf (msg, sizeof (msg), "PRIVMSG #channel :%s", text);
+    hashtable = irc_message_split (server, msg);
+    CHECK(hashtable);
+    args1 = (const char *)hashtable_get (hashtable, "args1");
+    CHECK(args1);
+    length = strlen (args1);
+    CHECK(length > 100);
+    hashtable_free (hashtable);
+
+    /* Bold and text color are sent again at the beginning of next part. */
+    snprintf (msg, sizeof (msg), "PRIVMSG #channel :\x02\x03" "04%s", text);
+    hashtable = irc_message_split (server, msg);
+    CHECK(hashtable);
+    CHECK(atoi ((const char *)hashtable_get (hashtable, "count")) >= 2);
+    args2 = (const char *)hashtable_get (hashtable, "args2");
+    CHECK(args2);
+    STRNCMP_EQUAL("\x02\x03" "04aaa", args2, 6);
+    STRNCMP_EQUAL("PRIVMSG #channel :\x02\x03" "04aaa",
+                  (const char *)hashtable_get (hashtable, "msg2"), 24);
+    hashtable_free (hashtable);
+
+    /* Hex colors (text and background) are sent again too. */
+    snprintf (msg, sizeof (msg),
+              "PRIVMSG #channel :\x04" "FF7F00,000080%s", text);
+    hashtable = irc_message_split (server, msg);
+    CHECK(hashtable);
+    args2 = (const char *)hashtable_get (hashtable, "args2");
+    CHECK(args2);
+    STRNCMP_EQUAL("\x04" "FF7F00,000080aaa", args2, 17);
+    hashtable_free (hashtable);
+
+    /* A color code at the split position is not split. */
+    memset (text, 'a', length - 3);
+    snprintf (text + length - 3, sizeof (text) - length + 3,
+              "\x03" "12,05bbbbbbbbbb");
+    snprintf (msg, sizeof (msg), "PRIVMSG #channel :%s", text);
+    hashtable = irc_message_split (server, msg);
+    CHECK(hashtable);
+    STRCMP_EQUAL("2", (const char *)hashtable_get (hashtable, "count"));
+    args1 = (const char *)hashtable_get (hashtable, "args1");
+    LONGS_EQUAL(length - 3, strlen (args1));
+    STRCMP_EQUAL("\x03" "12,05bbbbbbbbbb",
+                 (const char *)hashtable_get (hashtable, "args2"));
+    hashtable_free (hashtable);
+
+    /* Invalid UTF-8 byte before a color code: the code is not split. */
+    memset (text, 'a', length - 4);
+    snprintf (text + length - 4, sizeof (text) - length + 4, "%s",
+              "\xE9" "\x03" "04,05bbbbbbbbbb");
+    snprintf (msg, sizeof (msg), "PRIVMSG #channel :%s", text);
+    hashtable = irc_message_split (server, msg);
+    CHECK(hashtable);
+    STRCMP_EQUAL("2", (const char *)hashtable_get (hashtable, "count"));
+    args1 = (const char *)hashtable_get (hashtable, "args1");
+    LONGS_EQUAL(length - 3, strlen (args1));
+    STRCMP_EQUAL("\x03" "04,05bbbbbbbbbb",
+                 (const char *)hashtable_get (hashtable, "args2"));
+    hashtable_free (hashtable);
+
+    /* Many color codes: each part has only complete codes. */
+    text[0] = '\0';
+    for (i = 0; i < 300; i++)
+        strcat (text, "\x03" "04,02a");
+    snprintf (msg, sizeof (msg), "PRIVMSG #channel :%s", text);
+    hashtable = irc_message_split (server, msg);
+    CHECK(hashtable);
+    count = atoi ((const char *)hashtable_get (hashtable, "count"));
+    CHECK(count >= 4);
+    for (i = 1; i <= count; i++)
+    {
+        snprintf (key, sizeof (key), "args%d", i);
+        ptr_args = (const char *)hashtable_get (hashtable, key);
+        CHECK(ptr_args);
+        /* Parts after the first one start with the current colors. */
+        if (i > 1)
+        {
+            STRNCMP_EQUAL("\x03" "04,02", ptr_args, 6);
+            ptr_args += 6;
+        }
+        LONGS_EQUAL(0, strlen (ptr_args) % 7);
+        while (ptr_args[0])
+        {
+            STRNCMP_EQUAL("\x03" "04,02a", ptr_args, 7);
+            ptr_args += 7;
+        }
+    }
+    hashtable_free (hashtable);
+
+    /*
+     * Small max length: codes of formatting are reduced to the attributes
+     * or removed, and no message is longer than the max length.
+     */
+    config_file_option_set (
+        server->options[IRC_SERVER_OPTION_SPLIT_MSG_MAX_LENGTH], "128", 1);
+    memset (text, 'a', 200);
+    text[200] = '\0';
+    snprintf (msg, sizeof (msg),
+              "PRIVMSG #channel :\x02\x1D\x1F\x16\x1E\x11\x04"
+              "AABBCC,DDEEFF%s",
+              text);
+    hashtable = irc_message_split (server, msg);
+    CHECK(hashtable);
+    count = atoi ((const char *)hashtable_get (hashtable, "count"));
+    CHECK(count >= 2);
+    length = 0;
+    for (i = 1; i <= count; i++)
+    {
+        snprintf (key, sizeof (key), "msg%d", i);
+        CHECK(strlen ((const char *)hashtable_get (hashtable, key)) <= 128);
+        snprintf (key, sizeof (key), "args%d", i);
+        for (ptr_args = (const char *)hashtable_get (hashtable, key);
+             ptr_args[0]; ptr_args++)
+        {
+            if (ptr_args[0] == 'a')
+                length++;
+        }
+    }
+    LONGS_EQUAL(200, length);
+    hashtable_free (hashtable);
+    config_file_option_reset (
+        server->options[IRC_SERVER_OPTION_SPLIT_MSG_MAX_LENGTH], 1);
+
+    /*
+     * Codes too long for a small max length: only the attributes are sent
+     * again (they are toggled by the next codes, so they must be kept).
+     */
+    config_file_option_set (
+        server->options[IRC_SERVER_OPTION_SPLIT_MSG_MAX_LENGTH], "180", 1);
+    snprintf (msg, sizeof (msg),
+              "PRIVMSG #channel :"
+              "\x02\x1D\x1F\x16\x1E\x11\x04" "AABBCC,DDEEFF%s",
+              text);
+    hashtable = irc_message_split (server, msg);
+    CHECK(hashtable);
+    count = atoi ((const char *)hashtable_get (hashtable, "count"));
+    CHECK(count >= 2);
+    for (i = 2; i <= count; i++)
+    {
+        snprintf (key, sizeof (key), "args%d", i);
+        ptr_args = (const char *)hashtable_get (hashtable, key);
+        STRNCMP_EQUAL("\x02\x16\x1D\x1E\x1F\x11" "a", ptr_args, 7);
+    }
+    hashtable_free (hashtable);
+    config_file_option_reset (
+        server->options[IRC_SERVER_OPTION_SPLIT_MSG_MAX_LENGTH], 1);
+
+    /*
+     * Delimiter at the beginning of a part: no empty part, and no message
+     * with only codes.
+     */
+    memset (text, 'a', 399);
+    text[399] = '\0';
+    memset (text + 600, 'b', 450);
+    text[1050] = '\0';
+    snprintf (msg, sizeof (msg), "PRIVMSG #channel :\x02%s  %s",
+              text, text + 600);
+    hashtable = irc_message_split (server, msg);
+    CHECK(hashtable);
+    count = atoi ((const char *)hashtable_get (hashtable, "count"));
+    CHECK(count >= 2);
+    for (i = 1; i <= count; i++)
+    {
+        snprintf (key, sizeof (key), "args%d", i);
+        ptr_args = (const char *)hashtable_get (hashtable, key);
+        CHECK(ptr_args);
+        CHECK(ptr_args[0]);
+        CHECK(strcmp (ptr_args, "\x02") != 0);
+    }
+    hashtable_free (hashtable);
+
+    /*
+     * Multiline batch: the lines may be joined by IRC clients, so the codes
+     * sent again start with "^O" (reset).
+     */
+    hashtable_set (server->cap_list, "batch", NULL);
+    hashtable_set (server->cap_list, "draft/multiline", NULL);
+    memset (text, 'a', 1000);
+    text[1000] = '\0';
+    snprintf (msg, sizeof (msg), "PRIVMSG #channel :\x02%s\nline2", text);
+    hashtable = irc_message_split (server, msg);
+    CHECK(hashtable);
+    count = atoi ((const char *)hashtable_get (hashtable, "count"));
+    CHECK(count >= 4);
+    ptr_args = (const char *)hashtable_get (hashtable, "args2");
+    CHECK(ptr_args);
+    STRNCMP_EQUAL("\x02" "aaa", ptr_args, 4);
+    ptr_args = (const char *)hashtable_get (hashtable, "args3");
+    CHECK(ptr_args);
+    STRNCMP_EQUAL("\x0F\x02" "aaa", ptr_args, 5);
+    hashtable_free (hashtable);
+
+    hashtable_remove (server->cap_list, "batch");
+    hashtable_remove (server->cap_list, "draft/multiline");
+
+    irc_server_free (server);
+}
+
+/*
+ * Test functions:
+ *   irc_message_split_skip_codes
+ */
+
+TEST(IrcMessage, SplitSkipCodes)
+{
+    const char *string;
+
+    /* without formatting: codes are text */
+    string = "\x02\x03" "04abc";
+    POINTERS_EQUAL(string,
+                   irc_message_split_skip_codes (string,
+                                                 IRC_MESSAGE_SPLIT_PLAIN));
+
+    string = "abc";
+    POINTERS_EQUAL(string,
+                   irc_message_split_skip_codes (string,
+                                                 IRC_MESSAGE_SPLIT_CODES));
+    string = "\x02\x03" "04,05abc";
+    POINTERS_EQUAL(string + 7,
+                   irc_message_split_skip_codes (string,
+                                                 IRC_MESSAGE_SPLIT_CODES));
+    string = " \x02" "abc";
+    POINTERS_EQUAL(string,
+                   irc_message_split_skip_codes (string,
+                                                 IRC_MESSAGE_SPLIT_CODES));
+    /* only codes: end of string */
+    string = "\x02\x1F";
+    POINTERS_EQUAL(string + 2,
+                   irc_message_split_skip_codes (string,
+                                                 IRC_MESSAGE_SPLIT_CODES));
+}
+
+/*
+ * Test functions:
+ *   irc_message_split_scan
+ */
+
+TEST(IrcMessage, SplitScan)
+{
+    struct t_irc_message_split_scan scan;
+    struct t_irc_color_formatting formatting;
+    const char *string;
+
+    irc_color_formatting_init (&formatting);
+
+    /* without formatting: everything fits */
+    string = "abc def";
+    irc_message_split_scan (&scan, string, ' ', 0, 16,
+                            IRC_MESSAGE_SPLIT_PLAIN, &formatting);
+    POINTERS_EQUAL(string + 7, scan.pos);
+    POINTERS_EQUAL(string + 3, scan.pos_last_delim);
+    POINTERS_EQUAL(string, scan.pos_first_text);
+    POINTERS_EQUAL(string + 6, scan.pos_last_text);
+    LONGS_EQUAL(0, scan.last_delim_displayed);
+
+    /* delimiter that does not fit: split allowed if it is not kept */
+    irc_message_split_scan (&scan, string, ' ', 0, 3,
+                            IRC_MESSAGE_SPLIT_PLAIN, &formatting);
+    POINTERS_EQUAL(string + 3, scan.pos);
+    POINTERS_EQUAL(string + 3, scan.pos_last_delim);
+    POINTERS_EQUAL(string + 2, scan.pos_last_text);
+    irc_message_split_scan (&scan, string, ' ', 1, 3,
+                            IRC_MESSAGE_SPLIT_PLAIN, &formatting);
+    POINTERS_EQUAL(string + 3, scan.pos);
+    POINTERS_EQUAL(NULL, scan.pos_last_delim);
+
+    /* a code is not text and is never cut */
+    string = "\x03" "04,05abc";
+    irc_message_split_scan (&scan, string, ' ', 0, 4,
+                            IRC_MESSAGE_SPLIT_CODES, &formatting);
+    POINTERS_EQUAL(string, scan.pos);
+    POINTERS_EQUAL(NULL, scan.pos_first_text);
+    POINTERS_EQUAL(NULL, scan.pos_last_text);
+    irc_message_split_scan (&scan, string, ' ', 0, 7,
+                            IRC_MESSAGE_SPLIT_CODES, &formatting);
+    POINTERS_EQUAL(string + 7, scan.pos);
+    POINTERS_EQUAL(string + 6, scan.pos_first_text);
+    POINTERS_EQUAL(string + 6, scan.pos_last_text);
+
+    /* delimiter displayed with a background color: it is text */
+    string = "\x03" "04,05 abc def";
+    irc_message_split_scan (&scan, string, ' ', 0, 16,
+                            IRC_MESSAGE_SPLIT_CODES, &formatting);
+    POINTERS_EQUAL(string + 14, scan.pos);
+    POINTERS_EQUAL(string + 10, scan.pos_last_delim);
+    POINTERS_EQUAL(string + 6, scan.pos_first_text);
+    POINTERS_EQUAL(string + 13, scan.pos_last_text);
+    LONGS_EQUAL(1, scan.last_delim_displayed);
+    /* the formatting given is not changed */
+    LONGS_EQUAL(IRC_COLOR_FORMATTING_NONE, formatting.bg);
+
+    /* formatting at the beginning of arguments: delimiter displayed */
+    irc_color_formatting_update (&formatting, "\x1F", 1);
+    string = "abc def";
+    irc_message_split_scan (&scan, string, ' ', 0, 16,
+                            IRC_MESSAGE_SPLIT_CODES, &formatting);
+    POINTERS_EQUAL(string + 3, scan.pos_last_delim);
+    LONGS_EQUAL(1, scan.last_delim_displayed);
+}
+
+/*
+ * Test functions:
+ *   irc_message_split_string (with IRC codes in arguments)
+ */
+
+TEST(IrcMessage, SplitStringColors)
+{
+    struct t_irc_message_split_context context;
+    struct t_irc_color_formatting formatting;
+    struct t_hashtable *hashtable;
+    int messages;
+
+    context.hashtable = hashtable_new (32,
+                                       WEECHAT_HASHTABLE_STRING,
+                                       WEECHAT_HASHTABLE_STRING,
+                                       NULL, NULL);
+    CHECK(context.hashtable);
+
+    /* The max length of arguments is 20 bytes (34 - 14). */
+
+    /* Spaces with a background color are text: they are all kept. */
+    context.number = 1;
+    context.formatting = NULL;
+    LONGS_EQUAL(1, irc_message_split_string (
+                    &context, NULL, NULL, "PRIVMSG", "#c", ":",
+                    "\x03" "04,05 \x03" "04,06 \x03" "04,07 \x03" "04,08 "
+                    "\x03" "04,09 \x03" "04,10 ",
+                    "", ' ', 0, -1, 34, IRC_MESSAGE_SPLIT_CODES));
+    LONGS_EQUAL(4, context.number);
+    STRCMP_EQUAL("\x03" "04,05 \x03" "04,06 ",
+                 (const char *)hashtable_get (context.hashtable, "args1"));
+    STRCMP_EQUAL("\x03" "04,07 \x03" "04,08 ",
+                 (const char *)hashtable_get (context.hashtable, "args2"));
+    STRCMP_EQUAL("\x03" "04,09 \x03" "04,10 ",
+                 (const char *)hashtable_get (context.hashtable, "args3"));
+
+    /* Underlined space: the split is made after it. */
+    context.number = 1;
+    LONGS_EQUAL(1, irc_message_split_string (
+                    &context, NULL, NULL, "PRIVMSG", "#c", ":",
+                    "\x1F" "aaaa bbbb cccc dddd eeee",
+                    "", ' ', 0, -1, 34, IRC_MESSAGE_SPLIT_CODES));
+    LONGS_EQUAL(3, context.number);
+    STRCMP_EQUAL("\x1F" "aaaa bbbb cccc ",
+                 (const char *)hashtable_get (context.hashtable, "args1"));
+    STRCMP_EQUAL("\x1F" "dddd eeee",
+                 (const char *)hashtable_get (context.hashtable, "args2"));
+
+    /*
+     * Codes longer than the max length: they are replaced by the codes of
+     * the formatting at their end, which fit with the text.
+     */
+    context.number = 1;
+    LONGS_EQUAL(1, irc_message_split_string (
+                    &context, NULL, NULL, "PRIVMSG", "#c", ":",
+                    "\x03" "4,5\x03" "4,5\x03" "4,5\x03" "4,5\x03" "4,5"
+                    "\x03" "4,5\x03" "4,5\x03" "4,5\x03" "4,5\x03" "4,5Abc",
+                    "", ' ', 0, -1, 34, IRC_MESSAGE_SPLIT_CODES));
+    LONGS_EQUAL(2, context.number);
+    STRCMP_EQUAL("\x03" "04,05Abc",
+                 (const char *)hashtable_get (context.hashtable, "args1"));
+
+    /*
+     * Text color set after a default background: the background is not sent
+     * again.
+     */
+    context.number = 1;
+    LONGS_EQUAL(1, irc_message_split_string (
+                    &context, NULL, NULL, "PRIVMSG", "#c", ":",
+                    "\x03" "04,99red \x03" "01black text that is long enough",
+                    "", ' ', 0, -1, 34, IRC_MESSAGE_SPLIT_CODES));
+    LONGS_EQUAL(4, context.number);
+    STRCMP_EQUAL("\x03" "04,99red \x03" "01black",
+                 (const char *)hashtable_get (context.hashtable, "args1"));
+    STRCMP_EQUAL("\x03" "01text that is long",
+                 (const char *)hashtable_get (context.hashtable, "args2"));
+    STRCMP_EQUAL("\x03" "01enough",
+                 (const char *)hashtable_get (context.hashtable, "args3"));
+
+    /*
+     * Messages that may be joined (formatting 2), with bold set by a previous
+     * line: it is set again after the reset, and the formatting at the end of
+     * the line is stored in the context.
+     */
+    context.number = 1;
+    irc_color_formatting_init (&formatting);
+    formatting.bold = 1;
+    context.formatting = &formatting;
+    LONGS_EQUAL(1, irc_message_split_string (
+                    &context, NULL, NULL, "PRIVMSG", "#c", ":",
+                    "\x1F" "word0 word1 word2 word3 word4",
+                    "", ' ', 1, -1, 34, IRC_MESSAGE_SPLIT_CODES_MULTILINE));
+    LONGS_EQUAL(3, context.number);
+    STRCMP_EQUAL("\x1F" "word0 word1 word2 ",
+                 (const char *)hashtable_get (context.hashtable, "args1"));
+    STRCMP_EQUAL("\x0F\x02\x1F" "word3 word4",
+                 (const char *)hashtable_get (context.hashtable, "args2"));
+    LONGS_EQUAL(1, formatting.bold);
+    LONGS_EQUAL(1, formatting.underline);
+
+    /*
+     * Code at the end of the line which does not fit in the last message: it
+     * is sent with the last char (it changes the formatting of next lines).
+     */
+    context.number = 1;
+    irc_color_formatting_init (&formatting);
+    LONGS_EQUAL(1, irc_message_split_string (
+                    &context, NULL, NULL, "PRIVMSG", "#c", ":",
+                    "\x02" "aaaaaaaaaaaaaaaaaaa\x02",
+                    "", ' ', 1, -1, 34, IRC_MESSAGE_SPLIT_CODES_MULTILINE));
+    LONGS_EQUAL(3, context.number);
+    STRCMP_EQUAL("\x02" "aaaaaaaaaaaaaaaaaa",
+                 (const char *)hashtable_get (context.hashtable, "args1"));
+    STRCMP_EQUAL("\x0F\x02" "a\x02",
+                 (const char *)hashtable_get (context.hashtable, "args2"));
+    LONGS_EQUAL(0, formatting.bold);
+
+    /* Code in trailing spaces: they are sent. */
+    context.number = 1;
+    irc_color_formatting_init (&formatting);
+    LONGS_EQUAL(1, irc_message_split_string (
+                    &context, NULL, NULL, "PRIVMSG", "#c", ":",
+                    "aaaaaaaaaaaaaaaaaaaa  \x02 ",
+                    "", ' ', 1, -1, 34, IRC_MESSAGE_SPLIT_CODES_MULTILINE));
+    LONGS_EQUAL(3, context.number);
+    STRCMP_EQUAL("aaaaaaaaaaaaaaaaaaaa",
+                 (const char *)hashtable_get (context.hashtable, "args1"));
+    STRCMP_EQUAL("  \x02 ",
+                 (const char *)hashtable_get (context.hashtable, "args2"));
+    LONGS_EQUAL(1, formatting.bold);
+
+    /* Spaces skipped without codes: no reset is added. */
+    context.number = 1;
+    irc_color_formatting_init (&formatting);
+    LONGS_EQUAL(1, irc_message_split_string (
+                    &context, NULL, NULL, "PRIVMSG", "#c", ":",
+                    "aaaaaaaaaaaaaaaaaaaa                         bbbb",
+                    "", ' ', 1, -1, 34, IRC_MESSAGE_SPLIT_CODES_MULTILINE));
+    LONGS_EQUAL(3, context.number);
+    STRCMP_EQUAL("aaaaaaaaaaaaaaaaaaaa",
+                 (const char *)hashtable_get (context.hashtable, "args1"));
+    STRCMP_EQUAL("      bbbb",
+                 (const char *)hashtable_get (context.hashtable, "args2"));
+
+    /*
+     * A space and codes longer than the max length: the codes are skipped,
+     * the space is kept before the reset.
+     */
+    context.number = 1;
+    irc_color_formatting_init (&formatting);
+    LONGS_EQUAL(1, irc_message_split_string (
+                    &context, NULL, NULL, "PRIVMSG", "#c", ":",
+                    "aaaaaaaaaaaaaaaaaaaa "
+                    "\x0F\x0F\x0F\x0F\x0F\x0F\x0F\x0F\x0F\x0F\x0F\x0F\x0F\x0F"
+                    "\x0F\x0F\x0F\x0F\x0F\x0F\x0F\x0F\x0F\x0F\x0F\x0F\x0F\x0F"
+                    "bbbb",
+                    "", ' ', 1, -1, 34, IRC_MESSAGE_SPLIT_CODES_MULTILINE));
+    LONGS_EQUAL(3, context.number);
+    STRCMP_EQUAL("aaaaaaaaaaaaaaaaaaaa",
+                 (const char *)hashtable_get (context.hashtable, "args1"));
+    STRCMP_EQUAL(" \x0F" "bbbb",
+                 (const char *)hashtable_get (context.hashtable, "args2"));
+
+    hashtable_free (context.hashtable);
+
+    /* Line of a multiline message, with the formatting of previous lines. */
+    irc_color_formatting_init (&formatting);
+    formatting.bold = 1;
+    hashtable = irc_message_split_batch_line (
+        NULL, "PRIVMSG", "#c", "\x1F" "word0 word1 word2 word3 word4", -1, 34,
+        4096, &formatting, &messages);
+    CHECK(hashtable);
+    LONGS_EQUAL(2, messages);
+    STRCMP_EQUAL("\x0F\x02\x1F" "word3 word4",
+                 (const char *)hashtable_get (hashtable, "args2"));
+    LONGS_EQUAL(1, formatting.underline);
+    hashtable_free (hashtable);
 }

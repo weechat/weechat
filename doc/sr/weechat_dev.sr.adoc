@@ -198,6 +198,8 @@ WeeChat „језгро” се налази у следећим директо�
 |    gui-buffer.c               | Бафери.
 |    gui-chat.c                 | Функције разговора (приказ поруке, ...).
 |    gui-color.c                | Функције боја.
+// TRANSLATION MISSING
+|    gui-color-ansi.c           | ANSI color functions.
 |    gui-completion.c           | Довршавање у командној линији.
 |    gui-cursor.c               | Курсорски режим (слободно померање курсора).
 |    gui-filter.c               | Филтери.
@@ -551,6 +553,8 @@ WeeChat „језгро” се налази у следећим директо�
 |          test-gui-buffer.cpp                    | Тестови: бафер функције.
 |          test-gui-chat.cpp                      | Тестови: чет функције.
 |          test-gui-color.cpp                     | Тестови: боје.
+// TRANSLATION MISSING
+|          test-gui-color-ansi.cpp                | Tests: ANSI colors.
 |          test-gui-completion.cpp                | Тестови: функције довршавања.
 |          test-gui-filter.cpp                    | Тестови: филтери.
 |          test-gui-hotlist.cpp                   | Тестови: функције врућих листи.
@@ -1249,6 +1253,11 @@ struct t_gui_buffer *last_gui_buffer = NULL;       /* last buffer           */
 
 * стандардна боја: необавезни атрибути + двоцифрени број
 * проширена боја: `+@+` + необавезни атрибути + петоцифрени број
+// TRANSLATION MISSING
+* RGB color _(WeeChat ≥ 5.0.0)_: `+@+` + optional attributes + `+#+` + RGB
+  value on 6 hexadecimal digits (for example `+@*#ff8800+`); it is allowed
+  in all foreground and background colors with `EXT` in table below, but not
+  in the ncurses pair ([hex]#19# + `EXT`), which is always 5 digits
 
 У следећој табели се подразумева следеће:
 

@@ -221,6 +221,8 @@ WeeChat "core" は以下のディレクトリに配置されています:
 |    gui-buffer.c               | バッファ
 |    gui-chat.c                 | チャット関数 (メッセージの表示、...)
 |    gui-color.c                | 色関数
+// TRANSLATION MISSING
+|    gui-color-ansi.c           | ANSI color functions.
 |    gui-completion.c           | コマンドラインの補完
 |    gui-cursor.c               | カーソルモード (カーソルを自由に移動)
 |    gui-filter.c               | フィルタ
@@ -661,6 +663,8 @@ WeeChat "core" は以下のディレクトリに配置されています:
 |          test-gui-chat.cpp                      | Tests: chat functions.
 // TRANSLATION MISSING
 |          test-gui-color.cpp                     | Tests: colors.
+// TRANSLATION MISSING
+|          test-gui-color-ansi.cpp                | Tests: ANSI colors.
 // TRANSLATION MISSING
 |          test-gui-completion.cpp                | Tests: completion functions.
 // TRANSLATION MISSING
@@ -1472,6 +1476,11 @@ WeeChat は文字列中に独自の色コードを使うことで、属性
 
 * 標準色: 任意属性 + 2 桁の番号
 * 拡張色: `+@+` + 任意属性 + 5 桁の番号
+// TRANSLATION MISSING
+* RGB color _(WeeChat ≥ 5.0.0)_: `+@+` + optional attributes + `+#+` + RGB
+  value on 6 hexadecimal digits (for example `+@*#ff8800+`); it is allowed
+  in all foreground and background colors with `EXT` in table below, but not
+  in the ncurses pair ([hex]#19# + `EXT`), which is always 5 digits
 
 以下の表に使われる組み合わせを示す:
 

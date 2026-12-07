@@ -12,10 +12,42 @@
 /* max length used when split of messages is disabled */
 #define IRC_MESSAGE_SPLIT_MAX_LENGTH_DISABLED (INT_MAX - 16)
 
+struct t_irc_color_formatting;
+
+/* IRC codes (attributes and colors) in arguments of a message to split */
+
+enum t_irc_message_split_formatting
+{
+    IRC_MESSAGE_SPLIT_PLAIN = 0,       /* no IRC codes in arguments         */
+    IRC_MESSAGE_SPLIT_CODES,           /* text with IRC codes               */
+    IRC_MESSAGE_SPLIT_CODES_MULTILINE, /* text with IRC codes, the messages */
+                                       /* may be joined by the receivers    */
+                                       /* (lines of a multiline batch)      */
+};
+
 struct t_irc_message_split_context
 {
     struct t_hashtable *hashtable;     /* hashtable with msgs/args/count    */
     int number;                        /* current msg index (starts to 1)   */
+    struct t_irc_color_formatting *formatting; /* formatting at beginning   */
+                                       /* of text (lines of a multiline     */
+                                       /* message), or NULL                 */
+};
+
+/* positions found in arguments of a message to split */
+
+struct t_irc_message_split_scan
+{
+    const char *pos;                   /* first char or IRC code that does  */
+                                       /* not fit in max length, or end of  */
+                                       /* arguments                         */
+    const char *pos_last_delim;        /* last delimiter where arguments    */
+                                       /* can be split                      */
+    const char *pos_first_text;        /* first char of text                */
+    const char *pos_last_text;         /* last char of text that fits in    */
+                                       /* max length                        */
+    int last_delim_displayed;          /* 1 if the last delimiter is        */
+                                       /* displayed with a formatting       */
 };
 
 struct t_irc_server;

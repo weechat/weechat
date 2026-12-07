@@ -197,6 +197,7 @@ Le cœur de WeeChat est situé dans les répertoires suivants :
 |    gui-buffer.c               | Tampons.
 |    gui-chat.c                 | Fonctions pour la discussion (afficher un message, ...).
 |    gui-color.c                | Fonctions de couleur.
+|    gui-color-ansi.c           | Fonctions de couleur ANSI.
 |    gui-completion.c           | Complétion sur la ligne de commande.
 |    gui-cursor.c               | Mode curseur (mouvement libre du curseur).
 |    gui-filter.c               | Filtres.
@@ -526,6 +527,7 @@ Le cœur de WeeChat est situé dans les répertoires suivants :
 |          test-gui-buffer.cpp                    | Tests : fonctions de tampons.
 |          test-gui-chat.cpp                      | Tests : fonctions de discussion.
 |          test-gui-color.cpp                     | Tests : couleurs.
+|          test-gui-color-ansi.cpp                | Tests : couleurs ANSI.
 |          test-gui-completion.cpp                | Tests : fonctions de complétion.
 |          test-gui-filter.cpp                    | Tests : filtres.
 |          test-gui-hotlist.cpp                   | Tests : fonctions hotlist.
@@ -1189,6 +1191,11 @@ Les couleurs possibles sont :
 
 * couleur standard : attributs facultatifs + nombre sur 2 digits
 * couleur étendue : `+@+` + attributs facultatifs + nombre sur 5 digits
+// TRANSLATION MISSING
+* RGB color _(WeeChat ≥ 5.0.0)_: `+@+` + optional attributes + `+#+` + RGB
+  value on 6 hexadecimal digits (for example `+@*#ff8800+`); it is allowed
+  in all foreground and background colors with `EXT` in table below, but not
+  in the ncurses pair ([hex]#19# + `EXT`), which is always 5 digits
 
 Dans le tableau qui suit, les conventions suivantes sont utilisées :
 

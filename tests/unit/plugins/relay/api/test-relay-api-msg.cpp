@@ -24,6 +24,7 @@ extern "C"
 #include "src/gui/gui-buffer.h"
 #include "src/gui/gui-chat.h"
 #include "src/gui/gui-color.h"
+#include "src/gui/gui-color-ansi.h"
 #include "src/gui/gui-filter.h"
 #include "src/gui/gui-hotlist.h"
 #include "src/gui/gui-input.h"
@@ -34,6 +35,10 @@ extern "C"
 #include "src/plugins/relay/relay-json.h"
 #include "src/plugins/relay/api/relay-api.h"
 #include "src/plugins/relay/api/relay-api-msg.h"
+
+extern char *relay_api_msg_convert_color_name (const char *name,
+                                               int rgb_colors);
+extern int relay_has_rgb_color_code (const char *string);
 }
 
 /*
@@ -165,7 +170,7 @@ TEST(RelayApiMsg, BufferToJson)
 
     json = relay_api_msg_buffer_to_json (NULL, 0L, 0L,
                                          RELAY_API_FILTERED_INCLUDE, 0,
-                                         RELAY_API_COLORS_ANSI);
+                                         RELAY_API_COLORS_ANSI, 0);
     CHECK(json);
     CHECK(relay_json_is_object (json));
     POINTERS_EQUAL(NULL, relay_json_object_get (json, "name"));
@@ -177,7 +182,7 @@ TEST(RelayApiMsg, BufferToJson)
     /* Buffer without lines and nicks */
     json = relay_api_msg_buffer_to_json (gui_buffers, 0L, 0L,
                                          RELAY_API_FILTERED_INCLUDE, 0,
-                                         RELAY_API_COLORS_ANSI);
+                                         RELAY_API_COLORS_ANSI, 0);
     CHECK(json);
     CHECK(relay_json_is_object (json));
     WEE_CHECK_OBJ_NUM(gui_buffers->id, json, "id");
@@ -231,7 +236,7 @@ TEST(RelayApiMsg, BufferToJson)
 
     json = relay_api_msg_buffer_to_json (gui_buffers, 0L, 0L,
                                          RELAY_API_FILTERED_INCLUDE, 0,
-                                         RELAY_API_COLORS_ANSI);
+                                         RELAY_API_COLORS_ANSI, 0);
     CHECK(json);
     CHECK(relay_json_is_object (json));
     WEE_CHECK_OBJ_STR("highlight", json, "notify");
@@ -252,7 +257,7 @@ TEST(RelayApiMsg, BufferToJson)
     /* Buffer with 2 lines, without nicks */
     json = relay_api_msg_buffer_to_json (gui_buffers, 2L, 0L,
                                          RELAY_API_FILTERED_INCLUDE, 0,
-                                         RELAY_API_COLORS_ANSI);
+                                         RELAY_API_COLORS_ANSI, 0);
     CHECK(json);
     CHECK(relay_json_is_object (json));
     json_lines = relay_json_object_get (json, "lines");
@@ -277,7 +282,7 @@ TEST(RelayApiMsg, BufferToJson)
     /* Buffer with no lines and 1 group / 4 nicks */
     json = relay_api_msg_buffer_to_json (buffer, 1L, 0L,
                                          RELAY_API_FILTERED_INCLUDE, 1,
-                                         RELAY_API_COLORS_ANSI);
+                                         RELAY_API_COLORS_ANSI, 0);
     CHECK(json);
     CHECK(relay_json_is_object (json));
     WEE_CHECK_OBJ_BOOL(1, json, "nicklist");
@@ -412,7 +417,7 @@ TEST(RelayApiMsg, BufferToJson)
 
     json = relay_api_msg_buffer_to_json (buffer, 1L, 2L,
                                          RELAY_API_FILTERED_INCLUDE, 0,
-                                         RELAY_API_COLORS_ANSI);
+                                         RELAY_API_COLORS_ANSI, 0);
     CHECK(json);
     CHECK(relay_json_is_object (json));
     json_lines = relay_json_object_get (json, "lines");
@@ -429,7 +434,7 @@ TEST(RelayApiMsg, BufferToJson)
 
     json = relay_api_msg_buffer_to_json (buffer, 1L, -2L,
                                          RELAY_API_FILTERED_INCLUDE, 0,
-                                         RELAY_API_COLORS_ANSI);
+                                         RELAY_API_COLORS_ANSI, 0);
     CHECK(json);
     CHECK(relay_json_is_object (json));
     json_lines = relay_json_object_get (json, "lines");
@@ -472,7 +477,7 @@ TEST(RelayApiMsg, LinesToJson)
     /* Two lines with ANSI colors */
     json = relay_api_msg_lines_to_json (gui_buffers, -2,
                                         RELAY_API_FILTERED_INCLUDE,
-                                        RELAY_API_COLORS_ANSI);
+                                        RELAY_API_COLORS_ANSI, 0);
     CHECK(json);
     CHECK(relay_json_is_array (json));
     LONGS_EQUAL(2, relay_json_array_size (json));
@@ -539,7 +544,7 @@ TEST(RelayApiMsg, LinesToJson)
     /* With ANSI colors */
     json = relay_api_msg_lines_to_json (gui_buffers, -1,
                                         RELAY_API_FILTERED_INCLUDE,
-                                        RELAY_API_COLORS_ANSI);
+                                        RELAY_API_COLORS_ANSI, 0);
     CHECK(json);
     CHECK(relay_json_is_array (json));
     LONGS_EQUAL(1, relay_json_array_size (json));
@@ -557,7 +562,7 @@ TEST(RelayApiMsg, LinesToJson)
     /* One line with WeeChat colors */
     json = relay_api_msg_lines_to_json (gui_buffers, -1,
                                         RELAY_API_FILTERED_INCLUDE,
-                                        RELAY_API_COLORS_WEECHAT);
+                                        RELAY_API_COLORS_WEECHAT, 0);
     CHECK(json);
     CHECK(relay_json_is_array (json));
     LONGS_EQUAL(1, relay_json_array_size (json));
@@ -572,7 +577,7 @@ TEST(RelayApiMsg, LinesToJson)
     /* One line without colors */
     json = relay_api_msg_lines_to_json (gui_buffers, -1,
                                         RELAY_API_FILTERED_INCLUDE,
-                                        RELAY_API_COLORS_STRIP);
+                                        RELAY_API_COLORS_STRIP, 0);
     CHECK(json);
     CHECK(relay_json_is_array (json));
     LONGS_EQUAL(1, relay_json_array_size (json));
@@ -621,7 +626,7 @@ TEST(RelayApiMsg, LinesToJsonFiltered)
 
 #define WEE_CHECK_LINES(__expected, __lines, __filtered)                \
     json = relay_api_msg_lines_to_json (buffer, __lines, __filtered,    \
-                                        RELAY_API_COLORS_ANSI);         \
+                                        RELAY_API_COLORS_ANSI, 0);      \
     CHECK(json);                                                        \
     CHECK(relay_json_is_array (json));                                  \
     test_relay_api_msg_lines_messages (json, messages,                  \
@@ -665,7 +670,7 @@ TEST(RelayApiMsg, LinesToJsonFiltered)
     /* Buffer with lines. */
     json = relay_api_msg_buffer_to_json (buffer, -2L, 0L,
                                          RELAY_API_FILTERED_EXCLUDE, 0,
-                                         RELAY_API_COLORS_ANSI);
+                                         RELAY_API_COLORS_ANSI, 0);
     CHECK(json);
     json_lines = relay_json_object_get (json, "lines");
     CHECK(json_lines);
@@ -688,7 +693,7 @@ TEST(RelayApiMsg, LinesToJsonFiltered)
     WEE_CHECK_LINES("", 2, RELAY_API_FILTERED_EXCLUDE);
     json = relay_api_msg_buffer_to_json (buffer, 0L, 0L,
                                          RELAY_API_FILTERED_INCLUDE, 0,
-                                         RELAY_API_COLORS_ANSI);
+                                         RELAY_API_COLORS_ANSI, 0);
     CHECK(json);
     WEE_CHECK_OBJ_NUM(6, json, "lines_count");
     WEE_CHECK_OBJ_NUM(6, json, "lines_filtered");
@@ -700,7 +705,7 @@ TEST(RelayApiMsg, LinesToJsonFiltered)
     gui_filter_buffer (buffer, NULL);
     json = relay_api_msg_buffer_to_json (buffer, 0L, 0L,
                                          RELAY_API_FILTERED_INCLUDE, 0,
-                                         RELAY_API_COLORS_ANSI);
+                                         RELAY_API_COLORS_ANSI, 0);
     CHECK(json);
     WEE_CHECK_OBJ_NUM(6, json, "lines_count");
     WEE_CHECK_OBJ_NUM(0, json, "lines_filtered");
@@ -710,7 +715,7 @@ TEST(RelayApiMsg, LinesToJsonFiltered)
     gui_buffer_clear (buffer);
     json = relay_api_msg_buffer_to_json (buffer, 0L, 0L,
                                          RELAY_API_FILTERED_INCLUDE, 0,
-                                         RELAY_API_COLORS_ANSI);
+                                         RELAY_API_COLORS_ANSI, 0);
     CHECK(json);
     WEE_CHECK_OBJ_NUM(0, json, "lines_count");
     WEE_CHECK_OBJ_NUM(0, json, "lines_filtered");
@@ -735,14 +740,14 @@ TEST(RelayApiMsg, LinesToJsonFiltered)
     gui_filter_buffer (buffer, NULL);
     json = relay_api_msg_buffer_to_json (buffer, 0L, 0L,
                                          RELAY_API_FILTERED_INCLUDE, 0,
-                                         RELAY_API_COLORS_ANSI);
+                                         RELAY_API_COLORS_ANSI, 0);
     CHECK(json);
     WEE_CHECK_OBJ_NUM(6, json, "lines_count");
     WEE_CHECK_OBJ_NUM(3, json, "lines_filtered");
     relay_json_free (json);
     json = relay_api_msg_buffer_to_json (buffer2, 0L, 0L,
                                          RELAY_API_FILTERED_INCLUDE, 0,
-                                         RELAY_API_COLORS_ANSI);
+                                         RELAY_API_COLORS_ANSI, 0);
     CHECK(json);
     WEE_CHECK_OBJ_NUM(1, json, "lines_count");
     WEE_CHECK_OBJ_NUM(1, json, "lines_filtered");
@@ -751,13 +756,13 @@ TEST(RelayApiMsg, LinesToJsonFiltered)
     gui_filter_buffer (buffer, NULL);
     json = relay_api_msg_buffer_to_json (buffer, 0L, 0L,
                                          RELAY_API_FILTERED_INCLUDE, 0,
-                                         RELAY_API_COLORS_ANSI);
+                                         RELAY_API_COLORS_ANSI, 0);
     CHECK(json);
     WEE_CHECK_OBJ_NUM(0, json, "lines_filtered");
     relay_json_free (json);
     json = relay_api_msg_buffer_to_json (buffer2, 0L, 0L,
                                          RELAY_API_FILTERED_INCLUDE, 0,
-                                         RELAY_API_COLORS_ANSI);
+                                         RELAY_API_COLORS_ANSI, 0);
     CHECK(json);
     WEE_CHECK_OBJ_NUM(0, json, "lines_filtered");
     relay_json_free (json);
@@ -777,7 +782,7 @@ TEST(RelayApiMsg, LinesToJsonFiltered)
     gui_filter_buffer (buffer, NULL);
     json = relay_api_msg_buffer_to_json (buffer, 0L, -2L,
                                          RELAY_API_FILTERED_BETWEEN, 0,
-                                         RELAY_API_COLORS_ANSI);
+                                         RELAY_API_COLORS_ANSI, 0);
     CHECK(json);
     json_lines = relay_json_object_get (json, "lines");
     CHECK(json_lines);
@@ -789,6 +794,291 @@ TEST(RelayApiMsg, LinesToJsonFiltered)
     gui_buffer_close (buffer);
 
 #undef WEE_CHECK_LINES
+}
+
+/*
+ * Test functions:
+ *   relay_api_msg_lines_to_json (RGB colors)
+ */
+
+TEST(RelayApiMsg, LinesToJsonRgbColors)
+{
+    char str_msg[256], str_msg_downgraded[256], str_tag[64], *str_ansi;
+    struct t_relay_json *json, *json_line, *json_obj;
+    int fg;
+
+    fg = gui_color_convert_rgb_to_term_display (0xff8800, 256);
+
+    /* RGB color with attributes, the message does not contain "@#" */
+    snprintf (str_msg, sizeof (str_msg), "%s" "rgb #ff8800",
+              "\x19" "F@*#ff8800");
+    snprintf (str_msg_downgraded, sizeof (str_msg_downgraded),
+              "%s%05d" "rgb #ff8800", "\x19" "F@*", fg);
+    gui_chat_printf_date_tags (NULL, 0, "prefix_nick_#ff8800", "%s", str_msg);
+
+    /* WeeChat colors: RGB colors replaced by nearest terminal color */
+    json = relay_api_msg_lines_to_json (gui_buffers, -1,
+                                        RELAY_API_FILTERED_INCLUDE,
+                                        RELAY_API_COLORS_WEECHAT, 0);
+    CHECK(json);
+    LONGS_EQUAL(1, relay_json_array_size (json));
+    json_line = relay_json_array_get (json, 0);
+    CHECK(json_line);
+    WEE_CHECK_OBJ_STR(str_msg_downgraded, json_line, "message");
+    snprintf (str_tag, sizeof (str_tag), "prefix_nick_%d", fg);
+    json_obj = relay_json_array_get (relay_json_object_get (json_line, "tags"), 0);
+    STRCMP_EQUAL(str_tag, relay_json_get_string (json_obj));
+    relay_json_free (json);
+
+    /* WeeChat colors with RGB colors: unchanged */
+    json = relay_api_msg_lines_to_json (gui_buffers, -1,
+                                        RELAY_API_FILTERED_INCLUDE,
+                                        RELAY_API_COLORS_WEECHAT, 1);
+    CHECK(json);
+    json_line = relay_json_array_get (json, 0);
+    CHECK(json_line);
+    WEE_CHECK_OBJ_STR(str_msg, json_line, "message");
+    json_obj = relay_json_array_get (relay_json_object_get (json_line, "tags"), 0);
+    STRCMP_EQUAL("prefix_nick_#ff8800", relay_json_get_string (json_obj));
+    relay_json_free (json);
+
+    /* ANSI colors: RGB colors replaced by nearest terminal color */
+    str_ansi = gui_color_encode_ansi (str_msg_downgraded);
+    CHECK(strstr (str_ansi, "38;5;"));
+    json = relay_api_msg_lines_to_json (gui_buffers, -1,
+                                        RELAY_API_FILTERED_INCLUDE,
+                                        RELAY_API_COLORS_ANSI, 0);
+    CHECK(json);
+    json_line = relay_json_array_get (json, 0);
+    CHECK(json_line);
+    WEE_CHECK_OBJ_STR(str_ansi, json_line, "message");
+    relay_json_free (json);
+    free (str_ansi);
+
+    /* ANSI colors with RGB colors: 24-bit ANSI colors */
+    str_ansi = gui_color_encode_ansi (str_msg);
+    CHECK(strstr (str_ansi, "38;2;255;136;0"));
+    json = relay_api_msg_lines_to_json (gui_buffers, -1,
+                                        RELAY_API_FILTERED_INCLUDE,
+                                        RELAY_API_COLORS_ANSI, 1);
+    CHECK(json);
+    json_line = relay_json_array_get (json, 0);
+    CHECK(json_line);
+    WEE_CHECK_OBJ_STR(str_ansi, json_line, "message");
+    relay_json_free (json);
+    free (str_ansi);
+}
+
+/*
+ * Test functions:
+ *   relay_has_rgb_color_code
+ */
+
+TEST(RelayApiMsg, HasRgbColorCode)
+{
+    char string[64];
+
+    LONGS_EQUAL(0, relay_has_rgb_color_code (""));
+    LONGS_EQUAL(0, relay_has_rgb_color_code ("#ff8800"));
+    LONGS_EQUAL(0, relay_has_rgb_color_code ("\x19" "F05" "#weechat"));
+    /* "@#" in text: may be a RGB code (the downgrade keeps the text). */
+    LONGS_EQUAL(1, relay_has_rgb_color_code ("\x19" "F05" "user@#chan"));
+    LONGS_EQUAL(1, relay_has_rgb_color_code ("\x19" "F@#ff8800" "orange"));
+    LONGS_EQUAL(1, relay_has_rgb_color_code ("\x19" "F@*_#ff8800" "orange"));
+    LONGS_EQUAL(1, relay_has_rgb_color_code ("#chan " "\x19" "B@#000080"));
+
+    /* Each attribute char of an extended color is allowed before "#". */
+    snprintf (string, sizeof (string), "\x19" "F@%c%c%c%c%c%c%c" "#ff8800",
+              GUI_COLOR_EXTENDED_BLINK_CHAR,
+              GUI_COLOR_EXTENDED_DIM_CHAR,
+              GUI_COLOR_EXTENDED_BOLD_CHAR,
+              GUI_COLOR_EXTENDED_REVERSE_CHAR,
+              GUI_COLOR_EXTENDED_ITALIC_CHAR,
+              GUI_COLOR_EXTENDED_UNDERLINE_CHAR,
+              GUI_COLOR_EXTENDED_KEEPATTR_CHAR);
+    LONGS_EQUAL(1, relay_has_rgb_color_code (string));
+
+    /* Any punctuation char is accepted (attribute of a later version). */
+    LONGS_EQUAL(1, relay_has_rgb_color_code ("\x19" "F@^#ff8800" "orange"));
+    LONGS_EQUAL(0, relay_has_rgb_color_code ("\x19" "F@a#ff8800" "orange"));
+}
+
+/*
+ * Test functions:
+ *   relay_downgrade_tag
+ */
+
+TEST(RelayApiMsg, DowngradeTag)
+{
+    char expected[64], *str;
+
+    snprintf (expected, sizeof (expected), "prefix_nick_%d",
+              gui_color_convert_rgb_to_term_display (0xff8800, 256));
+
+    POINTERS_EQUAL(NULL, relay_downgrade_tag (NULL));
+    POINTERS_EQUAL(NULL, relay_downgrade_tag ("irc_privmsg"));
+    POINTERS_EQUAL(NULL, relay_downgrade_tag ("prefix_nick_lightred"));
+    POINTERS_EQUAL(NULL, relay_downgrade_tag ("host_#ff8800"));
+    WEE_TEST_STR(expected, relay_downgrade_tag ("prefix_nick_#ff8800"));
+}
+
+/*
+ * Test functions:
+ *   relay_downgrade_tags
+ */
+
+TEST(RelayApiMsg, DowngradeTags)
+{
+    char expected[128], *str;
+
+    snprintf (expected, sizeof (expected),
+              "irc_privmsg,prefix_nick_%d,log1",
+              gui_color_convert_rgb_to_term_display (0xff8800, 256));
+
+    POINTERS_EQUAL(NULL, relay_downgrade_tags (NULL));
+    POINTERS_EQUAL(NULL, relay_downgrade_tags (""));
+    POINTERS_EQUAL(NULL, relay_downgrade_tags ("irc_privmsg,log1"));
+    POINTERS_EQUAL(NULL,
+                   relay_downgrade_tags ("irc_privmsg,prefix_nick_lightred"));
+    WEE_TEST_STR(expected,
+                 relay_downgrade_tags ("irc_privmsg,prefix_nick_#ff8800,log1"));
+    WEE_TEST_STR(expected + 12,
+                 relay_downgrade_tags ("prefix_nick_#ff8800,log1"));
+}
+
+/*
+ * Test functions:
+ *   relay_api_msg_convert_color_name
+ */
+
+TEST(RelayApiMsg, ConvertColorName)
+{
+    char expected[64], *str;
+
+    snprintf (expected, sizeof (expected), "%d:red",
+              gui_color_convert_rgb_to_term_display (0xff8800, 256));
+
+    POINTERS_EQUAL(NULL, relay_api_msg_convert_color_name (NULL, 0));
+    POINTERS_EQUAL(NULL, relay_api_msg_convert_color_name ("red", 0));
+    POINTERS_EQUAL(NULL, relay_api_msg_convert_color_name ("#ff8800:red", 1));
+    WEE_TEST_STR(expected,
+                 relay_api_msg_convert_color_name ("#ff8800:red", 0));
+}
+
+/*
+ * Test functions:
+ *   relay_api_msg_nick_to_json (RGB colors)
+ */
+
+TEST(RelayApiMsg, NickToJsonRgbColors)
+{
+    struct t_gui_buffer *buffer;
+    struct t_gui_nick *nick;
+    struct t_relay_json *json, *json_obj;
+    char expected[64];
+
+    snprintf (expected, sizeof (expected), "%d",
+              gui_color_convert_rgb_to_term_display (0xff8800, 256));
+
+    buffer = gui_buffer_new_user ("test", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+    nick = gui_nicklist_add_nick (buffer, NULL, "nick1", "#ff8800", "@",
+                                  "#ff8800", 1);
+    CHECK(nick);
+
+    /* RGB colors replaced by nearest terminal color, with all colors */
+    json = relay_api_msg_nick_to_json (nick, RELAY_API_COLORS_ANSI, 0);
+    CHECK(json);
+    WEE_CHECK_OBJ_STR(expected, json, "color_name");
+    WEE_CHECK_OBJ_STR(expected, json, "prefix_color_name");
+    relay_json_free (json);
+    json = relay_api_msg_nick_to_json (nick, RELAY_API_COLORS_WEECHAT, 0);
+    CHECK(json);
+    WEE_CHECK_OBJ_STR(expected, json, "color_name");
+    relay_json_free (json);
+    json = relay_api_msg_nick_to_json (nick, RELAY_API_COLORS_STRIP, 0);
+    CHECK(json);
+    WEE_CHECK_OBJ_STR(expected, json, "color_name");
+    WEE_CHECK_OBJ_STR(expected, json, "prefix_color_name");
+    WEE_CHECK_OBJ_STR("", json, "color");
+    relay_json_free (json);
+
+    /* RGB colors kept */
+    json = relay_api_msg_nick_to_json (nick, RELAY_API_COLORS_STRIP, 1);
+    CHECK(json);
+    WEE_CHECK_OBJ_STR("#ff8800", json, "color_name");
+    WEE_CHECK_OBJ_STR("#ff8800", json, "prefix_color_name");
+    relay_json_free (json);
+
+    gui_buffer_close (buffer);
+}
+
+/*
+ * Test functions:
+ *   relay_api_msg_buffer_to_json (RGB colors)
+ *
+ * Check that no RGB color is sent in a whole buffer (title, lines, tags,
+ * groups and nicks) if the client did not ask for RGB colors.
+ */
+
+TEST(RelayApiMsg, BufferToJsonRgbColors)
+{
+    struct t_gui_buffer *buffer;
+    struct t_gui_nick_group *group;
+    struct t_relay_json *json;
+    enum t_relay_api_colors colors[] = { RELAY_API_COLORS_ANSI,
+                                         RELAY_API_COLORS_WEECHAT,
+                                         RELAY_API_COLORS_STRIP };
+    char *str_json;
+    int i;
+
+    buffer = gui_buffer_new_user ("test", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+    gui_buffer_set (buffer, "title", "\x19" "F@#ff8800" "the title");
+    gui_buffer_set (buffer, "modes", "\x19" "F@_#ff8800" "modes");
+    gui_buffer_set (buffer, "input_prompt", "\x19" "B@#ff8800" "prompt");
+    gui_chat_printf_date_tags (buffer, 0, "prefix_nick_#ff8800",
+                               "\x19" "F@*#ff8800" "prefix" "\t"
+                               "\x19" "*@#ff8800~@#ff8800" "the message");
+    group = gui_nicklist_add_group (buffer, NULL, "group1", "#ff8800", 1);
+    CHECK(group);
+    CHECK(gui_nicklist_add_nick (buffer, group, "nick1", "#ff8800", "@",
+                                 "#ff8800", 1));
+
+    for (i = 0; i < 3; i++)
+    {
+        /* RGB colors not asked by the client: none in the buffer. */
+        json = relay_api_msg_buffer_to_json (buffer, -1, 0,
+                                             RELAY_API_FILTERED_INCLUDE, 1,
+                                             colors[i], 0);
+        CHECK(json);
+        str_json = relay_json_print (json);
+        CHECK(str_json);
+        CHECK(strstr (str_json, "the title"));
+        CHECK(strstr (str_json, "the message"));
+        CHECK(strstr (str_json, "nick1"));
+        POINTERS_EQUAL(NULL, strstr (str_json, "ff8800"));
+        POINTERS_EQUAL(NULL, strstr (str_json, ";2;255;136;0"));
+        free (str_json);
+        relay_json_free (json);
+
+        /* RGB colors asked by the client. */
+        json = relay_api_msg_buffer_to_json (buffer, -1, 0,
+                                             RELAY_API_FILTERED_INCLUDE, 1,
+                                             colors[i], 1);
+        CHECK(json);
+        str_json = relay_json_print (json);
+        CHECK(str_json);
+        CHECK(strstr (str_json, "prefix_nick_#ff8800"));
+        if (colors[i] == RELAY_API_COLORS_ANSI)
+            CHECK(strstr (str_json, "38;2;255;136;0"));
+        if (colors[i] == RELAY_API_COLORS_WEECHAT)
+            CHECK(strstr (str_json, "@#ff8800"));
+        free (str_json);
+        relay_json_free (json);
+    }
+
+    gui_buffer_close (buffer);
 }
 
 /*
@@ -1051,14 +1341,14 @@ TEST(RelayApiMsg, OptionToJson)
     CHECK(opt_null);
 
     /* No option */
-    json = relay_api_msg_option_to_json (NULL);
+    json = relay_api_msg_option_to_json (NULL, 1);
     CHECK(json);
     CHECK(relay_json_is_object (json));
     POINTERS_EQUAL(NULL, relay_json_object_get (json, "name"));
     relay_json_free (json);
 
     /* Boolean */
-    json = relay_api_msg_option_to_json (opt_bool);
+    json = relay_api_msg_option_to_json (opt_bool, 1);
     CHECK(json);
     WEE_CHECK_OBJ_STR("testoptjson.sec.opt_bool", json, "name");
     WEE_CHECK_OBJ_STR("boolean", json, "type");
@@ -1070,7 +1360,7 @@ TEST(RelayApiMsg, OptionToJson)
     relay_json_free (json);
 
     /* Integer */
-    json = relay_api_msg_option_to_json (opt_int);
+    json = relay_api_msg_option_to_json (opt_int, 1);
     CHECK(json);
     WEE_CHECK_OBJ_STR("testoptjson.sec.opt_int", json, "name");
     WEE_CHECK_OBJ_STR("integer", json, "type");
@@ -1082,7 +1372,7 @@ TEST(RelayApiMsg, OptionToJson)
     relay_json_free (json);
 
     /* String */
-    json = relay_api_msg_option_to_json (opt_str);
+    json = relay_api_msg_option_to_json (opt_str, 1);
     CHECK(json);
     WEE_CHECK_OBJ_STR("string", json, "type");
     WEE_CHECK_OBJ_STR("def", json, "value");
@@ -1091,15 +1381,32 @@ TEST(RelayApiMsg, OptionToJson)
     relay_json_free (json);
 
     /* Color */
-    json = relay_api_msg_option_to_json (opt_color);
+    json = relay_api_msg_option_to_json (opt_color, 1);
     CHECK(json);
     WEE_CHECK_OBJ_STR("color", json, "type");
     WEE_CHECK_OBJ_STR("blue", json, "value");
     WEE_CHECK_OBJ_STR("red", json, "default_value");
     relay_json_free (json);
 
+    /* Color with a RGB value: kept with RGB colors, nearest color otherwise */
+    config_file_option_set (opt_color, "*#ff8800", 1);
+    json = relay_api_msg_option_to_json (opt_color, 1);
+    CHECK(json);
+    WEE_CHECK_OBJ_STR("*#ff8800", json, "value");
+    relay_json_free (json);
+    json = relay_api_msg_option_to_json (opt_color, 0);
+    CHECK(json);
+    WEE_CHECK_OBJ_STR("*208", json, "value");
+    WEE_CHECK_OBJ_STR("red", json, "default_value");
+    relay_json_free (json);
+    config_file_option_set (opt_str, "#ff8800", 1);
+    json = relay_api_msg_option_to_json (opt_str, 0);
+    CHECK(json);
+    WEE_CHECK_OBJ_STR("#ff8800", json, "value");
+    relay_json_free (json);
+
     /* Enum */
-    json = relay_api_msg_option_to_json (opt_enum);
+    json = relay_api_msg_option_to_json (opt_enum, 1);
     CHECK(json);
     WEE_CHECK_OBJ_STR("enum", json, "type");
     WEE_CHECK_OBJ_STR("v3", json, "value");
@@ -1115,7 +1422,7 @@ TEST(RelayApiMsg, OptionToJson)
     relay_json_free (json);
 
     /* Null value and default value */
-    json = relay_api_msg_option_to_json (opt_null);
+    json = relay_api_msg_option_to_json (opt_null, 1);
     CHECK(json);
     WEE_CHECK_OBJ_STR("string", json, "type");
     json_obj = relay_json_object_get (json, "value");

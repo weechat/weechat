@@ -19,6 +19,9 @@
 #include <time.h>
 #include <ctype.h>
 #include <limits.h>
+#include <stdint.h>
+#include <sys/time.h>
+#include <gcrypt.h>
 
 #include "../core/weechat.h"
 #include "../core/core-config.h"
@@ -29,6 +32,7 @@
 #include "../core/core-util.h"
 #include "../plugins/plugin.h"
 #include "gui-color.h"
+#include "gui-color-ansi.h"
 #include "gui-chat.h"
 #include "gui-window.h"
 
@@ -40,7 +44,23 @@ struct t_hashtable *gui_color_hash_palette_color = NULL;
 struct t_hashtable *gui_color_hash_palette_alias = NULL;
 struct t_weelist *gui_color_list_with_alias = NULL;
 
+/* RGB colors (interned, see GUI_COLOR_RGB_FIRST in gui-color.h) */
+struct t_gui_color_rgb_table gui_color_rgb_options =   /* used in options    */
+{ GUI_COLOR_RGB_OPTIONS_FIRST, GUI_COLOR_RGB_OPTIONS_MAX,
+  NULL, NULL, 0, 0, 0, NULL };
+struct t_gui_color_rgb_table gui_color_rgb_display =   /* used in strings    */
+{ GUI_COLOR_RGB_DISPLAY_FIRST, GUI_COLOR_RGB_DISPLAY_MAX,
+  NULL, NULL, 0, 0, 0, NULL };
+int gui_color_rgb_display_reset_needed = 0;  /* display table is full       */
+time_t gui_color_rgb_display_reset_last = 0; /* time of last reset          */
+unsigned long long gui_color_hash_seed = 0;  /* random seed for hash of keys */
+int gui_color_hash_seed_set = 0;             /* 1 if seed is set            */
+
 /* Terminal colors */
+/* Cache of RGB colors converted to the 256-color palette (RGB + 1, 0 = empty) */
+int gui_color_downgrade_cache_rgb[GUI_COLOR_DOWNGRADE_CACHE_SIZE];
+int gui_color_downgrade_cache_term[GUI_COLOR_DOWNGRADE_CACHE_SIZE];
+
 int gui_color_term256[256] =
 {
     0x000000, 0x800000, 0x008000, 0x808000, 0x000080, 0x800080,  /*   0-5   */
@@ -87,18 +107,6 @@ int gui_color_term256[256] =
     0x949494, 0x9e9e9e, 0xa8a8a8, 0xb2b2b2, 0xbcbcbc, 0xc6c6c6,  /* 246-251 */
     0xd0d0d0, 0xdadada, 0xe4e4e4, 0xeeeeee,                      /* 252-255 */
 };
-
-/* ANSI colors */
-regex_t *gui_color_regex_ansi = NULL;
-char *gui_color_ansi[16] =
-{
-    /* 0-7 */
-    "black", "red", "green", "brown", "blue", "magenta", "cyan", "gray",
-    /* 8-15 */
-    "darkgray", "lightred", "lightgreen", "yellow", "lightblue", "lightmagenta",
-    "lightcyan", "white",
-};
-
 
 /*
  * Return a color code from an option, which can be a color or a string.
@@ -256,13 +264,77 @@ gui_color_attr_build_string (int color, char *str_attr)
 }
 
 /*
+ * Build a part of a custom color code, for a text color (with attributes) or a
+ * background (attributes NULL): RGB color ("@" + attributes + "#rrggbb"),
+ * terminal color or alias ("@" + attributes + "00123") or WeeChat color
+ * (attributes + "01"); an empty string if the color is not found or if the
+ * code does not fit in the buffer (too many attributes).
+ */
+
+void
+gui_color_get_custom_part (char *buffer, int size, const char *name,
+                           const char *attributes)
+{
+    int term_color, rgb, color, length;
+
+    buffer[0] = '\0';
+
+    if (!name)
+        return;
+
+    length = 0;
+
+    if (!attributes)
+        attributes = "";
+
+    rgb = -1;
+    term_color = gui_color_palette_get_alias (name);
+    if (term_color < 0)
+    {
+        rgb = gui_color_rgb_parse_exact (name);
+        if ((rgb < 0) && util_parse_int (name, 10, &term_color))
+        {
+            if (term_color < 0)
+                term_color = 0;
+            else if (term_color > GUI_COLOR_EXTENDED_MAX)
+                term_color = GUI_COLOR_EXTENDED_MAX;
+        }
+        else
+        {
+            term_color = -1;
+        }
+    }
+
+    if (rgb >= 0)
+    {
+        length = snprintf (buffer, size, "%c%s%c%06x",
+                           GUI_COLOR_EXTENDED_CHAR, attributes,
+                           GUI_COLOR_EXTENDED_RGB_CHAR, rgb);
+    }
+    else if (term_color >= 0)
+    {
+        length = snprintf (buffer, size, "%c%s%05d",
+                           GUI_COLOR_EXTENDED_CHAR, attributes, term_color);
+    }
+    else
+    {
+        color = gui_color_search (name);
+        if (color >= 0)
+            length = snprintf (buffer, size, "%s%02d", attributes, color);
+    }
+
+    /* A truncated code would take the text after it as color. */
+    if (length >= size)
+        buffer[0] = '\0';
+}
+
+/*
  * Get a custom color with a name.
  */
 
 const char *
 gui_color_get_custom (const char *color_name)
 {
-    int fg, bg, fg_term, bg_term, term_color;
     static char color[32][96];
     static int index_color = 0;
     char color_fg[32], color_bg[32];
@@ -434,13 +506,6 @@ gui_color_get_custom (const char *color_name)
     else
     {
         /* Custom color name (GUI dependent) */
-        fg_term = -1;
-        bg_term = -1;
-        fg = -1;
-        bg = -1;
-        color_fg[0] = '\0';
-        color_bg[0] = '\0';
-
         pos_delim = strchr (ptr_color_name, ',');
         if (!pos_delim)
             pos_delim = strchr (ptr_color_name, ':');
@@ -459,66 +524,9 @@ gui_color_get_custom (const char *color_name)
             pos_bg = NULL;
         }
 
-        if (str_fg)
-        {
-            fg_term = gui_color_palette_get_alias (str_fg);
-            if (fg_term < 0)
-            {
-                if (util_parse_int (str_fg, 10, &term_color))
-                {
-                    fg_term = term_color;
-                    if (fg_term < 0)
-                        fg_term = 0;
-                    else if (fg_term > GUI_COLOR_EXTENDED_MAX)
-                        fg_term = GUI_COLOR_EXTENDED_MAX;
-                }
-                else
-                    fg = gui_color_search (str_fg);
-            }
-        }
-        if (pos_bg)
-        {
-            bg_term = gui_color_palette_get_alias (pos_bg);
-            if (bg_term < 0)
-            {
-                if (util_parse_int (pos_bg, 10, &term_color))
-                {
-                    bg_term = term_color;
-                    if (bg_term < 0)
-                        bg_term = 0;
-                    else if (bg_term > GUI_COLOR_EXTENDED_MAX)
-                        bg_term = GUI_COLOR_EXTENDED_MAX;
-                }
-                else
-                    bg = gui_color_search (pos_bg);
-            }
-        }
-
-        if (fg_term >= 0)
-        {
-            snprintf (color_fg, sizeof (color_fg), "%c%s%05d",
-                      GUI_COLOR_EXTENDED_CHAR,
-                      (color_attr) ? color_attr : "",
-                      fg_term);
-        }
-        else if (fg >= 0)
-        {
-            snprintf (color_fg, sizeof (color_fg), "%s%02d",
-                      (color_attr) ? color_attr : "",
-                      fg);
-        }
-
-        if (bg_term >= 0)
-        {
-            snprintf (color_bg, sizeof (color_bg), "%c%05d",
-                      GUI_COLOR_EXTENDED_CHAR,
-                      bg_term);
-        }
-        else if (bg >= 0)
-        {
-            snprintf (color_bg, sizeof (color_bg), "%02d",
-                      bg);
-        }
+        gui_color_get_custom_part (color_fg, sizeof (color_fg), str_fg,
+                                   color_attr);
+        gui_color_get_custom_part (color_bg, sizeof (color_bg), pos_bg, NULL);
 
         if (color_fg[0] && color_bg[0])
         {
@@ -575,36 +583,70 @@ gui_color_convert_term_to_rgb (int color)
 }
 
 /*
- * Convert a RGB color to the closest terminal color.
+ * Get the RGB value of a terminal color in a palette of "limit" colors.
  *
- * Argument "limit" is the number of colors to check in the table of terminal
- * colors (starting from 0). So for example 256 will return any of the 256
- * colors, 16 will return a color between 0 and 15. A limit greater than 256
- * is the same as 256, and a limit lower than 1 returns 0.
+ * Terminals with 88 colors (for example rxvt-unicode) have their own palette
+ * after the 16 basic colors: a 4x4x4 color cube (16-79) and 8 grays (80-87);
+ * other palettes use the colors of the 256-color palette.
+ *
+ * Return the RGB value, -1 if the color is not in the palette.
+ */
+
+int
+gui_color_palette_rgb (int color, int limit)
+{
+    int levels[4] = { 0x00, 0x8b, 0xcd, 0xff };
+    int grays[8] = { 0x2e, 0x5c, 0x73, 0x8b, 0xa2, 0xb9, 0xd0, 0xe7 };
+
+    if ((color < 0) || (color >= 256) || (color >= limit))
+        return -1;
+
+    if ((limit == 88) && (color >= 16))
+    {
+        if (color < 80)
+        {
+            color -= 16;
+            return (levels[color / 16] << 16)
+                | (levels[(color / 4) % 4] << 8)
+                | levels[color % 4];
+        }
+        return (grays[color - 80] << 16) | (grays[color - 80] << 8)
+            | grays[color - 80];
+    }
+
+    return gui_color_term256[color];
+}
+
+/*
+ * Convert a RGB color to the closest terminal color between "first" and
+ * "limit" - 1 (see function gui_color_convert_rgb_to_term).
  *
  * Return the closest terminal color (0-255).
  */
 
 int
-gui_color_convert_rgb_to_term (int rgb, int limit)
+gui_color_convert_rgb_to_term_range (int rgb, int first, int limit)
 {
-    int i, r1, g1, b1, r2, g2, b2, diff, best_diff, best_color;
+    int i, r1, g1, b1, rgb2, r2, g2, b2, diff, best_diff, best_color;
 
     if (limit > 256)
         limit = 256;
+    if ((first < 0) || (first >= limit))
+        first = 0;
 
     r1 = rgb >> 16;
     g1 = (rgb >> 8) & 0xFF;
     b1 = rgb & 0xFF;
 
     best_diff = INT_MAX;
-    best_color = 0;
+    best_color = first;
 
-    for (i = 0; i < limit; i++)
+    for (i = first; i < limit; i++)
     {
-        r2 = gui_color_term256[i] >> 16;
-        g2 = (gui_color_term256[i] >> 8) & 0xFF;
-        b2 = gui_color_term256[i] & 0xFF;
+        rgb2 = gui_color_palette_rgb (i, limit);
+        r2 = rgb2 >> 16;
+        g2 = (rgb2 >> 8) & 0xFF;
+        b2 = rgb2 & 0xFF;
 
         diff = ((r2 - r1) * (r2 - r1)) +
             ((g2 - g1) * (g2 - g1)) +
@@ -626,29 +668,567 @@ gui_color_convert_rgb_to_term (int rgb, int limit)
 }
 
 /*
- * Convert a terminal color (0-255) to a color for a terminal with direct
- * colors (like "xterm-direct", where COLORS is 16777216).
+ * Convert a RGB color to the closest terminal color.
  *
- * With such terminals, colors 0-7 are the basic ANSI colors and any other
- * value is a RGB color (0xRRGGBB).
+ * Argument "limit" is the number of colors to check in the table of terminal
+ * colors (starting from 0). So for example 256 will return any of the 256
+ * colors, 16 will return a color between 0 and 15. A limit greater than 256
+ * is the same as 256, and a limit lower than 1 returns 0. With 88 colors, the
+ * palette of terminals with 88 colors is used (see function
+ * gui_color_palette_rgb).
  *
- * Return:
- *   - color unchanged if < 8 (including -1 for default color) or > 255
- *   - RGB value of color otherwise (forced to at least 8, so that a very
- *     dark color is not confused with a basic ANSI color)
+ * Return the closest terminal color (0-255).
  */
 
 int
-gui_color_convert_term_to_direct (int color)
+gui_color_convert_rgb_to_term (int rgb, int limit)
+{
+    return gui_color_convert_rgb_to_term_range (rgb, 0, limit);
+}
+
+/*
+ * Convert a RGB color to the closest terminal color to display it: on a
+ * terminal with more than 16 colors, colors 0-15 are not used, because they
+ * are defined by the theme of the terminal (for example color 8 can be the
+ * background color).
+ *
+ * Return the closest terminal color (0-255).
+ */
+
+int
+gui_color_convert_rgb_to_term_display (int rgb, int limit)
+{
+    return gui_color_convert_rgb_to_term_range (rgb, (limit > 16) ? 16 : 0,
+                                                limit);
+}
+
+/*
+ * Convert a terminal color (0-255) to a color for a terminal with direct
+ * colors (like "xterm-direct", where COLORS is 16777216).
+ *
+ * With such terminals, the first "num_indexed" colors are palette colors
+ * (8 with "xterm-direct", 16 with "xterm-direct16", 256 with
+ * "xterm-direct256") and any other value is a RGB color (0xRRGGBB).
+ *
+ * Return:
+ *   - color unchanged if < num_indexed (including -1 for default color)
+ *     or > 255
+ *   - RGB value of color otherwise (see function gui_color_rgb_to_direct)
+ */
+
+int
+gui_color_convert_term_to_direct (int color, int num_indexed)
 {
     int rgb;
 
-    if ((color < 8) || (color > 255))
+    if ((color < num_indexed) || (color > 255))
         return color;
 
     rgb = gui_color_term256[color];
 
-    return (rgb < 8) ? 8 : rgb;
+    return gui_color_rgb_to_direct (rgb);
+}
+
+/*
+ * Convert a RGB value to a color for a terminal with direct colors.
+ *
+ * With direct colors, the first colors are terminal palette indexes
+ * (0-7 with "xterm-direct", 0-255 with "xterm-direct256"), so the RGB values
+ * below 256 (blue component only) are changed to use a green component of 1,
+ * which is visually identical.
+ */
+
+int
+gui_color_rgb_to_direct (int rgb)
+{
+    if (rgb < 0)
+        return rgb;
+
+    return (rgb < 256) ? (rgb | 0x000100) : rgb;
+}
+
+/*
+ * Convert a hue (angle in degrees, 0 = red, 120 = green, 240 = blue) to a
+ * RGB color with full saturation and brightness.
+ *
+ * Return the RGB value (0xRRGGBB).
+ */
+
+int
+gui_color_hue_to_rgb (int hue)
+{
+    int remainder, r, g, b;
+
+    hue %= 360;
+    if (hue < 0)
+        hue += 360;
+
+    remainder = ((hue % 60) * 255) / 60;
+
+    switch (hue / 60)
+    {
+        case 0:
+            r = 255; g = remainder; b = 0;
+            break;
+        case 1:
+            r = 255 - remainder; g = 255; b = 0;
+            break;
+        case 2:
+            r = 0; g = 255; b = remainder;
+            break;
+        case 3:
+            r = 0; g = 255 - remainder; b = 255;
+            break;
+        case 4:
+            r = remainder; g = 0; b = 255;
+            break;
+        default:
+            r = 255; g = 0; b = 255 - remainder;
+            break;
+    }
+
+    return (r << 16) | (g << 8) | b;
+}
+
+/*
+ * Suggest a value of TERM with direct colors (RGB colors displayed as-is),
+ * using the current value of TERM: the name before the first "-" is used to
+ * find a terminfo entry with direct colors provided by ncurses.
+ *
+ * If "tmux" is 1 (WeeChat is running under tmux), "tmux-direct" is returned
+ * whatever the value of TERM.
+ *
+ * Return a TERM value, NULL if no value is known (for example with
+ * GNU screen or the Linux console, which have no terminfo entry with direct
+ * colors).
+ */
+
+const char *
+gui_color_suggest_term_direct (const char *term, int tmux)
+{
+    static char str_term[64];
+    const char *terms_direct[] = {
+        "alacritty", "contour", "foot", "iterm2", "kitty", "konsole",
+        "mintty", "mlterm", "rio", "st", "tmux", "vscode", "vte", NULL,
+    };
+    const char *pos;
+    int i, length;
+
+    if (tmux)
+        return "tmux-direct";
+
+    if (!term || !term[0])
+        return "xterm-direct256";
+
+    if ((strncmp (term, "screen", 6) == 0) || (strcmp (term, "linux") == 0))
+        return NULL;
+
+    pos = strchr (term, '-');
+    length = (pos) ? pos - term : (int)strlen (term);
+
+    for (i = 0; terms_direct[i]; i++)
+    {
+        if (((int)strlen (terms_direct[i]) == length)
+            && (strncmp (term, terms_direct[i], length) == 0))
+        {
+            snprintf (str_term, sizeof (str_term),
+                      "%s-direct", terms_direct[i]);
+            return str_term;
+        }
+    }
+
+    return "xterm-direct256";
+}
+
+/*
+ * Parse a RGB color at the beginning of a string: "#" followed by exactly
+ * 6 hexadecimal digits (other chars may follow).
+ *
+ * Return the RGB value (0x000000 to 0xFFFFFF), -1 if the string does not
+ * start with a RGB color.
+ */
+
+int
+gui_color_rgb_parse (const char *string)
+{
+    int i, rgb, digit;
+
+    if (!string || (string[0] != GUI_COLOR_EXTENDED_RGB_CHAR))
+        return -1;
+
+    rgb = 0;
+    for (i = 1; i <= 6; i++)
+    {
+        if (!isxdigit ((unsigned char)string[i]))
+            return -1;
+        digit = (isdigit ((unsigned char)string[i])) ?
+            string[i] - '0' : (tolower ((unsigned char)string[i]) - 'a' + 10);
+        rgb = (rgb << 4) | digit;
+    }
+
+    return rgb;
+}
+
+/*
+ * Hash a key of type integer or long long (with a mix of all bits, so that
+ * keys which differ only in high bits are spread in hashtable).
+ *
+ * It is used for hashtables with RGB colors and color pairs, where keys can
+ * be chosen by remote users (colors received in messages): a random seed
+ * (chosen once per process) is mixed with the key, so that keys with the same
+ * hash can not be computed in advance.
+ */
+
+unsigned long long
+gui_color_hash_key_cb (struct t_hashtable *hashtable, const void *key)
+{
+    unsigned long long value, nonce;
+    struct timeval tv;
+
+    if (!key)
+        return 0ULL;
+
+    if (!gui_color_hash_seed_set)
+    {
+        /*
+         * Seed: random bytes of gcrypt (if initialized), mixed with the
+         * pseudo-random generator seeded on startup, the time, the process id
+         * and an address of the process.
+         */
+        gettimeofday (&tv, NULL);
+        gui_color_hash_seed = (((unsigned long long)rand ()) << 33)
+            ^ (((unsigned long long)rand ()) << 11)
+            ^ (unsigned long long)rand ()
+            ^ (((unsigned long long)tv.tv_sec) << 20)
+            ^ (unsigned long long)tv.tv_usec
+            ^ (((unsigned long long)getpid ()) << 40)
+            ^ (unsigned long long)(uintptr_t)&gui_color_hash_seed;
+        if (!weechat_no_gcrypt)
+        {
+            nonce = 0;
+            gcry_create_nonce (&nonce, sizeof (nonce));
+            gui_color_hash_seed ^= nonce;
+        }
+        gui_color_hash_seed_set = 1;
+    }
+
+    value = (hashtable->type_keys == HASHTABLE_LONGLONG) ?
+        (unsigned long long)(*((long long *)key)) :
+        (unsigned long long)(*((int *)key));
+
+    return hashtable_hash_mix64 (value ^ gui_color_hash_seed);
+}
+
+/*
+ * Search or add a RGB value in a table of RGB colors.
+ *
+ * Return the color number, -1 if the table is full or on error.
+ */
+
+int
+gui_color_rgb_table_add (struct t_gui_color_rgb_table *table, int rgb)
+{
+    int *ptr_index, new_size, *new_values, *new_term;
+
+    if (!table->index)
+    {
+        table->index = hashtable_new (256,
+                                      WEECHAT_HASHTABLE_INTEGER,
+                                      WEECHAT_HASHTABLE_INTEGER,
+                                      &gui_color_hash_key_cb, NULL);
+        if (!table->index)
+            return -1;
+    }
+
+    ptr_index = hashtable_get (table->index, &rgb);
+    if (ptr_index)
+        return table->first + *ptr_index;
+
+    if (table->count >= table->max)
+        return -1;
+
+    if (table->count >= table->size)
+    {
+        new_size = (table->size == 0) ? 64 : table->size * 2;
+        if (new_size > table->max)
+            new_size = table->max;
+        new_values = realloc (table->values,
+                              sizeof (table->values[0]) * new_size);
+        if (!new_values)
+            return -1;
+        table->values = new_values;
+        new_term = realloc (table->term, sizeof (table->term[0]) * new_size);
+        if (!new_term)
+            return -1;
+        table->term = new_term;
+        table->size = new_size;
+    }
+
+    table->values[table->count] = rgb;
+    table->term[table->count] = -1;
+    if (!hashtable_set (table->index, &rgb, &table->count))
+        return -1;
+    table->count++;
+
+    return table->first + table->count - 1;
+}
+
+/*
+ * Search a color number in tables of RGB colors.
+ *
+ * Return the table and set *index to the index of color in table, NULL if
+ * the number is not a RGB color.
+ */
+
+struct t_gui_color_rgb_table *
+gui_color_rgb_table_search (int number, int *index)
+{
+    struct t_gui_color_rgb_table *tables[2];
+    int i;
+
+    tables[0] = &gui_color_rgb_options;
+    tables[1] = &gui_color_rgb_display;
+    for (i = 0; i < 2; i++)
+    {
+        if ((number >= tables[i]->first)
+            && (number < tables[i]->first + tables[i]->count))
+        {
+            *index = number - tables[i]->first;
+            return tables[i];
+        }
+    }
+
+    return NULL;
+}
+
+/*
+ * Free a table of RGB colors (the table can be used again after this call).
+ */
+
+void
+gui_color_rgb_table_free (struct t_gui_color_rgb_table *table)
+{
+    hashtable_free (table->index);
+    table->index = NULL;
+    free (table->values);
+    table->values = NULL;
+    free (table->term);
+    table->term = NULL;
+    table->count = 0;
+    table->size = 0;
+    table->term_limit = 0;
+}
+
+/*
+ * Parse a string which is exactly a RGB color ("#" followed by 6 hexadecimal
+ * digits, without any other char).
+ *
+ * Return the RGB value (0x000000 to 0xFFFFFF), -1 if the string is not
+ * exactly a RGB color.
+ */
+
+int
+gui_color_rgb_parse_exact (const char *string)
+{
+    int rgb;
+
+    rgb = gui_color_rgb_parse (string);
+
+    return ((rgb >= 0) && !string[7]) ? rgb : -1;
+}
+
+/*
+ * Get color number for a RGB value used in a string (for display).
+ *
+ * The RGB value is added to the table of displayed RGB colors if needed
+ * (unless it is already used in an option). This table is emptied when color
+ * pairs are reset; when it is full, the nearest color in the 256-color palette
+ * is returned, and a reset is requested (at most once per second), unless the
+ * automatic reset is disabled (option weechat.look.color_pairs_auto_reset set
+ * to -1): then a manual "/color reset" is needed.
+ *
+ * Return a number between GUI_COLOR_RGB_FIRST and GUI_COLOR_RGB_LAST, or a
+ * number between 0 and 255.
+ */
+
+int
+gui_color_rgb_to_number (int rgb)
+{
+    int *ptr_index, number;
+    time_t now;
+
+    if (rgb < 0)
+        rgb = 0;
+    rgb &= 0xFFFFFF;
+
+    if (gui_color_rgb_options.index)
+    {
+        ptr_index = hashtable_get (gui_color_rgb_options.index, &rgb);
+        if (ptr_index)
+            return gui_color_rgb_options.first + *ptr_index;
+    }
+
+    number = gui_color_rgb_table_add (&gui_color_rgb_display, rgb);
+    if (number >= 0)
+        return number;
+
+    if ((gui_color_rgb_display.count >= gui_color_rgb_display.max)
+        && (CONFIG_INTEGER(config_look_color_pairs_auto_reset) >= 0))
+    {
+        now = time (NULL);
+        if (now > gui_color_rgb_display_reset_last)
+            gui_color_rgb_display_reset_needed = 1;
+    }
+
+    /*
+     * Nearest color of the terminal palette (colors are displayed with the
+     * palette of the terminal, for example with 88 colors).
+     */
+    return gui_color_convert_rgb_to_term_display (
+        rgb, gui_color_get_term_colors ());
+}
+
+/*
+ * Get color number for a RGB value used in an option (this number never
+ * changes).
+ *
+ * Return a number between GUI_COLOR_RGB_FIRST and GUI_COLOR_RGB_LAST, -1 if
+ * there are too many RGB colors in options.
+ */
+
+int
+gui_color_rgb_to_number_option (int rgb)
+{
+    if (rgb < 0)
+        rgb = 0;
+    rgb &= 0xFFFFFF;
+
+    return gui_color_rgb_table_add (&gui_color_rgb_options, rgb);
+}
+
+/*
+ * Remove RGB colors used for display (not the ones used in options).
+ *
+ * It must be called only when color pairs are reset, because color numbers
+ * of these RGB colors are not valid any more.
+ */
+
+void
+gui_color_rgb_display_reset (void)
+{
+    gui_color_rgb_table_free (&gui_color_rgb_display);
+    gui_color_rgb_display_reset_needed = 0;
+    gui_color_rgb_display_reset_last = time (NULL);
+}
+
+/*
+ * Get RGB value of a color number.
+ *
+ * Return the RGB value, -1 if the number is not a RGB color.
+ */
+
+int
+gui_color_rgb_from_number (int number)
+{
+    struct t_gui_color_rgb_table *table;
+    int index;
+
+    table = gui_color_rgb_table_search (number, &index);
+
+    return (table) ? table->values[index] : -1;
+}
+
+/*
+ * Get the nearest terminal color of a RGB color number to display it, using
+ * only the first "limit" terminal colors (see function
+ * gui_color_convert_rgb_to_term_display); the result is cached.
+ *
+ * Return the terminal color, -1 if the number is not a RGB color.
+ */
+
+int
+gui_color_rgb_to_term_cached (int number, int limit)
+{
+    struct t_gui_color_rgb_table *table;
+    int i, index;
+
+    table = gui_color_rgb_table_search (number, &index);
+    if (!table)
+        return -1;
+
+    if (limit != table->term_limit)
+    {
+        for (i = 0; i < table->count; i++)
+        {
+            table->term[i] = -1;
+        }
+        table->term_limit = limit;
+    }
+
+    if (table->term[index] < 0)
+    {
+        table->term[index] = gui_color_convert_rgb_to_term_display (
+            table->values[index], limit);
+    }
+
+    return table->term[index];
+}
+
+/*
+ * Read the extended color at the beginning of "string" (string is after the
+ * extended char and the attributes): a RGB color ("#RRGGBB") or a color
+ * number ("00123"), without adding the RGB color to the table of RGB colors.
+ *
+ * The RGB value is stored in *rgb (-1 if not a RGB color) and the color
+ * number in *color (-1 for a RGB color, or if the 5 digits are not all
+ * present).
+ *
+ * Return the size of color in string: 7 for a RGB color, otherwise the
+ * number of digits found, between 0 and 5 (see function
+ * gui_color_parse_digits).
+ */
+
+int
+gui_color_extended_value (const char *string, int *rgb, int *color)
+{
+    *rgb = gui_color_rgb_parse (string);
+    if (*rgb >= 0)
+    {
+        *color = -1;
+        return 7;
+    }
+
+    return gui_color_parse_digits (string, 5, color);
+}
+
+/*
+ * Return the string for an extended color number, used in WeeChat color codes
+ * after the extended char: "#RRGGBB" for a RGB color, "00123" for other
+ * colors.
+ */
+
+const char *
+gui_color_extended_string (int number)
+{
+    static char str_color[16][16];
+    static int index_color = 0;
+    int rgb;
+
+    index_color = (index_color + 1) % 16;
+
+    rgb = gui_color_rgb_from_number (number);
+    if (rgb >= 0)
+    {
+        snprintf (str_color[index_color], sizeof (str_color[index_color]),
+                  "%c%06x", GUI_COLOR_EXTENDED_RGB_CHAR, rgb);
+    }
+    else
+    {
+        snprintf (str_color[index_color], sizeof (str_color[index_color]),
+                  "%05d", number);
+    }
+
+    return str_color[index_color];
 }
 
 /*
@@ -684,7 +1264,7 @@ gui_color_parse_digits (const char *string, int max_digits, int *number)
 /*
  * Return the size (in bytes) of a color number at the beginning of "string":
  * optional extended char "@", attributes (only if "with_attr" is 1) and
- * digits (2 digits, or 5 digits after "@").
+ * digits (2 digits, or 5 digits or a RGB color "#rrggbb" after "@").
  *
  * Only the valid prefix of the number is counted: the first char that is
  * not allowed stops the scan.
@@ -692,13 +1272,19 @@ gui_color_parse_digits (const char *string, int max_digits, int *number)
  * If "number" is not NULL, it is set to the color if all digits are present
  * (with flag GUI_COLOR_EXTENDED_FLAG if the number starts with "@", and the
  * flags of attributes), otherwise -1.
+ *
+ * If "rgb" is not NULL, it is set to the RGB value of a RGB color (-1 if the
+ * color is not a RGB color), and "number" has only the flags for a RGB color.
+ * If "rgb" is NULL, a RGB color is converted to a color number for display
+ * (see function gui_color_rgb_to_number).
  */
 
 int
-gui_color_code_size_number (const char *string, int with_attr, int *number)
+gui_color_code_size_number_rgb (const char *string, int with_attr,
+                                int *number, int *rgb)
 {
     const char *ptr_string;
-    int extended, attrs, flag, value;
+    int extended, attrs, flag, value, value_rgb;
 
     ptr_string = string;
 
@@ -716,16 +1302,40 @@ gui_color_code_size_number (const char *string, int with_attr, int *number)
         }
     }
 
-    ptr_string += gui_color_parse_digits (ptr_string, (extended) ? 5 : 2,
-                                          &value);
+    value_rgb = -1;
+    if (extended)
+    {
+        ptr_string += gui_color_extended_value (ptr_string, &value_rgb,
+                                                &value);
+        if (value_rgb >= 0)
+            value = (number && !rgb) ? gui_color_rgb_to_number (value_rgb) : 0;
+    }
+    else
+    {
+        ptr_string += gui_color_parse_digits (ptr_string, 2, &value);
+    }
 
     if (number)
     {
         *number = (value >= 0) ?
             value | attrs | ((extended) ? GUI_COLOR_EXTENDED_FLAG : 0) : -1;
     }
+    if (rgb)
+        *rgb = value_rgb;
 
     return ptr_string - string;
+}
+
+/*
+ * Return the size (in bytes) of a color number at the beginning of "string"
+ * (see function gui_color_code_size_number_rgb): a RGB color is converted to
+ * a color number for display.
+ */
+
+int
+gui_color_code_size_number (const char *string, int with_attr, int *number)
+{
+    return gui_color_code_size_number_rgb (string, with_attr, number, NULL);
 }
 
 /*
@@ -746,7 +1356,7 @@ int
 gui_color_code_size (const char *string)
 {
     const char *ptr_string;
-    int fg;
+    int fg, rgb;
 
     if (!string)
         return 0;
@@ -771,8 +1381,10 @@ gui_color_code_size (const char *string)
                     break;
                 case GUI_COLOR_FG_BG_CHAR:
                     ptr_string++;
-                    ptr_string += gui_color_code_size_number (ptr_string,
-                                                              1, &fg);
+                    /* "rgb" is given, so that a RGB color is not added. */
+                    ptr_string += gui_color_code_size_number_rgb (ptr_string,
+                                                                  1, &fg,
+                                                                  &rgb);
                     /*
                      * Note: the comma is an old separator not used any
                      * more (since WeeChat 2.6), but we still use it here
@@ -788,8 +1400,9 @@ gui_color_code_size (const char *string)
                     }
                     break;
                 case GUI_COLOR_EXTENDED_CHAR:
-                    ptr_string += gui_color_code_size_number (ptr_string,
-                                                              0, NULL);
+                    /* Color pair: 5 digits (no RGB color). */
+                    ptr_string++;
+                    ptr_string += gui_color_parse_digits (ptr_string, 5, NULL);
                     break;
                 case GUI_COLOR_EMPHASIS_CHAR:
                 case GUI_COLOR_SAVE_CHAR:
@@ -884,817 +1497,144 @@ gui_color_decode (const char *string, const char *replacement)
 }
 
 /*
- * Convert ANSI color codes to WeeChat colors (or removes them).
+ * Convert a RGB color to the nearest color of the 256-color palette, with a
+ * small cache (the RGB colors of a string are often the same); like on
+ * screen, colors 0-15 are not used, because they are defined by the theme of
+ * the terminal (see function gui_color_convert_rgb_to_term_display).
  *
- * This callback is called by gui_color_decode_ansi, it must not be called
- * directly.
+ * Return the terminal color (16-255).
  */
 
-char *
-gui_color_decode_ansi_cb (void *data, const char *text)
+int
+gui_color_downgrade_rgb_term (int rgb)
 {
-    char *text2, **items, *output, str_color[128];
-    int i, keep_colors, length, num_items, value;
+    int index;
 
-    keep_colors = (data) ? 1 : 0;;
-
-    /* If we don't keep colors or if text is empty, just return empty string. */
-    if (!keep_colors || !text || !text[0])
-        return strdup ("");
-
-    /* Only sequences ending with 'm' are used, the others are discarded. */
-    length = strlen (text);
-    if (text[length - 1] != 'm')
-        return strdup ("");
-
-    /* Sequence "\33[m" resets color. */
-    if (length < 4)
-        return strdup (gui_color_get_custom ("reset"));
-
-    text2 = NULL;
-    items = NULL;
-    output = NULL;
-
-    /* Extract text between "\33[" and "m". */
-    text2 = string_strndup (text + 2, length - 3);
-    if (!text2)
-        goto end;
-
-    items = string_split (text2, ";", NULL,
-                          WEECHAT_STRING_SPLIT_STRIP_LEFT
-                          | WEECHAT_STRING_SPLIT_STRIP_RIGHT
-                          | WEECHAT_STRING_SPLIT_COLLAPSE_SEPS,
-                          0, &num_items);
-    if (!items)
-        goto end;
-
-    output = malloc ((32 * num_items) + 1);
-    if (!output)
-        goto end;
-    output[0] = '\0';
-
-    for (i = 0; i < num_items; i++)
+    index = (rgb ^ (rgb >> 6) ^ (rgb >> 12))
+        & (GUI_COLOR_DOWNGRADE_CACHE_SIZE - 1);
+    if (gui_color_downgrade_cache_rgb[index] != rgb + 1)
     {
-        value = atoi (items[i]);
-        switch (value)
-        {
-            case 0: /* Reset */
-                strcat (output, gui_color_get_custom ("reset"));
-                break;
-            case 1: /* Bold */
-                strcat (output, gui_color_get_custom ("bold"));
-                break;
-            case 2: /* Dim */
-                strcat (output, gui_color_get_custom ("dim"));
-                break;
-            case 3: /* Italic */
-                strcat (output, gui_color_get_custom ("italic"));
-                break;
-            case 4: /* Underline */
-                strcat (output, gui_color_get_custom ("underline"));
-                break;
-            case 5: /* Blink */
-                strcat (output, gui_color_get_custom ("blink"));
-                break;
-            case 7: /* Reverse */
-                strcat (output, gui_color_get_custom ("reverse"));
-                break;
-            case 21: /* Remove bold */
-                strcat (output, gui_color_get_custom ("-bold"));
-                break;
-            case 22: /* Remove dim */
-                strcat (output, gui_color_get_custom ("-dim"));
-                break;
-            case 23: /* Remove italic */
-                strcat (output, gui_color_get_custom ("-italic"));
-                break;
-            case 24: /* Remove underline */
-                strcat (output, gui_color_get_custom ("-underline"));
-                break;
-            case 25: /* Remove blink */
-                strcat (output, gui_color_get_custom ("-blink"));
-                break;
-            case 27: /* Remove reverse */
-                strcat (output, gui_color_get_custom ("-reverse"));
-                break;
-            case 30: /* Text color */
-            case 31:
-            case 32:
-            case 33:
-            case 34:
-            case 35:
-            case 36:
-            case 37:
-                snprintf (str_color, sizeof (str_color),
-                          "|%s",
-                          gui_color_ansi[value - 30]);
-                strcat (output, gui_color_get_custom (str_color));
-                break;
-            case 38: /* Text color */
-                if (i + 1 < num_items)
-                {
-                    switch (atoi (items[i + 1]))
-                    {
-                        case 2: /* RGB color */
-                            if (i + 4 < num_items)
-                            {
-                                snprintf (str_color, sizeof (str_color),
-                                          "|%d",
-                                          gui_color_convert_rgb_to_term (
-                                              (atoi (items[i + 2]) << 16) |
-                                              (atoi (items[i + 3]) << 8) |
-                                              atoi (items[i + 4]),
-                                              256));
-                                strcat (output, gui_color_get_custom (str_color));
-                                i += 4;
-                            }
-                            break;
-                        case 5: /* Terminal color (0-255) */
-                            if (i + 2 < num_items)
-                            {
-                                snprintf (str_color, sizeof (str_color),
-                                          "|%d", atoi (items[i + 2]));
-                                strcat (output, gui_color_get_custom (str_color));
-                                i += 2;
-                            }
-                            break;
-                    }
-                }
-                break;
-            case 39: /* Default text color */
-                strcat (output, gui_color_get_custom ("default"));
-                break;
-            case 40: /* Background color */
-            case 41:
-            case 42:
-            case 43:
-            case 44:
-            case 45:
-            case 46:
-            case 47:
-                snprintf (str_color, sizeof (str_color),
-                          "|,%s",
-                          gui_color_ansi[value - 40]);
-                strcat (output, gui_color_get_custom (str_color));
-                break;
-            case 48: /* Background color */
-                if (i + 1 < num_items)
-                {
-                    switch (atoi (items[i + 1]))
-                    {
-                        case 2: /* RGB color */
-                            if (i + 4 < num_items)
-                            {
-                                snprintf (str_color, sizeof (str_color),
-                                          "|,%d",
-                                          gui_color_convert_rgb_to_term (
-                                              (atoi (items[i + 2]) << 16) |
-                                              (atoi (items[i + 3]) << 8) |
-                                              atoi (items[i + 4]),
-                                              256));
-                                strcat (output, gui_color_get_custom (str_color));
-                                i += 4;
-                            }
-                            break;
-                        case 5: /* Terminal color (0-255) */
-                            if (i + 2 < num_items)
-                            {
-                                snprintf (str_color, sizeof (str_color),
-                                          "|,%d", atoi (items[i + 2]));
-                                strcat (output, gui_color_get_custom (str_color));
-                                i += 2;
-                            }
-                            break;
-                    }
-                }
-                break;
-            case 49: /* Default background color */
-                strcat (output, gui_color_get_custom (",default"));
-                break;
-            case 90: /* Text color (bright) */
-            case 91:
-            case 92:
-            case 93:
-            case 94:
-            case 95:
-            case 96:
-            case 97:
-                snprintf (str_color, sizeof (str_color),
-                          "|%s",
-                          gui_color_ansi[value - 90 + 8]);
-                strcat (output, gui_color_get_custom (str_color));
-                break;
-            case 100: /* Background color (bright) */
-            case 101:
-            case 102:
-            case 103:
-            case 104:
-            case 105:
-            case 106:
-            case 107:
-                snprintf (str_color, sizeof (str_color),
-                          "|,%s",
-                          gui_color_ansi[value - 100 + 8]);
-                strcat (output, gui_color_get_custom (str_color));
-                break;
-        }
+        gui_color_downgrade_cache_rgb[index] = rgb + 1;
+        gui_color_downgrade_cache_term[index] =
+            gui_color_convert_rgb_to_term_display (rgb, 256);
     }
 
-end:
-    string_free_split (items);
-    free (text2);
-
-    return (output) ? output : strdup ("");
+    return gui_color_downgrade_cache_term[index];
 }
 
 /*
- * Convert ANSI color codes to WeeChat colors (or removes them).
- *
- * Note: result must be freed after use.
- */
-
-char *
-gui_color_decode_ansi (const char *string, int keep_colors)
-{
-    /* Allocate/compile regex if needed (first call). */
-    if (!gui_color_regex_ansi)
-    {
-        gui_color_regex_ansi = malloc (sizeof (*gui_color_regex_ansi));
-        if (!gui_color_regex_ansi)
-            return NULL;
-        if (string_regcomp (gui_color_regex_ansi,
-                            GUI_COLOR_REGEX_ANSI_DECODE,
-                            REG_EXTENDED) != 0)
-        {
-            free (gui_color_regex_ansi);
-            gui_color_regex_ansi = NULL;
-            return NULL;
-        }
-    }
-
-    return string_replace_regex (string, gui_color_regex_ansi,
-                                 "$0", '$',
-                                 &gui_color_decode_ansi_cb,
-                                 (void *)((unsigned long)keep_colors));
-}
-
-/*
- * Add an ANSI color code with a WeeChat attribute flag.
+ * Add "length" bytes of a string to a dynamic string, with RGB colors
+ * ("#rrggbb") replaced by the nearest color of the 256-color palette,
+ * written on 5 digits if "padded" is 1 (in color codes), as-is otherwise (in
+ * color names: then a RGB color followed by a letter or a digit, which is not
+ * a valid color, is kept as-is).
  */
 
 void
-gui_color_add_ansi_flag (char **output, int flag)
+gui_color_downgrade_rgb_concat (char **output, const char *string, int length,
+                                int padded)
 {
-    switch (flag)
+    const char *ptr_string, *ptr_end, *ptr_hash;
+    char str_color[16];
+    int rgb, size;
+
+    ptr_string = string;
+    ptr_end = string + length;
+    while (ptr_string < ptr_end)
     {
-        case GUI_COLOR_EXTENDED_BLINK_FLAG:
-            string_dyn_concat (output, "\x1B[5m", -1);
-            break;
-        case GUI_COLOR_EXTENDED_DIM_FLAG:
-            string_dyn_concat (output, "\x1B[2m", -1);
-            break;
-        case GUI_COLOR_EXTENDED_BOLD_FLAG:
-            string_dyn_concat (output, "\x1B[1m", -1);
-            break;
-        case GUI_COLOR_EXTENDED_REVERSE_FLAG:
-            string_dyn_concat (output, "\x1B[7m", -1);
-            break;
-        case GUI_COLOR_EXTENDED_ITALIC_FLAG:
-            string_dyn_concat (output, "\x1B[3m", -1);
-            break;
-        case GUI_COLOR_EXTENDED_UNDERLINE_FLAG:
-            string_dyn_concat (output, "\x1B[4m", -1);
-            break;
-        case GUI_COLOR_EXTENDED_KEEPATTR_FLAG:
-            /* Nothing to do here (really? not sure). */
-            break;
-    }
-}
-
-/*
- * Convert a WeeChat color number to an ANSI color number.
- *
- * Return -1 if the color is not found.
- */
-
-int
-gui_color_weechat_to_ansi (int color)
-{
-    const char *ptr_color_name;
-    int i;
-
-    ptr_color_name = gui_color_search_index (color);
-    if (!ptr_color_name)
-        return -1;
-
-    for (i = 0; i < 16; i++)
-    {
-        if (strcmp (gui_color_ansi[i], ptr_color_name) == 0)
-            return i;
-    }
-
-    /* Color not found */
-    return -1;
-}
-
-/*
- * Convert a WeeChat color number at the beginning of "string" to an ANSI
- * color, and add it to "output": as foreground color with attributes if
- * "foreground" is 1, otherwise as background color.
- *
- * Nothing is added if the color number is incomplete.
- *
- * Return the size (in bytes) of the color number in "string" (see function
- * gui_color_code_size_number).
- *
- * If "number" is not NULL, it is set to the color (see function
- * gui_color_code_size_number).
- */
-
-int
-gui_color_encode_ansi_number (char **output, const char *string,
-                              int foreground, int *number)
-{
-    const char *ptr_string;
-    char str_concat[128];
-    int size, color, value, flag, ansi_color;
-
-    size = gui_color_code_size_number (string, foreground, &color);
-
-    if (number)
-        *number = color;
-
-    if (color < 0)
-        return size;
-
-    if (foreground)
-    {
-        /* add attributes, in the same order as in string */
-        ptr_string = string;
-        if (ptr_string[0] == GUI_COLOR_EXTENDED_CHAR)
-            ptr_string++;
-        while ((flag = gui_color_attr_get_flag (ptr_string[0])) > 0)
+        rgb = ((ptr_string[0] == '#') && (ptr_end - ptr_string >= 7)) ?
+            gui_color_rgb_parse (ptr_string) : -1;
+        if ((rgb >= 0) && !padded && (ptr_end - ptr_string > 7)
+            && isalnum ((unsigned char)ptr_string[7]))
         {
-            gui_color_add_ansi_flag (output, flag);
-            ptr_string++;
+            rgb = -1;
         }
-    }
-
-    value = color & GUI_COLOR_EXTENDED_MASK;
-
-    if (color & GUI_COLOR_EXTENDED_FLAG)
-    {
-        snprintf (str_concat, sizeof (str_concat),
-                  (foreground) ? "\x1B[38;5;%dm" : "\x1B[48;5;%dm",
-                  value);
-    }
-    else
-    {
-        ansi_color = gui_color_weechat_to_ansi (value);
-        if (foreground)
+        if (rgb >= 0)
         {
-            snprintf (str_concat, sizeof (str_concat),
-                      "\x1B[%dm",
-                      (ansi_color < 0) ?
-                      GUI_COLOR_ANSI_DEFAULT_FG :
-                      ((ansi_color < 8) ?
-                       ansi_color + 30 : ansi_color - 8 + 90));
+            snprintf (str_color, sizeof (str_color),
+                      (padded) ? "%05d" : "%d",
+                      gui_color_downgrade_rgb_term (rgb));
+            string_dyn_concat (output, str_color, -1);
+            ptr_string += 7;
         }
         else
         {
-            snprintf (str_concat, sizeof (str_concat),
-                      "\x1B[%dm",
-                      (ansi_color < 0) ?
-                      GUI_COLOR_ANSI_DEFAULT_BG :
-                      ((ansi_color < 8) ?
-                       ansi_color + 40 : ansi_color - 8 + 100));
-        }
-    }
-    string_dyn_concat (output, str_concat, -1);
-
-    return size;
-}
-
-/*
- * Update an ANSI state with ANSI codes (SGR sequences, like "\x1B[1m") found
- * in a string.
- */
-
-void
-gui_color_ansi_state_update (struct t_gui_color_ansi_state *state,
-                             const char *string)
-{
-    const char *ptr_string;
-    int params[16], num_params, value, i;
-
-    if (!state || !string)
-        return;
-
-    ptr_string = string;
-    while ((ptr_string = strstr (ptr_string, "\x1B[")) != NULL)
-    {
-        ptr_string += 2;
-
-        /* Read parameters, separated by ";" and ending with "m". */
-        num_params = 0;
-        value = 0;
-        while (1)
-        {
-            if (isdigit ((unsigned char)ptr_string[0]))
-            {
-                if (value < 1000000)
-                    value = (value * 10) + (ptr_string[0] - '0');
-            }
-            else if ((ptr_string[0] == ';') || (ptr_string[0] == 'm'))
-            {
-                if (num_params < (int)(sizeof (params) / sizeof (params[0])))
-                    params[num_params++] = value;
-                value = 0;
-                if (ptr_string[0] == 'm')
-                {
-                    ptr_string++;
-                    break;
-                }
-            }
-            else
-            {
-                /* Not a SGR sequence: ignore it. */
-                num_params = 0;
-                break;
-            }
-            ptr_string++;
-        }
-
-        /* Apply parameters. */
-        for (i = 0; i < num_params; i++)
-        {
-            value = params[i];
-            if (value == 0)
-            {
-                state->fg[0] = '\0';
-                state->bg[0] = '\0';
-                state->attrs = 0;
-            }
-            else if ((value >= 1) && (value <= 7))
-            {
-                state->attrs |= (1 << value);
-            }
-            else if (value == 22)
-            {
-                /* Normal intensity: neither bold nor dim. */
-                state->attrs &= ~((1 << 1) | (1 << 2));
-            }
-            else if ((value >= 21) && (value <= 27))
-            {
-                state->attrs &= ~(1 << (value - 20));
-            }
-            else if (((value >= 30) && (value <= 37))
-                     || ((value >= 90) && (value <= 97)))
-            {
-                snprintf (state->fg, sizeof (state->fg), "%d", value);
-            }
-            else if (value == 39)
-            {
-                state->fg[0] = '\0';
-            }
-            else if (((value >= 40) && (value <= 47))
-                     || ((value >= 100) && (value <= 107)))
-            {
-                snprintf (state->bg, sizeof (state->bg), "%d", value);
-            }
-            else if (value == 49)
-            {
-                state->bg[0] = '\0';
-            }
-            else if (((value == 38) || (value == 48))
-                     && (i + 2 < num_params) && (params[i + 1] == 5))
-            {
-                snprintf ((value == 38) ? state->fg : state->bg,
-                          sizeof (state->fg),
-                          "%d;5;%d", value, params[i + 2]);
-                i += 2;
-            }
+            /* Copy the text until the next "#" (only in this text). */
+            ptr_hash = memchr (ptr_string + 1, '#', ptr_end - ptr_string - 1);
+            size = (ptr_hash) ? ptr_hash - ptr_string : ptr_end - ptr_string;
+            string_dyn_concat (output, ptr_string, size);
+            ptr_string += size;
         }
     }
 }
 
 /*
- * Add ANSI codes to output to restore an ANSI state: full reset, then
- * attributes, foreground and background colors.
- */
-
-void
-gui_color_ansi_state_restore (char **output,
-                              struct t_gui_color_ansi_state *state)
-{
-    char str_concat[64];
-    int i;
-
-    if (!output || !state)
-        return;
-
-    string_dyn_concat (output, "\x1B[0m", -1);
-    for (i = 1; i <= 7; i++)
-    {
-        if (state->attrs & (1 << i))
-        {
-            snprintf (str_concat, sizeof (str_concat), "\x1B[%dm", i);
-            string_dyn_concat (output, str_concat, -1);
-        }
-    }
-    if (state->fg[0])
-    {
-        snprintf (str_concat, sizeof (str_concat), "\x1B[%sm", state->fg);
-        string_dyn_concat (output, str_concat, -1);
-    }
-    if (state->bg[0])
-    {
-        snprintf (str_concat, sizeof (str_concat), "\x1B[%sm", state->bg);
-        string_dyn_concat (output, str_concat, -1);
-    }
-}
-
-/*
- * Replace WeeChat colors by ANSI colors.
+ * Replace RGB colors ("#rrggbb") in WeeChat color codes by the nearest color
+ * in the 256-color palette ("00123"), for consumers that do not support RGB
+ * colors (for example old relay clients).
  *
- * Color codes "save" and "restore" are emulated: the ANSI state (colors and
- * attributes) is tracked, saved on a stack (up to GUI_COLOR_MAX_SAVED_STYLES
- * levels) and sent again on restore, after a full reset.
+ * Text outside color codes is not changed.
  *
  * Note: result must be freed after use.
  */
 
 char *
-gui_color_encode_ansi (const char *string)
+gui_color_downgrade_rgb (const char *string)
 {
-    const unsigned char *ptr_string;
-    char **out, str_concat[128];
-    int color, length, ansi_color, fg, bg, attrs, is_text, depth;
-    struct t_gui_color_ansi_state state;
-    struct t_gui_color_ansi_state saved_states[GUI_COLOR_MAX_SAVED_STYLES];
-    string_dyn_size_t size_before;
+    const char *ptr_string;
+    char **out;
+    int size;
 
     if (!string)
         return NULL;
 
-    out = string_dyn_alloc (((strlen (string) * 3) / 2) + 1);
+    out = string_dyn_alloc (strlen (string) + 1);
     if (!out)
         return NULL;
 
-    memset (&state, 0, sizeof (state));
-    depth = 0;
-
-    ptr_string = (unsigned char *)string;
-    while (ptr_string && ptr_string[0])
+    ptr_string = string;
+    while (ptr_string[0])
     {
-        size_before = ((struct t_string_dyn *)out)->size;
-        is_text = 0;
-        switch (ptr_string[0])
+        size = gui_color_code_size (ptr_string);
+        if (size > 0)
         {
-            case GUI_COLOR_COLOR_CHAR:
-                ptr_string++;
-                switch (ptr_string[0])
-                {
-                    case GUI_COLOR_FG_CHAR:
-                        ptr_string++;
-                        ptr_string += gui_color_encode_ansi_number (
-                            out, (const char *)ptr_string, 1, NULL);
-                        break;
-                    case GUI_COLOR_BG_CHAR:
-                        ptr_string++;
-                        ptr_string += gui_color_encode_ansi_number (
-                            out, (const char *)ptr_string, 0, NULL);
-                        break;
-                    case GUI_COLOR_FG_BG_CHAR:
-                        ptr_string++;
-                        ptr_string += gui_color_encode_ansi_number (
-                            out, (const char *)ptr_string, 1, &fg);
-                        /*
-                         * Note: the comma is an old separator not used any
-                         * more (since WeeChat 2.6), but we still use it here
-                         * so in case of/upgrade this will not break colors in
-                         * old messages.
-                         */
-                        if ((fg >= 0)
-                            && ((ptr_string[0] == ',') || (ptr_string[0] == '~')))
-                        {
-                            ptr_string++;
-                            ptr_string += gui_color_encode_ansi_number (
-                                out, (const char *)ptr_string, 0, NULL);
-                        }
-                        break;
-                    case GUI_COLOR_EXTENDED_CHAR:
-                        ptr_string++;
-                        ptr_string += gui_color_parse_digits (
-                            (const char *)ptr_string, 5, &color);
-                        if (color >= 0)
-                        {
-                            snprintf (str_concat, sizeof (str_concat),
-                                      "\x1B[38;5;%dm",
-                                      color);
-                            string_dyn_concat (out, str_concat, -1);
-                        }
-                        break;
-                    case GUI_COLOR_EMPHASIS_CHAR:
-                        ptr_string++;
-                        break;
-                    case GUI_COLOR_SAVE_CHAR:
-                        ptr_string++;
-                        if (depth < GUI_COLOR_MAX_SAVED_STYLES)
-                            saved_states[depth] = state;
-                        depth++;
-                        break;
-                    case GUI_COLOR_RESTORE_CHAR:
-                        ptr_string++;
-                        if (depth > 0)
-                        {
-                            depth--;
-                            if (depth < GUI_COLOR_MAX_SAVED_STYLES)
-                            {
-                                gui_color_ansi_state_restore (
-                                    out, &saved_states[depth]);
-                            }
-                        }
-                        break;
-                    case GUI_COLOR_BAR_CHAR:
-                        ptr_string++;
-                        switch (ptr_string[0])
-                        {
-                            case GUI_COLOR_BAR_FG_CHAR:
-                                snprintf (str_concat, sizeof (str_concat),
-                                          "\x1B[%dm",
-                                          GUI_COLOR_ANSI_DEFAULT_FG);
-                                string_dyn_concat (out, str_concat, -1);
-                                ptr_string++;
-                                break;
-                            case GUI_COLOR_BAR_BG_CHAR:
-                                snprintf (str_concat, sizeof (str_concat),
-                                          "\x1B[%dm",
-                                          GUI_COLOR_ANSI_DEFAULT_BG);
-                                string_dyn_concat (out, str_concat, -1);
-                                ptr_string++;
-                                break;
-                            case GUI_COLOR_BAR_DELIM_CHAR:
-                                color = CONFIG_COLOR(config_color_chat_delimiters);
-                                if (color & GUI_COLOR_EXTENDED_FLAG)
-                                {
-                                    snprintf (str_concat, sizeof (str_concat),
-                                              "\x1B[38;5;%dm",
-                                              color & GUI_COLOR_EXTENDED_MASK);
-                                }
-                                else
-                                {
-                                    ansi_color = gui_color_weechat_to_ansi (
-                                        CONFIG_COLOR(config_color_chat_delimiters));
-                                    snprintf (str_concat, sizeof (str_concat),
-                                              "\x1B[%dm",
-                                              (ansi_color < 0) ?
-                                              GUI_COLOR_ANSI_DEFAULT_FG :
-                                              ((ansi_color < 8) ?
-                                               ansi_color + 30 : ansi_color - 8 + 90));
-                                }
-                                string_dyn_concat (out, str_concat, -1);
-                                ptr_string++;
-                                break;
-                            case GUI_COLOR_BAR_START_INPUT_CHAR:
-                            case GUI_COLOR_BAR_START_INPUT_HIDDEN_CHAR:
-                            case GUI_COLOR_BAR_MOVE_CURSOR_CHAR:
-                            case GUI_COLOR_BAR_START_ITEM:
-                            case GUI_COLOR_BAR_START_LINE_ITEM:
-                            case GUI_COLOR_BAR_SPACER:
-                                ptr_string++;
-                                break;
-                        }
-                        break;
-                    case GUI_COLOR_RESET_CHAR:
-                        ptr_string++;
-                        string_dyn_concat (out, "\x1B[39m\x1B[49m", -1);
-                        break;
-                    default:
-                        ptr_string += gui_color_parse_digits (
-                            (const char *)ptr_string, 2, &color);
-                        if ((color >= 0) && (color < GUI_COLOR_NUM_COLORS))
-                        {
-                            fg = gui_color[color]->foreground;
-                            bg = gui_color[color]->background;
-                            attrs = gui_color_get_extended_flags (
-                                gui_color[color]->attributes);
-                            string_dyn_concat (out, "\x1B[0m", -1);
-                            if (attrs & GUI_COLOR_EXTENDED_BLINK_FLAG)
-                                string_dyn_concat (out, "\x1B[5m", -1);
-                            if (attrs & GUI_COLOR_EXTENDED_DIM_FLAG)
-                                string_dyn_concat (out, "\x1B[2m", -1);
-                            if (attrs & GUI_COLOR_EXTENDED_BOLD_FLAG)
-                                string_dyn_concat (out, "\x1B[1m", -1);
-                            if (attrs & GUI_COLOR_EXTENDED_REVERSE_FLAG)
-                                string_dyn_concat (out, "\x1B[7m", -1);
-                            if (attrs & GUI_COLOR_EXTENDED_ITALIC_FLAG)
-                                string_dyn_concat (out, "\x1B[3m", -1);
-                            if (attrs & GUI_COLOR_EXTENDED_UNDERLINE_FLAG)
-                                string_dyn_concat (out, "\x1B[4m", -1);
-                            if ((fg > 0) && (fg & GUI_COLOR_EXTENDED_FLAG))
-                                fg &= GUI_COLOR_EXTENDED_MASK;
-                            if ((bg > 0) && (bg & GUI_COLOR_EXTENDED_FLAG))
-                                bg &= GUI_COLOR_EXTENDED_MASK;
-                            if (fg < 0)
-                            {
-                                string_dyn_concat (out, "\x1B[39m", -1);
-                            }
-                            else
-                            {
-                                snprintf (str_concat, sizeof (str_concat),
-                                          "\x1B[38;5;%dm",
-                                          fg);
-                                string_dyn_concat (out, str_concat, -1);
-                            }
-                            if (bg < 0)
-                            {
-                                string_dyn_concat (out, "\x1B[49m", -1);
-                            }
-                            else
-                            {
-                                snprintf (str_concat, sizeof (str_concat),
-                                          "\x1B[48;5;%dm",
-                                          bg);
-                                string_dyn_concat (out, str_concat, -1);
-                            }
-                        }
-                        break;
-                }
-                break;
-            case GUI_COLOR_SET_ATTR_CHAR:
-                ptr_string++;
-                if (gui_color_is_attr_char (ptr_string[0]))
-                {
-                    switch (ptr_string[0])
-                    {
-                        case GUI_COLOR_ATTR_BLINK_CHAR:
-                            string_dyn_concat (out, "\x1B[5m", -1);
-                            break;
-                        case GUI_COLOR_ATTR_DIM_CHAR:
-                            string_dyn_concat (out, "\x1B[2m", -1);
-                            break;
-                        case GUI_COLOR_ATTR_BOLD_CHAR:
-                            string_dyn_concat (out, "\x1B[1m", -1);
-                            break;
-                        case GUI_COLOR_ATTR_REVERSE_CHAR:
-                            string_dyn_concat (out, "\x1B[7m", -1);
-                            break;
-                        case GUI_COLOR_ATTR_ITALIC_CHAR:
-                            string_dyn_concat (out, "\x1B[3m", -1);
-                            break;
-                        case GUI_COLOR_ATTR_UNDERLINE_CHAR:
-                            string_dyn_concat (out, "\x1B[4m", -1);
-                            break;
-                    }
-                    ptr_string++;
-                }
-                break;
-            case GUI_COLOR_REMOVE_ATTR_CHAR:
-                ptr_string++;
-                if (gui_color_is_attr_char (ptr_string[0]))
-                {
-                    switch (ptr_string[0])
-                    {
-                        case GUI_COLOR_ATTR_BLINK_CHAR:
-                            string_dyn_concat (out, "\x1B[25m", -1);
-                            break;
-                        case GUI_COLOR_ATTR_DIM_CHAR:
-                            string_dyn_concat (out, "\x1B[22m", -1);
-                            break;
-                       case GUI_COLOR_ATTR_BOLD_CHAR:
-                            string_dyn_concat (out, "\x1B[21m", -1);
-                            break;
-                        case GUI_COLOR_ATTR_REVERSE_CHAR:
-                            string_dyn_concat (out, "\x1B[27m", -1);
-                            break;
-                        case GUI_COLOR_ATTR_ITALIC_CHAR:
-                            string_dyn_concat (out, "\x1B[23m", -1);
-                            break;
-                        case GUI_COLOR_ATTR_UNDERLINE_CHAR:
-                            string_dyn_concat (out, "\x1B[24m", -1);
-                            break;
-                    }
-                    ptr_string++;
-                }
-                break;
-            case GUI_COLOR_RESET_CHAR:
-                string_dyn_concat (out, "\x1B[0m", -1);
-                ptr_string++;
-                break;
-            default:
-                length = utf8_char_size ((char *)ptr_string);
-                if (length == 0)
-                    length = 1;
-                string_dyn_concat (out, (const char *)ptr_string, length);
-                ptr_string += length;
-                is_text = 1;
-                break;
+            /* Color code, with RGB colors replaced. */
+            gui_color_downgrade_rgb_concat (out, ptr_string, size, 1);
+            ptr_string += size;
         }
-        /* Update ANSI state with the codes just added. */
-        if (!is_text)
-            gui_color_ansi_state_update (&state, *out + size_before - 1);
+        else
+        {
+            /* Copy the text until the next color code. */
+            size = 1 + strcspn (ptr_string + 1, "\x19\x1A\x1B\x1C");
+            string_dyn_concat (out, ptr_string, size);
+            ptr_string += size;
+        }
     }
+
+    return string_dyn_free (out, 0);
+}
+
+/*
+ * Replace RGB colors ("#rrggbb") in a color name (for example
+ * "*#ff8800:#000080") by the nearest color in the 256-color palette
+ * (for example "*208:18"), for consumers that do not support RGB colors.
+ *
+ * Note: result must be freed after use.
+ */
+
+char *
+gui_color_downgrade_rgb_name (const char *name)
+{
+    char **out;
+
+    if (!name)
+        return NULL;
+
+    out = string_dyn_alloc (strlen (name) + 1);
+    if (!out)
+        return NULL;
+
+    gui_color_downgrade_rgb_concat (out, name, strlen (name), 0);
 
     return string_dyn_free (out, 0);
 }
@@ -2051,10 +1991,8 @@ gui_color_end (void)
     gui_color_palette_free_structs ();
     gui_color_free_vars ();
 
-    if (gui_color_regex_ansi)
-    {
-        regfree (gui_color_regex_ansi);
-        free (gui_color_regex_ansi);
-        gui_color_regex_ansi = NULL;
-    }
+    gui_color_rgb_table_free (&gui_color_rgb_options);
+    gui_color_rgb_table_free (&gui_color_rgb_display);
+
+    gui_color_ansi_end ();
 }
