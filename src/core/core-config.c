@@ -2261,7 +2261,8 @@ config_weechat_proxy_read_cb (const void *pointer, void *data,
     if (!option_name)
         return WEECHAT_CONFIG_OPTION_SET_OK_SAME_VALUE;
 
-    pos_option = strchr (option_name, '.');
+    /* Proxy name can contain dots: option name is after the last dot. */
+    pos_option = strrchr (option_name, '.');
     if (!pos_option)
         return WEECHAT_CONFIG_OPTION_SET_OK_SAME_VALUE;
 

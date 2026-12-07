@@ -17,6 +17,12 @@ extern "C"
 #include "src/core/core-hook.h"
 #include "src/core/core-infolist.h"
 #include "src/core/core-proxy.h"
+
+extern int config_weechat_proxy_read_cb (const void *pointer, void *data,
+                                         struct t_config_file *config_file,
+                                         struct t_config_section *section,
+                                         const char *option_name,
+                                         const char *value);
 }
 
 TEST_GROUP(CoreProxy)
@@ -29,6 +35,8 @@ TEST_GROUP(CoreProxy)
 
     void teardown ()
     {
+        /* Free temporary proxies left by a failed test. */
+        proxy_use_temp_proxies ();
         proxy_free_all ();
     }
 };
@@ -347,6 +355,50 @@ TEST(CoreProxy, UseTempProxies)
     /* No temporary proxies: nothing is done. */
     proxy_use_temp_proxies ();
     POINTERS_EQUAL(NULL, weechat_temp_proxies);
+}
+
+/*
+ * Test functions:
+ *   config_weechat_proxy_read_cb (in core-config.c)
+ *   proxy_use_temp_proxies
+ */
+
+TEST(CoreProxy, ReadConfig)
+{
+    struct t_proxy *ptr_proxy;
+
+    POINTERS_EQUAL(NULL, weechat_temp_proxies);
+
+    /* Option without dot: ignored. */
+    config_weechat_proxy_read_cb (NULL, NULL, weechat_config_file,
+                                  weechat_config_section_proxy,
+                                  "type", "socks5");
+    POINTERS_EQUAL(NULL, weechat_temp_proxies);
+
+    /* Proxy name with dots. */
+    config_weechat_proxy_read_cb (NULL, NULL, weechat_config_file,
+                                  weechat_config_section_proxy,
+                                  "proxy.example.com.type", "socks5");
+    config_weechat_proxy_read_cb (NULL, NULL, weechat_config_file,
+                                  weechat_config_section_proxy,
+                                  "proxy.example.com.port", "1080");
+    config_weechat_proxy_read_cb (NULL, NULL, weechat_config_file,
+                                  weechat_config_section_proxy,
+                                  "simple.address", "localhost");
+    CHECK(weechat_temp_proxies);
+    STRCMP_EQUAL("proxy.example.com", weechat_temp_proxies->name);
+    CHECK(weechat_temp_proxies->next_proxy);
+    STRCMP_EQUAL("simple", weechat_temp_proxies->next_proxy->name);
+    POINTERS_EQUAL(NULL, weechat_temp_proxies->next_proxy->next_proxy);
+
+    proxy_use_temp_proxies ();
+
+    ptr_proxy = proxy_search ("proxy.example.com");
+    test_proxy_check (ptr_proxy, "proxy.example.com", PROXY_TYPE_SOCKS5,
+                      PROXY_IPV6_AUTO, "127.0.0.1", 1080, "", "");
+    ptr_proxy = proxy_search ("simple");
+    test_proxy_check (ptr_proxy, "simple", PROXY_TYPE_HTTP,
+                      PROXY_IPV6_AUTO, "localhost", 3128, "", "");
 }
 
 /*

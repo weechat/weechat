@@ -145,6 +145,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix read of proxies with a dot in their name in configuration file
 - core: display an error for a port out of range in commands `/proxy add` and `/proxy addreplace`
 - core: keep the proxy when its replacement fails in command `/proxy addreplace`
 - core: display an error for an invalid value in command `/proxy set`
