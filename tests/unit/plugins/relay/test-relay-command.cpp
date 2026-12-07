@@ -84,6 +84,16 @@ TEST(RelayCommand, Relay)
                                             "unix.weechat");
     CHECK(ptr_option);
     STRCMP_EQUAL(TEST_SOCKET1, CONFIG_STRING(ptr_option));
+
+    /* delete relays: path is displayed as given (not evaluated) */
+    WEE_CMD("/relay del unix.weechat");
+    WEE_CHECK_MSG("relay: relay \"unix.weechat\" (path: " TEST_SOCKET1
+                  ") removed");
+    POINTERS_EQUAL(NULL, relay_server_search ("unix.weechat"));
+    WEE_CMD("/relay del unix.api");
+    WEE_CHECK_MSG("relay: relay \"unix.api\" (path: " TEST_SOCKET2
+                  ") removed");
+    POINTERS_EQUAL(NULL, relay_server_search ("unix.api"));
 }
 
 /*

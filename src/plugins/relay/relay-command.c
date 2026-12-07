@@ -310,12 +310,15 @@ relay_command_relay (const void *pointer, void *data,
             if (ptr_server)
             {
                 unix_socket = ptr_server->unix_socket;
-                path = strdup (ptr_server->path);
-                relay_server_free (ptr_server);
                 ptr_option = weechat_config_search_option (
                     relay_config_file,
                     (unix_socket) ? relay_config_section_path : relay_config_section_port,
                     argv_eol[2]);
+                /* display path as given in "/relay add" (not evaluated) */
+                path = strdup (
+                    (unix_socket && ptr_option) ?
+                    weechat_config_string (ptr_option) : ptr_server->path);
+                relay_server_free (ptr_server);
                 weechat_config_option_free (ptr_option);
                 weechat_printf (NULL,
                                 _("%s: relay \"%s\" (%s: %s) removed"),
