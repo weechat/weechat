@@ -531,12 +531,12 @@ TEST(GuiHistory, Hdata)
     CHECK(hashtable);
 
     /* No text: nothing is done. */
-    hdata_update (hdata, NULL, hashtable);
+    LONGS_EQUAL(0, hdata_update (hdata, NULL, hashtable));
     POINTERS_EQUAL(NULL, gui_history);
 
     /* Create entry in global history. */
     hashtable_set (hashtable, "text", "global1");
-    hdata_update (hdata, NULL, hashtable);
+    LONGS_EQUAL(1, hdata_update (hdata, NULL, hashtable));
     test_history_check_list (gui_history, last_gui_history, num_gui_history,
                              texts1);
     POINTERS_EQUAL(NULL, history_buffer->history);
@@ -550,7 +550,7 @@ TEST(GuiHistory, Hdata)
               "0x%lx", (unsigned long)history_buffer);
     hashtable_set (hashtable, "buffer", str_buffer);
     hashtable_set (hashtable, "text", "buffer1");
-    hdata_update (hdata, NULL, hashtable);
+    LONGS_EQUAL(1, hdata_update (hdata, NULL, hashtable));
     test_history_check_list (gui_history, last_gui_history, num_gui_history,
                              texts2);
     test_history_check_list (history_buffer->history,
@@ -561,7 +561,7 @@ TEST(GuiHistory, Hdata)
     /* Update entry. */
     hashtable_remove (hashtable, "buffer");
     hashtable_set (hashtable, "text", "updated");
-    hdata_update (hdata, history_buffer->history, hashtable);
+    LONGS_EQUAL(1, hdata_update (hdata, history_buffer->history, hashtable));
     test_history_check_list (history_buffer->history,
                              history_buffer->last_history,
                              history_buffer->num_history,

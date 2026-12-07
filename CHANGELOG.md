@@ -208,6 +208,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - core: reject theme names that cannot be used as file names in command `/theme`
 - core: fix active buffer in group of merged buffers when the merged buffer is not displayed in a window
 - core: fix buffer selected when searching by partial name and another buffer has a similar name ([#700](https://github.com/weechat/weechat/issues/700))
+- api: fix value returned by function hdata_update for hdata "history"
 - api: fix pointer to a freed hook returned by function hook_connect when the connection can not be started (TLS init error, pipe or fork error)
 - api: fix compilation error with macro weechat_file_compare
 - api: fix replacement of buffer local variables containing underscores in function buffer_string_replace_local_var

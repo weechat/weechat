@@ -338,6 +338,9 @@ gui_history_buffer_free (struct t_gui_buffer *buffer)
 
 /*
  * Callback for updating history.
+ *
+ * Return the number of variables updated: 1 if the text of an entry has been
+ * updated or a new entry has been created, 0 if nothing has been done.
  */
 
 int
@@ -350,17 +353,14 @@ gui_history_hdata_history_update_cb (void *data,
     struct t_gui_buffer *ptr_buffer;
     const char *text, *buffer;
     unsigned long value;
-    int rc;
 
     /* Make C compiler happy. */
     (void) data;
     (void) hdata;
 
-    rc = 0;
-
     text = hashtable_get (hashtable, "text");
     if (!text)
-        return rc;
+        return 0;
 
     if (pointer)
     {
@@ -376,12 +376,8 @@ gui_history_hdata_history_update_cb (void *data,
         if (hashtable_has_key (hashtable, "buffer"))
         {
             buffer = hashtable_get (hashtable, "buffer");
-            if (buffer)
-            {
-                rc = sscanf (buffer, "%lx", &value);
-                if ((rc != EOF) && (rc != 0))
-                    ptr_buffer = (struct t_gui_buffer *)value;
-            }
+            if (buffer && (sscanf (buffer, "%lx", &value) == 1))
+                ptr_buffer = (struct t_gui_buffer *)value;
         }
         if (ptr_buffer)
             gui_history_add (ptr_buffer, text);
@@ -389,7 +385,7 @@ gui_history_hdata_history_update_cb (void *data,
             gui_history_global_add (text);
     }
 
-    return rc;
+    return 1;
 }
 
 /*
