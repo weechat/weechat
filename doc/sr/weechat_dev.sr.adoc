@@ -707,9 +707,13 @@ WeeChat „језгро” се налази у следећим директо�
 // TRANSLATION MISSING
 |             test-otr-util.cpp                   | Tests: OTR utility functions.
 |          relay/                                 | Корен unit тестова за Релеј додатак.
+// TRANSLATION MISSING
+|             test-relay.cpp                      | Tests: main relay functions.
 |             test-relay-auth.cpp                 | Тестови: аутентификација клијената.
 |             test-relay-bar-item.cpp             | Тестови: ставке траке за Релеј додатак.
 |             test-relay-client.cpp               | Тестови: клијенти релеја.
+// TRANSLATION MISSING
+|             test-relay-command.cpp              | Tests: Relay commands.
 // TRANSLATION MISSING
 |             test-relay-config.cpp               | Tests: configuration functions for Relay plugin.
 |             test-relay-http.cpp                 | Тестови: HTTP функције за Релеј додатак.

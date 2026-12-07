@@ -254,9 +254,11 @@ endif()
 
 if (BUILD_PLUGIN_RELAY)
   list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
+    plugins/relay/test-relay.cpp
     plugins/relay/test-relay-auth.cpp
     plugins/relay/test-relay-bar-item.cpp
     plugins/relay/test-relay-client.cpp
+    plugins/relay/test-relay-command.cpp
     plugins/relay/test-relay-config.cpp
     plugins/relay/test-relay-http.cpp
     plugins/relay/test-relay-json.cpp
