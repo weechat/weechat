@@ -247,6 +247,18 @@ TEST(CoreProxy, Set)
     test_proxy_check (ptr_proxy, "test", PROXY_TYPE_SOCKS5, PROXY_IPV6_FORCE,
                       "proxy.example.com", 1080, "user", "pass");
 
+    /* Same value: OK. */
+    LONGS_EQUAL(1, proxy_set (ptr_proxy, "port", "1080"));
+
+    /* Invalid values: error, options are unchanged. */
+    LONGS_EQUAL(0, proxy_set (ptr_proxy, "type", "xxx"));
+    LONGS_EQUAL(0, proxy_set (ptr_proxy, "ipv6", "xxx"));
+    LONGS_EQUAL(0, proxy_set (ptr_proxy, "port", "xxx"));
+    LONGS_EQUAL(0, proxy_set (ptr_proxy, "port", "-1"));
+    LONGS_EQUAL(0, proxy_set (ptr_proxy, "port", "65536"));
+    test_proxy_check (ptr_proxy, "test", PROXY_TYPE_SOCKS5, PROXY_IPV6_FORCE,
+                      "proxy.example.com", 1080, "user", "pass");
+
     /* Rename proxy: options are renamed too. */
     LONGS_EQUAL(1, proxy_set (ptr_proxy, "name", "test2"));
     test_proxy_check (ptr_proxy, "test2", PROXY_TYPE_SOCKS5,

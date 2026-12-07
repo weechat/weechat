@@ -193,51 +193,26 @@ proxy_set_name (struct t_proxy *proxy, const char *name)
  *
  * Return:
  *   1: OK
- *   0: error
+ *   0: error (invalid property or value)
  */
 
 int
 proxy_set (struct t_proxy *proxy, const char *property, const char *value)
 {
+    int index_option;
+
     if (!proxy || !property || !value)
         return 0;
 
     if (strcmp (property, "name") == 0)
-    {
         return proxy_set_name (proxy, value);
-    }
-    else if (strcmp (property, "type") == 0)
-    {
-        config_file_option_set (proxy->options[PROXY_OPTION_TYPE], value, 1);
-        return 1;
-    }
-    else if (strcmp (property, "ipv6") == 0)
-    {
-        config_file_option_set (proxy->options[PROXY_OPTION_IPV6], value, 1);
-        return 1;
-    }
-    else if (strcmp (property, "address") == 0)
-    {
-        config_file_option_set (proxy->options[PROXY_OPTION_ADDRESS], value, 1);
-        return 1;
-    }
-    else if (strcmp (property, "port") == 0)
-    {
-        config_file_option_set (proxy->options[PROXY_OPTION_PORT], value, 1);
-        return 1;
-    }
-    else if (strcmp (property, "username") == 0)
-    {
-        config_file_option_set (proxy->options[PROXY_OPTION_USERNAME], value, 1);
-        return 1;
-    }
-    else if (strcmp (property, "password") == 0)
-    {
-        config_file_option_set (proxy->options[PROXY_OPTION_PASSWORD], value, 1);
-        return 1;
-    }
 
-    return 0;
+    index_option = proxy_search_option (property);
+    if (index_option < 0)
+        return 0;
+
+    return (config_file_option_set (proxy->options[index_option], value, 1)
+            != WEECHAT_CONFIG_OPTION_SET_ERROR) ? 1 : 0;
 }
 
 /*
