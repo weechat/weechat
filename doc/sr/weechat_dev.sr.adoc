@@ -535,6 +535,8 @@ WeeChat „језгро” се налази у следећим директо�
 |             test-logger-tail.cpp                | Тестови: logger tail функције.
 |          relay/                                 | Корен unit тестова за Релеј додатак.
 |             test-relay-auth.cpp                 | Тестови: аутентификација клијената.
+// TRANSLATION MISSING
+|             test-relay-command.cpp              | Tests: Relay commands.
 |             test-relay-http.cpp                 | Тестови: HTTP функције за Релеј додатак.
 |             test-relay-raw.cpp                  | Тестови: функције сирових порука за Релеј додатак.
 |             test-relay-remote.cpp               | Тестови: удаљене функције за Релеј додатак.

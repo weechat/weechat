@@ -30,6 +30,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - irc: fix memory leak when the client TLS certificate is invalid (option tls_cert)
 - irc: fix memory leak when sending a DCC file or starting a DCC chat
 - logger: fix exit of the child process compressing a rotated log file
+- relay: fix display of options autoconnect and tls_verify in command `/remote listfull`
 - trigger: fix post action of default trigger "server_pass" written as "(null)" in a new file trigger.conf
 - typing: fix use after free when a typing status is updated
 - typing: fix typing status not sent when only option typing.look.enabled_self is enabled

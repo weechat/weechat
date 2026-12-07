@@ -178,6 +178,7 @@ if (ENABLE_RELAY)
     plugins/relay/test-relay-auth.cpp
     plugins/relay/test-relay-bar-item.cpp
     plugins/relay/test-relay-client.cpp
+    plugins/relay/test-relay-command.cpp
     plugins/relay/test-relay-http.cpp
     plugins/relay/test-relay-raw.cpp
     plugins/relay/test-relay-remote.cpp

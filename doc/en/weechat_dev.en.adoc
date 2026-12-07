@@ -533,6 +533,7 @@ WeeChat "core" is located in following directories:
 |          relay/                                 | Root of unit tests for Relay plugin.
 |             test-relay-auth.cpp                 | Tests: clients authentication.
 |             test-relay-bar-item.cpp             | Tests: bar items for Relay plugin.
+|             test-relay-command.cpp              | Tests: Relay commands.
 |             test-relay-http.cpp                 | Tests: HTTP functions for Relay plugin.
 |             test-relay-raw.cpp                  | Tests: raw messages functions for Relay plugin.
 |             test-relay-remote.cpp               | Tests: remote functions for Relay plugin.

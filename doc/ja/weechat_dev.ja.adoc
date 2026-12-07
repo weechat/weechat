@@ -663,6 +663,8 @@ WeeChat "core" は以下のディレクトリに配置されています:
 // TRANSLATION MISSING
 |             test-relay-auth.cpp                 | Tests: clients authentication.
 // TRANSLATION MISSING
+|             test-relay-command.cpp              | Tests: Relay commands.
+// TRANSLATION MISSING
 |             test-relay-http.cpp                 | Tests: HTTP functions for Relay plugin.
 // TRANSLATION MISSING
 |             test-relay-raw.cpp                  | Tests: raw messages functions for Relay plugin.
