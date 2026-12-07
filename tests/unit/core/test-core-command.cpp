@@ -1467,6 +1467,10 @@ TEST(CoreCommand, Proxy)
                            "Unable to set option \"xxx\" for proxy \"local\"");
     WEE_CMD_CORE("/proxy set local name local2");
     WEE_CMD_CORE_ERROR_MSG("/proxy set local name local2", "Proxy \"local\" not found");
+    WEE_CMD_CORE("/proxy add local3 http 127.0.0.1 9999");
+    WEE_CMD_CORE_ERROR_MSG("/proxy set local2 name local3",
+                           "Unable to set option \"name\" for proxy \"local2\"");
+    WEE_CMD_CORE("/proxy del local3");
     WEE_CMD_CORE("/proxy set local2 type socks4");
     WEE_CMD_CORE("/proxy set local2 ipv6 disable");
     WEE_CMD_CORE("/proxy set local2 address localhost");

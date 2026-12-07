@@ -142,39 +142,50 @@ proxy_search (const char *name)
 
 /*
  * Set name for a proxy.
+ *
+ * Return:
+ *   1: OK
+ *   0: error (empty name or name already used by another proxy)
  */
 
-void
+int
 proxy_set_name (struct t_proxy *proxy, const char *name)
 {
+    struct t_proxy *ptr_proxy;
     int length;
     char *option_name;
 
     if (!name || !name[0])
-        return;
+        return 0;
+
+    ptr_proxy = proxy_search (name);
+    if (ptr_proxy)
+        return (ptr_proxy == proxy) ? 1 : 0;
 
     length = strlen (name) + 64;
     option_name = malloc (length);
-    if (option_name)
-    {
-        snprintf (option_name, length, "%s.type", name);
-        config_file_option_rename (proxy->options[PROXY_OPTION_TYPE], option_name);
-        snprintf (option_name, length, "%s.ipv6", name);
-        config_file_option_rename (proxy->options[PROXY_OPTION_IPV6], option_name);
-        snprintf (option_name, length, "%s.address", name);
-        config_file_option_rename (proxy->options[PROXY_OPTION_ADDRESS], option_name);
-        snprintf (option_name, length, "%s.port", name);
-        config_file_option_rename (proxy->options[PROXY_OPTION_PORT], option_name);
-        snprintf (option_name, length, "%s.username", name);
-        config_file_option_rename (proxy->options[PROXY_OPTION_USERNAME], option_name);
-        snprintf (option_name, length, "%s.password", name);
-        config_file_option_rename (proxy->options[PROXY_OPTION_PASSWORD], option_name);
+    if (!option_name)
+        return 0;
 
-        free (proxy->name);
-        proxy->name = strdup (name);
+    snprintf (option_name, length, "%s.type", name);
+    config_file_option_rename (proxy->options[PROXY_OPTION_TYPE], option_name);
+    snprintf (option_name, length, "%s.ipv6", name);
+    config_file_option_rename (proxy->options[PROXY_OPTION_IPV6], option_name);
+    snprintf (option_name, length, "%s.address", name);
+    config_file_option_rename (proxy->options[PROXY_OPTION_ADDRESS], option_name);
+    snprintf (option_name, length, "%s.port", name);
+    config_file_option_rename (proxy->options[PROXY_OPTION_PORT], option_name);
+    snprintf (option_name, length, "%s.username", name);
+    config_file_option_rename (proxy->options[PROXY_OPTION_USERNAME], option_name);
+    snprintf (option_name, length, "%s.password", name);
+    config_file_option_rename (proxy->options[PROXY_OPTION_PASSWORD], option_name);
 
-        free (option_name);
-    }
+    free (proxy->name);
+    proxy->name = strdup (name);
+
+    free (option_name);
+
+    return 1;
 }
 
 /*
@@ -193,8 +204,7 @@ proxy_set (struct t_proxy *proxy, const char *property, const char *value)
 
     if (strcmp (property, "name") == 0)
     {
-        proxy_set_name (proxy, value);
-        return 1;
+        return proxy_set_name (proxy, value);
     }
     else if (strcmp (property, "type") == 0)
     {

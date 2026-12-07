@@ -226,7 +226,7 @@ TEST(CoreProxy, New)
 
 TEST(CoreProxy, Set)
 {
-    struct t_proxy *ptr_proxy;
+    struct t_proxy *ptr_proxy, *ptr_proxy2;
 
     ptr_proxy = proxy_new ("test", "http", "auto", "127.0.0.1", "8080",
                            NULL, NULL);
@@ -259,7 +259,28 @@ TEST(CoreProxy, Set)
                                               weechat_config_section_proxy,
                                               "test.type"));
 
+    /* Rename proxy with empty name: error. */
+    LONGS_EQUAL(0, proxy_set (ptr_proxy, "name", ""));
+    STRCMP_EQUAL("test2", ptr_proxy->name);
+
+    /* Rename proxy with same name: OK (nothing changed). */
+    LONGS_EQUAL(1, proxy_set (ptr_proxy, "name", "test2"));
+    STRCMP_EQUAL("test2", ptr_proxy->name);
+
+    /* Rename proxy with the name of another proxy: error. */
+    ptr_proxy2 = proxy_new ("other", "http", "auto", "127.0.0.1", "8080",
+                            NULL, NULL);
+    CHECK(ptr_proxy2);
+    LONGS_EQUAL(0, proxy_set (ptr_proxy, "name", "other"));
+    test_proxy_check (ptr_proxy, "test2", PROXY_TYPE_SOCKS5,
+                      PROXY_IPV6_FORCE, "proxy.example.com", 1080, "user",
+                      "pass");
+    test_proxy_check (ptr_proxy2, "other", PROXY_TYPE_HTTP, PROXY_IPV6_AUTO,
+                      "127.0.0.1", 8080, "", "");
+    POINTERS_EQUAL(ptr_proxy2, proxy_search ("other"));
+
     proxy_free (ptr_proxy);
+    proxy_free (ptr_proxy2);
 }
 
 /*
