@@ -68,4 +68,12 @@ TEST(RelayCommand, Remote)
     WEE_CMD("/remote listfull other");
     WEE_CHECK_MSG("  autoconnect. . . . . : on");
     WEE_CHECK_MSG("  tls_verify . . . . . : off");
+
+    /* errors */
+    WEE_CMD("/remote reconnect xxx");
+    WEE_CHECK_MSG_ERROR("relay: remote relay \"xxx\" not found for "
+                        "\"remote reconnect\" command");
+    WEE_CMD("/remote rename test other");
+    WEE_CHECK_MSG_ERROR("relay: remote relay \"other\" already exists for "
+                        "\"remote rename\" command");
 }
