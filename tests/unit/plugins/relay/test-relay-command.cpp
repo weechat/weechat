@@ -421,8 +421,7 @@ TEST(RelayCommand, Remote)
     WEE_CHECK_MSG_ERROR("relay: remote relay \"other\" already exists for "
                         "\"remote rename\" command");
     WEE_CMD("/remote rename test test-2");
-    WEE_CHECK_MSG_ERROR("Error with command \"/remote rename test test-2\" "
-                        "(help on command: /help remote)");
+    WEE_CHECK_MSG_ERROR("relay: invalid remote relay name: \"test-2\"");
     WEE_CMD("/remote rename test test2");
     WEE_CHECK_MSG("relay: remote relay \"test\" has been renamed to "
                   "\"test2\"");

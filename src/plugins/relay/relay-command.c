@@ -810,6 +810,16 @@ relay_command_remote (const void *pointer, void *data,
                 "remote rename");
             return WEECHAT_RC_ERROR;
         }
+        /* Check if new name is valid. */
+        if (!relay_remote_name_valid (argv[3]))
+        {
+            weechat_printf (NULL,
+                            _("%s%s: invalid remote relay name: \"%s\""),
+                            weechat_prefix ("error"),
+                            RELAY_PLUGIN_NAME,
+                            argv[3]);
+            return WEECHAT_RC_ERROR;
+        }
         /* Rename remote. */
         if (relay_remote_rename (ptr_remote, argv[3]))
         {
