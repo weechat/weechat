@@ -82,6 +82,11 @@ gui_history_buffer_add (struct t_gui_buffer *buffer, const char *string)
     if (new_history)
     {
         new_history->text = strdup (string);
+        if (!new_history->text)
+        {
+            free (new_history);
+            return;
+        }
         if (buffer->history)
             buffer->history->prev_history = new_history;
         else
@@ -155,6 +160,11 @@ gui_history_global_add (const char *string)
     if (new_history)
     {
         new_history->text = strdup (string);
+        if (!new_history->text)
+        {
+            free (new_history);
+            return;
+        }
         if (gui_history)
             gui_history->prev_history = new_history;
         else
@@ -352,6 +362,7 @@ gui_history_hdata_history_update_cb (void *data,
     struct t_gui_history *ptr_history;
     struct t_gui_buffer *ptr_buffer;
     const char *text, *buffer;
+    char *new_text;
     unsigned long value;
 
     /* Make C compiler happy. */
@@ -366,8 +377,11 @@ gui_history_hdata_history_update_cb (void *data,
     {
         /* Update history. */
         ptr_history = (struct t_gui_history *)pointer;
+        new_text = strdup (text);
+        if (!new_text)
+            return 0;
         free (ptr_history->text);
-        ptr_history->text = strdup (text);
+        ptr_history->text = new_text;
     }
     else
     {
