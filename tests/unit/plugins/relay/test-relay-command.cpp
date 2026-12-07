@@ -204,6 +204,9 @@ TEST(RelayCommand, Relay)
     CHECK(ptr_option);
     LONGS_EQUAL(0, CONFIG_INTEGER(ptr_option));
     WEE_CMD("/relay del ipv4.irc.test");
+    RECORD_CHECK_MSG_REGEX(
+        "core.weechat",
+        "^relay: relay \"ipv4\\.irc\\.test\" \\(port: [0-9]+\\) removed$");
     POINTERS_EQUAL(NULL, relay_server_search ("ipv4.irc.test"));
 
     /* List clients: no clients. */
@@ -241,20 +244,16 @@ TEST(RelayCommand, Relay)
 
     /* Delete relays. */
     WEE_CMD("/relay del unix.weechat");
-    RECORD_CHECK_MSG_REGEX(
-        "core.weechat",
-        "^relay: relay \"unix\\.weechat\" \\(path: .*/test_relay_cmd1\\.sock\\) "
-        "removed$");
+    WEE_CHECK_MSG("relay: relay \"unix.weechat\" (path: " TEST_SOCKET1
+                  ") removed");
     POINTERS_EQUAL(NULL, relay_server_search ("unix.weechat"));
     POINTERS_EQUAL(NULL,
                    config_file_search_option (relay_config_file,
                                               relay_config_section_path,
                                               "unix.weechat"));
     WEE_CMD("/relay del unix.api");
-    RECORD_CHECK_MSG_REGEX(
-        "core.weechat",
-        "^relay: relay \"unix\\.api\" \\(path: .*/test_relay_cmd2\\.sock\\) "
-        "removed$");
+    WEE_CHECK_MSG("relay: relay \"unix.api\" (path: " TEST_SOCKET2
+                  ") removed");
     POINTERS_EQUAL(NULL, relay_servers);
 
     /* Up/down without relay buffer: nothing done. */
