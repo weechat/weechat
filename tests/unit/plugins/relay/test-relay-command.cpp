@@ -49,7 +49,7 @@ TEST_GROUP(RelayCommand)
     {
         record_stop ();
         run_cmd_quiet ("/mute /relay del unix.weechat");
-        run_cmd_quiet ("/mute /relay del unix.api");
+        run_cmd_quiet ("/mute /relay del unix.irc.libera");
         relay_remote_free_all ();
         config_file_option_reset (relay_config_look_auto_open_buffer, 1);
     }
@@ -68,8 +68,8 @@ TEST(RelayCommand, Relay)
     WEE_CMD("/relay add unix.weechat " TEST_SOCKET1);
     WEE_CHECK_MSG("relay: relay \"unix.weechat\" (path: " TEST_SOCKET1
                   ") added");
-    WEE_CMD("/relay add unix.api " TEST_SOCKET2);
-    WEE_CHECK_MSG("relay: relay \"unix.api\" (path: " TEST_SOCKET2
+    WEE_CMD("/relay add unix.irc.libera " TEST_SOCKET2);
+    WEE_CHECK_MSG("relay: relay \"unix.irc.libera\" (path: " TEST_SOCKET2
                   ") added");
 
     /* replace relay with an error: relay is kept */
@@ -90,10 +90,10 @@ TEST(RelayCommand, Relay)
     WEE_CHECK_MSG("relay: relay \"unix.weechat\" (path: " TEST_SOCKET1
                   ") removed");
     POINTERS_EQUAL(NULL, relay_server_search ("unix.weechat"));
-    WEE_CMD("/relay del unix.api");
-    WEE_CHECK_MSG("relay: relay \"unix.api\" (path: " TEST_SOCKET2
+    WEE_CMD("/relay del unix.irc.libera");
+    WEE_CHECK_MSG("relay: relay \"unix.irc.libera\" (path: " TEST_SOCKET2
                   ") removed");
-    POINTERS_EQUAL(NULL, relay_server_search ("unix.api"));
+    POINTERS_EQUAL(NULL, relay_server_search ("unix.irc.libera"));
 }
 
 /*
