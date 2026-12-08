@@ -219,6 +219,8 @@ config_file_new (struct t_weechat_plugin *plugin, const char *name,
             return NULL;
         }
         new_config_file->file = NULL;
+        new_config_file->write_skip_empty_sections = 0;
+        new_config_file->write_pending_section = NULL;
         new_config_file->version = 1;
         new_config_file->callback_update = NULL;
         new_config_file->callback_update_pointer = NULL;
@@ -3016,6 +3018,65 @@ config_file_option_escape (const char *name)
 }
 
 /*
+ * Write the section header in a configuration file, if it is pending (it is
+ * pending if empty sections are skipped and nothing has been written in the
+ * section yet).
+ *
+ * Return:
+ *   1: OK
+ *   0: error
+ */
+
+int
+config_file_write_pending_section (struct t_config_file *config_file)
+{
+    int rc;
+
+    if (!config_file || !config_file->file)
+        return 0;
+
+    if (!config_file->write_pending_section)
+        return 1;
+
+    rc = string_fprintf (config_file->file, "\n[%s]\n",
+                         config_file->write_pending_section);
+
+    free (config_file->write_pending_section);
+    config_file->write_pending_section = NULL;
+
+    return rc;
+}
+
+/*
+ * Write a section header in a configuration file.
+ *
+ * If empty sections are skipped, the header is not written immediately but
+ * kept pending: it is written before the first line written in the section,
+ * and dropped if the section is empty.
+ *
+ * Return:
+ *   1: OK
+ *   0: error
+ */
+
+int
+config_file_write_section (struct t_config_file *config_file,
+                           const char *section_name)
+{
+    if (!config_file || !config_file->file || !section_name)
+        return 0;
+
+    if (config_file->write_skip_empty_sections)
+    {
+        free (config_file->write_pending_section);
+        config_file->write_pending_section = strdup (section_name);
+        return (config_file->write_pending_section) ? 1 : 0;
+    }
+
+    return string_fprintf (config_file->file, "\n[%s]\n", section_name);
+}
+
+/*
  * Write an option in a configuration file.
  *
  * Return:
@@ -3030,6 +3091,9 @@ config_file_write_option (struct t_config_file *config_file,
     int rc;
 
     if (!config_file || !config_file->file || !option)
+        return 0;
+
+    if (!config_file_write_pending_section (config_file))
         return 0;
 
     rc = 1;
@@ -3086,7 +3150,8 @@ config_file_write_option (struct t_config_file *config_file,
 /*
  * Write a line in a configuration file.
  *
- * If value is NULL, write a section with `[` and `]` around.
+ * If value is NULL or empty, write a section with `[` and `]` around (see
+ * function config_file_write_section).
  *
  * Return:
  *   1: OK
@@ -3109,6 +3174,11 @@ config_file_write_line (struct t_config_file *config_file,
         {
             if (vbuffer[0])
             {
+                if (!config_file_write_pending_section (config_file))
+                {
+                    free (vbuffer);
+                    return 0;
+                }
                 rc = string_fprintf (config_file->file, "%s%s = %s\n",
                                      config_file_option_escape (option_name),
                                      option_name, vbuffer);
@@ -3119,8 +3189,7 @@ config_file_write_line (struct t_config_file *config_file,
         }
     }
 
-    return (string_fprintf (config_file->file, "\n[%s]\n",
-                            option_name));
+    return config_file_write_section (config_file, option_name);
 }
 
 /*
@@ -3174,7 +3243,8 @@ config_file_option_can_skip_write (struct t_config_section *section,
  * "write" callback of sections is called if defined, otherwise all options
  * are written, except options with their default value if option
  * weechat.look.save_config_changed_only is enabled (in this case a section
- * without any option written is skipped).
+ * without any option written is skipped, including sections with a "write"
+ * callback).
  *
  * Return:
  *   WEECHAT_CONFIG_WRITE_OK: OK
@@ -3186,7 +3256,7 @@ int
 config_file_write_internal (struct t_config_file *config_file,
                             int default_options)
 {
-    int rc, section_written;
+    int rc;
     long file_perms;
     char *filename, *filename2, resolved_path[PATH_MAX];
     struct t_config_section *ptr_section;
@@ -3276,6 +3346,15 @@ config_file_write_internal (struct t_config_file *config_file,
         }
     }
 
+    /*
+     * Skip empty sections: the section header is written only before the
+     * first line written in the section.
+     */
+    config_file->write_skip_empty_sections =
+        (!default_options
+         && config_look_save_config_changed_only
+         && CONFIG_BOOLEAN(config_look_save_config_changed_only)) ? 1 : 0;
+
     /* Write all sections. */
     for (ptr_section = config_file->sections; ptr_section;
          ptr_section = ptr_section->next_section)
@@ -3301,12 +3380,9 @@ config_file_write_internal (struct t_config_file *config_file,
         }
         else
         {
-            /*
-             * Write all options for section; the section name is written
-             * before the first option, and an empty section is skipped if
-             * option weechat.look.save_config_changed_only is enabled.
-             */
-            section_written = 0;
+            /* Write all options for section. */
+            if (!config_file_write_section (config_file, ptr_section->name))
+                goto error;
             for (ptr_option = ptr_section->options; ptr_option;
                  ptr_option = ptr_option->next_option)
             {
@@ -3316,27 +3392,15 @@ config_file_write_internal (struct t_config_file *config_file,
                 {
                     continue;
                 }
-                if (!section_written)
-                {
-                    if (!string_fprintf (config_file->file,
-                                         "\n[%s]\n", ptr_section->name))
-                        goto error;
-                    section_written = 1;
-                }
                 if (!config_file_write_option (config_file, ptr_option))
                     goto error;
             }
-            if (!section_written
-                && (default_options
-                    || !config_look_save_config_changed_only
-                    || !CONFIG_BOOLEAN(config_look_save_config_changed_only)))
-            {
-                if (!string_fprintf (config_file->file,
-                                     "\n[%s]\n", ptr_section->name))
-                    goto error;
-            }
         }
+        /* Drop the section header if nothing was written in the section. */
+        free (config_file->write_pending_section);
+        config_file->write_pending_section = NULL;
     }
+    config_file->write_skip_empty_sections = 0;
 
     if (fflush (config_file->file) != 0)
         goto error;
@@ -3404,6 +3468,9 @@ end:
         fclose (config_file->file);
         config_file->file = NULL;
     }
+    config_file->write_skip_empty_sections = 0;
+    free (config_file->write_pending_section);
+    config_file->write_pending_section = NULL;
     unlink (filename2);
     free (filename);
     free (filename2);
@@ -4184,6 +4251,7 @@ config_file_free (struct t_config_file *config_file)
     }
     free (config_file->name);
     free (config_file->filename);
+    free (config_file->write_pending_section);
 
     /* Remove configuration file from list. */
     if (last_config_file == config_file)

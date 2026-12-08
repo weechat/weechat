@@ -46,6 +46,10 @@ struct t_config_file
     char *filename;                        /* filename (without path)       */
                                            /* (example: "weechat.conf")     */
     FILE *file;                            /* file pointer                  */
+    int write_skip_empty_sections;         /* 1 if empty sections are not   */
+                                           /* written (during write only)   */
+    char *write_pending_section;           /* header written before first   */
+                                           /* line of section (if pending)  */
     int version;                           /* config version (default=1)    */
     int version_read;                      /* config version read in file   */
     struct t_hashtable *(*callback_update) /* callback for version update   */

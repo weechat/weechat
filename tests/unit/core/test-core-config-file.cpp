@@ -46,6 +46,9 @@ extern struct t_config_option *config_file_option_malloc (void);
 extern struct t_config_option *config_file_get_parent_option (struct t_config_option *option);
 extern int config_file_string_boolean_is_valid (const char *text);
 extern const char *config_file_option_escape (const char *name);
+extern int config_file_write_pending_section (struct t_config_file *config_file);
+extern int config_file_write_section (struct t_config_file *config_file,
+                                      const char *section_name);
 extern int config_file_option_can_skip_write (struct t_config_section *section,
                                               struct t_config_option *option);
 extern int config_file_write_internal (struct t_config_file *config_file,
@@ -330,6 +333,25 @@ test_section_write_cb (const void *pointer, void *data,
     if (!config_file_write_line (config_file, section_name, NULL))
         return WEECHAT_CONFIG_WRITE_ERROR;
     if (!config_file_write_line (config_file, "custom", "\"%s\"", "value"))
+        return WEECHAT_CONFIG_WRITE_ERROR;
+
+    return WEECHAT_CONFIG_WRITE_OK;
+}
+
+/*
+ * Callback for writing a test section without any option.
+ */
+
+int
+test_section_write_empty_cb (const void *pointer, void *data,
+                             struct t_config_file *config_file,
+                             const char *section_name)
+{
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+
+    if (!config_file_write_line (config_file, section_name, NULL))
         return WEECHAT_CONFIG_WRITE_ERROR;
 
     return WEECHAT_CONFIG_WRITE_OK;
@@ -3674,12 +3696,81 @@ TEST(CoreConfigFileWithTestConfig, WriteLine)
 
 /*
  * Test functions:
+ *   config_file_write_pending_section
+ *   config_file_write_section
+ */
+
+TEST(CoreConfigFileWithTestConfig, WriteSection)
+{
+    struct t_config_option *opt_int;
+    char *path, *content;
+
+    opt_int = test_new_option (section_test, "int", "integer", NULL,
+                               "42", NULL, 0);
+    CHECK(opt_int);
+
+    LONGS_EQUAL(0, config_file_write_pending_section (NULL));
+    LONGS_EQUAL(0, config_file_write_section (NULL, NULL));
+    LONGS_EQUAL(0, config_file_write_section (NULL, "sec"));
+    LONGS_EQUAL(0, config_file_write_section (config_test, NULL));
+
+    /* File not opened */
+    LONGS_EQUAL(0, config_file_write_pending_section (config_test));
+    LONGS_EQUAL(0, config_file_write_section (config_test, "sec"));
+
+    path = test_config_get_path (TEST_CONFIG_NAME ".conf");
+    config_test->file = fopen (path, "w");
+    CHECK(config_test->file);
+
+    /* Empty sections not skipped: header is written immediately */
+    LONGS_EQUAL(1, config_file_write_pending_section (config_test));
+    LONGS_EQUAL(1, config_file_write_section (config_test, "sec1"));
+    POINTERS_EQUAL(NULL, config_test->write_pending_section);
+
+    /* Empty sections skipped: header is pending */
+    config_test->write_skip_empty_sections = 1;
+    LONGS_EQUAL(1, config_file_write_section (config_test, "sec2"));
+    STRCMP_EQUAL("sec2", config_test->write_pending_section);
+    LONGS_EQUAL(1, config_file_write_section (config_test, "sec3"));
+    STRCMP_EQUAL("sec3", config_test->write_pending_section);
+    LONGS_EQUAL(1, config_file_write_line (config_test, "sec4", "%s", ""));
+    STRCMP_EQUAL("sec4", config_test->write_pending_section);
+    LONGS_EQUAL(1, config_file_write_line (config_test, "opt1", "%d", 42));
+    POINTERS_EQUAL(NULL, config_test->write_pending_section);
+    LONGS_EQUAL(1, config_file_write_section (config_test, "sec5"));
+    STRCMP_EQUAL("sec5", config_test->write_pending_section);
+    LONGS_EQUAL(1, config_file_write_option (config_test, opt_int));
+    POINTERS_EQUAL(NULL, config_test->write_pending_section);
+    LONGS_EQUAL(1, config_file_write_section (config_test, "sec6"));
+    LONGS_EQUAL(1, config_file_write_pending_section (config_test));
+    POINTERS_EQUAL(NULL, config_test->write_pending_section);
+    LONGS_EQUAL(1, config_file_write_pending_section (config_test));
+    config_test->write_skip_empty_sections = 0;
+
+    fclose (config_test->file);
+    config_test->file = NULL;
+    free (path);
+
+    content = test_config_read_file (TEST_CONFIG_NAME ".conf");
+    STRCMP_EQUAL("\n[sec1]\n"
+                 "\n[sec4]\n"
+                 "opt1 = 42\n"
+                 "\n[sec5]\n"
+                 "int = 42\n"
+                 "\n[sec6]\n",
+                 content);
+    free (content);
+}
+
+/*
+ * Test functions:
  *   config_file_option_can_skip_write
  */
 
 TEST(CoreConfigFileWithTestConfig, OptionCanSkipWrite)
 {
-    struct t_config_section *section_dyn, *section_read;
+    struct t_config_section *section_dyn, *section_read, *section_cb_empty;
+    struct t_config_section *section_cb;
     struct t_config_option *opt_int, *opt_null, *opt_dyn, *opt_read;
     char *content;
 
@@ -3705,6 +3796,22 @@ TEST(CoreConfigFileWithTestConfig, OptionCanSkipWrite)
     opt_read = test_new_option (section_read, "read_int", "integer", NULL,
                                 "42", NULL, 0);
     CHECK(opt_read);
+    section_cb_empty = config_file_new_section (
+        config_test, "cb_empty", 0, 0,
+        NULL, NULL, NULL,
+        &test_section_write_empty_cb, NULL, NULL,
+        NULL, NULL, NULL,
+        NULL, NULL, NULL,
+        NULL, NULL, NULL);
+    CHECK(section_cb_empty);
+    section_cb = config_file_new_section (
+        config_test, "cb", 0, 0,
+        NULL, NULL, NULL,
+        &test_section_write_cb, NULL, NULL,
+        NULL, NULL, NULL,
+        NULL, NULL, NULL,
+        NULL, NULL, NULL);
+    CHECK(section_cb);
 
     LONGS_EQUAL(0, config_file_option_can_skip_write (NULL, NULL));
     LONGS_EQUAL(0, config_file_option_can_skip_write (section_test, NULL));
@@ -3734,8 +3841,12 @@ TEST(CoreConfigFileWithTestConfig, OptionCanSkipWrite)
     content = test_config_read_file (TEST_CONFIG_NAME ".conf");
     CHECK(content);
     CHECK(strstr (content, "\n[sec]\nint = 50\n\n[dyn]\ndyn_int = 42\n"
-                  "\n[read]\nread_int = 42\n"));
+                  "\n[read]\nread_int = 42\n"
+                  "\n[cb]\ncustom = \"value\"\n"));
     POINTERS_EQUAL(NULL, strstr (content, "null = "));
+    POINTERS_EQUAL(NULL, strstr (content, "[cb_empty]"));
+    LONGS_EQUAL(0, config_test->write_skip_empty_sections);
+    POINTERS_EQUAL(NULL, config_test->write_pending_section);
     free (content);
 
     /* Section without any option written: section is skipped */
@@ -3755,6 +3866,7 @@ TEST(CoreConfigFileWithTestConfig, OptionCanSkipWrite)
     content = test_config_read_file (TEST_CONFIG_NAME ".conf");
     CHECK(content);
     CHECK(strstr (content, "\n[sec]\nint = 42\nnull\n\n[dyn]\ndyn_int = 42\n"));
+    CHECK(strstr (content, "\n[cb_empty]\n\n[cb]\ncustom = \"value\"\n"));
     free (content);
     config_file_option_set (config_look_save_config_changed_only, "on", 1);
     config_file_option_set (opt_int, "50", 1);
