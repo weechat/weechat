@@ -450,7 +450,11 @@ weechat_php_func_map_free_val (struct t_hashtable *hashtable,
     (void) hashtable;
     (void) key;
 
+#if PHP_VERSION_ID >= 70300
+    zval_ptr_dtor_nogc ((zval *)value);
+#else
     zval_dtor ((zval *)value);
+#endif
     efree ((zval *)value);
 }
 
