@@ -10,6 +10,10 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ## [Unreleased]
 
+### Changed
+
+- php: add detection of PHP 8.5 and 8.6
+
 ### Fixed
 
 - core: ignore invalid time unit in command `/window scroll`
