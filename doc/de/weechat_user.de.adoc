@@ -1010,8 +1010,7 @@ andere Items die zur Verfügung stehen (die aber nicht standardmäßig in einer 
 | spell_dict                   | `de,en`                  | zeigt an, welche Wörterbücher für die Rechtschreibung im aktuellen Buffer genutzt werden.
 | spell_suggest                | `Glück,Glocke,Block`     | Vorschläge für ein falsch geschriebenes Wort.
 | tls_cipher                   | `AES-256-GCM`            | TLS-Cipher, der für den aktuellen IRC-Server genutzt wird.
-// TRANSLATION MISSING
-| tls_group                    | `X25519-MLKEM768`        | TLS key exchange group in use for current IRC server (color shows the security: post-quantum, classical or without forward secrecy).
+| tls_group                    | `X25519-MLKEM768`        | Für den aktuellen IRC-Server verwendete TLS-Schlüsselaustauschgruppe (die Farbe gibt den Sicherheitsgrad an: postquantum, klassisch oder ohne Forward Secrecy).
 | tls_version                  | `TLS1.3`                 | TLS-Version, die für den IRC-Server genutzt wird.
 | window_number                | `2`                      | Nummer des aktuellen Fensters.
 |===
