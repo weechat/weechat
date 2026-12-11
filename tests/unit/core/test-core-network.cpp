@@ -367,6 +367,47 @@ TEST_GROUP(CoreNetworkWithSocket)
  *   network_pass_httpproxy
  */
 
+TEST(CoreNetworkWithSocket, PassHttpproxyDataAfterHeaders)
+{
+    const char *reply_ok = "HTTP/1.1 200 Connection established\r\n"
+        "Proxy-Agent: test\r\n"
+        "\r\n"
+        ":irc.example.org NOTICE * :*** Looking up your hostname...\r\n";
+    char buffer[256];
+    int length;
+
+    /* data sent by the server after the headers is not read */
+    new_proxy ("http", "", "");
+    peer_reply (reply_ok, strlen (reply_ok));
+    LONGS_EQUAL(1, network_pass_httpproxy (proxy, sock, "irc.example.org",
+                                           6697));
+    length = recv (sock, buffer, sizeof (buffer) - 1, 0);
+    CHECK(length > 0);
+    buffer[length] = '\0';
+    STRCMP_EQUAL(":irc.example.org NOTICE * :*** Looking up your hostname...\r\n",
+                 buffer);
+}
+
+TEST(CoreNetworkWithSocket, PassHttpproxyLfOnly)
+{
+    /* headers ending with "\n\n" (without "\r") */
+    new_proxy ("http", "", "");
+    peer_reply ("HTTP/1.0 200 OK\n\n", 17);
+    LONGS_EQUAL(1, network_pass_httpproxy (proxy, sock, "127.0.0.1", 6667));
+}
+
+TEST(CoreNetworkWithSocket, PassHttpproxyHeadersTooLong)
+{
+    char reply[5000];
+
+    /* no end of headers in the first 4096 bytes */
+    memset (reply, 'a', sizeof (reply));
+    memcpy (reply, "HTTP/1.0 200 OK\r\n", 17);
+    new_proxy ("http", "", "");
+    peer_reply (reply, sizeof (reply));
+    LONGS_EQUAL(0, network_pass_httpproxy (proxy, sock, "127.0.0.1", 6667));
+}
+
 TEST(CoreNetworkWithSocket, PassHttpproxyAuth)
 {
     const char *reply_ok = "HTTP/1.0 200 OK\r\n\r\n";
