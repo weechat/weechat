@@ -414,8 +414,9 @@ int
 network_pass_httpproxy (struct t_proxy *proxy, int sock, const char *address,
                         int port)
 {
-    char buffer[4096], authbuf[128], authbuf_base64[512], *username, *password;
-    int length;
+    char buffer[4096], *authbuf, *authbuf_base64, *request, *username;
+    char *password;
+    int length, num_sent;
 
     if (CONFIG_STRING(proxy->options[PROXY_OPTION_USERNAME])
         && CONFIG_STRING(proxy->options[PROXY_OPTION_USERNAME])[0])
@@ -432,24 +433,44 @@ network_pass_httpproxy (struct t_proxy *proxy, int sock, const char *address,
             free (username);
             return 0;
         }
-        snprintf (authbuf, sizeof (authbuf), "%s:%s", username, password);
+        length = string_asprintf (&authbuf, "%s:%s", username, password);
         free (username);
         free (password);
-        if (string_base64_encode (0, authbuf, strlen (authbuf), authbuf_base64) < 0)
+        if (length < 0)
             return 0;
-        length = snprintf (buffer, sizeof (buffer),
-                           "CONNECT %s:%d HTTP/1.0\r\nProxy-Authorization: "
-                           "Basic %s\r\n\r\n",
-                           address, port, authbuf_base64);
+        /* base64 size: 4 chars for each group of 3 bytes, + final '\0' */
+        authbuf_base64 = malloc (((length + 2) / 3) * 4 + 1);
+        if (!authbuf_base64)
+        {
+            free (authbuf);
+            return 0;
+        }
+        if (string_base64_encode (0, authbuf, length, authbuf_base64) < 0)
+        {
+            free (authbuf);
+            free (authbuf_base64);
+            return 0;
+        }
+        free (authbuf);
+        length = string_asprintf (&request,
+                                  "CONNECT %s:%d HTTP/1.0\r\n"
+                                  "Proxy-Authorization: Basic %s\r\n\r\n",
+                                  address, port, authbuf_base64);
+        free (authbuf_base64);
     }
     else
     {
         /* no authentication */
-        length = snprintf (buffer, sizeof (buffer),
-                           "CONNECT %s:%d HTTP/1.0\r\n\r\n", address, port);
+        length = string_asprintf (&request, "CONNECT %s:%d HTTP/1.0\r\n\r\n",
+                                  address, port);
     }
 
-    if (network_send_with_retry (sock, buffer, length, 0) != length)
+    if (length < 0)
+        return 0;
+
+    num_sent = network_send_with_retry (sock, request, length, 0);
+    free (request);
+    if (num_sent != length)
         return 0;
 
     /* success result must be like: "HTTP/1.0 200 OK" */

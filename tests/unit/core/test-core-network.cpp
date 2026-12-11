@@ -25,9 +25,18 @@
 
 extern "C"
 {
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <sys/socket.h>
 #include "src/core/core-network.h"
+#include "src/core/core-proxy.h"
+#include "src/core/core-string.h"
 
 extern int network_is_ip_address (const char *address);
+extern int network_pass_httpproxy (struct t_proxy *proxy, int sock,
+                                   const char *address, int port);
 }
 
 TEST_GROUP(CoreNetwork)
@@ -281,4 +290,119 @@ TEST(CoreNetwork, ConnectChildReadCb)
 TEST(CoreNetwork, ConnectWithFork)
 {
     /* TODO: write tests */
+}
+
+TEST_GROUP(CoreNetworkWithSocket)
+{
+    int sock;
+    int sock_peer;
+    unsigned char data_sent[8192];
+    int data_sent_size;
+    struct t_proxy *proxy;
+
+    /*
+     * write the reply of the peer (fake proxy) in advance, then shut down the
+     * peer for writing: the function tested gets the data then end of file,
+     * so it can never block
+     */
+
+    void peer_reply (const void *data, int size)
+    {
+        if (size > 0)
+            LONGS_EQUAL(size, send (sock_peer, data, size, 0));
+        LONGS_EQUAL(0, shutdown (sock_peer, SHUT_WR));
+    }
+
+    /*
+     * read all data sent to the peer
+     */
+
+    void peer_read ()
+    {
+        int num_read;
+
+        data_sent_size = 0;
+        while (data_sent_size < (int)sizeof (data_sent) - 1)
+        {
+            num_read = recv (sock_peer, data_sent + data_sent_size,
+                             sizeof (data_sent) - 1 - data_sent_size,
+                             MSG_DONTWAIT);
+            if (num_read <= 0)
+                break;
+            data_sent_size += num_read;
+        }
+        data_sent[data_sent_size] = '\0';
+    }
+
+    void new_proxy (const char *type, const char *username,
+                    const char *password)
+    {
+        proxy_free (proxy);
+        proxy = proxy_new ("test_proxy", type, "off", "127.0.0.1", "1080",
+                           username, password);
+        CHECK(proxy);
+    }
+
+    void setup ()
+    {
+        int sv[2];
+
+        LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sv));
+        sock = sv[0];
+        sock_peer = sv[1];
+        data_sent_size = 0;
+        proxy = NULL;
+    }
+
+    void teardown ()
+    {
+        close (sock);
+        close (sock_peer);
+        proxy_free (proxy);
+    }
+};
+
+/*
+ * Test functions:
+ *   network_pass_httpproxy
+ */
+
+TEST(CoreNetworkWithSocket, PassHttpproxyAuth)
+{
+    const char *reply_ok = "HTTP/1.0 200 OK\r\n\r\n";
+
+    new_proxy ("http", "alice", "secret");
+    peer_reply (reply_ok, strlen (reply_ok));
+    LONGS_EQUAL(1, network_pass_httpproxy (proxy, sock, "127.0.0.1", 6667));
+    peer_read ();
+    /* "alice:secret" in base64 */
+    STRCMP_EQUAL("CONNECT 127.0.0.1:6667 HTTP/1.0\r\n"
+                 "Proxy-Authorization: Basic YWxpY2U6c2VjcmV0\r\n\r\n",
+                 (char *)data_sent);
+}
+
+TEST(CoreNetworkWithSocket, PassHttpproxyAuthLong)
+{
+    const char *reply_ok = "HTTP/1.0 200 OK\r\n\r\n";
+    char username[201], password[201], expected[402], decoded[1024];
+    char *pos_auth, *pos_end;
+
+    /* long username and password: not truncated */
+    memset (username, 'u', sizeof (username) - 1);
+    username[sizeof (username) - 1] = '\0';
+    memset (password, 'p', sizeof (password) - 1);
+    password[sizeof (password) - 1] = '\0';
+    snprintf (expected, sizeof (expected), "%s:%s", username, password);
+    new_proxy ("http", username, password);
+    peer_reply (reply_ok, strlen (reply_ok));
+    LONGS_EQUAL(1, network_pass_httpproxy (proxy, sock, "127.0.0.1", 6667));
+    peer_read ();
+    pos_auth = strstr ((char *)data_sent, "Proxy-Authorization: Basic ");
+    CHECK(pos_auth);
+    pos_auth += strlen ("Proxy-Authorization: Basic ");
+    pos_end = strstr (pos_auth, "\r\n\r\n");
+    CHECK(pos_end);
+    pos_end[0] = '\0';
+    LONGS_EQUAL(401, string_base64_decode (0, pos_auth, decoded));
+    STRCMP_EQUAL(expected, decoded);
 }
