@@ -12,6 +12,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix connection to a socks4/socks5 proxy when its reply is received in many parts
 - core: fix loss of data received from the server just after the reply of an HTTP proxy
 - core: fix authentication with an HTTP proxy when username and password are longer than 127 chars
 - core: display an error for an invalid position in command `/cursor go`

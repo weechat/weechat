@@ -37,6 +37,12 @@ extern "C"
 extern int network_is_ip_address (const char *address);
 extern int network_pass_httpproxy (struct t_proxy *proxy, int sock,
                                    const char *address, int port);
+extern int network_recv_with_retry (int sock, void *buffer, int length,
+                                    int flags);
+extern int network_pass_socks4proxy (struct t_proxy *proxy, int sock,
+                                     const char *address, int port);
+extern int network_pass_socks5proxy (struct t_proxy *proxy, int sock,
+                                     const char *address, int port);
 }
 
 TEST_GROUP(CoreNetwork)
@@ -334,6 +340,44 @@ TEST_GROUP(CoreNetworkWithSocket)
         data_sent[data_sent_size] = '\0';
     }
 
+    /*
+     * replace the sockets by a socketpair of type SOCK_SEQPACKET: each call
+     * to recv() returns at most one message sent by the peer, so the data
+     * can be received in many parts (like on a real network)
+     *
+     * return 1 if OK, 0 if SOCK_SEQPACKET is not supported (for example on
+     * macOS): then the test must be skipped
+     */
+
+    int use_seqpacket ()
+    {
+        int sv[2];
+
+        if (socketpair (AF_UNIX, SOCK_SEQPACKET, 0, sv) != 0)
+            return 0;
+        close (sock);
+        close (sock_peer);
+        sock = sv[0];
+        sock_peer = sv[1];
+        return 1;
+    }
+
+    /*
+     * send data to the peer in many parts (one byte per message), then shut
+     * down the peer for writing
+     */
+
+    void peer_reply_parts (const void *data, int size)
+    {
+        int i;
+
+        for (i = 0; i < size; i++)
+        {
+            LONGS_EQUAL(1, send (sock_peer, (const char *)data + i, 1, 0));
+        }
+        LONGS_EQUAL(0, shutdown (sock_peer, SHUT_WR));
+    }
+
     void new_proxy (const char *type, const char *username,
                     const char *password)
     {
@@ -364,6 +408,26 @@ TEST_GROUP(CoreNetworkWithSocket)
 
 /*
  * Test functions:
+ *   network_recv_with_retry
+ */
+
+TEST(CoreNetworkWithSocket, RecvWithRetryParts)
+{
+    char buffer[16];
+
+    /* data received in many parts: all parts are read */
+    if (!use_seqpacket ())
+        return;
+    peer_reply_parts ("hello", 5);
+    LONGS_EQUAL(5, network_recv_with_retry (sock, buffer, 5, 0));
+    MEMCMP_EQUAL("hello", buffer, 5);
+
+    /* end of file */
+    LONGS_EQUAL(0, network_recv_with_retry (sock, buffer, sizeof (buffer), 0));
+}
+
+/*
+ * Test functions:
  *   network_pass_httpproxy
  */
 
@@ -386,6 +450,18 @@ TEST(CoreNetworkWithSocket, PassHttpproxyDataAfterHeaders)
     buffer[length] = '\0';
     STRCMP_EQUAL(":irc.example.org NOTICE * :*** Looking up your hostname...\r\n",
                  buffer);
+}
+
+TEST(CoreNetworkWithSocket, PassHttpproxyParts)
+{
+    const char *reply_ok = "HTTP/1.1 200 Connection established\r\n\r\n";
+
+    /* reply received in many parts */
+    if (!use_seqpacket ())
+        return;
+    new_proxy ("http", "", "");
+    peer_reply_parts (reply_ok, strlen (reply_ok));
+    LONGS_EQUAL(1, network_pass_httpproxy (proxy, sock, "127.0.0.1", 6667));
 }
 
 TEST(CoreNetworkWithSocket, PassHttpproxyLfOnly)
@@ -446,4 +522,45 @@ TEST(CoreNetworkWithSocket, PassHttpproxyAuthLong)
     pos_end[0] = '\0';
     LONGS_EQUAL(401, string_base64_decode (0, pos_auth, decoded));
     STRCMP_EQUAL(expected, decoded);
+}
+
+/*
+ * Test functions:
+ *   network_pass_socks4proxy
+ */
+
+TEST(CoreNetworkWithSocket, PassSocks4proxyParts)
+{
+    const unsigned char reply_ok[8] = { 0, 90, 0, 0, 0, 0, 0, 0 };
+
+    /* reply received in many parts */
+    if (!use_seqpacket ())
+        return;
+    new_proxy ("socks4", "", "");
+    peer_reply_parts (reply_ok, sizeof (reply_ok));
+    LONGS_EQUAL(1, network_pass_socks4proxy (proxy, sock, "127.0.0.1", 6667));
+}
+
+/*
+ * Test functions:
+ *   network_pass_socks5proxy
+ */
+
+TEST(CoreNetworkWithSocket, PassSocks5proxyParts)
+{
+    /*
+     * method "username/password", authentication OK, then success with
+     * domain name bound address, received in many parts
+     */
+    const unsigned char reply_ok[] = {
+        5, 2,
+        1, 0,
+        5, 0, 0, 3, 4, 'h', 'o', 's', 't', 0x1A, 0x0B,
+    };
+
+    if (!use_seqpacket ())
+        return;
+    new_proxy ("socks5", "alice", "secret");
+    peer_reply_parts (reply_ok, sizeof (reply_ok));
+    LONGS_EQUAL(1, network_pass_socks5proxy (proxy, sock, "127.0.0.1", 6667));
 }

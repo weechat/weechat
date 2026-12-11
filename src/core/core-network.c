@@ -368,12 +368,14 @@ network_send_with_retry (int sock, const void *buffer, int length, int flags)
 }
 
 /*
- * Receive data on a socket with retry.
+ * Receive data on a socket with retry, until "length" bytes are received
+ * (data can be received in many parts).
  *
  * WARNING: this function is blocking, it must be called only in a forked
  * process.
  *
- * Return number of bytes received, -1 if error.
+ * Return number of bytes received, lower than "length" in case of end of file
+ * or error.
  */
 
 int
@@ -383,19 +385,26 @@ network_recv_with_retry (int sock, void *buffer, int length, int flags)
 
     total_recv = 0;
 
-    num_recv = recv (sock, buffer, length, flags);
-    if (num_recv > 0)
-        total_recv += num_recv;
-
-    while (num_recv == -1)
+    while (total_recv < length)
     {
-        if ((errno != EAGAIN) && (errno != EWOULDBLOCK))
-            return total_recv;
-        usleep (100);
         num_recv = recv (sock, buffer + total_recv, length - total_recv, flags);
         if (num_recv > 0)
+        {
             total_recv += num_recv;
+        }
+        else if (num_recv == 0)
+        {
+            /* end of file */
+            break;
+        }
+        else
+        {
+            if ((errno != EAGAIN) && (errno != EWOULDBLOCK))
+                break;
+            usleep (100);
+        }
     }
+
     return total_recv;
 }
 
@@ -598,7 +607,8 @@ network_pass_socks4proxy (struct t_proxy *proxy, int sock, const char *address,
     if (network_send_with_retry (sock, (char *) &socks4, length, 0) != length)
         return 0;
 
-    if (network_recv_with_retry (sock, buffer, sizeof (buffer), 0) < 2)
+    /* reply has 8 bytes */
+    if (network_recv_with_retry (sock, buffer, 8, 0) < 8)
         return 0;
 
     /* connection OK */
