@@ -392,7 +392,7 @@ gui_cursor_move_area_add_xy (int add_x, int add_y)
  *
  * Return:
  *   1: OK
- *   0: area not found
+ *   0: area not found or invalid position
  */
 
 int
@@ -472,8 +472,7 @@ gui_cursor_move_area (const char *area, const char *position)
     }
     else
     {
-        x = x1;
-        y = y1;
+        return 0;
     }
 
     if (!gui_cursor_mode)

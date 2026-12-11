@@ -12,6 +12,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: display an error for an invalid position in command `/cursor go`
 - core: fix terminal size in headless mode when the output is not a terminal
 - core: fix memory leak when moving cursor to another area with command `/cursor move`
 - core: fix use of uninitialized data in function exec_on_files when the path of a file is too long
