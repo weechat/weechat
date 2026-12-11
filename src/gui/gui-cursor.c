@@ -347,6 +347,8 @@ gui_cursor_move_area_add_xy (int add_x, int add_y)
             area_found = 1;
             break;
         }
+        gui_focus_free_info (focus_info_new);
+        focus_info_new = NULL;
 
         if (add_x != 0)
             x += add_x;
