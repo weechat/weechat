@@ -146,6 +146,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: display an error for an invalid position in command `/cursor go`
 - core: fix terminal size in headless mode when the output is not a terminal
 - core: fix memory leak when moving cursor to another area with command `/cursor move`
 - core: fix read of proxies with a dot in their name in configuration file

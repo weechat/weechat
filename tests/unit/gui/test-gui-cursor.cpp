@@ -377,10 +377,13 @@ TEST(GuiCursor, MoveArea)
     WEE_CHECK_CURSOR(x1, y2);
     LONGS_EQUAL(1, gui_cursor_move_area ("chat", "top_left"));
     WEE_CHECK_CURSOR(x1, y1);
-    /* Invalid position: top left. */
+    /* Invalid position: error, cursor is not moved. */
     LONGS_EQUAL(1, gui_cursor_move_area ("chat", "bottom_right"));
-    LONGS_EQUAL(1, gui_cursor_move_area ("chat", "xxx"));
-    WEE_CHECK_CURSOR(x1, y1);
+    LONGS_EQUAL(0, gui_cursor_move_area ("chat", "xxx"));
+    WEE_CHECK_CURSOR(x2, y2);
+    gui_cursor_mode_stop ();
+    LONGS_EQUAL(0, gui_cursor_move_area ("chat", "xxx"));
+    LONGS_EQUAL(0, gui_cursor_mode);
 
     /* Bar window in current window. */
     ptr_bar_win = test_cursor_search_bar_window ("status");

@@ -692,6 +692,7 @@ TEST(CoreCommand, Cursor)
     WEE_CMD_CORE("/cursor stop");
     WEE_CMD_CORE("/cursor go chat bottom_left");
     WEE_CMD_CORE("/cursor stop");
+    WEE_CMD_CORE_ERROR_GENERIC("/cursor go chat xxx");
 
     /* /cursor move, /cursor stop */
     WEE_CMD_CORE_MIN_ARGS("/cursor move", "/cursor move");
