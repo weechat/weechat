@@ -10,9 +10,12 @@
 
 extern "C"
 {
+#include <stdio.h>
+#include <unistd.h>
 #include "src/gui/curses/headless/ncurses-fake.h"
 #include "src/gui/gui-color.h"
 #include "src/gui/curses/gui-curses-color.h"
+#include "src/gui/curses/gui-curses-main.h"
 #include "src/gui/curses/gui-curses-window.h"
 
 extern int gui_window_current_style_fg;
@@ -160,4 +163,40 @@ TEST(GuiCursesWindow, UserStyle)
     gui_window_current_style_fg = saved_fg;
     gui_window_current_style_bg = saved_bg;
     gui_window_current_emphasis = saved_emphasis;
+}
+
+/*
+ * Test functions:
+ *   gui_window_read_terminal_size
+ */
+
+TEST(GuiCursesWindow, ReadTerminalSize)
+{
+    int saved_cols, saved_lines, y, x;
+
+    /* Fake ncurses: position is (0,0), size is LINES x COLS. */
+    y = -1;
+    x = -1;
+    getyx (stdscr, y, x);
+    LONGS_EQUAL(0, y);
+    LONGS_EQUAL(0, x);
+    getmaxyx (stdscr, y, x);
+    LONGS_EQUAL(LINES, y);
+    LONGS_EQUAL(COLS, x);
+
+    /* Size of a real terminal is read with ioctl: not tested. */
+    if (isatty (fileno (stdout)))
+        return;
+
+    saved_cols = gui_term_cols;
+    saved_lines = gui_term_lines;
+
+    gui_term_cols = 0;
+    gui_term_lines = 0;
+    gui_window_read_terminal_size ();
+    LONGS_EQUAL(COLS, gui_term_cols);
+    LONGS_EQUAL(LINES, gui_term_lines);
+
+    gui_term_cols = saved_cols;
+    gui_term_lines = saved_lines;
 }

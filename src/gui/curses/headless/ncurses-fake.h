@@ -45,13 +45,13 @@
 #define ACS_HLINE '-'
 #define ACS_VLINE '|'
 
-#define getyx(win, x, y)                        \
-    x = 0;                                      \
-    y = 0;
+#define getyx(win, y, x)                        \
+    y = 0;                                      \
+    x = 0;
 
-#define getmaxyx(win, x, y)                     \
-    x = COLS - 1;                               \
-    y = LINES - 1;
+#define getmaxyx(win, y, x)                     \
+    y = LINES;                                  \
+    x = COLS;
 
 struct _window
 {
