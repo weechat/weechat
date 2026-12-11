@@ -482,11 +482,27 @@ network_pass_httpproxy (struct t_proxy *proxy, int sock, const char *address,
     if (num_sent != length)
         return 0;
 
-    /* Success result must be like: "HTTP/1.0 200 OK". */
-    if (network_recv_with_retry (sock, buffer, sizeof (buffer), 0) < 12)
-        return 0;
+    /*
+     * Read the reply up to the end of headers, one byte at a time: data sent
+     * by the server just after the headers must not be read here.
+     */
+    length = 0;
+    while (1)
+    {
+        if (length >= (int)sizeof (buffer))
+            return 0;
+        if (network_recv_with_retry (sock, buffer + length, 1, 0) < 1)
+            return 0;
+        length++;
+        if (((length >= 4) && (memcmp (buffer + length - 4, "\r\n\r\n", 4) == 0))
+            || ((length >= 2) && (memcmp (buffer + length - 2, "\n\n", 2) == 0)))
+        {
+            break;
+        }
+    }
 
-    if (memcmp (buffer, "HTTP/", 5) || memcmp (buffer + 9, "200", 3))
+    /* Success result must be like: "HTTP/1.0 200 OK". */
+    if ((length < 12) || memcmp (buffer, "HTTP/", 5) || memcmp (buffer + 9, "200", 3))
         return 0;
 
     /* Connection OK */
