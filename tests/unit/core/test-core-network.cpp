@@ -18,8 +18,10 @@ extern "C"
 #include <string.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <sys/uio.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <netdb.h>
@@ -537,6 +539,16 @@ TEST(CoreNetworkWithSocket, PassHttpproxyNotHttp)
     LONGS_EQUAL(0, network_pass_httpproxy (proxy, sock, "127.0.0.1", 6667));
 }
 
+TEST(CoreNetworkWithSocket, PassHttpproxySendError)
+{
+    new_proxy ("http", "", "");
+
+    /* Peer closed: request not sent. */
+    close (sock_peer);
+    sock_peer = socket (AF_UNIX, SOCK_STREAM, 0);
+    LONGS_EQUAL(0, network_pass_httpproxy (proxy, sock, "127.0.0.1", 6667));
+}
+
 TEST(CoreNetworkWithSocket, PassHttpproxyNoReply)
 {
     new_proxy ("http", "", "");
@@ -781,6 +793,75 @@ TEST(CoreNetworkWithSocket, PassSocks5proxyTruncatedReply)
 {
     /* IPv4 bound address truncated. */
     const unsigned char reply[] = { 5, 0, 5, 0, 0, 1, 10, 0 };
+
+    new_proxy ("socks5", "", "");
+    peer_reply (reply, sizeof (reply));
+    LONGS_EQUAL(0, network_pass_socks5proxy (proxy, sock, "127.0.0.1", 6667));
+}
+
+TEST(CoreNetworkWithSocket, PassSocks5proxySendError)
+{
+    new_proxy ("socks5", "", "");
+
+    /* Peer closed: greeting not sent. */
+    close (sock_peer);
+    sock_peer = socket (AF_UNIX, SOCK_STREAM, 0);
+    LONGS_EQUAL(0, network_pass_socks5proxy (proxy, sock, "127.0.0.1", 6667));
+}
+
+TEST(CoreNetworkWithSocket, PassSocks5proxyNoReply)
+{
+    new_proxy ("socks5", "", "");
+
+    /* No reply to greeting. */
+    peer_reply (NULL, 0);
+    LONGS_EQUAL(0, network_pass_socks5proxy (proxy, sock, "127.0.0.1", 6667));
+}
+
+TEST(CoreNetworkWithSocket, PassSocks5proxyAuthNoReply)
+{
+    const unsigned char reply[] = { 5, 2 };
+
+    /* No reply to authentication. */
+    new_proxy ("socks5", "alice", "secret");
+    peer_reply (reply, sizeof (reply));
+    LONGS_EQUAL(0, network_pass_socks5proxy (proxy, sock, "127.0.0.1", 6667));
+}
+
+TEST(CoreNetworkWithSocket, PassSocks5proxyConnectShortReply)
+{
+    /* Reply to connect request shorter than 4 bytes. */
+    const unsigned char reply[] = { 5, 0, 5, 0 };
+
+    new_proxy ("socks5", "", "");
+    peer_reply (reply, sizeof (reply));
+    LONGS_EQUAL(0, network_pass_socks5proxy (proxy, sock, "127.0.0.1", 6667));
+}
+
+TEST(CoreNetworkWithSocket, PassSocks5proxyDomainNoLength)
+{
+    /* Domain name bound address without length. */
+    const unsigned char reply[] = { 5, 0, 5, 0, 0, 3 };
+
+    new_proxy ("socks5", "", "");
+    peer_reply (reply, sizeof (reply));
+    LONGS_EQUAL(0, network_pass_socks5proxy (proxy, sock, "127.0.0.1", 6667));
+}
+
+TEST(CoreNetworkWithSocket, PassSocks5proxyDomainTruncated)
+{
+    /* Domain name bound address truncated (4 bytes + port expected). */
+    const unsigned char reply[] = { 5, 0, 5, 0, 0, 3, 4, 'h', 'o' };
+
+    new_proxy ("socks5", "", "");
+    peer_reply (reply, sizeof (reply));
+    LONGS_EQUAL(0, network_pass_socks5proxy (proxy, sock, "127.0.0.1", 6667));
+}
+
+TEST(CoreNetworkWithSocket, PassSocks5proxyIpv6Truncated)
+{
+    /* IPv6 bound address truncated (16 bytes + port expected). */
+    const unsigned char reply[] = { 5, 0, 5, 0, 0, 4, 1, 2, 3 };
 
     new_proxy ("socks5", "", "");
     peer_reply (reply, sizeof (reply));
@@ -1658,5 +1739,159 @@ TEST(CoreNetworkConnect, ConnectChild)
 
     LONGS_EQUAL(5, test_network_connect_cb_count);
 
+    close (sock_listen);
+}
+
+/*
+ * Start a fake proxy in a child process: it accepts one connection on the
+ * listening socket, reads the request and sends the reply.
+ *
+ * The child process exits after 5 seconds if no client connects, and the
+ * client gets end of file if the reply is not sent: a test can never block.
+ *
+ * Return the pid of the child process.
+ */
+
+pid_t
+test_network_fake_proxy (int sock_listen, const char *reply)
+{
+    pid_t pid;
+    int sock;
+    char buffer[1024];
+
+    pid = fork ();
+    if (pid == 0)
+    {
+        alarm (5);
+        sock = accept (sock_listen, NULL, NULL);
+        if (sock >= 0)
+        {
+            (void) recv (sock, buffer, sizeof (buffer), 0);
+            (void) send (sock, reply, strlen (reply), 0);
+            close (sock);
+        }
+        _exit (0);
+    }
+    return pid;
+}
+
+/*
+ * Test functions:
+ *   network_connect_child (with IPv6 "auto" and HTTP proxy)
+ */
+
+TEST(CoreNetworkConnect, ConnectChildProxy)
+{
+    struct sockaddr_in addr;
+    struct sigaction sa_default, sa_old;
+    struct addrinfo hints, *res;
+    socklen_t addr_len;
+    int sock_listen, rc, status;
+    char str_port[16];
+    struct t_proxy *proxy;
+    pid_t pid;
+
+    /* Same requirement as in test ConnectChild (see comment there). */
+    memset (&hints, 0, sizeof (hints));
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+#ifdef AI_ADDRCONFIG
+    hints.ai_flags = AI_ADDRCONFIG;
+#endif
+    res = NULL;
+    rc = getaddrinfo ("127.0.0.1", "1234", &hints, &res);
+    if (res)
+        freeaddrinfo (res);
+    if (rc != 0)
+        return;
+
+    /* Listening socket on a random port (fake proxy). */
+    sock_listen = socket (AF_INET, SOCK_STREAM, 0);
+    CHECK(sock_listen >= 0);
+    memset (&addr, 0, sizeof (addr));
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl (INADDR_LOOPBACK);
+    LONGS_EQUAL(0, bind (sock_listen, (struct sockaddr *)&addr, sizeof (addr)));
+    LONGS_EQUAL(0, listen (sock_listen, 5));
+    addr_len = sizeof (addr);
+    LONGS_EQUAL(0, getsockname (sock_listen, (struct sockaddr *)&addr,
+                                &addr_len));
+    snprintf (str_port, sizeof (str_port), "%d", ntohs (addr.sin_port));
+
+    /* Default action for SIGCHLD, to wait for the fake proxy. */
+    memset (&sa_default, 0, sizeof (sa_default));
+    sa_default.sa_handler = SIG_DFL;
+    sigemptyset (&sa_default.sa_mask);
+    LONGS_EQUAL(0, sigaction (SIGCHLD, &sa_default, &sa_old));
+
+    /* Without proxy, IPv6 "auto": connection OK. */
+    new_hook (NULL);
+    HOOK_CONNECT(hook, port) = ntohs (addr.sin_port);
+    HOOK_CONNECT(hook, ipv6) = WEECHAT_HOOK_CONNECT_IPV6_AUTO;
+    HOOK_CONNECT(hook, child_write) = pipe_write;
+    HOOK_CONNECT(hook, child_send) = sock_send;
+    network_connect_child (hook);
+    HOOK_CONNECT(hook, child_write) = -1;
+    HOOK_CONNECT(hook, child_send) = -1;
+    CHECK(HOOK_CONNECT(hook, sock) >= 0);
+    if (hook_socketpair_ok)
+        close (HOOK_CONNECT(hook, sock));
+    HOOK_CONNECT(hook, sock) = -1;
+    child_end ();
+    network_connect_child_read_cb (hook, NULL, 0);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_OK, test_network_connect_cb_status);
+    STRCMP_EQUAL("127.0.0.1", test_network_connect_cb_ip_address);
+    close (test_network_connect_cb_sock);
+    test_network_connect_cb_sock = -1;
+    /* Remove the connection from the listening socket. */
+    close (accept (sock_listen, NULL, NULL));
+
+    /* HTTP proxy, IPv6 "auto": connection OK through the proxy. */
+    proxy = proxy_new ("test_proxy", "http", "auto", "127.0.0.1", str_port,
+                       "", "");
+    CHECK(proxy);
+    pid = test_network_fake_proxy (sock_listen,
+                                   "HTTP/1.0 200 Connection established\r\n"
+                                   "\r\n");
+    CHECK(pid > 0);
+    new_hook (NULL);
+    HOOK_CONNECT(hook, proxy) = strdup ("test_proxy");
+    HOOK_CONNECT(hook, child_write) = pipe_write;
+    HOOK_CONNECT(hook, child_send) = sock_send;
+    network_connect_child (hook);
+    HOOK_CONNECT(hook, child_write) = -1;
+    HOOK_CONNECT(hook, child_send) = -1;
+    CHECK(HOOK_CONNECT(hook, sock) >= 0);
+    if (hook_socketpair_ok)
+        close (HOOK_CONNECT(hook, sock));
+    HOOK_CONNECT(hook, sock) = -1;
+    child_end ();
+    network_connect_child_read_cb (hook, NULL, 0);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_OK, test_network_connect_cb_status);
+    STRCMP_EQUAL("127.0.0.1", test_network_connect_cb_ip_address);
+    close (test_network_connect_cb_sock);
+    test_network_connect_cb_sock = -1;
+    LONGS_EQUAL(pid, waitpid (pid, &status, 0));
+
+    /* HTTP proxy refusing the connection: proxy error. */
+    pid = test_network_fake_proxy (sock_listen,
+                                   "HTTP/1.0 403 Forbidden\r\n\r\n");
+    CHECK(pid > 0);
+    new_hook (NULL);
+    HOOK_CONNECT(hook, proxy) = strdup ("test_proxy");
+    HOOK_CONNECT(hook, child_write) = pipe_write;
+    network_connect_child (hook);
+    HOOK_CONNECT(hook, child_write) = -1;
+    if (HOOK_CONNECT(hook, sock) >= 0)
+        close (HOOK_CONNECT(hook, sock));
+    HOOK_CONNECT(hook, sock) = -1;
+    child_end ();
+    network_connect_child_read_cb (hook, NULL, 0);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_PROXY_ERROR,
+                test_network_connect_cb_status);
+    LONGS_EQUAL(pid, waitpid (pid, &status, 0));
+
+    proxy_free (proxy);
+    sigaction (SIGCHLD, &sa_old, NULL);
     close (sock_listen);
 }
