@@ -7,6 +7,7 @@
 /* Process events received from relay remote */
 
 #include <stdlib.h>
+#include <limits.h>
 #include <unistd.h>
 #include <errno.h>
 #include <stdio.h>
@@ -1046,6 +1047,460 @@ relay_remote_event_initial_sync_buffers (struct t_relay_remote_event *event)
 }
 
 /*
+ * Check if a buffer is a buffer of the remote.
+ *
+ * Return:
+ *   1: buffer is a buffer of the remote
+ *   0: buffer is not a buffer of the remote
+ */
+
+int
+relay_remote_event_buffer_is_remote (struct t_gui_buffer *buffer,
+                                     struct t_relay_remote *remote)
+{
+    if (!buffer || !remote)
+        return 0;
+
+    return (weechat_strcmp (
+                weechat_buffer_get_string (buffer, "localvar_relay_remote"),
+                remote->name) == 0) ? 1 : 0;
+}
+
+/*
+ * Get the number of a buffer on the remote, saved in the local variable
+ * "relay_remote_number" of the buffer.
+ *
+ * Return the number (≥ 1), -1 if not found or invalid.
+ */
+
+int
+relay_remote_event_get_remote_number (struct t_gui_buffer *buffer)
+{
+    const char *ptr_number;
+    int number;
+
+    if (!buffer)
+        return -1;
+
+    ptr_number = weechat_buffer_get_string (buffer,
+                                            "localvar_relay_remote_number");
+    if (!ptr_number || !weechat_util_parse_int (ptr_number, 10, &number))
+        return -1;
+
+    return (number >= 1) ? number : -1;
+}
+
+/*
+ * Callback for signal "buffer_closing", hooked while buffers of a remote are
+ * merged and unmerged: set the integer pointed by "pointer" to 1 (a callback
+ * of a signal sent by a merge or unmerge can close buffers, so the pointers
+ * to buffers saved before can not be used any more).
+ */
+
+int
+relay_remote_event_buffer_closing_cb (const void *pointer, void *data,
+                                      const char *signal,
+                                      const char *type_data,
+                                      void *signal_data)
+{
+    /* Make C compiler happy. */
+    (void) data;
+    (void) signal;
+    (void) type_data;
+    (void) signal_data;
+
+    if (pointer)
+        *((int *)pointer) = 1;
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Unmerge buffers of a remote in a group of merged buffers (list of buffers
+ * of the remote in the group): the number on the remote shared by most
+ * buffers is kept, and any other buffer of the remote (including buffers with
+ * an unknown number on the remote) is unmerged and moved after the group,
+ * keeping the order of buffers.
+ *
+ * Nothing is done if no buffer has a known number on the remote.
+ *
+ * If buffers_closed is not NULL, it is set to 1 by a signal callback when a
+ * buffer is closed: then the unmerge stops immediately.
+ */
+
+void
+relay_remote_event_unmerge_group (struct t_arraylist *group_buffers,
+                                  int *buffers_closed)
+{
+    struct t_gui_buffer *ptr_buffer;
+    struct t_hashtable *counts;
+    int i, list_size, remote_number, best_number, best_count, count, *ptr_count;
+
+    list_size = weechat_arraylist_size (group_buffers);
+    if (list_size < 2)
+        return;
+
+    counts = weechat_hashtable_new (32,
+                                    WEECHAT_HASHTABLE_INTEGER,
+                                    WEECHAT_HASHTABLE_INTEGER,
+                                    NULL,
+                                    NULL);
+    if (!counts)
+        return;
+
+    /* Count buffers for each number on the remote. */
+    for (i = 0; i < list_size; i++)
+    {
+        ptr_buffer = (struct t_gui_buffer *)weechat_arraylist_get (
+            group_buffers, i);
+        remote_number = relay_remote_event_get_remote_number (ptr_buffer);
+        if (remote_number < 1)
+            continue;
+        ptr_count = weechat_hashtable_get (counts, &remote_number);
+        count = (ptr_count) ? *ptr_count + 1 : 1;
+        weechat_hashtable_set (counts, &remote_number, &count);
+    }
+
+    /*
+     * Search the number shared by most buffers (if several numbers have the
+     * same count, the number of the first buffer in the group is kept).
+     */
+    best_number = -1;
+    best_count = 0;
+    for (i = 0; i < list_size; i++)
+    {
+        ptr_buffer = (struct t_gui_buffer *)weechat_arraylist_get (
+            group_buffers, i);
+        remote_number = relay_remote_event_get_remote_number (ptr_buffer);
+        if (remote_number < 1)
+            continue;
+        ptr_count = weechat_hashtable_get (counts, &remote_number);
+        if (ptr_count && (*ptr_count > best_count))
+        {
+            best_number = remote_number;
+            best_count = *ptr_count;
+        }
+    }
+    weechat_hashtable_free (counts);
+
+    if (best_number < 1)
+        return;
+
+    /*
+     * Buffers are unmerged from the last one: each one is moved just after
+     * the group, before the buffers already unmerged.
+     */
+    for (i = list_size - 1; i >= 0; i--)
+    {
+        if (buffers_closed && *buffers_closed)
+            return;
+        ptr_buffer = (struct t_gui_buffer *)weechat_arraylist_get (
+            group_buffers, i);
+        if (relay_remote_event_get_remote_number (ptr_buffer) != best_number)
+            weechat_buffer_unmerge (ptr_buffer, -1);
+    }
+}
+
+/*
+ * Merge and unmerge buffers of a remote, according to their numbers on the
+ * remote: buffers with the same number on the remote are merged together,
+ * and buffers with different numbers on the remote are unmerged.
+ *
+ * Only buffers of the remote are unmerged: a local buffer or a buffer of
+ * another remote merged with a buffer of the remote is kept merged.
+ *
+ * If a buffer is closed by a callback of a signal sent by a merge or unmerge,
+ * the function stops immediately: the caller must then request another
+ * refresh of buffers.
+ *
+ * Return:
+ *   1: merge stopped because a buffer was closed (another refresh is needed)
+ *   0: merge done (or error)
+ */
+
+int
+relay_remote_event_merge_buffers (struct t_relay_remote *remote)
+{
+    struct t_gui_buffer *ptr_buffer, *ptr_next_buffer, *ptr_target;
+    struct t_hashtable *first_buffers;
+    struct t_arraylist *group_buffers, *buffers_to_merge;
+    struct t_hook *hook_closing;
+    int number, remote_number, i, list_size, buffers_closed;
+
+    if (!remote)
+        return 0;
+
+    buffers_closed = 0;
+    first_buffers = weechat_hashtable_new (32,
+                                           WEECHAT_HASHTABLE_INTEGER,
+                                           WEECHAT_HASHTABLE_POINTER,
+                                           NULL,
+                                           NULL);
+    group_buffers = weechat_arraylist_new (32, 0, 1,
+                                           NULL, NULL, NULL, NULL);
+    buffers_to_merge = weechat_arraylist_new (32, 0, 1,
+                                              NULL, NULL, NULL, NULL);
+    hook_closing = weechat_hook_signal ("buffer_closing",
+                                        &relay_remote_event_buffer_closing_cb,
+                                        &buffers_closed, NULL);
+    if (!first_buffers || !group_buffers || !buffers_to_merge
+        || !hook_closing)
+    {
+        goto end;
+    }
+
+    /*
+     * Unmerge buffers of the remote in each group of merged buffers, so that
+     * all buffers of the remote in a group have the same number on the
+     * remote.
+     */
+    ptr_buffer = weechat_hdata_get_list (relay_hdata_buffer, "gui_buffers");
+    while (ptr_buffer)
+    {
+        /* Build the list of buffers of the remote in the group. */
+        weechat_arraylist_clear (group_buffers);
+        number = weechat_buffer_get_integer (ptr_buffer, "number");
+        ptr_next_buffer = ptr_buffer;
+        while (ptr_next_buffer
+               && (weechat_buffer_get_integer (ptr_next_buffer, "number")
+                   == number))
+        {
+            if (relay_remote_event_buffer_is_remote (ptr_next_buffer, remote))
+                weechat_arraylist_add (group_buffers, ptr_next_buffer);
+            ptr_next_buffer = weechat_hdata_move (relay_hdata_buffer,
+                                                  ptr_next_buffer, 1);
+        }
+        /* The unmerged buffers are moved before the next group. */
+        relay_remote_event_unmerge_group (group_buffers, &buffers_closed);
+        if (buffers_closed)
+            goto end;
+        ptr_buffer = ptr_next_buffer;
+    }
+
+    /*
+     * Merge each buffer of the remote into the first buffer of the remote
+     * with the same number on the remote: the targets and the buffers to merge
+     * are searched in a single scan of the list, then buffers are merged
+     * (only buffers with formatted content can be merged).
+     */
+    ptr_buffer = weechat_hdata_get_list (relay_hdata_buffer, "gui_buffers");
+    while (ptr_buffer)
+    {
+        remote_number = (relay_remote_event_buffer_is_remote (ptr_buffer, remote)
+                         && (weechat_strcmp (
+                                 weechat_buffer_get_string (ptr_buffer, "type"),
+                                 "formatted") == 0)) ?
+            relay_remote_event_get_remote_number (ptr_buffer) : -1;
+        if (remote_number >= 1)
+        {
+            ptr_target = weechat_hashtable_get (first_buffers, &remote_number);
+            if (!ptr_target)
+            {
+                weechat_hashtable_set (first_buffers, &remote_number, ptr_buffer);
+            }
+            else if (weechat_buffer_get_integer (ptr_buffer, "number")
+                     != weechat_buffer_get_integer (ptr_target, "number"))
+            {
+                weechat_arraylist_add (buffers_to_merge, ptr_buffer);
+            }
+        }
+        ptr_buffer = weechat_hdata_move (relay_hdata_buffer, ptr_buffer, 1);
+    }
+    list_size = weechat_arraylist_size (buffers_to_merge);
+    for (i = 0; i < list_size; i++)
+    {
+        if (buffers_closed)
+            goto end;
+        ptr_buffer = (struct t_gui_buffer *)weechat_arraylist_get (
+            buffers_to_merge, i);
+        remote_number = relay_remote_event_get_remote_number (ptr_buffer);
+        ptr_target = weechat_hashtable_get (first_buffers, &remote_number);
+        /*
+         * The buffer may be already merged with the target: when a buffer
+         * is merged, all buffers merged with it are moved too; the type is
+         * checked again because a callback of a signal sent by a merge can
+         * change it.
+         */
+        if (ptr_target
+            && (weechat_buffer_get_integer (ptr_buffer, "number")
+                != weechat_buffer_get_integer (ptr_target, "number"))
+            && (weechat_strcmp (
+                    weechat_buffer_get_string (ptr_buffer, "type"),
+                    "formatted") == 0)
+            && (weechat_strcmp (
+                    weechat_buffer_get_string (ptr_target, "type"),
+                    "formatted") == 0))
+        {
+            weechat_buffer_merge (ptr_buffer, ptr_target);
+        }
+    }
+
+end:
+    weechat_unhook (hook_closing);
+    weechat_arraylist_free (buffers_to_merge);
+    weechat_arraylist_free (group_buffers);
+    weechat_hashtable_free (first_buffers);
+
+    return buffers_closed;
+}
+
+/*
+ * Request the list of buffers to the remote, to refresh the numbers of buffers
+ * on the remote, then merge and unmerge buffers.
+ *
+ * Events received from the remote are not enough to know the numbers of all
+ * buffers: for example the buffers are renumbered without any event when a
+ * buffer is closed, and the events sent for a buffer merged or moved are
+ * received one by one, with intermediate states that must not be used to
+ * merge buffers.
+ *
+ * If a request is already pending, another one is sent when its response is
+ * received, because buffers may have changed on the remote after the remote
+ * handled the pending request.
+ */
+
+void
+relay_remote_event_request_buffers_refresh (struct t_relay_remote *remote)
+{
+    struct t_relay_json *json;
+
+    if (!remote || !remote->synced)
+        return;
+
+    if (remote->buffers_refresh > 0)
+    {
+        remote->buffers_refresh = 2;
+        return;
+    }
+
+    json = relay_json_new_object ();
+    if (!json)
+        return;
+
+    relay_json_object_add (json, "request",
+                           relay_json_new_string ("GET /api/buffers?colors=strip"));
+    relay_json_object_add (
+        json,
+        "request_id",
+        relay_json_new_string (RELAY_REMOTE_EVENT_ID_BUFFERS_REFRESH));
+    if (relay_remote_network_send_json (remote, json) > 0)
+        remote->buffers_refresh = 1;
+
+    relay_json_free (json);
+}
+
+/*
+ * Refresh the numbers of buffers on the remote with the response to the
+ * request sent by function relay_remote_event_request_buffers_refresh
+ * (event->json is the array of buffers, NULL if the request failed),
+ * then merge and unmerge buffers.
+ */
+
+void
+relay_remote_event_buffers_refresh (struct t_relay_remote_event *event)
+{
+    struct t_gui_buffer *ptr_buffer;
+    struct t_hashtable *numbers;
+    struct t_relay_json *json_buffer, *json_obj;
+    struct t_arraylist *remote_buffers;
+    struct t_hook *hook_closing;
+    long long json_number, id, number;
+    const char *ptr_id, *ptr_number;
+    char str_id[64], str_number[64];
+    int refresh_again, buffers_closed, i, list_size;
+
+    if (!event || !event->remote)
+        return;
+
+    refresh_again = (event->remote->buffers_refresh == 2) ? 1 : 0;
+    event->remote->buffers_refresh = 0;
+
+    if (relay_json_is_array (event->json))
+    {
+        numbers = weechat_hashtable_new (32,
+                                         WEECHAT_HASHTABLE_STRING,
+                                         WEECHAT_HASHTABLE_STRING,
+                                         NULL,
+                                         NULL);
+        if (numbers)
+        {
+            /* Build a hashtable with buffer id => number on the remote. */
+            RELAY_JSON_FOREACH(json_buffer, event->json)
+            {
+                JSON_GET_NUM(json_buffer, id, -1);
+                JSON_GET_NUM(json_buffer, number, -1);
+                if ((id >= 0) && (number >= 1) && (number <= INT_MAX))
+                {
+                    snprintf (str_id, sizeof (str_id), "%lld", id);
+                    snprintf (str_number, sizeof (str_number), "%lld", number);
+                    weechat_hashtable_set (numbers, str_id, str_number);
+                }
+            }
+            /*
+             * Update the number on the remote in buffers of the remote;
+             * a buffer not received has an unknown number (-1), so that it
+             * is not merged with another buffer.
+             *
+             * The buffers of the remote are first saved in a list, because
+             * a callback of signal "buffer_localvar_changed" can move
+             * buffers; it can also close buffers: in this case the update
+             * stops immediately (the buffer pointers can not be used any
+             * more), buffers are not merged (some numbers are not updated)
+             * and another refresh is requested.
+             */
+            buffers_closed = 0;
+            remote_buffers = weechat_arraylist_new (32, 0, 1,
+                                                    NULL, NULL, NULL, NULL);
+            hook_closing = weechat_hook_signal (
+                "buffer_closing",
+                &relay_remote_event_buffer_closing_cb,
+                &buffers_closed, NULL);
+            if (remote_buffers && hook_closing)
+            {
+                ptr_buffer = weechat_hdata_get_list (relay_hdata_buffer,
+                                                     "gui_buffers");
+                while (ptr_buffer)
+                {
+                    if (relay_remote_event_buffer_is_remote (ptr_buffer,
+                                                             event->remote))
+                    {
+                        weechat_arraylist_add (remote_buffers, ptr_buffer);
+                    }
+                    ptr_buffer = weechat_hdata_move (relay_hdata_buffer,
+                                                     ptr_buffer, 1);
+                }
+                list_size = weechat_arraylist_size (remote_buffers);
+                for (i = 0; i < list_size; i++)
+                {
+                    ptr_buffer = (struct t_gui_buffer *)weechat_arraylist_get (
+                        remote_buffers, i);
+                    ptr_id = weechat_buffer_get_string (
+                        ptr_buffer, "localvar_relay_remote_id");
+                    ptr_number = (ptr_id) ?
+                        weechat_hashtable_get (numbers, ptr_id) : NULL;
+                    weechat_buffer_set (ptr_buffer,
+                                        "localvar_set_relay_remote_number",
+                                        (ptr_number) ? ptr_number : "-1");
+                    if (buffers_closed)
+                        break;
+                }
+                if (buffers_closed
+                    || relay_remote_event_merge_buffers (event->remote))
+                {
+                    refresh_again = 1;
+                }
+            }
+            weechat_unhook (hook_closing);
+            weechat_arraylist_free (remote_buffers);
+            weechat_hashtable_free (numbers);
+        }
+    }
+
+    if (refresh_again)
+        relay_remote_event_request_buffers_refresh (event->remote);
+}
+
+/*
  * Callback for a buffer event or response to GET /api/buffers.
  */
 
@@ -1064,7 +1519,8 @@ RELAY_REMOTE_EVENT_CALLBACK(buffer)
     const char *ptr_key, *ptr_command;
     char *full_name, str_number[64], str_local_var[1024], *property;
     long long id, last_read_line_id;
-    int number, hidden, nicklist, nicklist_case_sensitive;
+    long long number;
+    int hidden, nicklist, nicklist_case_sensitive;
     int nicklist_display_groups, time_displayed, first_line_not_read;
     int prefix_displayed, apply_props, input_position, input_multiline;
     int day_change, free_content;
@@ -1076,6 +1532,8 @@ RELAY_REMOTE_EVENT_CALLBACK(buffer)
     JSON_GET_STR(event->json, name);
     JSON_GET_STR(event->json, short_name);
     JSON_GET_NUM(event->json, number, -1);
+    if ((number < 1) || (number > INT_MAX))
+        number = -1;
     JSON_GET_STR(event->json, type);
     free_content = (weechat_strcmp (type, "free") == 0) ? 1 : 0;
     JSON_GET_BOOL(event->json, hidden, 0);
@@ -1133,7 +1591,7 @@ RELAY_REMOTE_EVENT_CALLBACK(buffer)
     snprintf (str_number, sizeof (str_number), "%lld", id);
     weechat_hashtable_set (buffer_props,
                            "localvar_set_relay_remote_id", str_number);
-    snprintf (str_number, sizeof (str_number), "%d", number);
+    snprintf (str_number, sizeof (str_number), "%lld", number);
     weechat_hashtable_set (buffer_props,
                            "localvar_set_relay_remote_number", str_number);
     weechat_hashtable_set (buffer_props, "input_get_any_user_data", "1");
@@ -1558,7 +2016,7 @@ relay_remote_event_recv (struct t_relay_remote *remote, const char *data)
     long long json_number;
     const char *body_type, *event_name, *request_id;
     long long buffer_id;
-    int i, rc, code, initial_sync;
+    int i, rc, code, initial_sync, merge_stopped;
     struct t_relay_remote_event_cb event_cb[] = {
         /* event (mask), callback (NULL = event ignored) */
         /* note: order is important */
@@ -1603,6 +2061,8 @@ relay_remote_event_recv (struct t_relay_remote *remote, const char *data)
         return;
     }
 
+    merge_stopped = 0;
+
     event.remote = remote;
     event.name = NULL;
     event.buffer = NULL;
@@ -1612,6 +2072,16 @@ relay_remote_event_recv (struct t_relay_remote *remote, const char *data)
     JSON_GET_STR(json, body_type);
     JSON_GET_STR(json, request_id);
     json_body = relay_json_object_get (json, "body");
+
+    /* Response to the request sent to refresh buffers. */
+    if (weechat_strcmp (request_id, RELAY_REMOTE_EVENT_ID_BUFFERS_REFRESH) == 0)
+    {
+        event.json = ((code == 200)
+                      && (weechat_strcmp (body_type, "buffers") == 0)) ?
+            json_body : NULL;
+        relay_remote_event_buffers_refresh (&event);
+        goto end;
+    }
 
     if (!body_type && ((code == 200) || (code == 204)))
         goto end;
@@ -1677,6 +2147,17 @@ relay_remote_event_recv (struct t_relay_remote *remote, const char *data)
             event.buffer = relay_remote_event_search_buffer (remote, buffer_id);
             rc = (callback) (&event);
         }
+        if ((weechat_strcmp (body_type, "buffers") == 0) && initial_sync)
+            merge_stopped = relay_remote_event_merge_buffers (remote);
+        if ((weechat_strcmp (event.name, "buffer_opened") == 0)
+            || (weechat_strcmp (event.name, "buffer_type_changed") == 0)
+            || (weechat_strcmp (event.name, "buffer_moved") == 0)
+            || (weechat_strcmp (event.name, "buffer_merged") == 0)
+            || (weechat_strcmp (event.name, "buffer_unmerged") == 0)
+            || (weechat_strcmp (event.name, "buffer_closed") == 0))
+        {
+            relay_remote_event_request_buffers_refresh (remote);
+        }
         if (rc == WEECHAT_RC_ERROR)
         {
             weechat_printf (
@@ -1694,6 +2175,10 @@ relay_remote_event_recv (struct t_relay_remote *remote, const char *data)
         remote->synced = 1;
         weechat_bar_item_update ("input_prompt");
     }
+
+    /* Merge of buffers stopped on initial sync: refresh buffers. */
+    if (merge_stopped)
+        relay_remote_event_request_buffers_refresh (remote);
 
 end:
     relay_json_free (json);

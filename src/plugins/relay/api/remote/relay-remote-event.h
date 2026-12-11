@@ -10,6 +10,7 @@
 #include "../../relay-json.h"
 
 #define RELAY_REMOTE_EVENT_ID_INITIAL_SYNC "initial_sync"
+#define RELAY_REMOTE_EVENT_ID_BUFFERS_REFRESH "buffers_refresh"
 
 #define RELAY_REMOTE_EVENT_CALLBACK(__body_type)                        \
     int                                                                 \

@@ -18,6 +18,7 @@ extern "C"
 #include <fcntl.h>
 #include <sys/socket.h>
 #include "src/core/weechat.h"
+#include "src/core/core-arraylist.h"
 #include "src/core/core-config-file.h"
 #include "src/core/core-hashtable.h"
 #include "src/core/core-hook.h"
@@ -60,6 +61,19 @@ extern void relay_remote_event_apply_props (void *data,
                                             const void *value);
 extern int relay_remote_event_check_local_var (const char *name);
 extern void relay_remote_event_initial_sync_buffers (struct t_relay_remote_event *event);
+extern int relay_remote_event_buffer_is_remote (struct t_gui_buffer *buffer,
+                                                struct t_relay_remote *remote);
+extern int relay_remote_event_get_remote_number (struct t_gui_buffer *buffer);
+extern int relay_remote_event_buffer_closing_cb (const void *pointer,
+                                                 void *data,
+                                                 const char *signal,
+                                                 const char *type_data,
+                                                 void *signal_data);
+extern void relay_remote_event_unmerge_group (struct t_arraylist *group_buffers,
+                                              int *buffers_closed);
+extern int relay_remote_event_merge_buffers (struct t_relay_remote *remote);
+extern void relay_remote_event_request_buffers_refresh (struct t_relay_remote *remote);
+extern void relay_remote_event_buffers_refresh (struct t_relay_remote_event *event);
 extern void relay_remote_event_clear_buffers (struct t_relay_remote *remote);
 extern void relay_remote_event_sync_with_remote (struct t_relay_remote *remote);
 extern void relay_remote_network_close_connection (struct t_relay_remote *remote);
@@ -107,6 +121,102 @@ test_relay_remote_event_typing_signal_cb (const void *pointer, void *data,
                   sizeof (test_relay_remote_event_typing_signal),
                   "%s", signal);
         test_relay_remote_event_typing_signal_data = signal_data;
+    }
+
+    return WEECHAT_RC_OK;
+}
+
+struct t_gui_buffer *test_relay_remote_event_buffer_to_close = NULL;
+
+/*
+ * Callback for a signal: close the buffer
+ * test_relay_remote_event_buffer_to_close (only once).
+ */
+
+int
+test_relay_remote_event_close_buffer_cb (const void *pointer, void *data,
+                                         const char *signal,
+                                         const char *type_data,
+                                         void *signal_data)
+{
+    struct t_gui_buffer *ptr_buffer;
+
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) signal;
+    (void) type_data;
+    (void) signal_data;
+
+    if (test_relay_remote_event_buffer_to_close)
+    {
+        ptr_buffer = test_relay_remote_event_buffer_to_close;
+        test_relay_remote_event_buffer_to_close = NULL;
+        gui_buffer_close (ptr_buffer);
+    }
+
+    return WEECHAT_RC_OK;
+}
+
+struct t_gui_buffer *test_relay_remote_event_buffer_to_free = NULL;
+
+/*
+ * Callback for a signal: set type "free" in the buffer
+ * test_relay_remote_event_buffer_to_free (only once).
+ */
+
+int
+test_relay_remote_event_set_type_free_cb (const void *pointer, void *data,
+                                          const char *signal,
+                                          const char *type_data,
+                                          void *signal_data)
+{
+    struct t_gui_buffer *ptr_buffer;
+
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) signal;
+    (void) type_data;
+    (void) signal_data;
+
+    if (test_relay_remote_event_buffer_to_free)
+    {
+        ptr_buffer = test_relay_remote_event_buffer_to_free;
+        test_relay_remote_event_buffer_to_free = NULL;
+        gui_buffer_set (ptr_buffer, "type", "free");
+    }
+
+    return WEECHAT_RC_OK;
+}
+
+struct t_gui_buffer *test_relay_remote_event_buffer_to_move = NULL;
+
+/*
+ * Callback for a signal: move the buffer test_relay_remote_event_buffer_to_move
+ * to the end of the list (only once).
+ */
+
+int
+test_relay_remote_event_move_buffer_cb (const void *pointer, void *data,
+                                        const char *signal,
+                                        const char *type_data,
+                                        void *signal_data)
+{
+    struct t_gui_buffer *ptr_buffer;
+
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) signal;
+    (void) type_data;
+    (void) signal_data;
+
+    if (test_relay_remote_event_buffer_to_move)
+    {
+        ptr_buffer = test_relay_remote_event_buffer_to_move;
+        test_relay_remote_event_buffer_to_move = NULL;
+        gui_buffer_move_to_number (ptr_buffer, last_gui_buffer->number + 1);
     }
 
     return WEECHAT_RC_OK;
@@ -1452,6 +1562,586 @@ TEST(RelayRemoteEventWithRemote, InitialSyncBuffers)
     recv ("{\"code\": 200, \"body_type\": \"buffers\", "
           "\"body\": [{\"id\": 1, \"name\": \"core.weechat\"}]}");
     CHECK(relay_remote_event_search_buffer (remote, 3));
+}
+
+/*
+ * Test functions:
+ *   relay_remote_event_buffer_is_remote
+ *   relay_remote_event_get_remote_number
+ */
+
+TEST(RelayRemoteEventWithRemote, BufferIsRemoteGetRemoteNumber)
+{
+    struct t_gui_buffer *buffer;
+    struct t_relay_remote *remote2;
+
+    LONGS_EQUAL(0, relay_remote_event_buffer_is_remote (NULL, NULL));
+    LONGS_EQUAL(0, relay_remote_event_buffer_is_remote (gui_buffers, NULL));
+    LONGS_EQUAL(0, relay_remote_event_buffer_is_remote (NULL, remote));
+    LONGS_EQUAL(0, relay_remote_event_buffer_is_remote (gui_buffers, remote));
+
+    LONGS_EQUAL(-1, relay_remote_event_get_remote_number (NULL));
+    LONGS_EQUAL(-1, relay_remote_event_get_remote_number (gui_buffers));
+
+    buffer = create_buffer (123, "irc.libera.#test", ", \"number\": 5");
+    CHECK(buffer);
+    LONGS_EQUAL(1, relay_remote_event_buffer_is_remote (buffer, remote));
+    LONGS_EQUAL(5, relay_remote_event_get_remote_number (buffer));
+
+    remote2 = relay_remote_new ("testremote2", "http://localhost:1",
+                                NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(remote2);
+    LONGS_EQUAL(0, relay_remote_event_buffer_is_remote (buffer, remote2));
+    relay_remote_free (remote2);
+
+    gui_buffer_set (buffer, "localvar_set_relay_remote_number", "-1");
+    LONGS_EQUAL(-1, relay_remote_event_get_remote_number (buffer));
+    gui_buffer_set (buffer, "localvar_set_relay_remote_number", "0");
+    LONGS_EQUAL(-1, relay_remote_event_get_remote_number (buffer));
+    gui_buffer_set (buffer, "localvar_set_relay_remote_number", "abc");
+    LONGS_EQUAL(-1, relay_remote_event_get_remote_number (buffer));
+
+    /* Number out of range received from the remote: unknown number. */
+    buffer = create_buffer (124, "irc.libera.#test2",
+                            ", \"number\": 4294967298");
+    CHECK(buffer);
+    STRCMP_EQUAL("-1", gui_buffer_get_string (buffer,
+                                              "localvar_relay_remote_number"));
+    buffer = create_buffer (125, "irc.libera.#test3", ", \"number\": 0");
+    CHECK(buffer);
+    STRCMP_EQUAL("-1", gui_buffer_get_string (buffer,
+                                              "localvar_relay_remote_number"));
+}
+
+/*
+ * Test functions:
+ *   relay_remote_event_merge_buffers
+ */
+
+TEST(RelayRemoteEventWithRemote, MergeBuffers)
+{
+    struct t_gui_buffer *buffer1, *buffer2, *buffer3, *buffer4, *buffer5;
+    struct t_gui_buffer *buffer6, *buffer7, *buffer8;
+
+    relay_remote_event_merge_buffers (NULL);
+
+    buffer1 = create_buffer (1, "irc.server.libera", ", \"number\": 2");
+    buffer2 = create_buffer (2, "irc.libera.#a", ", \"number\": 3");
+    buffer3 = create_buffer (3, "irc.server.oftc", ", \"number\": 2");
+    buffer4 = create_buffer (4, "irc.libera.#b", ", \"number\": 4");
+    buffer5 = create_buffer (5, "irc.libera.#free",
+                             ", \"number\": 4, \"type\": \"free\"");
+    CHECK(buffer1);
+    CHECK(buffer2);
+    CHECK(buffer3);
+    CHECK(buffer4);
+    CHECK(buffer5);
+
+    /* Buffers with same number on the remote are merged. */
+    relay_remote_event_merge_buffers (remote);
+    LONGS_EQUAL(buffer1->number, buffer3->number);
+    CHECK(buffer2->number != buffer1->number);
+    CHECK(buffer4->number != buffer1->number);
+    CHECK(buffer4->number != buffer2->number);
+    /* Buffer with free content is never merged. */
+    CHECK(buffer5->number != buffer4->number);
+
+    /* Nothing changes if called again. */
+    relay_remote_event_merge_buffers (remote);
+    LONGS_EQUAL(buffer1->number, buffer3->number);
+    CHECK(buffer2->number != buffer1->number);
+
+    /* Merge #a with #b, unmerge libera from oftc. */
+    gui_buffer_set (buffer2, "localvar_set_relay_remote_number", "4");
+    gui_buffer_set (buffer3, "localvar_set_relay_remote_number", "3");
+    relay_remote_event_merge_buffers (remote);
+    CHECK(buffer1->number != buffer3->number);
+    LONGS_EQUAL(buffer2->number, buffer4->number);
+    CHECK(buffer1->number != buffer2->number);
+    CHECK(buffer3->number != buffer2->number);
+    CHECK(buffer5->number != buffer2->number);
+
+    /* Unmerge all buffers. */
+    gui_buffer_set (buffer2, "localvar_set_relay_remote_number", "10");
+    relay_remote_event_merge_buffers (remote);
+    CHECK(buffer2->number != buffer4->number);
+
+    /* Local buffer merged with a buffer of the remote is kept merged. */
+    gui_buffer_merge (buffer1, gui_buffers);
+    LONGS_EQUAL(gui_buffers->number, buffer1->number);
+    relay_remote_event_merge_buffers (remote);
+    LONGS_EQUAL(gui_buffers->number, buffer1->number);
+    gui_buffer_unmerge (buffer1, -1);
+
+    /*
+     * Buffer with free content first with a number on the remote: the
+     * buffers with formatted content and the same number are merged.
+     */
+    buffer6 = create_buffer (6, "test.free",
+                             ", \"number\": 7, \"type\": \"free\"");
+    buffer7 = create_buffer (7, "irc.libera.#c", ", \"number\": 7");
+    buffer8 = create_buffer (8, "irc.libera.#d", ", \"number\": 7");
+    CHECK(buffer6);
+    CHECK(buffer7);
+    CHECK(buffer8);
+    relay_remote_event_merge_buffers (remote);
+    LONGS_EQUAL(buffer7->number, buffer8->number);
+    CHECK(buffer6->number != buffer7->number);
+
+    /* Buffer with unknown number on the remote is not merged. */
+    gui_buffer_set (buffer2, "localvar_set_relay_remote_number", "4");
+    gui_buffer_set (buffer4, "localvar_set_relay_remote_number", "-1");
+    relay_remote_event_merge_buffers (remote);
+    CHECK(buffer2->number != buffer4->number);
+}
+
+/*
+ * Test functions:
+ *   relay_remote_event_buffer_closing_cb
+ */
+
+TEST(RelayRemoteEventWithRemote, BufferClosingCb)
+{
+    int buffers_closed;
+
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_remote_event_buffer_closing_cb (
+                    NULL, NULL, "buffer_closing", NULL, NULL));
+
+    buffers_closed = 0;
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_remote_event_buffer_closing_cb (
+                    &buffers_closed, NULL, "buffer_closing",
+                    WEECHAT_HOOK_SIGNAL_POINTER, gui_buffers));
+    LONGS_EQUAL(1, buffers_closed);
+}
+
+/*
+ * Test functions:
+ *   relay_remote_event_unmerge_group
+ */
+
+TEST(RelayRemoteEventWithRemote, UnmergeGroup)
+{
+    struct t_gui_buffer *buffer1, *buffer2, *buffer3, *buffer4;
+    struct t_arraylist *group_buffers;
+    int number, buffers_closed;
+
+    group_buffers = arraylist_new (8, 0, 1, NULL, NULL, NULL, NULL);
+    CHECK(group_buffers);
+
+    /* Empty group: nothing done. */
+    relay_remote_event_unmerge_group (group_buffers, NULL);
+
+    buffer1 = create_buffer (1, "irc.libera.#a", ", \"number\": 7");
+    buffer2 = create_buffer (2, "irc.libera.#b", ", \"number\": 3");
+    buffer3 = create_buffer (3, "irc.libera.#c", ", \"number\": 3");
+    buffer4 = create_buffer (4, "irc.libera.#d", ", \"number\": 3");
+    CHECK(buffer1);
+    CHECK(buffer2);
+    CHECK(buffer3);
+    CHECK(buffer4);
+    gui_buffer_merge (buffer2, buffer1);
+    gui_buffer_merge (buffer3, buffer1);
+    gui_buffer_merge (buffer4, buffer1);
+    number = buffer1->number;
+    LONGS_EQUAL(4, gui_buffer_count_merged_buffers (number));
+
+    /* Number shared by most buffers is kept: only #a is unmerged. */
+    arraylist_add (group_buffers, buffer1);
+    arraylist_add (group_buffers, buffer2);
+    arraylist_add (group_buffers, buffer3);
+    arraylist_add (group_buffers, buffer4);
+    relay_remote_event_unmerge_group (group_buffers, NULL);
+    LONGS_EQUAL(number, buffer2->number);
+    LONGS_EQUAL(number, buffer3->number);
+    LONGS_EQUAL(number, buffer4->number);
+    LONGS_EQUAL(number + 1, buffer1->number);
+
+    /* Buffer with unknown number on the remote is unmerged. */
+    gui_buffer_set (buffer3, "localvar_set_relay_remote_number", "-1");
+    arraylist_clear (group_buffers);
+    arraylist_add (group_buffers, buffer2);
+    arraylist_add (group_buffers, buffer3);
+    arraylist_add (group_buffers, buffer4);
+    relay_remote_event_unmerge_group (group_buffers, NULL);
+    LONGS_EQUAL(number, buffer2->number);
+    LONGS_EQUAL(number, buffer4->number);
+    CHECK(buffer3->number != number);
+
+    /* No known number: nothing done. */
+    gui_buffer_set (buffer2, "localvar_set_relay_remote_number", "-1");
+    gui_buffer_set (buffer4, "localvar_set_relay_remote_number", "-1");
+    arraylist_clear (group_buffers);
+    arraylist_add (group_buffers, buffer2);
+    arraylist_add (group_buffers, buffer4);
+    relay_remote_event_unmerge_group (group_buffers, NULL);
+    LONGS_EQUAL(buffer2->number, buffer4->number);
+
+    /* Buffer closed by a signal callback: nothing done. */
+    gui_buffer_set (buffer2, "localvar_set_relay_remote_number", "3");
+    gui_buffer_set (buffer4, "localvar_set_relay_remote_number", "5");
+    buffers_closed = 1;
+    relay_remote_event_unmerge_group (group_buffers, &buffers_closed);
+    LONGS_EQUAL(buffer2->number, buffer4->number);
+
+    /* Several buffers unmerged: order of buffers is kept. */
+    gui_buffer_merge (buffer3, buffer2);
+    gui_buffer_set (buffer3, "localvar_set_relay_remote_number", "6");
+    number = buffer2->number;
+    LONGS_EQUAL(3, gui_buffer_count_merged_buffers (number));
+    arraylist_clear (group_buffers);
+    arraylist_add (group_buffers, buffer2);
+    arraylist_add (group_buffers, buffer4);
+    arraylist_add (group_buffers, buffer3);
+    buffers_closed = 0;
+    relay_remote_event_unmerge_group (group_buffers, &buffers_closed);
+    LONGS_EQUAL(number, buffer2->number);
+    LONGS_EQUAL(number + 1, buffer4->number);
+    LONGS_EQUAL(number + 2, buffer3->number);
+
+    /* Same count for two numbers: number of the first buffer is kept. */
+    gui_buffer_set (buffer1, "localvar_set_relay_remote_number", "5");
+    gui_buffer_set (buffer2, "localvar_set_relay_remote_number", "3");
+    gui_buffer_set (buffer3, "localvar_set_relay_remote_number", "3");
+    gui_buffer_set (buffer4, "localvar_set_relay_remote_number", "5");
+    gui_buffer_merge (buffer2, buffer1);
+    gui_buffer_merge (buffer3, buffer1);
+    gui_buffer_merge (buffer4, buffer1);
+    number = buffer1->number;
+    LONGS_EQUAL(4, gui_buffer_count_merged_buffers (number));
+    arraylist_clear (group_buffers);
+    arraylist_add (group_buffers, buffer1);
+    arraylist_add (group_buffers, buffer2);
+    arraylist_add (group_buffers, buffer3);
+    arraylist_add (group_buffers, buffer4);
+    relay_remote_event_unmerge_group (group_buffers, NULL);
+    LONGS_EQUAL(number, buffer1->number);
+    LONGS_EQUAL(number, buffer4->number);
+    CHECK(buffer2->number != number);
+    CHECK(buffer3->number != number);
+
+    arraylist_free (group_buffers);
+}
+
+/*
+ * Test functions:
+ *   relay_remote_event_merge_buffers (buffer closed by a signal callback)
+ */
+
+TEST(RelayRemoteEventWithRemote, MergeBuffersBufferClosed)
+{
+    struct t_gui_buffer *buffer1, *buffer2, *buffer3, *buffer4;
+    struct t_hook *hook;
+
+    buffer1 = create_buffer (1, "irc.libera.#a", ", \"number\": 2");
+    buffer2 = create_buffer (2, "irc.libera.#b", ", \"number\": 3");
+    buffer3 = create_buffer (3, "irc.libera.#c", ", \"number\": 2");
+    buffer4 = create_buffer (4, "irc.libera.#d", ", \"number\": 3");
+    CHECK(buffer1);
+    CHECK(buffer2);
+    CHECK(buffer3);
+    CHECK(buffer4);
+
+    LONGS_EQUAL(0, relay_remote_event_merge_buffers (NULL));
+
+    /* Buffer closed by the first merge: merge stopped. */
+    test_relay_remote_event_buffer_to_close = buffer4;
+    hook = hook_signal (NULL, "buffer_merged",
+                        &test_relay_remote_event_close_buffer_cb,
+                        NULL, NULL);
+    LONGS_EQUAL(1, relay_remote_event_merge_buffers (remote));
+    unhook (hook);
+    POINTERS_EQUAL(NULL, test_relay_remote_event_buffer_to_close);
+    POINTERS_EQUAL(NULL, relay_remote_event_search_buffer (remote, 4));
+    LONGS_EQUAL(buffer1->number, buffer3->number);
+    CHECK(buffer2->number != buffer1->number);
+
+    /* Buffer closed by an unmerge: unmerge stopped, no merge. */
+    buffer4 = create_buffer (4, "irc.libera.#d", ", \"number\": 2");
+    CHECK(buffer4);
+    gui_buffer_set (buffer3, "localvar_set_relay_remote_number", "4");
+    test_relay_remote_event_buffer_to_close = buffer2;
+    hook = hook_signal (NULL, "buffer_unmerged",
+                        &test_relay_remote_event_close_buffer_cb,
+                        NULL, NULL);
+    LONGS_EQUAL(1, relay_remote_event_merge_buffers (remote));
+    unhook (hook);
+    POINTERS_EQUAL(NULL, test_relay_remote_event_buffer_to_close);
+    POINTERS_EQUAL(NULL, relay_remote_event_search_buffer (remote, 2));
+    CHECK(buffer1->number != buffer3->number);
+    CHECK(buffer1->number != buffer4->number);
+
+    /* Merged on next call. */
+    LONGS_EQUAL(0, relay_remote_event_merge_buffers (remote));
+    LONGS_EQUAL(buffer1->number, buffer4->number);
+}
+
+/*
+ * Test functions:
+ *   relay_remote_event_merge_buffers (type changed by a signal callback)
+ */
+
+TEST(RelayRemoteEventWithRemote, MergeBuffersTypeChanged)
+{
+    struct t_gui_buffer *buffer1, *buffer2, *buffer3, *buffer4;
+    struct t_hook *hook;
+
+    buffer1 = create_buffer (1, "irc.libera.#a", ", \"number\": 2");
+    buffer2 = create_buffer (2, "irc.libera.#b", ", \"number\": 3");
+    buffer3 = create_buffer (3, "irc.libera.#c", ", \"number\": 2");
+    buffer4 = create_buffer (4, "irc.libera.#d", ", \"number\": 3");
+    CHECK(buffer1);
+    CHECK(buffer2);
+    CHECK(buffer3);
+    CHECK(buffer4);
+
+    /* Buffer switched to free content by the first merge: not merged. */
+    test_relay_remote_event_buffer_to_free = buffer4;
+    hook = hook_signal (NULL, "buffer_merged",
+                        &test_relay_remote_event_set_type_free_cb,
+                        NULL, NULL);
+    relay_remote_event_merge_buffers (remote);
+    unhook (hook);
+    POINTERS_EQUAL(NULL, test_relay_remote_event_buffer_to_free);
+    LONGS_EQUAL(GUI_BUFFER_TYPE_FREE, buffer4->type);
+    LONGS_EQUAL(buffer1->number, buffer3->number);
+    CHECK(buffer2->number != buffer4->number);
+}
+
+/*
+ * Test functions:
+ *   relay_remote_event_request_buffers_refresh
+ *   relay_remote_event_buffers_refresh
+ */
+
+TEST(RelayRemoteEventWithRemote, BuffersRefresh)
+{
+    struct t_gui_buffer *buffer1, *buffer2, *buffer3, *buffer4, *buffer5;
+    struct t_hook *hook;
+    const char *request = "{\"request\":\"GET /api/buffers?colors=strip\","
+        "\"request_id\":\"buffers_refresh\"}";
+
+    relay_remote_event_request_buffers_refresh (NULL);
+    relay_remote_event_buffers_refresh (NULL);
+
+    buffer1 = create_buffer (1, "irc.server.libera", ", \"number\": 2");
+    buffer2 = create_buffer (2, "irc.libera.#a", ", \"number\": 3");
+    buffer3 = create_buffer (3, "irc.libera.#b", ", \"number\": 4");
+    CHECK(buffer1);
+    CHECK(buffer2);
+    CHECK(buffer3);
+    LONGS_EQUAL(0, peer_recv ());
+
+    /* Not synced: no request sent. */
+    relay_remote_event_request_buffers_refresh (remote);
+    LONGS_EQUAL(0, remote->buffers_refresh);
+    LONGS_EQUAL(0, peer_recv ());
+
+    /* Request sent, then another one is needed. */
+    remote->synced = 1;
+    relay_remote_event_request_buffers_refresh (remote);
+    LONGS_EQUAL(1, remote->buffers_refresh);
+    CHECK(peer_recv () > 0);
+    STRCMP_EQUAL(request, data_sent);
+    relay_remote_event_request_buffers_refresh (remote);
+    LONGS_EQUAL(2, remote->buffers_refresh);
+    LONGS_EQUAL(0, peer_recv ());
+
+    /* Response: numbers updated, buffers merged and another request sent. */
+    recv ("{\"code\": 200, \"request_id\": \"buffers_refresh\", "
+          "\"body_type\": \"buffers\", "
+          "\"body\": [{\"id\": 1, \"number\": 2}, "
+          "{\"id\": 2, \"number\": 3}, "
+          "{\"id\": 3, \"number\": 3}, "
+          "{\"id\": 4, \"number\": 4}]}");
+    LONGS_EQUAL(3, relay_remote_event_get_remote_number (buffer3));
+    LONGS_EQUAL(buffer2->number, buffer3->number);
+    CHECK(buffer1->number != buffer2->number);
+    POINTERS_EQUAL(NULL, relay_remote_event_search_buffer (remote, 4));
+    LONGS_EQUAL(1, remote->buffers_refresh);
+    CHECK(peer_recv () > 0);
+    STRCMP_EQUAL(request, data_sent);
+
+    /* Response: buffers unmerged, no other request sent. */
+    recv ("{\"code\": 200, \"request_id\": \"buffers_refresh\", "
+          "\"body_type\": \"buffers\", "
+          "\"body\": [{\"id\": 1, \"number\": 2}, "
+          "{\"id\": 2, \"number\": 3}, "
+          "{\"id\": 3, \"number\": 4}]}");
+    CHECK(buffer2->number != buffer3->number);
+    LONGS_EQUAL(0, remote->buffers_refresh);
+    LONGS_EQUAL(0, peer_recv ());
+
+    /* Buffer not received: unknown number on the remote, not merged. */
+    relay_remote_event_request_buffers_refresh (remote);
+    CHECK(peer_recv () > 0);
+    recv ("{\"code\": 200, \"request_id\": \"buffers_refresh\", "
+          "\"body_type\": \"buffers\", "
+          "\"body\": [{\"id\": 1, \"number\": 2}, "
+          "{\"id\": 2, \"number\": 4}]}");
+    LONGS_EQUAL(-1, relay_remote_event_get_remote_number (buffer3));
+    STRCMP_EQUAL("-1", gui_buffer_get_string (buffer3,
+                                              "localvar_relay_remote_number"));
+    CHECK(buffer2->number != buffer3->number);
+    LONGS_EQUAL(0, remote->buffers_refresh);
+    recv ("{\"code\": 200, \"request_id\": \"buffers_refresh\", "
+          "\"body_type\": \"buffers\", "
+          "\"body\": [{\"id\": 1, \"number\": 2}, "
+          "{\"id\": 2, \"number\": 3}, "
+          "{\"id\": 3, \"number\": 4}]}");
+    LONGS_EQUAL(4, relay_remote_event_get_remote_number (buffer3));
+
+    /* Error response: request not pending any more. */
+    relay_remote_event_request_buffers_refresh (remote);
+    LONGS_EQUAL(1, remote->buffers_refresh);
+    CHECK(peer_recv () > 0);
+    recv ("{\"code\": 400, \"request_id\": \"buffers_refresh\", "
+          "\"message\": \"Bad Request\"}");
+    LONGS_EQUAL(0, remote->buffers_refresh);
+    LONGS_EQUAL(0, peer_recv ());
+
+    /* Events changing the buffer numbers: refresh requested. */
+    recv ("{\"event_name\": \"buffer_moved\", \"buffer_id\": 3, "
+          "\"body_type\": \"buffer\", "
+          "\"body\": {\"id\": 3, \"name\": \"irc.libera.#b\", "
+          "\"number\": 2}}");
+    LONGS_EQUAL(1, remote->buffers_refresh);
+    CHECK(peer_recv () > 0);
+    STRCMP_EQUAL(request, data_sent);
+    /* Not merged before the response is received. */
+    CHECK(buffer1->number != buffer3->number);
+    recv ("{\"event_name\": \"buffer_closed\", \"buffer_id\": 2, "
+          "\"body_type\": null, \"body\": null}");
+    POINTERS_EQUAL(NULL, relay_remote_event_search_buffer (remote, 2));
+    LONGS_EQUAL(2, remote->buffers_refresh);
+    LONGS_EQUAL(0, peer_recv ());
+
+    /* Other events: no refresh. */
+    remote->buffers_refresh = 0;
+    recv ("{\"event_name\": \"buffer_title_changed\", \"buffer_id\": 3, "
+          "\"body_type\": \"buffer\", "
+          "\"body\": {\"id\": 3, \"name\": \"irc.libera.#b\", "
+          "\"number\": 2, \"title\": \"new title\"}}");
+    LONGS_EQUAL(0, remote->buffers_refresh);
+    LONGS_EQUAL(0, peer_recv ());
+
+    /* Buffer type changed: refresh requested. */
+    recv ("{\"event_name\": \"buffer_type_changed\", \"buffer_id\": 3, "
+          "\"body_type\": \"buffer\", "
+          "\"body\": {\"id\": 3, \"name\": \"irc.libera.#b\", "
+          "\"number\": 2, \"type\": \"formatted\"}}");
+    LONGS_EQUAL(1, remote->buffers_refresh);
+    CHECK(peer_recv () > 0);
+    STRCMP_EQUAL(request, data_sent);
+    remote->buffers_refresh = 0;
+
+    /* Initial sync: buffers merged. */
+    remote->synced = 0;
+    recv ("{\"code\": 200, \"request_id\": \"initial_sync\", "
+          "\"body_type\": \"buffers\", "
+          "\"body\": [{\"id\": 1, \"name\": \"irc.server.libera\", "
+          "\"number\": 2}, "
+          "{\"id\": 3, \"name\": \"irc.libera.#b\", \"number\": 2}]}");
+    LONGS_EQUAL(1, remote->synced);
+    LONGS_EQUAL(buffer1->number, buffer3->number);
+    LONGS_EQUAL(0, peer_recv ());
+
+    /* Number out of range: unknown number, buffer unmerged. */
+    recv ("{\"code\": 200, \"request_id\": \"buffers_refresh\", "
+          "\"body_type\": \"buffers\", "
+          "\"body\": [{\"id\": 1, \"number\": 2}, "
+          "{\"id\": 3, \"number\": 4294967298}]}");
+    STRCMP_EQUAL("-1", gui_buffer_get_string (buffer3,
+                                              "localvar_relay_remote_number"));
+    CHECK(buffer1->number != buffer3->number);
+
+    /*
+     * Buffer closed when a local variable is changed: update stopped,
+     * no merge and another refresh requested.
+     */
+    gui_buffer_merge (buffer3, buffer1);
+    LONGS_EQUAL(buffer1->number, buffer3->number);
+    LONGS_EQUAL(0, peer_recv ());
+    test_relay_remote_event_buffer_to_close = buffer1;
+    hook = hook_signal (NULL, "buffer_localvar_changed",
+                        &test_relay_remote_event_close_buffer_cb,
+                        NULL, NULL);
+    recv ("{\"code\": 200, \"request_id\": \"buffers_refresh\", "
+          "\"body_type\": \"buffers\", "
+          "\"body\": [{\"id\": 1, \"number\": 5}, "
+          "{\"id\": 3, \"number\": 6}]}");
+    unhook (hook);
+    POINTERS_EQUAL(NULL, test_relay_remote_event_buffer_to_close);
+    POINTERS_EQUAL(NULL, relay_remote_event_search_buffer (remote, 1));
+    STRCMP_EQUAL("-1", gui_buffer_get_string (buffer3,
+                                              "localvar_relay_remote_number"));
+    LONGS_EQUAL(1, remote->buffers_refresh);
+    CHECK(peer_recv () > 0);
+    STRCMP_EQUAL(request, data_sent);
+
+    /* Merge stopped by a buffer closed: another refresh requested. */
+    buffer4 = create_buffer (5, "irc.libera.#e", ", \"number\": 7");
+    buffer5 = create_buffer (6, "irc.libera.#f", ", \"number\": 8");
+    CHECK(buffer4);
+    CHECK(buffer5);
+    LONGS_EQUAL(0, peer_recv ());
+    test_relay_remote_event_buffer_to_close = buffer5;
+    hook = hook_signal (NULL, "buffer_merged",
+                        &test_relay_remote_event_close_buffer_cb,
+                        NULL, NULL);
+    recv ("{\"code\": 200, \"request_id\": \"buffers_refresh\", "
+          "\"body_type\": \"buffers\", "
+          "\"body\": [{\"id\": 3, \"number\": 7}, "
+          "{\"id\": 5, \"number\": 7}, "
+          "{\"id\": 6, \"number\": 9}]}");
+    unhook (hook);
+    POINTERS_EQUAL(NULL, test_relay_remote_event_buffer_to_close);
+    POINTERS_EQUAL(NULL, relay_remote_event_search_buffer (remote, 6));
+    LONGS_EQUAL(buffer3->number, buffer4->number);
+    LONGS_EQUAL(1, remote->buffers_refresh);
+    CHECK(peer_recv () > 0);
+    STRCMP_EQUAL(request, data_sent);
+
+    /* Buffer moved when a local variable is changed: all buffers updated. */
+    buffer5 = create_buffer (7, "irc.libera.#g", ", \"number\": 8");
+    CHECK(buffer5);
+    test_relay_remote_event_buffer_to_move = buffer3;
+    hook = hook_signal (NULL, "buffer_localvar_changed",
+                        &test_relay_remote_event_move_buffer_cb,
+                        NULL, NULL);
+    recv ("{\"code\": 200, \"request_id\": \"buffers_refresh\", "
+          "\"body_type\": \"buffers\", "
+          "\"body\": [{\"id\": 3, \"number\": 10}, "
+          "{\"id\": 5, \"number\": 11}, "
+          "{\"id\": 7, \"number\": 12}]}");
+    unhook (hook);
+    POINTERS_EQUAL(NULL, test_relay_remote_event_buffer_to_move);
+    LONGS_EQUAL(10, relay_remote_event_get_remote_number (buffer3));
+    LONGS_EQUAL(11, relay_remote_event_get_remote_number (buffer4));
+    LONGS_EQUAL(12, relay_remote_event_get_remote_number (buffer5));
+    LONGS_EQUAL(0, remote->buffers_refresh);
+    LONGS_EQUAL(0, peer_recv ());
+
+    /* Merge stopped on initial sync: refresh requested once synced. */
+    remote->synced = 0;
+    test_relay_remote_event_buffer_to_close = buffer5;
+    hook = hook_signal (NULL, "buffer_merged",
+                        &test_relay_remote_event_close_buffer_cb,
+                        NULL, NULL);
+    recv ("{\"code\": 200, \"request_id\": \"initial_sync\", "
+          "\"body_type\": \"buffers\", "
+          "\"body\": [{\"id\": 3, \"name\": \"irc.libera.#b\", "
+          "\"number\": 2}, "
+          "{\"id\": 5, \"name\": \"irc.libera.#e\", \"number\": 2}, "
+          "{\"id\": 7, \"name\": \"irc.libera.#g\", \"number\": 3}]}");
+    unhook (hook);
+    POINTERS_EQUAL(NULL, test_relay_remote_event_buffer_to_close);
+    POINTERS_EQUAL(NULL, relay_remote_event_search_buffer (remote, 7));
+    LONGS_EQUAL(1, remote->synced);
+    LONGS_EQUAL(1, remote->buffers_refresh);
+    CHECK(peer_recv () > 0);
+    STRCMP_EQUAL(request, data_sent);
 }
 
 /*

@@ -48,6 +48,9 @@ struct t_relay_remote
     struct t_relay_websocket_deflate *ws_deflate; /* websocket deflate data */
     int version_ok;                    /* remote API version is OK?         */
     int synced;                        /* 1 if synced with remote           */
+    int buffers_refresh;               /* refresh of buffers numbers:       */
+                                       /* 0 = none, 1 = pending,            */
+                                       /* 2 = pending and another needed    */
     char *partial_ws_frame;            /* part. binary websocket frame recv */
     int partial_ws_frame_size;         /* size of partial websocket frame   */
     int reconnect_delay;               /* current reconnect delay (growing) */

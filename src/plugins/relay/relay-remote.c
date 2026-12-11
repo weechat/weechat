@@ -342,6 +342,7 @@ relay_remote_alloc (const char *name)
     new_remote->ws_deflate = relay_websocket_deflate_alloc ();
     new_remote->version_ok = 0;
     new_remote->synced = 0;
+    new_remote->buffers_refresh = 0;
     new_remote->partial_ws_frame = NULL;
     new_remote->partial_ws_frame_size = 0;
     new_remote->reconnect_delay = 0;
@@ -929,6 +930,7 @@ relay_remote_print_log (void)
         weechat_log_printf ("  reconnect_delay . . . . : %d", ptr_remote->reconnect_delay);
         weechat_log_printf ("  reconnect_start . . . . : %lld", (long long)ptr_remote->reconnect_start);
         weechat_log_printf ("  synced. . . . . . . . . : %d", ptr_remote->synced);
+        weechat_log_printf ("  buffers_refresh . . . . : %d", ptr_remote->buffers_refresh);
         weechat_log_printf ("  partial_ws_frame. . . . : %p (%d bytes)",
                             ptr_remote->partial_ws_frame,
                             ptr_remote->partial_ws_frame_size);

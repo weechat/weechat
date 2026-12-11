@@ -98,6 +98,7 @@ relay_remote_network_close_connection (struct t_relay_remote *remote)
     relay_websocket_deflate_reinit (remote->ws_deflate);
     remote->version_ok = 0;
     remote->synced = 0;
+    remote->buffers_refresh = 0;
     if (remote->partial_ws_frame)
     {
         free (remote->partial_ws_frame);
