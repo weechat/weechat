@@ -146,6 +146,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix authentication with an HTTP proxy when username and password are longer than 127 chars
 - core: display an error for an invalid position in command `/cursor go`
 - core: fix terminal size in headless mode when the output is not a terminal
 - core: fix memory leak when moving cursor to another area with command `/cursor move`

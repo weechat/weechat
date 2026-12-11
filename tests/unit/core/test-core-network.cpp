@@ -511,6 +511,33 @@ TEST(CoreNetworkWithSocket, PassHttpproxyAuth)
                  (char *)data_sent);
 }
 
+TEST(CoreNetworkWithSocket, PassHttpproxyAuthLong)
+{
+    const char *reply_ok = "HTTP/1.0 200 OK\r\n\r\n";
+    char username[201], password[201], expected[402], decoded[1024];
+    char *pos_auth, *pos_end;
+
+    /* Long username and password: not truncated. */
+    memset (username, 'u', sizeof (username) - 1);
+    username[sizeof (username) - 1] = '\0';
+    memset (password, 'p', sizeof (password) - 1);
+    password[sizeof (password) - 1] = '\0';
+    snprintf (expected, sizeof (expected), "%s:%s", username, password);
+    new_proxy ("http", username, password);
+    peer_reply (reply_ok, strlen (reply_ok));
+    LONGS_EQUAL(1, network_pass_httpproxy (proxy, sock, "127.0.0.1", 6667));
+    peer_read ();
+    data_sent[data_sent_size] = '\0';
+    pos_auth = strstr ((char *)data_sent, "Proxy-Authorization: Basic ");
+    CHECK(pos_auth);
+    pos_auth += strlen ("Proxy-Authorization: Basic ");
+    pos_end = strstr (pos_auth, "\r\n\r\n");
+    CHECK(pos_end);
+    pos_end[0] = '\0';
+    LONGS_EQUAL(401, string_base64_decode (0, pos_auth, decoded));
+    STRCMP_EQUAL(expected, decoded);
+}
+
 TEST(CoreNetworkWithSocket, PassHttpproxyErrors)
 {
     const char *reply_denied = "HTTP/1.1 407 Proxy Authentication Required\r\n\r\n";
