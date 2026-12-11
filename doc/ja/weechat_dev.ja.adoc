@@ -666,6 +666,8 @@ WeeChat "core" は以下のディレクトリに配置されています:
 // TRANSLATION MISSING
 |          test-gui-completion.cpp                | Tests: completion functions.
 // TRANSLATION MISSING
+|          test-gui-cursor.cpp                    | Tests: cursor functions.
+// TRANSLATION MISSING
 |          test-gui-filter.cpp                    | Tests: filters.
 // TRANSLATION MISSING
 |          test-gui-history.cpp                   | Tests: history functions.

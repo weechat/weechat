@@ -527,6 +527,7 @@ WeeChat "core" is located in following directories:
 |          test-gui-chat.cpp                      | Tests: chat functions.
 |          test-gui-color.cpp                     | Tests: colors.
 |          test-gui-completion.cpp                | Tests: completion functions.
+|          test-gui-cursor.cpp                    | Tests: cursor functions.
 |          test-gui-filter.cpp                    | Tests: filters.
 |          test-gui-history.cpp                   | Tests: history functions.
 |          test-gui-hotlist.cpp                   | Tests: hotlist functions.

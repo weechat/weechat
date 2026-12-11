@@ -554,6 +554,8 @@ WeeChat „језгро” се налази у следећим директо�
 |          test-gui-chat.cpp                      | Тестови: чет функције.
 |          test-gui-color.cpp                     | Тестови: боје.
 |          test-gui-completion.cpp                | Тестови: функције довршавања.
+// TRANSLATION MISSING
+|          test-gui-cursor.cpp                    | Tests: cursor functions.
 |          test-gui-filter.cpp                    | Тестови: филтери.
 // TRANSLATION MISSING
 |          test-gui-history.cpp                   | Tests: history functions.
