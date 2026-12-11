@@ -17,6 +17,7 @@ extern "C"
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "src/core/hook/hook-info.h"
 #include "src/core/core-config-file.h"
 #include "src/core/core-hashtable.h"
 #include "src/core/core-hook.h"
@@ -174,6 +175,40 @@ TEST_GROUP(Typing)
         run_cmd_quiet ("/mute /unset -mask typing.look.*");
     }
 };
+
+/*
+ * Test functions:
+ *   typing_info_self_last_typed_cb
+ */
+
+TEST(Typing, InfoSelfLastTyped)
+{
+    struct t_typing_status *ptr_typing_status;
+    char *str, timestamp[32];
+    time_t current_time;
+
+    WEE_TEST_STR(NULL, hook_info_get (NULL, "typing_self_last_typed", ""));
+    WEE_TEST_STR(NULL, hook_info_get (NULL, "typing_self_last_typed", "core.unknown"));
+    WEE_TEST_STR(NULL, hook_info_get (NULL, "typing_self_last_typed", buffer->full_name));
+
+    input_text_changed ("hello");
+    ptr_typing_status = typing_status_self_search (buffer);
+    CHECK(ptr_typing_status);
+    ptr_typing_status->last_typed = 1234567890;
+    current_time = ptr_typing_status->last_typed + 2;
+    typing_status_self_status_map_cb (&current_time, typing_status_self,
+                                      buffer, ptr_typing_status);
+    WEE_CHECK_SIGNALS("typing_self_typing");
+    WEE_TEST_STR("1234567890", hook_info_get (NULL, "typing_self_last_typed", buffer->full_name));
+
+    input_text_changed ("hello!");
+    CHECK(ptr_typing_status->last_typed > 1234567890);
+    snprintf (timestamp, sizeof (timestamp), "%lld", (long long)ptr_typing_status->last_typed);
+    WEE_TEST_STR(timestamp, hook_info_get (NULL, "typing_self_last_typed", buffer->full_name));
+
+    input_text_changed ("");
+    WEE_TEST_STR(NULL, hook_info_get (NULL, "typing_self_last_typed", buffer->full_name));
+}
 
 /*
  * Test functions:
