@@ -1818,6 +1818,7 @@ TEST(CoreCommand, Reload)
 
 TEST(CoreCommand, Repeat)
 {
+    struct t_gui_buffer *ptr_buffer;
     struct t_hook *ptr_hook;
 
     WEE_CMD_CORE_MIN_ARGS("/repeat", "/repeat");
@@ -1885,6 +1886,28 @@ TEST(CoreCommand, Repeat)
                                              NULL, 0);
     WEE_CHECK_MSG_CORE("", "test timer 3");
     record_stop ();
+    unhook (ptr_hook);
+
+    /* Buffer closed before next executions: command not executed. */
+    ptr_buffer = gui_buffer_new_user ("test_repeat", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(ptr_buffer);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_repeat",
+                                "/repeat -interval 1h 3 /print -core "
+                                "test closed ${repeat_index}"));
+    WEE_CHECK_MSG_CORE("", "test closed 1");
+    ptr_hook = last_weechat_hook[HOOK_TYPE_TIMER];
+    CHECK(ptr_hook);
+    POINTERS_EQUAL(&command_repeat_timer_cb, HOOK_TIMER(ptr_hook, callback));
+    gui_buffer_close (ptr_buffer);
+    record_start ();
+    (void) (HOOK_TIMER(ptr_hook, callback)) (ptr_hook->callback_pointer,
+                                             NULL, 1);
+    (void) (HOOK_TIMER(ptr_hook, callback)) (ptr_hook->callback_pointer,
+                                             NULL, 0);
+    record_stop ();
+    POINTERS_EQUAL(NULL, record_search_msg_regex ("core.weechat",
+                                                  "^test closed"));
     unhook (ptr_hook);
 }
 
