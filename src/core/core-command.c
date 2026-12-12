@@ -7448,7 +7448,7 @@ COMMAND_CALLBACK(theme)
 
 COMMAND_CALLBACK(toggle)
 {
-    char **sargv;
+    char **sargv, *first_value;
     int sargc, rc;
     struct t_config_option *ptr_option;
 
@@ -7487,6 +7487,7 @@ COMMAND_CALLBACK(toggle)
         COMMAND_MIN_ARGS(3, "");
     }
 
+    first_value = NULL;
     if (argc > 2)
     {
         sargv = string_split_shell (argv_eol[2], &sargc);
@@ -7494,7 +7495,8 @@ COMMAND_CALLBACK(toggle)
             COMMAND_ERROR;
         if (string_strcmp (argv[2], WEECHAT_CONFIG_OPTION_NULL) == 0)
         {
-            free (sargv[0]);
+            /* use null value, first value is restored before free */
+            first_value = sargv[0];
             sargv[0] = NULL;
         }
     }
@@ -7505,6 +7507,8 @@ COMMAND_CALLBACK(toggle)
     }
 
     rc = config_file_option_toggle (ptr_option, (const char **)sargv, sargc, 1);
+    if (first_value)
+        sargv[0] = first_value;
     string_free_split (sargv);
     switch (rc)
     {

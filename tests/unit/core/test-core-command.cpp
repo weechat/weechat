@@ -35,6 +35,7 @@ extern "C"
 #include <string.h>
 #include "src/core/weechat.h"
 #include "src/core/core-command.h"
+#include "src/core/core-config-file.h"
 #include "src/core/core-debug.h"
 #include "src/core/core-hook.h"
 #include "src/core/core-input.h"
@@ -1588,7 +1589,22 @@ TEST(CoreCommand, Sys)
 
 TEST(CoreCommand, Toggle)
 {
-    /* TODO: write tests */
+    struct t_config_option *ptr_option;
+
+    WEE_CMD_CORE_MIN_ARGS("/toggle", "/toggle");
+    WEE_CMD_CORE_ERROR_MSG("/toggle xxx", "Option \"xxx\" not found");
+
+    /* null value */
+    WEE_CMD_CORE("/mute /server add test_toggle 127.0.0.1");
+    config_file_search_with_string ("irc.server.test_toggle.nicks", NULL, NULL,
+                                    &ptr_option, NULL);
+    CHECK(ptr_option);
+    POINTERS_EQUAL(NULL, ptr_option->value);
+    WEE_CMD_CORE("/toggle irc.server.test_toggle.nicks null alice");
+    STRCMP_EQUAL("alice", CONFIG_STRING(ptr_option));
+    WEE_CMD_CORE("/toggle irc.server.test_toggle.nicks null alice");
+    POINTERS_EQUAL(NULL, ptr_option->value);
+    WEE_CMD_CORE("/mute /server del test_toggle");
 }
 
 /*
