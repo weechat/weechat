@@ -5161,7 +5161,6 @@ COMMAND_CALLBACK(pipe)
     pipe_set = 0;
     if (!gui_chat_pipe)
     {
-        gui_chat_pipe_command = strdup (ptr_command);
         if (ptr_filename)
         {
             gui_chat_pipe_file = command_pipe_open_file (ptr_filename);
@@ -5199,6 +5198,7 @@ COMMAND_CALLBACK(pipe)
             if (!color_set && !send_to_buffer)
                 color = GUI_CHAT_PIPE_COLOR_KEEP;
         }
+        gui_chat_pipe_command = strdup (ptr_command);
         gui_chat_pipe_send_to_buffer = send_to_buffer;
         if (ptr_concat_separator)
         {

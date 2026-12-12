@@ -31,6 +31,7 @@ extern "C"
 #ifndef HAVE_CONFIG_H
 #define HAVE_CONFIG_H
 #endif
+#include <stdio.h>
 #include <string.h>
 #include "src/core/weechat.h"
 #include "src/core/core-command.h"
@@ -1219,6 +1220,7 @@ TEST(CoreCommand, Mute)
 TEST(CoreCommand, Pipe)
 {
     struct t_gui_buffer *ptr_buffer_free;
+    char command[4096];
 
     ptr_buffer_free = gui_buffer_new_user ("test_pipe_free",
                                            GUI_BUFFER_TYPE_FREE);
@@ -1230,6 +1232,16 @@ TEST(CoreCommand, Pipe)
                            "formatted content");
     LONGS_EQUAL(0, gui_chat_pipe);
     POINTERS_EQUAL(NULL, gui_chat_pipe_buffer);
+    POINTERS_EQUAL(NULL, gui_chat_pipe_command);
+
+    /* file that can not be opened */
+    snprintf (command, sizeof (command),
+              "/pipe -file %s/xxx/test_pipe.txt /print test",
+              weechat_data_dir);
+    LONGS_EQUAL(WEECHAT_RC_ERROR, command_record ("core.weechat", command));
+    WEE_CHECK_MSG_REGEX_CORE("Unable to open file .*/xxx/test_pipe.txt");
+    LONGS_EQUAL(0, gui_chat_pipe);
+    POINTERS_EQUAL(NULL, gui_chat_pipe_command);
 
     gui_buffer_close (ptr_buffer_free);
 }
