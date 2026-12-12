@@ -690,6 +690,8 @@ WeeChat "core" は以下のディレクトリに配置されています:
 // TRANSLATION MISSING
 |          curses/                                | Root of unit tests for Curses interface.
 // TRANSLATION MISSING
+|             test-gui-curses-bar-window.cpp      | Tests: bar windows (Curses interface).
+// TRANSLATION MISSING
 |             test-gui-curses-chat.cpp            | Tests: chat (Curses interface).
 // TRANSLATION MISSING
 |             test-gui-curses-key.cpp             | Tests: keys (Curses interface).
