@@ -324,7 +324,7 @@ gui_layout_buffer_store (struct t_gui_layout *layout)
 }
 
 /*
- * Applie a layout for buffers.
+ * Apply a layout for buffers.
  */
 
 void
@@ -426,7 +426,7 @@ gui_layout_window_reset (void)
 }
 
 /*
- * Searche for a window layout by internal id.
+ * Search for a window layout by internal id.
  *
  * Return pointer to window layout found, NULL if not found.
  */
@@ -893,7 +893,7 @@ gui_layout_free (struct t_gui_layout *layout)
 }
 
 /*
- * Remove a layout from hashtable "gui_layouts".
+ * Remove a layout from list "gui_layouts".
  */
 
 void
@@ -908,7 +908,7 @@ gui_layout_remove (struct t_gui_layout *layout)
     if (gui_layout_current == layout)
         gui_layout_current = NULL;
 
-    /* Remove alias from list. */
+    /* Remove layout from list. */
     if (last_gui_layout == layout)
         last_gui_layout = layout->prev_layout;
     if (layout->prev_layout)
