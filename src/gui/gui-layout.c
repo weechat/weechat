@@ -478,7 +478,11 @@ gui_layout_window_search_by_id (struct t_gui_layout_window *layout_window,
 /*
  * Add a window layout.
  *
- * Return pointer to new window layout, NULL if not found.
+ * If parent is NULL, the window layout is the root, which must not already
+ * exist.
+ *
+ * Return pointer to new window layout, NULL if error (parent has already two
+ * children or root already exists).
  */
 
 struct t_gui_layout_window *
@@ -492,6 +496,19 @@ gui_layout_window_add (struct t_gui_layout_window **layout_window,
 
     if (!layout_window)
         return NULL;
+
+    if (parent)
+    {
+        /* parent has already two children */
+        if (parent->child1 && parent->child2)
+            return NULL;
+    }
+    else
+    {
+        /* root already exists */
+        if (*layout_window)
+            return NULL;
+    }
 
     new_layout_window = malloc (sizeof (*new_layout_window));
     if (new_layout_window)
@@ -511,7 +528,7 @@ gui_layout_window_add (struct t_gui_layout_window **layout_window,
             /* assign this window to child1 or child2 of parent */
             if (!parent->child1)
                 parent->child1 = new_layout_window;
-            else if (!parent->child2)
+            else
                 parent->child2 = new_layout_window;
         }
         else
@@ -586,7 +603,7 @@ gui_layout_window_store (struct t_gui_layout *layout)
     if (!layout)
         return;
 
-    gui_layout_window_remove (layout->layout_windows);
+    gui_layout_window_remove_all (layout);
 
     layout->internal_id = 1;
     layout->internal_id_current_window = -1;

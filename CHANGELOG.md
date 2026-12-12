@@ -12,6 +12,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix memory leak when reading invalid windows of a layout in configuration file
 - core: fix bars with a dot in name, which were lost after restart
 - core: fix connection to a socks4/socks5 proxy when its reply is received in many parts
 - core: fix loss of data received from the server just after the reply of an HTTP proxy
