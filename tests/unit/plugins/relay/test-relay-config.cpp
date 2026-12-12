@@ -23,8 +23,15 @@ extern "C"
 #include "src/plugins/plugin.h"
 #include "src/plugins/relay/relay.h"
 #include "src/plugins/relay/relay-config.h"
+#include "src/plugins/relay/relay-remote.h"
 #include "src/plugins/relay/relay-server.h"
 
+extern int relay_config_remote_read_cb (const void *pointer, void *data,
+                                        struct t_config_file *config_file,
+                                        struct t_config_section *section,
+                                        const char *option_name,
+                                        const char *value);
+extern void relay_config_use_temp_remotes (void);
 extern int relay_config_check_port_cb (const void *pointer, void *data,
                                        struct t_config_option *option,
                                        const char *value);
@@ -43,6 +50,12 @@ extern int relay_config_check_irc_backlog_tags (
 }
 
 #define TEST_SOCKET "%h/test_relay_config.sock"
+
+#define READ_REMOTE(__option, __value)                                  \
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_SAME_VALUE,                \
+                relay_config_remote_read_cb (NULL, NULL,                \
+                                             relay_config_file, NULL,   \
+                                             __option, __value));
 
 TEST_GROUP(RelayConfig)
 {
@@ -538,4 +551,69 @@ TEST(RelayConfig, ChangeNetworkPasswordHashAlgo)
     STRCMP_EQUAL("pbkdf2+sha512",
                  relay_config_network_password_hash_algo_list[2]);
     POINTERS_EQUAL(NULL, relay_config_network_password_hash_algo_list[3]);
+}
+
+/*
+ * Test functions:
+ *   relay_config_remote_read_cb
+ *   relay_config_create_option_temp
+ *   relay_config_use_temp_remotes
+ */
+
+TEST(RelayConfig, RemoteReadCb)
+{
+    struct t_relay_remote *ptr_remote;
+
+    POINTERS_EQUAL(NULL, relay_remotes_temp);
+    POINTERS_EQUAL(NULL, relay_remote_search ("test"));
+
+    /* Invalid option names: ignored. */
+    READ_REMOTE(NULL, "value");
+    READ_REMOTE("url", "https://localhost:9000");
+    POINTERS_EQUAL(NULL, relay_remotes_temp);
+
+    /* Invalid remote name: ignored. */
+    READ_REMOTE("my-remote.url", "https://localhost:9000");
+    POINTERS_EQUAL(NULL, relay_remotes_temp);
+
+    /* Temporary remote. */
+    READ_REMOTE("test.url", "https://localhost:9000");
+    READ_REMOTE("test.password", "secret");
+    CHECK(relay_remotes_temp);
+    STRCMP_EQUAL("test", relay_remotes_temp->name);
+    POINTERS_EQUAL(NULL, relay_remotes_temp->next_remote);
+    POINTERS_EQUAL(relay_remotes_temp, last_relay_remote_temp);
+    CHECK(relay_remotes_temp->options[RELAY_REMOTE_OPTION_URL]);
+    CHECK(relay_remotes_temp->options[RELAY_REMOTE_OPTION_PASSWORD]);
+    POINTERS_EQUAL(NULL,
+                   relay_remotes_temp->options[RELAY_REMOTE_OPTION_AUTOCONNECT]);
+
+    /* Unknown option: warning. */
+    record_start ();
+    READ_REMOTE("test.unknown", "value");
+    record_stop ();
+    RECORD_CHECK_MSG("core.weechat", "=!=",
+                     "Warning: unknown option for section \"remote\": "
+                     "test.unknown (value: \"value\")",
+                     NULL);
+
+    /* Use temporary remotes: remote is created, other options are default. */
+    relay_config_use_temp_remotes ();
+    POINTERS_EQUAL(NULL, relay_remotes_temp);
+    POINTERS_EQUAL(NULL, last_relay_remote_temp);
+    ptr_remote = relay_remote_search ("test");
+    CHECK(ptr_remote);
+    STRCMP_EQUAL("https://localhost:9000",
+                 config_file_option_string (
+                     ptr_remote->options[RELAY_REMOTE_OPTION_URL]));
+    STRCMP_EQUAL("secret",
+                 config_file_option_string (
+                     ptr_remote->options[RELAY_REMOTE_OPTION_PASSWORD]));
+    LONGS_EQUAL(0, config_file_option_boolean (
+                    ptr_remote->options[RELAY_REMOTE_OPTION_AUTOCONNECT]));
+    STRCMP_EQUAL("localhost", ptr_remote->address);
+    LONGS_EQUAL(9000, ptr_remote->port);
+    LONGS_EQUAL(1, ptr_remote->tls);
+
+    relay_remote_free (ptr_remote);
 }
