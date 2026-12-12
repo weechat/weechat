@@ -834,8 +834,8 @@ gui_chat_pipe_handle_line (struct t_gui_line *line)
 }
 
 /*
- * End pipe and flushes concatenated lines to a buffer or a file
- * (if command `/pipe -g` was used).
+ * End pipe: send concatenated lines (if any) to the buffer, the file or the
+ * hsignal.
  */
 
 void

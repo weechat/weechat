@@ -146,6 +146,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: remove nonexistent option `-g` from help on command `/pipe`
 - core: fix memory leak of the expanded file name in command `/pipe` when the file can not be opened
 - core: fix memory leak when a line is displayed on a buffer with command `/pipe`
 - core: fix memory leak in command `/pipe` when the file can not be opened or the buffer has free content

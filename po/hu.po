@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-12 09:47+0100\n"
+"POT-Creation-Date: 2026-12-12 10:30+0100\n"
 "PO-Revision-Date: 2026-11-28 15:34+0100\n"
 "Last-Translator: Andras Voroskoi <voroskoi@frugalware.org>\n"
 "Language-Team: Hungarian <weechat-dev@nongnu.org>\n"
@@ -2898,8 +2898,7 @@ msgstr ""
 #. TRANSLATORS: only text between angle brackets (eg: "<name>") may be translated.
 msgid ""
 "[-buffer <name>|-file <filename>|-hsignal <name>] [-color strip|keep|ansi] [-"
-"concat <separator>] [-strip <chars>] [-skipempty] [-c] [-o] [-g] [-nl] "
-"<command>"
+"concat <separator>] [-strip <chars>] [-skipempty] [-c] [-o] [-nl] <command>"
 msgstr ""
 
 #, fuzzy
