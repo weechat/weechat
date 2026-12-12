@@ -24,16 +24,28 @@
 #include "CppUTest/TestHarness.h"
 
 #include "tests.h"
+#include "tests-record.h"
 
 extern "C"
 {
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include "src/core/core-config-file.h"
+#include "src/core/core-string.h"
+#include "src/plugins/weechat-plugin.h"
 #include "src/plugins/relay/relay.h"
+#include "src/plugins/relay/relay-config.h"
 #include "src/plugins/relay/relay-remote.h"
 
 extern int relay_remote_parse_url (const char *url,
                                    int *tls, char **address, int *port);
+extern int relay_config_remote_read_cb (const void *pointer, void *data,
+                                        struct t_config_file *config_file,
+                                        struct t_config_section *section,
+                                        const char *option_name,
+                                        const char *value);
+extern void relay_config_use_temp_remotes (void);
 }
 
 #define WEE_CHECK_PARSE_URL(__result, __result_tls, __result_address,   \
@@ -354,4 +366,46 @@ TEST(RelayRemote, AddToInfolist)
 TEST(RelayRemote, PrintLog)
 {
     /* TODO: write tests */
+}
+
+/*
+ * Test functions:
+ *   relay_config_remote_read_cb (in relay-config.c)
+ *   relay_config_use_temp_remotes (in relay-config.c)
+ */
+
+TEST(RelayRemote, ConfigReadInvalidUrl)
+{
+    struct t_relay_remote *ptr_remote;
+
+    POINTERS_EQUAL(NULL, relay_remotes_temp);
+
+    /* remote with invalid URL: error, remote is not created */
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_SAME_VALUE,
+                relay_config_remote_read_cb (NULL, NULL, relay_config_file,
+                                             NULL, "test.url", "invalid"));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_SAME_VALUE,
+                relay_config_remote_read_cb (NULL, NULL, relay_config_file,
+                                             NULL, "test.password", "secret"));
+    CHECK(relay_remotes_temp);
+    record_start ();
+    relay_config_use_temp_remotes ();
+    record_stop ();
+    RECORD_CHECK_MSG("core.weechat", "=!=",
+                     "relay: invalid remote relay URL: \"invalid\"",
+                     NULL);
+    POINTERS_EQUAL(NULL, relay_remotes_temp);
+    POINTERS_EQUAL(NULL, relay_remote_search ("test"));
+
+    /* options of the remote have been removed */
+    POINTERS_EQUAL(NULL, config_file_search_option (relay_config_file, NULL,
+                                                    "test.url"));
+    POINTERS_EQUAL(NULL, config_file_search_option (relay_config_file, NULL,
+                                                    "test.password"));
+
+    /* the remote can be added */
+    ptr_remote = relay_remote_new ("test", "https://localhost:9000", "off",
+                                   "10", "", "on", "", "");
+    CHECK(ptr_remote);
+    relay_remote_free (ptr_remote);
 }

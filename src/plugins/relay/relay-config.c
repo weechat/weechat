@@ -1208,7 +1208,8 @@ relay_config_create_option_temp (struct t_relay_remote *temp_remote,
 void
 relay_config_use_temp_remotes (void)
 {
-    struct t_relay_remote *ptr_temp_remote, *next_temp_remote;
+    struct t_relay_remote *ptr_temp_remote, *next_temp_remote, *ptr_remote;
+    const char *ptr_url;
     int i, num_options_ok;
 
     for (ptr_temp_remote = relay_remotes_temp; ptr_temp_remote;
@@ -1229,13 +1230,28 @@ relay_config_use_temp_remotes (void)
                 num_options_ok++;
         }
 
+        ptr_remote = NULL;
         if (num_options_ok == RELAY_REMOTE_NUM_OPTIONS)
         {
-            relay_remote_new_with_options (ptr_temp_remote->name,
-                                           ptr_temp_remote->options);
+            ptr_remote = relay_remote_new_with_options (
+                ptr_temp_remote->name, ptr_temp_remote->options);
+            if (!ptr_remote)
+            {
+                ptr_url = weechat_config_string (
+                    ptr_temp_remote->options[RELAY_REMOTE_OPTION_URL]);
+                if (!relay_remote_url_valid (ptr_url))
+                {
+                    weechat_printf (NULL,
+                                    _("%s%s: invalid remote relay URL: \"%s\""),
+                                    weechat_prefix ("error"),
+                                    RELAY_PLUGIN_NAME,
+                                    ptr_url);
+                }
+            }
         }
-        else
+        if (!ptr_remote)
         {
+            /* remote not created: free its options */
             for (i = 0; i < RELAY_REMOTE_NUM_OPTIONS; i++)
             {
                 if (ptr_temp_remote->options[i])
