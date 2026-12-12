@@ -124,6 +124,7 @@ set(LIB_WEECHAT_UNIT_TESTS_CORE_SRC
   gui/test-gui-nick.cpp
   gui/test-gui-nicklist.cpp
   gui/test-gui-window.cpp
+  gui/curses/test-gui-curses-chat.cpp
   gui/curses/test-gui-curses-key.cpp
   gui/curses/test-gui-curses-mouse.cpp
   gui/curses/test-gui-curses-term.cpp
