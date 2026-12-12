@@ -1405,6 +1405,7 @@ TEST(CoreCommand, Pipe)
                            "formatted content");
     LONGS_EQUAL(0, gui_chat_pipe);
     POINTERS_EQUAL(NULL, gui_chat_pipe_buffer);
+    POINTERS_EQUAL(NULL, gui_chat_pipe_command);
 
     /* Output to current buffer, "/" added before command if missing. */
     WEE_CMD_CORE("/pipe print test current");
@@ -1513,6 +1514,7 @@ TEST(CoreCommand, Pipe)
     LONGS_EQUAL(WEECHAT_RC_ERROR, command_record ("core.weechat", command));
     WEE_CHECK_MSG_REGEX_CORE("Unable to open file .*/xxx/test_pipe.txt");
     LONGS_EQUAL(0, gui_chat_pipe);
+    POINTERS_EQUAL(NULL, gui_chat_pipe_command);
 
     /* Colors: stripped by default in a file, kept in a buffer. */
     snprintf (command, sizeof (command),
