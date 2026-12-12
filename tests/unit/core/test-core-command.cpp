@@ -25,10 +25,12 @@ extern "C"
 #include <sys/stat.h>
 #include "src/core/weechat.h"
 #include "src/core/core-command.h"
+#include "src/core/core-config.h"
 #include "src/core/core-config-file.h"
 #include "src/core/core-debug.h"
 #include "src/core/core-hashtable.h"
 #include "src/core/core-hook.h"
+#include "src/core/hook/hook-timer.h"
 #include "src/core/core-input.h"
 #include "src/core/core-proxy.h"
 #include "src/core/core-string.h"
@@ -48,6 +50,11 @@ extern "C"
 #include "src/gui/gui-window.h"
 #include "src/plugins/plugin.h"
 #include "src/plugins/plugin-api.h"
+
+extern int command_repeat_timer_cb (const void *pointer, void *data,
+                                    int remaining_calls);
+extern int input_data_timer_cb (const void *pointer, void *data,
+                                int remaining_calls);
 }
 
 #define WEE_CMD_BUFFER(__buffer_name, __command)                        \
@@ -1804,11 +1811,15 @@ TEST(CoreCommand, Reload)
 
 /*
  * Test functions:
+ *   command_repeat_exec
+ *   command_repeat_timer_cb
  *   command_repeat
  */
 
 TEST(CoreCommand, Repeat)
 {
+    struct t_hook *ptr_hook;
+
     WEE_CMD_CORE_MIN_ARGS("/repeat", "/repeat");
     WEE_CMD_CORE_MIN_ARGS("/repeat 2", "/repeat");
 
@@ -1826,6 +1837,55 @@ TEST(CoreCommand, Repeat)
     WEE_CMD_CORE("/repeat -interval 0 2 /print test ${repeat_index}");
     WEE_CHECK_MSG_CORE("", "test 1");
     WEE_CHECK_MSG_CORE("", "test 2");
+
+    /* Invalid count. */
+    WEE_CMD_CORE_ERROR_MSG("/repeat 0 /print test", "Invalid number: \"0\"");
+    WEE_CMD_CORE_ERROR_MSG("/repeat -1 /print test",
+                           "Invalid number: \"-1\"");
+    WEE_CMD_CORE_ERROR_MSG("/repeat -interval 1 /print",
+                           "Invalid number: \"-interval\"");
+    WEE_CMD_CORE_ERROR_MSG("/repeat -interval 1 0 /print test",
+                           "Invalid number: \"0\"");
+
+    /* Variables. */
+    WEE_CMD_CORE("/repeat 3 /print ${repeat_count} ${repeat_index} "
+                 "${repeat_index0} ${repeat_revindex} ${repeat_revindex0} "
+                 "${repeat_first} ${repeat_last}");
+    WEE_CHECK_MSG_CORE("", "3 1 0 3 2 1 0");
+    WEE_CHECK_MSG_CORE("", "3 2 1 2 1 0 0");
+    WEE_CHECK_MSG_CORE("", "3 3 2 1 0 0 1");
+
+    /* Execution once: no timer. */
+    ptr_hook = last_weechat_hook[HOOK_TYPE_TIMER];
+    WEE_CMD_CORE("/repeat -interval 1h 1 /print test once");
+    WEE_CHECK_MSG_CORE("", "test once");
+    POINTERS_EQUAL(ptr_hook, last_weechat_hook[HOOK_TYPE_TIMER]);
+
+    /* Interval lower than 1 millisecond: all executions now. */
+    WEE_CMD_CORE("/repeat -interval 1us 2 /print test us ${repeat_index}");
+    WEE_CHECK_MSG_CORE("", "test us 1");
+    WEE_CHECK_MSG_CORE("", "test us 2");
+    POINTERS_EQUAL(ptr_hook, last_weechat_hook[HOOK_TYPE_TIMER]);
+
+    /* Interval: first execution now, then with a timer. */
+    WEE_CMD_CORE("/repeat -interval 2h 3 /print test timer ${repeat_index}");
+    WEE_CHECK_MSG_CORE("", "test timer 1");
+    POINTERS_EQUAL(NULL, record_search ("core.weechat", "", "test timer 2",
+                                        NULL));
+    ptr_hook = last_weechat_hook[HOOK_TYPE_TIMER];
+    CHECK(ptr_hook);
+    POINTERS_EQUAL(&command_repeat_timer_cb, HOOK_TIMER(ptr_hook, callback));
+    LONGS_EQUAL(2 * 3600 * 1000, HOOK_TIMER(ptr_hook, interval));
+    LONGS_EQUAL(2, HOOK_TIMER(ptr_hook, remaining_calls));
+    record_start ();
+    (void) (HOOK_TIMER(ptr_hook, callback)) (ptr_hook->callback_pointer,
+                                             NULL, 1);
+    WEE_CHECK_MSG_CORE("", "test timer 2");
+    (void) (HOOK_TIMER(ptr_hook, callback)) (ptr_hook->callback_pointer,
+                                             NULL, 0);
+    WEE_CHECK_MSG_CORE("", "test timer 3");
+    record_stop ();
+    unhook (ptr_hook);
 }
 
 /*
@@ -1907,7 +1967,87 @@ TEST(CoreCommand, Sys)
 
 TEST(CoreCommand, Toggle)
 {
-    /* TODO: write tests */
+    struct t_config_option *ptr_option;
+
+    WEE_CMD_CORE_MIN_ARGS("/toggle", "/toggle");
+    WEE_CMD_CORE_ERROR_MSG("/toggle xxx", "Option \"xxx\" not found");
+    WEE_CMD_CORE_ERROR_MSG("/toggle weechat.look.xxx",
+                           "Option \"weechat.look.xxx\" not found");
+
+    /* Boolean option, without values. */
+    WEE_CMD_CORE("/toggle weechat.look.confirm_quit");
+    LONGS_EQUAL(1, CONFIG_BOOLEAN(config_look_confirm_quit));
+    WEE_CHECK_MSG_REGEX_CORE("^Option changed: +weechat\\.look\\.confirm_quit "
+                             "= on");
+    WEE_CMD_CORE("/toggle weechat.look.confirm_quit");
+    LONGS_EQUAL(0, CONFIG_BOOLEAN(config_look_confirm_quit));
+
+    /* Boolean option, with values. */
+    WEE_CMD_CORE("/toggle weechat.look.confirm_quit off on");
+    LONGS_EQUAL(1, CONFIG_BOOLEAN(config_look_confirm_quit));
+    WEE_CMD_CORE("/toggle weechat.look.confirm_quit off on");
+    LONGS_EQUAL(0, CONFIG_BOOLEAN(config_look_confirm_quit));
+
+    /* Integer option: values are required. */
+    WEE_CMD_CORE_MIN_ARGS("/toggle weechat.look.scroll_amount", "/toggle");
+    WEE_CMD_CORE("/toggle weechat.look.scroll_amount 3 5 7");
+    LONGS_EQUAL(5, CONFIG_INTEGER(config_look_scroll_amount));
+    WEE_CMD_CORE("/toggle weechat.look.scroll_amount 3 5 7");
+    LONGS_EQUAL(7, CONFIG_INTEGER(config_look_scroll_amount));
+    WEE_CMD_CORE("/toggle weechat.look.scroll_amount 3 5 7");
+    LONGS_EQUAL(3, CONFIG_INTEGER(config_look_scroll_amount));
+
+    /* Current value not in list: first value is used. */
+    WEE_CMD_CORE("/toggle weechat.look.scroll_amount 10");
+    LONGS_EQUAL(10, CONFIG_INTEGER(config_look_scroll_amount));
+
+    /* Single value which is the current value: option is reset. */
+    WEE_CMD_CORE("/toggle weechat.look.scroll_amount 10");
+    LONGS_EQUAL(3, CONFIG_INTEGER(config_look_scroll_amount));
+
+    /* Invalid value. */
+    WEE_CMD_CORE_ERROR_MSG(
+        "/toggle weechat.look.scroll_amount xxx",
+        "Failed to set option \"weechat.look.scroll_amount\"");
+    LONGS_EQUAL(3, CONFIG_INTEGER(config_look_scroll_amount));
+
+    /* String option, without values: empty value, then default value. */
+    WEE_CMD_CORE("/toggle weechat.look.item_buffer_filter");
+    STRCMP_EQUAL("", CONFIG_STRING(config_look_item_buffer_filter));
+    WEE_CMD_CORE("/toggle weechat.look.item_buffer_filter");
+    STRCMP_EQUAL("*", CONFIG_STRING(config_look_item_buffer_filter));
+
+    /* String option, with quoted values. */
+    WEE_CMD_CORE("/toggle weechat.look.item_buffer_filter \"a b\" 'c d'");
+    STRCMP_EQUAL("a b", CONFIG_STRING(config_look_item_buffer_filter));
+    WEE_CMD_CORE("/toggle weechat.look.item_buffer_filter \"a b\" 'c d'");
+    STRCMP_EQUAL("c d", CONFIG_STRING(config_look_item_buffer_filter));
+    config_file_option_reset (config_look_item_buffer_filter, 1);
+
+    /* Same value: no message displayed. */
+    WEE_CMD_CORE("/toggle weechat.look.item_buffer_filter * *");
+    POINTERS_EQUAL(NULL, record_search_msg_regex ("core.weechat",
+                                                  "^Option changed"));
+
+    /* Option created if not existing (with empty value). */
+    WEE_CMD_CORE("/toggle plugins.var.test_toggle");
+    config_file_search_with_string ("plugins.var.test_toggle", NULL, NULL,
+                                    &ptr_option, NULL);
+    CHECK(ptr_option);
+    STRCMP_EQUAL("", CONFIG_STRING(ptr_option));
+    WEE_CMD_CORE("/unset plugins.var.test_toggle");
+
+    /* Null value. */
+    WEE_CMD_CORE("/mute /server add test_toggle 127.0.0.1");
+    config_file_search_with_string ("irc.server.test_toggle.nicks", NULL, NULL,
+                                    &ptr_option, NULL);
+    CHECK(ptr_option);
+    POINTERS_EQUAL(NULL, ptr_option->value);
+    WEE_CMD_CORE("/toggle irc.server.test_toggle.nicks null alice");
+    STRCMP_EQUAL("alice", CONFIG_STRING(ptr_option));
+    WEE_CMD_CORE("/toggle irc.server.test_toggle.nicks null alice");
+    POINTERS_EQUAL(NULL, ptr_option->value);
+    WEE_CMD_CORE("/mute /server del test_toggle");
 }
 
 /*
@@ -1989,7 +2129,52 @@ TEST(CoreCommand, Version)
 
 TEST(CoreCommand, Wait)
 {
-    /* TODO: write tests */
+    struct t_hook *ptr_hook;
+
+    WEE_CMD_CORE_MIN_ARGS("/wait", "/wait");
+    WEE_CMD_CORE_MIN_ARGS("/wait 1", "/wait");
+
+    /* Invalid delay. */
+    WEE_CMD_CORE_ERROR_GENERIC("/wait xxx /print test");
+    WEE_CMD_CORE_ERROR_GENERIC("/wait -1 /print test");
+    WEE_CMD_CORE_ERROR_GENERIC("/wait 0 /print test");
+    WEE_CMD_CORE_ERROR_GENERIC("/wait 1xyz /print test");
+
+    /* Delay lower than 1 millisecond: command executed now. */
+    ptr_hook = last_weechat_hook[HOOK_TYPE_TIMER];
+    WEE_CMD_CORE("/wait 1us /print test wait now");
+    WEE_CHECK_MSG_CORE("", "test wait now");
+    POINTERS_EQUAL(ptr_hook, last_weechat_hook[HOOK_TYPE_TIMER]);
+
+    /* Command scheduled with a timer (default unit: seconds). */
+    WEE_CMD_CORE("/wait 90 /print test wait later");
+    POINTERS_EQUAL(NULL, record_search ("core.weechat", "", "test wait later",
+                                        NULL));
+    ptr_hook = last_weechat_hook[HOOK_TYPE_TIMER];
+    CHECK(ptr_hook);
+    POINTERS_EQUAL(&input_data_timer_cb, HOOK_TIMER(ptr_hook, callback));
+    LONGS_EQUAL(90 * 1000, HOOK_TIMER(ptr_hook, interval));
+    LONGS_EQUAL(1, HOOK_TIMER(ptr_hook, remaining_calls));
+    record_start ();
+    (void) (HOOK_TIMER(ptr_hook, callback)) (ptr_hook->callback_pointer,
+                                             NULL, 0);
+    WEE_CHECK_MSG_CORE("", "test wait later");
+    record_stop ();
+    unhook (ptr_hook);
+
+    /* Other units. */
+    WEE_CMD_CORE("/wait 250ms /print test");
+    ptr_hook = last_weechat_hook[HOOK_TYPE_TIMER];
+    LONGS_EQUAL(250, HOOK_TIMER(ptr_hook, interval));
+    (void) (HOOK_TIMER(ptr_hook, callback)) (ptr_hook->callback_pointer,
+                                             NULL, 0);
+    unhook (ptr_hook);
+    WEE_CMD_CORE("/wait 2m /print test");
+    ptr_hook = last_weechat_hook[HOOK_TYPE_TIMER];
+    LONGS_EQUAL(2 * 60 * 1000, HOOK_TIMER(ptr_hook, interval));
+    (void) (HOOK_TIMER(ptr_hook, callback)) (ptr_hook->callback_pointer,
+                                             NULL, 0);
+    unhook (ptr_hook);
 }
 
 /*
