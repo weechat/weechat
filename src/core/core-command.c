@@ -6113,6 +6113,11 @@ COMMAND_CALLBACK(reload)
 
 /*
  * Execute a repeated command.
+ *
+ * The command is not executed if the buffer does not exist anymore.
+ *
+ * After the last execution, the repeated command is freed (even if the
+ * command was not executed).
  */
 
 void
@@ -6122,15 +6127,18 @@ command_repeat_exec (struct t_command_repeat *command_repeat)
     struct t_hashtable *pointers, *extra_vars;
     char str_number[32], *cmd_eval;
 
-    if (!command_repeat || !command_repeat->buffer_name
-        || !command_repeat->command)
-    {
+    if (!command_repeat)
         return;
-    }
+
+    pointers = NULL;
+    extra_vars = NULL;
+
+    if (!command_repeat->buffer_name || !command_repeat->command)
+        goto end;
 
     ptr_buffer = gui_buffer_search_by_full_name (command_repeat->buffer_name);
     if (!ptr_buffer)
-        return;
+        goto end;
 
     pointers = hashtable_new (
         32,
@@ -6138,17 +6146,14 @@ command_repeat_exec (struct t_command_repeat *command_repeat)
         WEECHAT_HASHTABLE_POINTER,
         NULL, NULL);
     if (!pointers)
-        return;
+        goto end;
     extra_vars = hashtable_new (
         32,
         WEECHAT_HASHTABLE_STRING,
         WEECHAT_HASHTABLE_STRING,
         NULL, NULL);
     if (!extra_vars)
-    {
-        hashtable_free (pointers);
-        return;
-    }
+        goto end;
 
     hashtable_set (pointers, "buffer", ptr_buffer);
     snprintf (str_number, sizeof (str_number), "%d", command_repeat->count);
@@ -6178,6 +6183,7 @@ command_repeat_exec (struct t_command_repeat *command_repeat)
         free (cmd_eval);
     }
 
+end:
     hashtable_free (pointers);
     hashtable_free (extra_vars);
 
