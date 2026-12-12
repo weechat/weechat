@@ -17,6 +17,7 @@ extern "C"
 #define HAVE_CONFIG_H
 #endif
 #include <limits.h>
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,6 +38,7 @@ extern "C"
 #include "src/core/core-secure-buffer.h"
 #include "src/core/core-secure-config.h"
 #include "src/core/core-string.h"
+#include "src/core/core-theme.h"
 #include "src/core/core-upgrade.h"
 #include "src/core/core-url.h"
 #include "src/core/core-util.h"
@@ -2518,6 +2520,218 @@ TEST(CoreCommand, Sys)
     /* /sys waitpid */
     WEE_CMD_CORE_ERROR_GENERIC("/sys waitpid xxx");
     WEE_CMD_CORE("/sys waitpid 3");
+}
+
+/*
+ * Delete files "*.theme" created by tests in directory "themes".
+ */
+
+void
+test_command_theme_delete_files ()
+{
+    char path[PATH_MAX];
+    DIR *dir;
+    struct dirent *entry;
+    int length;
+
+    snprintf (path, sizeof (path), "%s/themes", weechat_config_dir);
+    dir = opendir (path);
+    if (!dir)
+        return;
+    while ((entry = readdir (dir)) != NULL)
+    {
+        length = strlen (entry->d_name);
+        if ((length > 6)
+            && (strcmp (entry->d_name + length - 6, ".theme") == 0)
+            && ((strncmp (entry->d_name, "test_", 5) == 0)
+                || (strncmp (entry->d_name, "backup-", 7) == 0)))
+        {
+            snprintf (path, sizeof (path), "%s/themes/%s",
+                      weechat_config_dir, entry->d_name);
+            unlink (path);
+        }
+    }
+    closedir (dir);
+}
+
+/*
+ * Test functions:
+ *   command_theme_collect_file_cb
+ *   command_theme_strcmp_cb
+ *   command_theme
+ */
+
+TEST(CoreCommand, Theme)
+{
+    struct t_theme *old_themes, *old_last_theme, *ptr_theme;
+    struct t_hashtable *overrides;
+    char *path, message[PATH_MAX + 64];
+
+    /* Use an empty theme registry and no theme file. */
+    old_themes = themes;
+    old_last_theme = last_theme;
+    themes = NULL;
+    last_theme = NULL;
+    test_command_theme_delete_files ();
+    config_file_option_set (config_look_theme_backup, "off", 1);
+
+    WEE_CMD_CORE_ERROR_GENERIC("/theme xxx");
+
+    /* No theme. */
+    WEE_CMD_CORE("/theme");
+    WEE_CHECK_MSG_CORE("", "No theme available");
+
+    /* Register a theme. */
+    overrides = hashtable_new (8, WEECHAT_HASHTABLE_STRING,
+                               WEECHAT_HASHTABLE_STRING, NULL, NULL);
+    CHECK(overrides);
+    hashtable_set (overrides, "weechat.color.chat_time", "red");
+    hashtable_set (overrides, "weechat.color.chat_delimiters", "blue");
+    ptr_theme = theme_register (NULL, NULL, "test_builtin", overrides);
+    hashtable_free (overrides);
+    CHECK(ptr_theme);
+    free (ptr_theme->description);
+    ptr_theme->description = strdup ("Test theme");
+
+    /* List themes. */
+    WEE_CMD_CORE("/theme list");
+    WEE_CHECK_MSG_CORE("", "Themes:");
+    WEE_CHECK_MSG_CORE("", "     test_builtin: Test theme");
+
+    /* Info on a theme. */
+    WEE_CMD_CORE_MIN_ARGS("/theme info", "/theme info");
+    WEE_CMD_CORE_ERROR_MSG("/theme info xxx", "Theme \"xxx\" not found");
+    WEE_CMD_CORE("/theme info test_builtin");
+    WEE_CHECK_MSG_CORE("", "Theme \"test_builtin\":");
+    WEE_CHECK_MSG_CORE("", "  source: built-in (in-memory)");
+    WEE_CHECK_MSG_CORE("", "  description: Test theme");
+    WEE_CHECK_MSG_CORE("", "  overrides: 2");
+
+    /* Apply a theme. */
+    WEE_CMD_CORE_MIN_ARGS("/theme apply", "/theme apply");
+    WEE_CMD_CORE_MIN_ARGS("/theme apply -default", "/theme apply -default");
+    WEE_CMD_CORE_ERROR_MSG("/theme apply xxx", "Theme \"xxx\" not found");
+    WEE_CMD_CORE("/theme apply test_builtin");
+    STRCMP_EQUAL("red",
+                 gui_color_get_name (CONFIG_COLOR(config_color_chat_time)));
+    STRCMP_EQUAL("blue",
+                 gui_color_get_name (
+                     CONFIG_COLOR(config_color_chat_delimiters)));
+    STRCMP_EQUAL("test_builtin", CONFIG_STRING(config_look_theme));
+    WEE_CMD_CORE("/theme list");
+    WEE_CHECK_MSG_CORE("", "  -> test_builtin: Test theme");
+
+    /* Reset themable options matching a mask. */
+    WEE_CMD_CORE("/theme reset weechat.color.chat_time");
+    STRCMP_EQUAL("default",
+                 gui_color_get_name (CONFIG_COLOR(config_color_chat_time)));
+    STRCMP_EQUAL("blue",
+                 gui_color_get_name (
+                     CONFIG_COLOR(config_color_chat_delimiters)));
+    STRCMP_EQUAL("test_builtin", CONFIG_STRING(config_look_theme));
+
+    /* Apply only options with default value, then apply with a mask. */
+    WEE_CMD_CORE("/theme apply -default test_builtin");
+    STRCMP_EQUAL("red",
+                 gui_color_get_name (CONFIG_COLOR(config_color_chat_time)));
+    WEE_CMD_CORE("/theme reset");
+    STRCMP_EQUAL("default",
+                 gui_color_get_name (CONFIG_COLOR(config_color_chat_time)));
+    LONGS_EQUAL(CONFIG_COLOR_DEFAULT(config_color_chat_delimiters),
+                CONFIG_COLOR(config_color_chat_delimiters));
+    STRCMP_EQUAL("", CONFIG_STRING(config_look_theme));
+    WEE_CMD_CORE("/theme apply test_builtin weechat.color.chat_delimiters");
+    STRCMP_EQUAL("default",
+                 gui_color_get_name (CONFIG_COLOR(config_color_chat_time)));
+    STRCMP_EQUAL("blue",
+                 gui_color_get_name (
+                     CONFIG_COLOR(config_color_chat_delimiters)));
+    STRCMP_EQUAL("", CONFIG_STRING(config_look_theme));
+    WEE_CMD_CORE("/theme reset");
+
+    /* Save a theme to a file. */
+    WEE_CMD_CORE_MIN_ARGS("/theme save", "/theme save");
+    WEE_CMD_CORE_ERROR_MSG("/theme save test_builtin",
+                           "Name \"test_builtin\" is reserved for a "
+                           "built-in theme");
+    WEE_CMD_CORE_ERROR_MSG("/theme save backup-test",
+                           "Name \"backup-test\" is reserved for automatic "
+                           "backups");
+    config_file_option_set (config_color_chat_time, "green", 1);
+    WEE_CMD_CORE("/theme save test_file1");
+    path = theme_user_file_path ("test_file1");
+    CHECK(path);
+    snprintf (message, sizeof (message), "Theme saved to: %s", path);
+    WEE_CHECK_MSG_CORE("", message);
+    LONGS_EQUAL(0, access (path, F_OK));
+    WEE_CMD_CORE("/theme reset");
+
+    /* List themes, including files. */
+    WEE_CMD_CORE("/theme list");
+    WEE_CHECK_MSG_CORE("", "     test_builtin: Test theme");
+    WEE_CHECK_MSG_CORE("", "     test_file1 (file)");
+
+    /* Info on a theme file. */
+    WEE_CMD_CORE("/theme info test_file1");
+    WEE_CHECK_MSG_CORE("", "Theme \"test_file1\":");
+    snprintf (message, sizeof (message), "  source: %s", path);
+    WEE_CHECK_MSG_CORE("", message);
+    free (path);
+
+    /* Apply a theme file. */
+    WEE_CMD_CORE("/theme apply test_file1");
+    STRCMP_EQUAL("green",
+                 gui_color_get_name (CONFIG_COLOR(config_color_chat_time)));
+    STRCMP_EQUAL("test_file1", CONFIG_STRING(config_look_theme));
+    WEE_CMD_CORE("/theme list");
+    WEE_CHECK_MSG_CORE("", "  -> test_file1 (file)");
+
+    /* Reset with a backup of the current state. */
+    config_file_option_set (config_look_theme_backup, "on", 1);
+    WEE_CMD_CORE("/theme reset");
+    STRCMP_EQUAL("default",
+                 gui_color_get_name (CONFIG_COLOR(config_color_chat_time)));
+    WEE_CHECK_MSG_REGEX_CORE("^Previous state saved as theme "
+                             "\"backup-[^\"]+\"; to restore: "
+                             "/theme apply backup-");
+    config_file_option_set (config_look_theme_backup, "off", 1);
+    WEE_CMD_CORE("/theme list");
+    POINTERS_EQUAL(NULL,
+                   record_search_msg_regex ("core.weechat",
+                                            "^     backup-.* \\(file\\)$"));
+    WEE_CMD_CORE("/theme list -backups");
+    WEE_CHECK_MSG_REGEX_CORE("^     backup-.* \\(file\\)$");
+
+    /* Rename a theme file. */
+    WEE_CMD_CORE_MIN_ARGS("/theme rename test_file1", "/theme rename");
+    WEE_CMD_CORE_ERROR_MSG("/theme rename test_builtin test_file2",
+                           "Cannot rename built-in theme \"test_builtin\"");
+    WEE_CMD_CORE_ERROR_MSG("/theme rename xxx test_file2",
+                           "Theme \"xxx\" not found");
+    WEE_CMD_CORE_ERROR_MSG("/theme rename test_file1 test_file1",
+                           "New name is the same as old name");
+    WEE_CMD_CORE("/theme rename test_file1 test_file2");
+    WEE_CHECK_MSG_CORE("", "Theme \"test_file1\" renamed to \"test_file2\"");
+    WEE_CMD_CORE_ERROR_MSG("/theme info test_file1",
+                           "Theme \"test_file1\" not found");
+    WEE_CMD_CORE("/theme info test_file2");
+
+    /* Delete a theme file. */
+    WEE_CMD_CORE_MIN_ARGS("/theme del", "/theme del");
+    WEE_CMD_CORE_ERROR_MSG("/theme del test_builtin",
+                           "Cannot delete built-in theme \"test_builtin\"");
+    WEE_CMD_CORE("/theme del test_file2");
+    WEE_CHECK_MSG_CORE("", "Theme deleted: test_file2");
+    WEE_CMD_CORE_ERROR_MSG("/theme info test_file2",
+                           "Theme \"test_file2\" not found");
+
+    /* Restore themes and options. */
+    test_command_theme_delete_files ();
+    theme_end ();
+    themes = old_themes;
+    last_theme = old_last_theme;
+    config_file_option_reset (config_look_theme_backup, 1);
+    config_file_option_reset (config_look_theme, 1);
 }
 
 /*
