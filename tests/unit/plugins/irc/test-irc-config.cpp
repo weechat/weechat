@@ -11,16 +11,41 @@
 extern "C"
 {
 #include <stdio.h>
+#include <string.h>
+#include "src/core/core-config-file.h"
 #include "src/core/core-hashtable.h"
 #include "src/plugins/plugin.h"
 #include "src/plugins/irc/irc-config.h"
+#include "src/plugins/irc/irc-ignore.h"
+#include "src/plugins/irc/irc-server.h"
 
 extern struct t_hashtable *irc_config_update_cb (const void *pointer,
                                                  void *data,
                                                  struct t_config_file *config_file,
                                                  int version_read,
                                                  struct t_hashtable *data_read);
+extern int irc_config_ignore_read_cb (const void *pointer, void *data,
+                                      struct t_config_file *config_file,
+                                      struct t_config_section *section,
+                                      const char *option_name,
+                                      const char *value);
+extern int irc_config_server_read_cb (const void *pointer, void *data,
+                                      struct t_config_file *config_file,
+                                      struct t_config_section *section,
+                                      const char *option_name,
+                                      const char *value);
 }
+
+#define READ_SERVER(__rc, __option, __value)                            \
+    LONGS_EQUAL(__rc,                                                   \
+                irc_config_server_read_cb (NULL, NULL, irc_config_file, \
+                                           irc_config_section_server,   \
+                                           __option, __value));
+
+#define READ_IGNORE(__option, __value)                                  \
+    LONGS_EQUAL(1,                                                      \
+                irc_config_ignore_read_cb (NULL, NULL, irc_config_file, \
+                                           NULL, __option, __value));
 
 TEST_GROUP(IrcConfig)
 {
@@ -151,4 +176,110 @@ TEST(IrcConfig, UpdateCb)
                  (const char *)hashtable_get (data_read, "option"));
 
     hashtable_free (data_read);
+}
+
+/*
+ * Test functions:
+ *   irc_config_ignore_read_cb
+ */
+
+TEST(IrcConfig, IgnoreReadCb)
+{
+    struct t_irc_ignore *ptr_ignore;
+
+    POINTERS_EQUAL(NULL, irc_ignore_list);
+
+    /* Invalid name or value: ignored. */
+    READ_IGNORE(NULL, "libera;#test;^nick$");
+    READ_IGNORE("ignore", NULL);
+    READ_IGNORE("ignore", "");
+    READ_IGNORE("ignore", "libera;#test");
+    POINTERS_EQUAL(NULL, irc_ignore_list);
+
+    /* Invalid regex: ignored. */
+    READ_IGNORE("ignore", "libera;#test;nick[");
+    POINTERS_EQUAL(NULL, irc_ignore_list);
+
+    /* Valid ignores (the mask can contain ";"). */
+    READ_IGNORE("ignore", "libera;#test;^nick$");
+    READ_IGNORE("ignore", "*;*;^(a;b)$");
+    ptr_ignore = irc_ignore_list;
+    CHECK(ptr_ignore);
+    LONGS_EQUAL(1, ptr_ignore->number);
+    STRCMP_EQUAL("^nick$", ptr_ignore->mask);
+    STRCMP_EQUAL("libera", ptr_ignore->server);
+    STRCMP_EQUAL("#test", ptr_ignore->channel);
+    ptr_ignore = ptr_ignore->next_ignore;
+    CHECK(ptr_ignore);
+    LONGS_EQUAL(2, ptr_ignore->number);
+    STRCMP_EQUAL("^(a;b)$", ptr_ignore->mask);
+    STRCMP_EQUAL("*", ptr_ignore->server);
+    STRCMP_EQUAL("*", ptr_ignore->channel);
+    POINTERS_EQUAL(NULL, ptr_ignore->next_ignore);
+
+    irc_ignore_free_all ();
+}
+
+/*
+ * Test functions:
+ *   irc_config_server_read_cb
+ */
+
+TEST(IrcConfig, ServerReadCb)
+{
+    struct t_irc_server *ptr_server;
+
+    /* Invalid option names: error. */
+    READ_SERVER(WEECHAT_CONFIG_OPTION_SET_ERROR, NULL, "value");
+    READ_SERVER(WEECHAT_CONFIG_OPTION_SET_ERROR, "addresses", "value");
+    READ_SERVER(WEECHAT_CONFIG_OPTION_SET_ERROR, "srvtest.unknown", "value");
+    POINTERS_EQUAL(NULL, irc_server_search ("srvtest"));
+
+    /* New server. */
+    READ_SERVER(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                "srvtest.addresses", "irc.example.org/6697");
+    ptr_server = irc_server_search ("srvtest");
+    CHECK(ptr_server);
+    STRCMP_EQUAL("irc.example.org/6697",
+                 CONFIG_STRING(ptr_server->options[IRC_SERVER_OPTION_ADDRESSES]));
+
+    /* Existing server. */
+    READ_SERVER(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                "srvtest.nicks", "alice,bob");
+    POINTERS_EQUAL(ptr_server, irc_server_search ("srvtest"));
+    STRCMP_EQUAL("alice,bob",
+                 CONFIG_STRING(ptr_server->options[IRC_SERVER_OPTION_NICKS]));
+    READ_SERVER(WEECHAT_CONFIG_OPTION_SET_OK_SAME_VALUE,
+                "srvtest.nicks", "alice,bob");
+
+    /* Invalid value. */
+    READ_SERVER(WEECHAT_CONFIG_OPTION_SET_ERROR,
+                "srvtest.autoconnect", "invalid");
+
+    /* Reload: all options are reset before the first option read. */
+    ptr_server->reloading_from_config = 1;
+    ptr_server->reloaded_from_config = 0;
+    READ_SERVER(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                "srvtest.addresses", "irc2.example.org/6697");
+    LONGS_EQUAL(1, ptr_server->reloaded_from_config);
+    STRCMP_EQUAL("irc2.example.org/6697",
+                 CONFIG_STRING(ptr_server->options[IRC_SERVER_OPTION_ADDRESSES]));
+    LONGS_EQUAL(1, config_file_option_is_null (
+                    ptr_server->options[IRC_SERVER_OPTION_NICKS]));
+    READ_SERVER(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                "srvtest.nicks", "carol");
+    STRCMP_EQUAL("irc2.example.org/6697",
+                 CONFIG_STRING(ptr_server->options[IRC_SERVER_OPTION_ADDRESSES]));
+    STRCMP_EQUAL("carol",
+                 CONFIG_STRING(ptr_server->options[IRC_SERVER_OPTION_NICKS]));
+    irc_server_free (ptr_server);
+
+    /* Server name with dots. */
+    READ_SERVER(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                "irc.example.org.addresses", "irc.example.org");
+    ptr_server = irc_server_search ("irc.example.org");
+    CHECK(ptr_server);
+    STRCMP_EQUAL("irc.example.org",
+                 CONFIG_STRING(ptr_server->options[IRC_SERVER_OPTION_ADDRESSES]));
+    irc_server_free (ptr_server);
 }
