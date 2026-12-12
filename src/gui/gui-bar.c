@@ -524,7 +524,8 @@ gui_bar_search_with_option_name (const char *option_name)
 
     ptr_bar = NULL;
 
-    pos_option = strchr (option_name, '.');
+    /* bar name can contain dots: option name is after the last dot */
+    pos_option = strrchr (option_name, '.');
     if (pos_option)
     {
         bar_name = string_strndup (option_name, pos_option - option_name);

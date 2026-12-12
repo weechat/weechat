@@ -25,7 +25,18 @@
 
 extern "C"
 {
+#include <stdlib.h>
+#include "src/core/core-config.h"
+#include "src/core/core-config-file.h"
 #include "src/gui/gui-bar.h"
+#include "src/plugins/weechat-plugin.h"
+
+extern struct t_gui_bar *gui_bar_search_with_option_name (const char *option_name);
+extern int config_weechat_bar_read_cb (const void *pointer, void *data,
+                                       struct t_config_file *config_file,
+                                       struct t_config_section *section,
+                                       const char *option_name,
+                                       const char *value);
 }
 
 TEST_GROUP(GuiBar)
@@ -200,7 +211,58 @@ TEST(GuiBar, Search)
 
 TEST(GuiBar, SearchWithOptionName)
 {
-    /* TODO: write tests */
+    struct t_gui_bar *bar1, *bar2;
+
+    bar1 = gui_bar_new ("test", "0", "0", "window", "", "top",
+                        "horizontal", "vertical", "1", "0",
+                        "default", "cyan", "default", "default",
+                        "off", "time");
+    CHECK(bar1);
+    bar2 = gui_bar_new ("test.dots", "0", "0", "window", "", "top",
+                        "horizontal", "vertical", "1", "0",
+                        "default", "cyan", "default", "default",
+                        "off", "time");
+    CHECK(bar2);
+
+    POINTERS_EQUAL(NULL, gui_bar_search_with_option_name (NULL));
+    POINTERS_EQUAL(NULL, gui_bar_search_with_option_name (""));
+    POINTERS_EQUAL(NULL, gui_bar_search_with_option_name ("test"));
+    POINTERS_EQUAL(NULL, gui_bar_search_with_option_name ("unknown.size"));
+
+    POINTERS_EQUAL(bar1, gui_bar_search_with_option_name ("test.size"));
+    POINTERS_EQUAL(bar2, gui_bar_search_with_option_name ("test.dots.size"));
+
+    gui_bar_free (bar1);
+    gui_bar_free (bar2);
+}
+
+/*
+ * Test functions:
+ *   config_weechat_bar_read_cb (in core-config.c)
+ */
+
+TEST(GuiBar, ConfigReadBarWithDots)
+{
+    struct t_gui_bar *ptr_bar;
+
+    POINTERS_EQUAL(NULL, gui_temp_bars);
+
+    /* bar name with dots */
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_SAME_VALUE,
+                config_weechat_bar_read_cb (NULL, NULL, weechat_config_file,
+                                            weechat_config_section_bar,
+                                            "test.dots.type", "window"));
+    CHECK(gui_temp_bars);
+    STRCMP_EQUAL("test.dots", gui_temp_bars->name);
+    CHECK(gui_temp_bars->options[GUI_BAR_OPTION_TYPE]);
+
+    gui_bar_use_temp_bars ();
+    POINTERS_EQUAL(NULL, gui_temp_bars);
+    ptr_bar = gui_bar_search ("test.dots");
+    CHECK(ptr_bar);
+    LONGS_EQUAL(GUI_BAR_TYPE_WINDOW,
+                CONFIG_ENUM(ptr_bar->options[GUI_BAR_OPTION_TYPE]));
+    gui_bar_free (ptr_bar);
 }
 
 /*
