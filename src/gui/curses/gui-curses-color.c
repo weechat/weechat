@@ -611,6 +611,7 @@ gui_color_build (int number, int foreground, int background)
         gui_color[number] = malloc (sizeof ((*gui_color)[number]));
         if (!gui_color[number])
             return;
+        gui_color[number]->string = NULL;
     }
 
     /* set foreground and attributes */
@@ -636,6 +637,7 @@ gui_color_build (int number, int foreground, int background)
     snprintf (str_color, sizeof (str_color),
               "%c%02d",
               GUI_COLOR_COLOR_CHAR, number);
+    free (gui_color[number]->string);
     gui_color[number]->string = strdup (str_color);
 }
 

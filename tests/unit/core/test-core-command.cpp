@@ -35,6 +35,7 @@ extern "C"
 #include <string.h>
 #include "src/core/weechat.h"
 #include "src/core/core-command.h"
+#include "src/core/core-config.h"
 #include "src/core/core-config-file.h"
 #include "src/core/core-debug.h"
 #include "src/core/core-hook.h"
@@ -1602,6 +1603,14 @@ TEST(CoreCommand, Set)
     WEE_CHECK_MSG_CORE("", "0 options with value changed");
     POINTERS_EQUAL(NULL, record_search_msg_regex ("core.weechat",
                                                   "not found"));
+
+    /* change a color option (colors are rebuilt) */
+    WEE_CMD_CORE("/set weechat.color.chat_time red");
+    STRCMP_EQUAL("red",
+                 gui_color_get_name (CONFIG_COLOR(config_color_chat_time)));
+    WEE_CMD_CORE("/reset weechat.color.chat_time");
+    STRCMP_EQUAL("default",
+                 gui_color_get_name (CONFIG_COLOR(config_color_chat_time)));
 }
 
 TEST(CoreCommand, Sys)
