@@ -5174,20 +5174,21 @@ COMMAND_CALLBACK(pipe)
         }
         else
         {
-            gui_chat_pipe_buffer = (ptr_buffer) ? ptr_buffer : buffer;
-            if (!gui_chat_pipe_buffer)
+            if (!ptr_buffer)
+                ptr_buffer = buffer;
+            if (!ptr_buffer)
                 COMMAND_ERROR;
-            if (!color_set && !send_to_buffer)
-                color = GUI_CHAT_PIPE_COLOR_KEEP;
-            if (gui_chat_pipe_buffer->type != GUI_BUFFER_TYPE_FORMATTED)
+            if (ptr_buffer->type != GUI_BUFFER_TYPE_FORMATTED)
             {
                 gui_chat_printf (NULL,
                                  _("%sCommand /pipe can only use buffers "
                                    "with formatted content"),
                                  gui_chat_prefix[GUI_CHAT_PREFIX_ERROR]);
-                gui_chat_pipe_buffer = NULL;
                 return WEECHAT_RC_ERROR;
             }
+            gui_chat_pipe_buffer = ptr_buffer;
+            if (!color_set && !send_to_buffer)
+                color = GUI_CHAT_PIPE_COLOR_KEEP;
         }
         gui_chat_pipe_send_to_buffer = send_to_buffer;
         if (ptr_concat_separator)

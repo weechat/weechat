@@ -1400,9 +1400,9 @@ TEST(CoreCommand, Pipe)
     LONGS_EQUAL(0, gui_chat_pipe);
 
     /* Buffer with free content. */
-    LONGS_EQUAL(WEECHAT_RC_ERROR,
-                command_record ("core.weechat",
-                                "/pipe -buffer core.test_pipe_free /print test"));
+    WEE_CMD_CORE_ERROR_MSG("/pipe -buffer core.test_pipe_free /print test",
+                           "Command /pipe can only use buffers with "
+                           "formatted content");
     LONGS_EQUAL(0, gui_chat_pipe);
     POINTERS_EQUAL(NULL, gui_chat_pipe_buffer);
 
