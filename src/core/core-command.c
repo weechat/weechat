@@ -4998,12 +4998,11 @@ command_pipe_open_file (const char *filename)
         return NULL;
 
     file = fopen (filename2, "w");
+    free (filename2);
     if (!file)
         return NULL;
 
     fchmod (fileno (file), 0600);
-
-    free (filename2);
 
     return file;
 }
