@@ -1918,7 +1918,34 @@ TEST(CoreCommand, Repeat)
 
 TEST(CoreCommand, Reset)
 {
-    /* TODO: write tests */
+    WEE_CMD_CORE_MIN_ARGS("/reset", "/reset");
+    WEE_CMD_CORE_MIN_ARGS("/reset -mask", "/reset -mask");
+    WEE_CMD_CORE_ERROR_MSG("/reset -mask *",
+                           "Reset of all options is not allowed");
+
+    /* Option not found, or with default value. */
+    WEE_CMD_CORE("/reset weechat.look.xxx");
+    WEE_CHECK_MSG_CORE("", "Options reset: 0");
+    WEE_CMD_CORE("/reset weechat.look.scroll_amount");
+    WEE_CHECK_MSG_CORE("", "Options reset: 0");
+
+    /* Reset one option. */
+    config_file_option_set (config_look_scroll_amount, "5", 1);
+    WEE_CMD_CORE("/reset weechat.look.scroll_amount");
+    LONGS_EQUAL(3, CONFIG_INTEGER(config_look_scroll_amount));
+    WEE_CHECK_MSG_CORE("", "Option reset: weechat.look.scroll_amount = 3");
+    WEE_CHECK_MSG_CORE("", "Options reset: 1");
+
+    /* Reset options with a mask. */
+    config_file_option_set (config_look_scroll_amount, "5", 1);
+    config_file_option_set (config_look_scroll_page_percent, "50", 1);
+    WEE_CMD_CORE("/reset -mask weechat.look.scroll_*");
+    LONGS_EQUAL(3, CONFIG_INTEGER(config_look_scroll_amount));
+    LONGS_EQUAL(100, CONFIG_INTEGER(config_look_scroll_page_percent));
+    WEE_CHECK_MSG_CORE("", "Option reset: weechat.look.scroll_amount = 3");
+    WEE_CHECK_MSG_CORE("", "Option reset: weechat.look.scroll_page_percent "
+                       "= 100");
+    WEE_CHECK_MSG_CORE("", "Options reset: 2");
 }
 
 /*
@@ -1928,7 +1955,50 @@ TEST(CoreCommand, Reset)
 
 TEST(CoreCommand, Save)
 {
-    /* TODO: write tests */
+    struct t_config_file *ptr_config;
+    char path[PATH_MAX], *filename, message[PATH_MAX + 64];
+    struct stat st;
+
+    ptr_config = config_file_new (NULL, "test_save", NULL, NULL, NULL);
+    CHECK(ptr_config);
+    snprintf (path, sizeof (path), "%s/test_save.conf", weechat_config_dir);
+    unlink (path);
+
+    /* Unknown configuration file. */
+    WEE_CMD_CORE("/save xxx");
+    WEE_CHECK_MSG_CORE("", "Unknown configuration file \"xxx\"");
+
+    /* Save one file. */
+    WEE_CMD_CORE("/save test_save");
+    WEE_CHECK_MSG_CORE("", "Options saved to test_save.conf");
+    LONGS_EQUAL(0, stat (path, &st));
+    unlink (path);
+
+    /* Save multiple files, including an unknown one. */
+    WEE_CMD_CORE("/save test_save xxx");
+    WEE_CHECK_MSG_CORE("", "Options saved to test_save.conf");
+    WEE_CHECK_MSG_CORE("", "Unknown configuration file \"xxx\"");
+    LONGS_EQUAL(0, stat (path, &st));
+    unlink (path);
+
+    /* Save all files. */
+    WEE_CMD_CORE("/save");
+    WEE_CHECK_MSG_CORE("", "Options saved to weechat.conf");
+    WEE_CHECK_MSG_CORE("", "Options saved to test_save.conf");
+    LONGS_EQUAL(0, stat (path, &st));
+    unlink (path);
+
+    /* Error: file can not be written. */
+    filename = ptr_config->filename;
+    ptr_config->filename = strdup ("nonexistent_dir/test_save.conf");
+    WEE_CMD_CORE("/save test_save");
+    snprintf (message, sizeof (message),
+              "Failed to save options to %s", ptr_config->filename);
+    WEE_CHECK_MSG_CORE(GUI_CHAT_PREFIX_ERROR_DEFAULT, message);
+    free (ptr_config->filename);
+    ptr_config->filename = filename;
+
+    config_file_free (ptr_config);
 }
 
 /*
@@ -1948,7 +2018,113 @@ TEST(CoreCommand, Secure)
 
 TEST(CoreCommand, Set)
 {
-    /* TODO: write tests */
+    struct t_config_option *ptr_option;
+    char *value;
+
+    /* Display options in core buffer (not in fset buffer). */
+    config_file_search_with_string ("fset.look.condition_catch_set",
+                                    NULL, NULL, &ptr_option, NULL);
+    if (ptr_option)
+        config_file_option_set (ptr_option, "", 1);
+
+    WEE_CMD_CORE("/set weechat.look.scroll_amount");
+    WEE_CHECK_MSG_CORE("", "[look] (weechat.conf)");
+    WEE_CHECK_MSG_CORE("", "  weechat.look.scroll_amount = 3");
+    WEE_CHECK_MSG_CORE("", "1 option (matching with \"weechat.look.scroll_amount\")");
+    WEE_CMD_CORE("/set weechat.look.scroll_*");
+    WEE_CHECK_MSG_CORE("", "  weechat.look.scroll_amount = 3");
+    WEE_CHECK_MSG_CORE("", "  weechat.look.scroll_page_percent = 100");
+    WEE_CHECK_MSG_REGEX_CORE("^[0-9]+ options \\(matching with "
+                             "\"weechat\\.look\\.scroll_\\*\"\\)$");
+    WEE_CMD_CORE("/set weechat.look.xxx_*");
+    WEE_CHECK_MSG_CORE(GUI_CHAT_PREFIX_ERROR_DEFAULT,
+                       "Option \"weechat.look.xxx_*\" not found (tip: you can "
+                       "use wildcard \"*\" in option to see a sublist)");
+
+    /* Set option. */
+    WEE_CMD_CORE("/set weechat.look.scroll_amount 5");
+    LONGS_EQUAL(5, CONFIG_INTEGER(config_look_scroll_amount));
+    WEE_CHECK_MSG_CORE("", "Option changed: weechat.look.scroll_amount = 5  "
+                       "(default: 3)");
+    WEE_CMD_CORE("/set weechat.look.scroll_amount 5");
+    WEE_CHECK_MSG_CORE("", "Option unchanged: weechat.look.scroll_amount = 5  "
+                       "(default: 3)");
+    WEE_CMD_CORE("/set weechat.look.scroll_amount ++2");
+    LONGS_EQUAL(7, CONFIG_INTEGER(config_look_scroll_amount));
+    WEE_CMD_CORE_ERROR_MSG(
+        "/set weechat.look.scroll_amount xxx",
+        "Failed to set option \"weechat.look.scroll_amount\"");
+    LONGS_EQUAL(7, CONFIG_INTEGER(config_look_scroll_amount));
+    WEE_CMD_CORE_ERROR_MSG("/set weechat.look.xxx 1",
+                           "Option \"weechat.look.xxx\" not found");
+
+    /* Display only changed options. */
+    WEE_CMD_CORE("/set diff weechat.look.scroll_*");
+    WEE_CHECK_MSG_CORE("", "  weechat.look.scroll_amount = 7  (default: 3)");
+    WEE_CHECK_MSG_CORE("", "1 option with value changed (matching with "
+                       "\"weechat.look.scroll_*\")");
+    POINTERS_EQUAL(NULL,
+                   record_search_msg_regex ("core.weechat",
+                                            "scroll_page_percent"));
+    WEE_CMD_CORE("/set diff weechat.look.scroll_* weechat.look.xxx");
+    WEE_CHECK_MSG_CORE("", "1 option with value changed");
+    config_file_option_reset (config_look_scroll_amount, 1);
+    WEE_CMD_CORE("/set diff weechat.look.scroll_*");
+    WEE_CHECK_MSG_CORE("", "0 options with value changed (matching with "
+                       "\"weechat.look.scroll_*\")");
+
+    /* String option, with quotes. */
+    WEE_CMD_CORE("/set weechat.look.item_buffer_filter \"a b\"");
+    STRCMP_EQUAL("a b", CONFIG_STRING(config_look_item_buffer_filter));
+    WEE_CHECK_MSG_CORE("", "Option changed: weechat.look.item_buffer_filter = "
+                       "\"a b\"  (default: \"*\")");
+    WEE_CMD_CORE("/set weechat.look.item_buffer_filter ''");
+    STRCMP_EQUAL("", CONFIG_STRING(config_look_item_buffer_filter));
+    config_file_option_reset (config_look_item_buffer_filter, 1);
+
+    /* New option in plugins.var. */
+    WEE_CMD_CORE("/set plugins.var.test.set_option \"value\"");
+    config_file_search_with_string ("plugins.var.test.set_option", NULL, NULL,
+                                    &ptr_option, NULL);
+    CHECK(ptr_option);
+    STRCMP_EQUAL("value", CONFIG_STRING(ptr_option));
+    WEE_CHECK_MSG_CORE("", "Option created: plugins.var.test.set_option = "
+                       "\"value\"");
+    WEE_CMD_CORE("/unset plugins.var.test.set_option");
+
+    /* Null value, inherited value. */
+    WEE_CMD_CORE("/mute /server add test_set 127.0.0.1");
+    WEE_CMD_CORE("/set irc.server.test_set.nicks \"alice\"");
+    WEE_CHECK_MSG_REGEX_CORE("^Option changed: irc\\.server\\.test_set\\.nicks "
+                             "= \"alice\"  \\(default if null: \"\\$\\{username\\}");
+    WEE_CMD_CORE("/set irc.server.test_set.nicks null");
+    config_file_search_with_string ("irc.server.test_set.nicks", NULL, NULL,
+                                    &ptr_option, NULL);
+    CHECK(ptr_option);
+    POINTERS_EQUAL(NULL, ptr_option->value);
+    WEE_CHECK_MSG_REGEX_CORE("^Option changed: irc\\.server\\.test_set\\.nicks "
+                             "= null -> ");
+    WEE_CMD_CORE("/mute /server del test_set");
+
+    /* Environment variables. */
+    WEE_CMD_CORE("/set env");
+    WEE_CMD_CORE("/set env WEECHAT_TEST_SET_ENV");
+    WEE_CHECK_MSG_CORE("", "Environment variable \"WEECHAT_TEST_SET_ENV\" is "
+                       "not defined");
+    WEE_CMD_CORE("/set env WEECHAT_TEST_SET_ENV \"test value\"");
+    WEE_CHECK_MSG_CORE("", "WEECHAT_TEST_SET_ENV=test value");
+    value = getenv ("WEECHAT_TEST_SET_ENV");
+    STRCMP_EQUAL("test value", value);
+    WEE_CMD_CORE("/set env WEECHAT_TEST_SET_ENV");
+    WEE_CHECK_MSG_CORE("", "WEECHAT_TEST_SET_ENV=test value");
+    WEE_CMD_CORE("/set env WEECHAT_TEST_SET_ENV \"\"");
+    WEE_CHECK_MSG_CORE("", "Variable \"WEECHAT_TEST_SET_ENV\" unset");
+    POINTERS_EQUAL(NULL, getenv ("WEECHAT_TEST_SET_ENV"));
+
+    config_file_search_with_string ("fset.look.condition_catch_set",
+                                    NULL, NULL, &ptr_option, NULL);
+    if (ptr_option)
+        config_file_option_reset (ptr_option, 1);
 }
 
 TEST(CoreCommand, Sys)
@@ -2080,7 +2256,50 @@ TEST(CoreCommand, Toggle)
 
 TEST(CoreCommand, Unset)
 {
-    /* TODO: write tests */
+    struct t_config_option *ptr_option;
+
+    WEE_CMD_CORE_MIN_ARGS("/unset", "/unset");
+    WEE_CMD_CORE_MIN_ARGS("/unset -mask", "/unset -mask");
+    WEE_CMD_CORE_ERROR_MSG("/unset -mask *",
+                           "Reset of all options is not allowed");
+
+    /* Option not found, or with default value. */
+    WEE_CMD_CORE("/unset weechat.look.xxx");
+    WEE_CHECK_MSG_CORE("", "Options reset: 0, options removed: 0");
+    WEE_CMD_CORE("/unset weechat.look.scroll_amount");
+    WEE_CHECK_MSG_CORE("", "Options reset: 0, options removed: 0");
+
+    /* Option which can not be removed: reset. */
+    config_file_option_set (config_look_scroll_amount, "5", 1);
+    WEE_CMD_CORE("/unset weechat.look.scroll_amount");
+    LONGS_EQUAL(3, CONFIG_INTEGER(config_look_scroll_amount));
+    WEE_CHECK_MSG_CORE("", "Option reset: weechat.look.scroll_amount = 3");
+    WEE_CHECK_MSG_CORE("", "Options reset: 1, options removed: 0");
+
+    /* Option removed. */
+    WEE_CMD_CORE("/set plugins.var.test.unset1 \"value1\"");
+    WEE_CMD_CORE("/unset plugins.var.test.unset1");
+    WEE_CHECK_MSG_CORE("", "Option removed: plugins.var.test.unset1");
+    WEE_CHECK_MSG_CORE("", "Options reset: 0, options removed: 1");
+    config_file_search_with_string ("plugins.var.test.unset1", NULL, NULL,
+                                    &ptr_option, NULL);
+    POINTERS_EQUAL(NULL, ptr_option);
+
+    /* Options removed or reset with a mask. */
+    WEE_CMD_CORE("/set plugins.var.test.unset1 \"value1\"");
+    WEE_CMD_CORE("/set plugins.var.test.unset2 \"value2\"");
+    WEE_CMD_CORE("/set plugins.var.test.unset3 \"value3\"");
+    WEE_CMD_CORE("/unset -mask plugins.var.test.unset*");
+    WEE_CHECK_MSG_CORE("", "Options reset: 0, options removed: 3");
+    config_file_search_with_string ("plugins.var.test.unset2", NULL, NULL,
+                                    &ptr_option, NULL);
+    POINTERS_EQUAL(NULL, ptr_option);
+    config_file_option_set (config_look_scroll_amount, "5", 1);
+    config_file_option_set (config_look_scroll_page_percent, "50", 1);
+    WEE_CMD_CORE("/unset -mask weechat.look.scroll_*");
+    LONGS_EQUAL(3, CONFIG_INTEGER(config_look_scroll_amount));
+    LONGS_EQUAL(100, CONFIG_INTEGER(config_look_scroll_page_percent));
+    WEE_CHECK_MSG_CORE("", "Options reset: 2, options removed: 0");
 }
 
 /*
