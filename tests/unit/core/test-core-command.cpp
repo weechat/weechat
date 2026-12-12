@@ -1575,7 +1575,16 @@ TEST(CoreCommand, Secure)
 
 TEST(CoreCommand, Set)
 {
-    /* TODO: write tests */
+    /* display only changed options, with multiple options */
+    WEE_CMD_CORE("/set diff weechat.look.scroll_amount "
+                 "weechat.look.scroll_page_percent");
+    WEE_CHECK_MSG_CORE("", "0 options with value changed (matching with "
+                       "\"weechat.look.scroll_amount\")");
+    WEE_CHECK_MSG_CORE("", "0 options with value changed (matching with "
+                       "\"weechat.look.scroll_page_percent\")");
+    WEE_CHECK_MSG_CORE("", "0 options with value changed");
+    POINTERS_EQUAL(NULL, record_search_msg_regex ("core.weechat",
+                                                  "not found"));
 }
 
 TEST(CoreCommand, Sys)

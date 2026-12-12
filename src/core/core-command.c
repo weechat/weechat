@@ -6871,7 +6871,7 @@ command_set_display_option_lists (char **argv, int arg_start, int arg_end,
         if (display_only_changed && (arg_start == arg_end))
             break;
 
-        if (number_found == 0)
+        if ((number_found == 0) && !display_only_changed)
         {
             if (argv[i])
             {
