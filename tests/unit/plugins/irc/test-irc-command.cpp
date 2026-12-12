@@ -23,6 +23,9 @@
 
 #include "CppUTest/TestHarness.h"
 
+#include "tests.h"
+#include "tests-record.h"
+
 extern "C"
 {
 #include <string.h>
@@ -234,7 +237,31 @@ TEST(IrcCommand, Auth)
 
 TEST(IrcCommand, Autojoin)
 {
-    /* TODO: write tests */
+    run_cmd_quiet ("/mute /server add test_autojoin fake:127.0.0.1 "
+                   "-nicks=alice");
+    run_cmd_quiet ("/mute /connect test_autojoin");
+    run_cmd_quiet ("/command -buffer irc.server.test_autojoin irc "
+                   "/server fakerecv \":server 001 alice :Welcome\"");
+
+    /* add/del current channel in server buffer */
+    record_start ();
+    run_cmd_quiet ("/command -buffer irc.server.test_autojoin irc "
+                   "/autojoin add");
+    run_cmd_quiet ("/command -buffer irc.server.test_autojoin irc "
+                   "/autojoin del");
+    record_stop ();
+
+    run_cmd_quiet ("/mute /disconnect test_autojoin");
+    run_cmd_quiet ("/mute /server del test_autojoin");
+
+    CHECK(record_search ("irc.server.test_autojoin", "=!=",
+                         "irc: \"autojoin add\" command can only be executed "
+                         "in a channel buffer",
+                         NULL));
+    CHECK(record_search ("irc.server.test_autojoin", "=!=",
+                         "irc: \"autojoin del\" command can only be executed "
+                         "in a channel buffer",
+                         NULL));
 }
 
 /*

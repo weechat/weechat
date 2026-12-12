@@ -34,6 +34,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - buflist: ignore mouse click and gesture on a line without buffer in buflist bar
 - fifo: ignore empty lines received in pipe
 - fifo: fix commands lost when lines ending with `\n` and `\r\n` are received together
+- irc: fix command name in error displayed by `/autojoin del` in a buffer which is not a channel
 - irc: fix crash when signal "irc_input_send" is sent with NULL data
 - irc: fix server name with one char ignored in signal "irc_input_send"
 - irc: fix text starting with `//` sent without unescaping by signal "irc_input_send"
