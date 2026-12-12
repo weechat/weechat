@@ -1099,6 +1099,7 @@ gui_chat_printf_datetime_tags_internal (struct t_gui_buffer *buffer,
             (char *)string_shared_get (prefix_color) : NULL;
         new_line->data->prefix_length = (prefix_color) ?
             gui_chat_strlen_screen (prefix_color) : 0;
+        free (prefix_color);
 
         message_color = gui_chat_pipe_convert_color (new_line->data->message);
         free (new_line->data->message);
