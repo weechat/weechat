@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-06 21:58+0100\n"
+"POT-Creation-Date: 2026-12-12 09:47+0100\n"
 "PO-Revision-Date: 2026-11-28 15:35+0100\n"
 "Last-Translator: Emir SARI <emir_sari@icloud.com>\n"
 "Language-Team: Turkish <emir_sari@icloud.com>\n"
@@ -758,20 +758,20 @@ msgid "%sInvalid type \"%s\" for proxy \"%s\""
 msgstr "%sŞu vekil için yanlış tür \"%s\": \"%s\""
 
 #, c-format
-msgid "Proxy \"%s\" updated"
-msgstr "\"%s\" vekili güncellendi"
-
-#, c-format
-msgid "Proxy \"%s\" added"
-msgstr "\"%s\" vekili eklendi"
+msgid "%sInvalid port \"%s\" for proxy \"%s\""
+msgstr "%sŞu vekil için yanlış kapı \"%s\": \"%s\""
 
 #, c-format
 msgid "%sFailed to add proxy \"%s\""
 msgstr "%s\"%s\" vekili eklenemedi"
 
 #, c-format
-msgid "%sInvalid port \"%s\" for proxy \"%s\""
-msgstr "%sŞu vekil için yanlış kapı \"%s\": \"%s\""
+msgid "Proxy \"%s\" updated"
+msgstr "\"%s\" vekili güncellendi"
+
+#, c-format
+msgid "Proxy \"%s\" added"
+msgstr "\"%s\" vekili eklendi"
 
 #, c-format
 msgid "Proxy \"%s\" deleted"

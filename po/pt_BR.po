@@ -29,7 +29,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-06 21:58+0100\n"
+"POT-Creation-Date: 2026-12-12 09:47+0100\n"
 "PO-Revision-Date: 2026-10-10 21:22+0200\n"
 "Last-Translator: Érico Nogueira <ericonr@disroot.org>\n"
 "Language-Team: Portuguese (Brazil) <weechat-dev@nongnu.org>\n"
@@ -811,6 +811,14 @@ msgid "%sInvalid type \"%s\" for proxy \"%s\""
 msgstr "%sErro: tipo \"%s\" errado para o proxy \"%s\""
 
 #, fuzzy, c-format
+msgid "%sInvalid port \"%s\" for proxy \"%s\""
+msgstr "%sErro: porta \"%s\" errada para o proxy \"%s\""
+
+#, fuzzy, c-format
+msgid "%sFailed to add proxy \"%s\""
+msgstr "%sErro: falhou ao criar proxy \"%s\""
+
+#, fuzzy, c-format
 #| msgid "Proxy deleted"
 msgid "Proxy \"%s\" updated"
 msgstr "Proxy excluído"
@@ -818,14 +826,6 @@ msgstr "Proxy excluído"
 #, fuzzy, c-format
 msgid "Proxy \"%s\" added"
 msgstr "Proxy \"%s\" criado"
-
-#, fuzzy, c-format
-msgid "%sFailed to add proxy \"%s\""
-msgstr "%sErro: falhou ao criar proxy \"%s\""
-
-#, fuzzy, c-format
-msgid "%sInvalid port \"%s\" for proxy \"%s\""
-msgstr "%sErro: porta \"%s\" errada para o proxy \"%s\""
 
 #, fuzzy, c-format
 #| msgid "Proxy deleted"

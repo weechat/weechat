@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-06 21:58+0100\n"
+"POT-Creation-Date: 2026-12-12 09:47+0100\n"
 "PO-Revision-Date: 2026-12-09 15:12+0100\n"
 "Last-Translator: Nils Görs <weechatter@arcor.de>\n"
 "Language-Team: German <weechatter@arcor.de>\n"
@@ -782,20 +782,20 @@ msgid "%sInvalid type \"%s\" for proxy \"%s\""
 msgstr "%sFalscher Typ \"%s\" für Proxy \"%s\""
 
 #, c-format
-msgid "Proxy \"%s\" updated"
-msgstr "Proxy \"%s\" aktualisiert"
-
-#, c-format
-msgid "Proxy \"%s\" added"
-msgstr "Proxy \"%s\" hinzugefügt"
+msgid "%sInvalid port \"%s\" for proxy \"%s\""
+msgstr "%sFalscher Port \"%s\" für den Proxy \"%s\""
 
 #, c-format
 msgid "%sFailed to add proxy \"%s\""
 msgstr "%sProxy \"%s\" konnte nicht hinzugefügt werden"
 
 #, c-format
-msgid "%sInvalid port \"%s\" for proxy \"%s\""
-msgstr "%sFalscher Port \"%s\" für den Proxy \"%s\""
+msgid "Proxy \"%s\" updated"
+msgstr "Proxy \"%s\" aktualisiert"
+
+#, c-format
+msgid "Proxy \"%s\" added"
+msgstr "Proxy \"%s\" hinzugefügt"
 
 #, c-format
 msgid "Proxy \"%s\" deleted"

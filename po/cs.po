@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-06 21:58+0100\n"
+"POT-Creation-Date: 2026-12-12 09:47+0100\n"
 "PO-Revision-Date: 2026-11-28 15:34+0100\n"
 "Last-Translator: Ondřej Súkup <mimi.vx@gmail.com>\n"
 "Language-Team: Czech <weechat-dev@nongnu.org>\n"
@@ -790,6 +790,14 @@ msgid "%sInvalid type \"%s\" for proxy \"%s\""
 msgstr "%sChyba: špatný typ \"%s\" pro proxy \"%s\""
 
 #, fuzzy, c-format
+msgid "%sInvalid port \"%s\" for proxy \"%s\""
+msgstr "%sChyba: špatná port \"%s\" pro proxy \"%s\""
+
+#, fuzzy, c-format
+msgid "%sFailed to add proxy \"%s\""
+msgstr "%sChyba: nepovedlo se přidat proxy \"%s\""
+
+#, fuzzy, c-format
 #| msgid "Proxy deleted"
 msgid "Proxy \"%s\" updated"
 msgstr "Proxy byla smazána"
@@ -797,14 +805,6 @@ msgstr "Proxy byla smazána"
 #, c-format
 msgid "Proxy \"%s\" added"
 msgstr "Proxy \"%s\" přidána"
-
-#, fuzzy, c-format
-msgid "%sFailed to add proxy \"%s\""
-msgstr "%sChyba: nepovedlo se přidat proxy \"%s\""
-
-#, fuzzy, c-format
-msgid "%sInvalid port \"%s\" for proxy \"%s\""
-msgstr "%sChyba: špatná port \"%s\" pro proxy \"%s\""
 
 #, fuzzy, c-format
 #| msgid "Proxy deleted"

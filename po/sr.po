@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-06 21:58+0100\n"
+"POT-Creation-Date: 2026-12-12 09:47+0100\n"
 "PO-Revision-Date: 2026-11-05 11:07+0400\n"
 "Last-Translator: Ivan Pešić <ivan.pesic@gmail.com>\n"
 "Language-Team: Serbian <ivan.pesic@gmail.com>\n"
@@ -757,20 +757,20 @@ msgid "%sInvalid type \"%s\" for proxy \"%s\""
 msgstr "%sНеважећи тип „%s” за прокси „%s”"
 
 #, c-format
-msgid "Proxy \"%s\" updated"
-msgstr "Прокси „%s” је ажуриран"
-
-#, c-format
-msgid "Proxy \"%s\" added"
-msgstr "Додат је прокси „%s”"
+msgid "%sInvalid port \"%s\" for proxy \"%s\""
+msgstr "%sНеважећи порт „%s” за прокси „%s”"
 
 #, c-format
 msgid "%sFailed to add proxy \"%s\""
 msgstr "%sНије успело додавање проксија „%s”"
 
 #, c-format
-msgid "%sInvalid port \"%s\" for proxy \"%s\""
-msgstr "%sНеважећи порт „%s” за прокси „%s”"
+msgid "Proxy \"%s\" updated"
+msgstr "Прокси „%s” је ажуриран"
+
+#, c-format
+msgid "Proxy \"%s\" added"
+msgstr "Додат је прокси „%s”"
 
 #, c-format
 msgid "Proxy \"%s\" deleted"

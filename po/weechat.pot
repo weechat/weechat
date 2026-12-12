@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-06 21:58+0100\n"
+"POT-Creation-Date: 2026-12-12 09:47+0100\n"
 "PO-Revision-Date: 2014-08-16 10:27+0200\n"
 "Last-Translator: Sébastien Helleu <flashcode@flashtux.org>\n"
 "Language-Team: weechat-dev <weechat-dev@nongnu.org>\n"
@@ -721,11 +721,7 @@ msgid "%sInvalid type \"%s\" for proxy \"%s\""
 msgstr ""
 
 #, c-format
-msgid "Proxy \"%s\" updated"
-msgstr ""
-
-#, c-format
-msgid "Proxy \"%s\" added"
+msgid "%sInvalid port \"%s\" for proxy \"%s\""
 msgstr ""
 
 #, c-format
@@ -733,7 +729,11 @@ msgid "%sFailed to add proxy \"%s\""
 msgstr ""
 
 #, c-format
-msgid "%sInvalid port \"%s\" for proxy \"%s\""
+msgid "Proxy \"%s\" updated"
+msgstr ""
+
+#, c-format
+msgid "Proxy \"%s\" added"
 msgstr ""
 
 #, c-format
