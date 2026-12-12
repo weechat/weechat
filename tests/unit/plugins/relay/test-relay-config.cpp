@@ -617,3 +617,33 @@ TEST(RelayConfig, RemoteReadCb)
 
     relay_remote_free (ptr_remote);
 }
+
+TEST(RelayConfig, RemoteReadCbInvalidUrl)
+{
+    struct t_relay_remote *ptr_remote;
+
+    /* Remote with invalid URL: error, remote is not created. */
+    READ_REMOTE("test.url", "invalid");
+    READ_REMOTE("test.password", "secret");
+    CHECK(relay_remotes_temp);
+    record_start ();
+    relay_config_use_temp_remotes ();
+    record_stop ();
+    RECORD_CHECK_MSG("core.weechat", "=!=",
+                     "relay: invalid remote relay URL: \"invalid\"",
+                     NULL);
+    POINTERS_EQUAL(NULL, relay_remotes_temp);
+    POINTERS_EQUAL(NULL, relay_remote_search ("test"));
+
+    /* Options of the remote have been removed. */
+    POINTERS_EQUAL(NULL, config_file_search_option (relay_config_file, NULL,
+                                                    "test.url"));
+    POINTERS_EQUAL(NULL, config_file_search_option (relay_config_file, NULL,
+                                                    "test.password"));
+
+    /* The remote can be added. */
+    ptr_remote = relay_remote_new ("test", "https://localhost:9000", "off",
+                                   "10", "", "on", "", "");
+    CHECK(ptr_remote);
+    relay_remote_free (ptr_remote);
+}
