@@ -18,6 +18,7 @@ extern "C"
 #include "src/gui/gui-window.h"
 
 extern void gui_buffer_visited_remove_all ();
+extern void gui_layout_window_remove (struct t_gui_layout_window *layout_window);
 }
 
 TEST_GROUP(GuiLayout)
@@ -43,6 +44,54 @@ test_gui_layout_visited_buffers (void)
         strcat (names, ptr_visited->buffer->name);
     }
     return names;
+}
+
+/*
+ * Test functions:
+ *   gui_layout_window_add
+ */
+
+TEST(GuiLayout, WindowAdd)
+{
+    struct t_gui_layout_window *layout_windows, *root, *child1, *child2;
+
+    layout_windows = NULL;
+
+    POINTERS_EQUAL(NULL, gui_layout_window_add (NULL, 1, NULL, 0, 0,
+                                                NULL, NULL));
+
+    root = gui_layout_window_add (&layout_windows, 1, NULL, 0, 0, NULL, NULL);
+    CHECK(root);
+    POINTERS_EQUAL(root, layout_windows);
+
+    /* Root already exists. */
+    POINTERS_EQUAL(NULL, gui_layout_window_add (&layout_windows, 2, NULL,
+                                                0, 0, NULL, NULL));
+    POINTERS_EQUAL(root, layout_windows);
+
+    child1 = gui_layout_window_add (&layout_windows, 2, root, 30, 1,
+                                    "core", "weechat");
+    CHECK(child1);
+    POINTERS_EQUAL(root, child1->parent_node);
+    LONGS_EQUAL(30, child1->split_pct);
+    LONGS_EQUAL(1, child1->split_horiz);
+    STRCMP_EQUAL("core", child1->plugin_name);
+    STRCMP_EQUAL("weechat", child1->buffer_name);
+    child2 = gui_layout_window_add (&layout_windows, 3, root, 70, 1,
+                                    NULL, NULL);
+    CHECK(child2);
+    POINTERS_EQUAL(child1, root->child1);
+    POINTERS_EQUAL(child2, root->child2);
+    POINTERS_EQUAL(NULL, child2->plugin_name);
+    POINTERS_EQUAL(NULL, child2->buffer_name);
+
+    /* Parent has already two children. */
+    POINTERS_EQUAL(NULL, gui_layout_window_add (&layout_windows, 4, root,
+                                                50, 0, "core", "weechat"));
+    POINTERS_EQUAL(child1, root->child1);
+    POINTERS_EQUAL(child2, root->child2);
+
+    gui_layout_window_remove (layout_windows);
 }
 
 /*

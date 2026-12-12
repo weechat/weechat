@@ -279,6 +279,14 @@ TEST(CoreConfig, LayoutReadCb)
     STRCMP_EQUAL("irc", ptr_root->child2->plugin_name);
     STRCMP_EQUAL("libera.#weechat", ptr_root->child2->buffer_name);
 
+    /* Second root or third child: ignored. */
+    READ_LAYOUT("test.window", "5;0;0;0;-;-");
+    READ_LAYOUT("test.window", "6;99;0;0;-;-");
+    READ_LAYOUT("test.window", "7;1;50;0;core;weechat");
+    POINTERS_EQUAL(ptr_root, ptr_layout->layout_windows);
+    LONGS_EQUAL(2, ptr_root->child1->internal_id);
+    LONGS_EQUAL(3, ptr_root->child2->internal_id);
+
     /* Current layout. */
     gui_layout_current = NULL;
     READ_LAYOUT("test.current", "off");
