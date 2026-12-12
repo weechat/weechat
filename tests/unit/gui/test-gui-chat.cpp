@@ -13,10 +13,12 @@
 extern "C"
 {
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "src/core/core-config.h"
 #include "src/core/core-config-file.h"
 #include "src/core/core-hook.h"
+#include "src/core/core-string.h"
 #include "src/gui/gui-buffer.h"
 #include "src/gui/gui-chat.h"
 #include "src/gui/gui-color.h"
@@ -24,7 +26,11 @@ extern "C"
 #include "src/gui/gui-window.h"
 #include "src/plugins/weechat-plugin.h"
 
+extern char *gui_chat_pipe_convert_color (const char *data);
 extern char *gui_chat_pipe_build_message (struct t_gui_line *line);
+extern void gui_chat_pipe_send_buffer_input (struct t_gui_buffer *buffer,
+                                             const char *data);
+extern int gui_chat_pipe_handle_line (struct t_gui_line *line);
 }
 
 /* Signals "buffer_line_*" received: count, last signal, y and message. */
@@ -561,6 +567,49 @@ TEST(GuiChat, BufferValid)
 
 /*
  * Test functions:
+ *   gui_chat_pipe_search_color
+ */
+
+TEST(GuiChat, PipeSearchColor)
+{
+    LONGS_EQUAL(-1, gui_chat_pipe_search_color (NULL));
+    LONGS_EQUAL(-1, gui_chat_pipe_search_color (""));
+    LONGS_EQUAL(-1, gui_chat_pipe_search_color ("xxx"));
+    LONGS_EQUAL(-1, gui_chat_pipe_search_color ("STRIP"));
+
+    LONGS_EQUAL(GUI_CHAT_PIPE_COLOR_STRIP, gui_chat_pipe_search_color ("strip"));
+    LONGS_EQUAL(GUI_CHAT_PIPE_COLOR_KEEP, gui_chat_pipe_search_color ("keep"));
+    LONGS_EQUAL(GUI_CHAT_PIPE_COLOR_ANSI, gui_chat_pipe_search_color ("ansi"));
+}
+
+/*
+ * Test functions:
+ *   gui_chat_pipe_convert_color
+ */
+
+TEST(GuiChat, PipeConvertColor)
+{
+    char string[256], *str;
+
+    snprintf (string, sizeof (string), "%stest", gui_color_get_custom ("red"));
+
+    WEE_TEST_STR(NULL, gui_chat_pipe_convert_color (NULL));
+
+    gui_chat_pipe_color = GUI_CHAT_PIPE_COLOR_STRIP;
+    WEE_TEST_STR("", gui_chat_pipe_convert_color (""));
+    WEE_TEST_STR("test", gui_chat_pipe_convert_color (string));
+
+    gui_chat_pipe_color = GUI_CHAT_PIPE_COLOR_KEEP;
+    WEE_TEST_STR(string, gui_chat_pipe_convert_color (string));
+
+    gui_chat_pipe_color = GUI_CHAT_PIPE_COLOR_ANSI;
+    WEE_TEST_STR("\x1B[31mtest", gui_chat_pipe_convert_color (string));
+
+    gui_chat_pipe_color = GUI_CHAT_PIPE_COLOR_STRIP;
+}
+
+/*
+ * Test functions:
  *   gui_chat_pipe_build_message
  */
 
@@ -607,9 +656,76 @@ TEST(GuiChat, PipeBuildMessage)
  *   gui_chat_pipe_send_buffer_input
  */
 
+char **test_gui_chat_pipe_input = NULL;
+
+/*
+ * Callback for signal "buffer_user_input_test_pipe": save input sent to the
+ * buffer.
+ */
+
+int
+test_gui_chat_pipe_input_cb (const void *pointer, void *data,
+                             const char *signal, const char *type_data,
+                             void *signal_data)
+{
+    /* Make C compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) signal;
+    (void) type_data;
+
+    /* Pipe redirection is disabled during input. */
+    POINTERS_EQUAL(NULL, gui_chat_pipe_buffer);
+    LONGS_EQUAL(0, gui_chat_pipe_send_to_buffer);
+
+    string_dyn_copy (test_gui_chat_pipe_input, (const char *)signal_data);
+
+    return WEECHAT_RC_OK_EAT;
+}
+
 TEST(GuiChat, PipeSendBufferInput)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *buffer;
+    struct t_hook *ptr_hook;
+    char string[256];
+
+    buffer = gui_buffer_new_user ("test_pipe", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+    test_gui_chat_pipe_input = string_dyn_alloc (64);
+    ptr_hook = hook_signal (NULL, "buffer_user_input_test_pipe",
+                            &test_gui_chat_pipe_input_cb, NULL, NULL);
+    CHECK(ptr_hook);
+
+    gui_chat_pipe_send_buffer_input (NULL, NULL);
+    gui_chat_pipe_send_buffer_input (buffer, NULL);
+    gui_chat_pipe_send_buffer_input (NULL, "test");
+    STRCMP_EQUAL("", *test_gui_chat_pipe_input);
+
+    /* Pipe redirection is restored after input. */
+    gui_chat_pipe_buffer = buffer;
+    gui_chat_pipe_send_to_buffer = 1;
+
+    /* Colors are converted. */
+    snprintf (string, sizeof (string), "%stest", gui_color_get_custom ("red"));
+    gui_chat_pipe_send_buffer_input (buffer, string);
+    STRCMP_EQUAL("test", *test_gui_chat_pipe_input);
+    POINTERS_EQUAL(buffer, gui_chat_pipe_buffer);
+    LONGS_EQUAL(1, gui_chat_pipe_send_to_buffer);
+
+    /* Commands are not executed. */
+    gui_chat_pipe_send_buffer_input (buffer, "/print test");
+    STRCMP_EQUAL("/print test", *test_gui_chat_pipe_input);
+
+    /* Empty string is sent as a space. */
+    gui_chat_pipe_send_buffer_input (buffer, "");
+    STRCMP_EQUAL(" ", *test_gui_chat_pipe_input);
+
+    gui_chat_pipe_buffer = NULL;
+    gui_chat_pipe_send_to_buffer = 0;
+    unhook (ptr_hook);
+    string_dyn_free (test_gui_chat_pipe_input, 1);
+    test_gui_chat_pipe_input = NULL;
+    gui_buffer_close (buffer);
 }
 
 /*
@@ -619,7 +735,43 @@ TEST(GuiChat, PipeSendBufferInput)
 
 TEST(GuiChat, PipeHandleLine)
 {
-    /* TODO: write tests */
+    struct t_gui_line *line;
+
+    line = gui_line_new (gui_buffers, -1, 0, 0, "tag1,tag2", "prefix",
+                         "message", -1, NULL);
+    CHECK(line);
+
+    LONGS_EQUAL(0, gui_chat_pipe_handle_line (NULL));
+
+    /* Pipe disabled: line is not handled. */
+    LONGS_EQUAL(0, gui_chat_pipe_handle_line (line));
+
+    /* Pipe to a buffer (not as input): line is not handled. */
+    gui_chat_pipe = 1;
+    gui_chat_pipe_buffer = gui_buffers;
+    LONGS_EQUAL(0, gui_chat_pipe_handle_line (line));
+
+    /* Concatenation of lines and tags. */
+    gui_chat_pipe_concat_lines = string_dyn_alloc (64);
+    gui_chat_pipe_concat_tags = string_dyn_alloc (64);
+    gui_chat_pipe_concat_sep = strdup (",");
+    LONGS_EQUAL(1, gui_chat_pipe_handle_line (line));
+    LONGS_EQUAL(1, gui_chat_pipe_handle_line (line));
+    STRCMP_EQUAL("prefix message,prefix message", *gui_chat_pipe_concat_lines);
+    STRCMP_EQUAL("tag1,tag2\ntag1,tag2", *gui_chat_pipe_concat_tags);
+
+    /* End of pipe (without target): everything is reset. */
+    gui_chat_pipe_buffer = NULL;
+    gui_chat_pipe_end ();
+    LONGS_EQUAL(0, gui_chat_pipe);
+    POINTERS_EQUAL(NULL, gui_chat_pipe_buffer);
+    POINTERS_EQUAL(NULL, gui_chat_pipe_concat_lines);
+    POINTERS_EQUAL(NULL, gui_chat_pipe_concat_tags);
+    POINTERS_EQUAL(NULL, gui_chat_pipe_concat_sep);
+    LONGS_EQUAL(GUI_CHAT_PIPE_COLOR_STRIP, gui_chat_pipe_color);
+
+    gui_line_free_data (line);
+    free (line);
 }
 
 /*
@@ -629,7 +781,36 @@ TEST(GuiChat, PipeHandleLine)
 
 TEST(GuiChat, PipeEnd)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *buffer;
+
+    buffer = gui_buffer_new_user ("test_pipe", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+
+    /* Pipe not enabled: nothing is done. */
+    gui_chat_pipe_end ();
+    LONGS_EQUAL(0, gui_chat_pipe);
+
+    /* Concatenated lines are displayed on the buffer. */
+    gui_chat_pipe = 1;
+    gui_chat_pipe_buffer = buffer;
+    gui_chat_pipe_command = strdup ("/test");
+    gui_chat_pipe_concat_lines = string_dyn_alloc (64);
+    string_dyn_concat (gui_chat_pipe_concat_lines, "line1,line2", -1);
+    gui_chat_pipe_strip_chars = strdup (" ");
+    gui_chat_pipe_skip_empty_lines = 1;
+    gui_chat_pipe_color = GUI_CHAT_PIPE_COLOR_KEEP;
+    gui_chat_pipe_end ();
+    CHECK(buffer->own_lines->last_line);
+    STRCMP_EQUAL("line1,line2", buffer->own_lines->last_line->data->message);
+    LONGS_EQUAL(0, gui_chat_pipe);
+    POINTERS_EQUAL(NULL, gui_chat_pipe_buffer);
+    POINTERS_EQUAL(NULL, gui_chat_pipe_command);
+    POINTERS_EQUAL(NULL, gui_chat_pipe_concat_lines);
+    POINTERS_EQUAL(NULL, gui_chat_pipe_strip_chars);
+    LONGS_EQUAL(0, gui_chat_pipe_skip_empty_lines);
+    LONGS_EQUAL(GUI_CHAT_PIPE_COLOR_STRIP, gui_chat_pipe_color);
+
+    gui_buffer_close (buffer);
 }
 
 /*

@@ -16,12 +16,18 @@ extern "C"
 #ifndef HAVE_CONFIG_H
 #define HAVE_CONFIG_H
 #endif
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
+#include <sys/stat.h>
 #include "src/core/weechat.h"
 #include "src/core/core-command.h"
 #include "src/core/core-config-file.h"
 #include "src/core/core-debug.h"
+#include "src/core/core-hashtable.h"
 #include "src/core/core-hook.h"
 #include "src/core/core-input.h"
 #include "src/core/core-proxy.h"
@@ -1267,9 +1273,270 @@ TEST(CoreCommand, Mute)
  *   command_pipe
  */
 
+char **test_pipe_input = NULL;
+struct t_hashtable *test_pipe_hsignal = NULL;
+
+/*
+ * Callback for signal "buffer_user_input_test_pipe": save input sent to the
+ * buffer (inputs are separated by "|").
+ */
+
+int
+test_pipe_input_cb (const void *pointer, void *data, const char *signal,
+                    const char *type_data, void *signal_data)
+{
+    /* Make C compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) signal;
+    (void) type_data;
+
+    if (!test_pipe_input)
+        return WEECHAT_RC_OK;
+
+    if ((*test_pipe_input)[0])
+        string_dyn_concat (test_pipe_input, "|", -1);
+    string_dyn_concat (test_pipe_input, (const char *)signal_data, -1);
+
+    return WEECHAT_RC_OK_EAT;
+}
+
+/*
+ * Callback for hsignal "test_pipe": save the hashtable received.
+ */
+
+int
+test_pipe_hsignal_cb (const void *pointer, void *data, const char *signal,
+                      struct t_hashtable *hashtable)
+{
+    /* Make C compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) signal;
+
+    hashtable_free (test_pipe_hsignal);
+    test_pipe_hsignal = hashtable_dup (hashtable);
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Read content of a file (result must be freed after use).
+ */
+
+char *
+test_pipe_read_file (const char *filename)
+{
+    FILE *file;
+    char *content;
+    long size;
+
+    file = fopen (filename, "r");
+    if (!file)
+        return NULL;
+    fseek (file, 0, SEEK_END);
+    size = ftell (file);
+    fseek (file, 0, SEEK_SET);
+    content = (char *)malloc (size + 1);
+    if (content)
+    {
+        if (fread (content, 1, size, file) != (size_t)size)
+            size = 0;
+        content[size] = '\0';
+    }
+    fclose (file);
+    return content;
+}
+
+/*
+ * Return the message of the last line of a buffer.
+ */
+
+const char *
+test_pipe_last_message (struct t_gui_buffer *buffer)
+{
+    if (!buffer || !buffer->own_lines || !buffer->own_lines->last_line)
+        return NULL;
+    return buffer->own_lines->last_line->data->message;
+}
+
 TEST(CoreCommand, Pipe)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *ptr_buffer, *ptr_buffer2, *ptr_buffer_free;
+    struct t_hook *ptr_hook_signal, *ptr_hook_hsignal;
+    char filename[PATH_MAX], command[PATH_MAX + 256], *content;
+    int lines_count;
+    struct stat st;
+
+    ptr_buffer = gui_buffer_new_user ("test_pipe", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(ptr_buffer);
+    ptr_buffer2 = gui_buffer_new_user ("test_pipe2",
+                                       GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(ptr_buffer2);
+    ptr_buffer_free = gui_buffer_new_user ("test_pipe_free",
+                                           GUI_BUFFER_TYPE_FREE);
+    CHECK(ptr_buffer_free);
+
+    /* Missing arguments or command: ignored. */
+    WEE_CMD_CORE("/pipe");
+    LONGS_EQUAL(0, record_count_messages ());
+    WEE_CMD_CORE("/pipe -o");
+    LONGS_EQUAL(0, record_count_messages ());
+    LONGS_EQUAL(0, gui_chat_pipe);
+
+    /* Missing arguments for options. */
+    WEE_CMD_CORE_MIN_ARGS("/pipe -concat", "/pipe -concat");
+    WEE_CMD_CORE_MIN_ARGS("/pipe -strip", "/pipe -strip");
+    WEE_CMD_CORE_MIN_ARGS("/pipe -buffer", "/pipe -buffer");
+    WEE_CMD_CORE_MIN_ARGS("/pipe -file", "/pipe -file");
+    WEE_CMD_CORE_MIN_ARGS("/pipe -hsignal", "/pipe -hsignal");
+    WEE_CMD_CORE_MIN_ARGS("/pipe -color", "/pipe -color");
+
+    /* Invalid buffer or color. */
+    WEE_CMD_CORE_ERROR_MSG("/pipe -buffer xxx /print test",
+                           "Buffer \"xxx\" not found");
+    WEE_CMD_CORE_ERROR_MSG("/pipe -color xxx /print test",
+                           "Invalid color: \"xxx\"");
+    LONGS_EQUAL(0, gui_chat_pipe);
+
+    /* Buffer with free content. */
+    LONGS_EQUAL(WEECHAT_RC_ERROR,
+                command_record ("core.weechat",
+                                "/pipe -buffer core.test_pipe_free /print test"));
+    LONGS_EQUAL(0, gui_chat_pipe);
+    POINTERS_EQUAL(NULL, gui_chat_pipe_buffer);
+
+    /* Output to current buffer, "/" added before command if missing. */
+    WEE_CMD_CORE("/pipe print test current");
+    STRCMP_EQUAL("test current", test_pipe_last_message (gui_buffers));
+
+    /* Output to another buffer. */
+    WEE_CMD_CORE("/pipe -buffer core.test_pipe /print test buffer");
+    STRCMP_EQUAL("test buffer", test_pipe_last_message (ptr_buffer));
+    LONGS_EQUAL(1, ptr_buffer->own_lines->lines_count);
+    LONGS_EQUAL(0, gui_chat_pipe);
+    POINTERS_EQUAL(NULL, gui_chat_pipe_buffer);
+    POINTERS_EQUAL(NULL, gui_chat_pipe_command);
+
+    /* Chained /pipe: the first one wins. */
+    WEE_CMD_CORE("/pipe -buffer core.test_pipe "
+                 "/pipe -buffer core.test_pipe2 /print test chained");
+    STRCMP_EQUAL("test chained", test_pipe_last_message (ptr_buffer));
+    LONGS_EQUAL(0, ptr_buffer2->own_lines->lines_count);
+    LONGS_EQUAL(0, gui_chat_pipe);
+
+    /* Concatenate lines with a separator (chars can be escaped). */
+    WEE_CMD_CORE("/pipe -buffer core.test_pipe -concat \\x2C "
+                 "/print -escape line1\\nline2\\nline3");
+    STRCMP_EQUAL("line1,line2,line3", test_pipe_last_message (ptr_buffer));
+    LONGS_EQUAL(3, ptr_buffer->own_lines->lines_count);
+
+    /* Strip chars, skip empty lines. */
+    WEE_CMD_CORE("/pipe -buffer core.test_pipe -concat , -strip x -skipempty "
+                 "/print -escape xxline1x\\nxx\\nline2x");
+    STRCMP_EQUAL("line1,line2", test_pipe_last_message (ptr_buffer));
+    WEE_CMD_CORE("/pipe -buffer core.test_pipe -concat , -strip x "
+                 "/print -escape xxline1x\\nxx\\nline2x");
+    STRCMP_EQUAL("line1,,line2", test_pipe_last_message (ptr_buffer));
+
+    /* Option -c: concatenate with spaces, strip spaces, skip empty lines. */
+    WEE_CMD_CORE("/pipe -buffer core.test_pipe -c "
+                 "/print -escape   line1  \\n\\n  line2  ");
+    STRCMP_EQUAL("line1 line2", test_pipe_last_message (ptr_buffer));
+
+    /* Output sent as input to the buffer (commands are not executed). */
+    test_pipe_input = string_dyn_alloc (256);
+    ptr_hook_signal = hook_signal (NULL, "buffer_user_input_test_pipe",
+                                   &test_pipe_input_cb, NULL, NULL);
+    CHECK(ptr_hook_signal);
+    WEE_CMD_CORE("/pipe -o -buffer core.test_pipe "
+                 "/print -escape line1\\n/quit\\n\\nline2");
+    STRCMP_EQUAL("line1|/quit| |line2", *test_pipe_input);
+    string_dyn_copy (test_pipe_input, "");
+    WEE_CMD_CORE("/pipe -o -c -buffer core.test_pipe "
+                 "/print -escape line1\\nline2");
+    STRCMP_EQUAL("line1 line2", *test_pipe_input);
+    unhook (ptr_hook_signal);
+    string_dyn_free (test_pipe_input, 1);
+    test_pipe_input = NULL;
+
+    /* Output sent as hsignal. */
+    ptr_hook_hsignal = hook_hsignal (NULL, "test_pipe",
+                                     &test_pipe_hsignal_cb, NULL, NULL);
+    CHECK(ptr_hook_hsignal);
+    lines_count = gui_buffers->own_lines->lines_count;
+    WEE_CMD_CORE("/pipe -hsignal test_pipe "
+                 "/print -tags tag1,tag2 -escape line1\\nline2");
+    LONGS_EQUAL(lines_count, gui_buffers->own_lines->lines_count);
+    CHECK(test_pipe_hsignal);
+    STRCMP_EQUAL("/print -tags tag1,tag2 -escape line1\\nline2",
+                 (const char *)hashtable_get (test_pipe_hsignal, "command"));
+    STRCMP_EQUAL("line1\nline2",
+                 (const char *)hashtable_get (test_pipe_hsignal, "output"));
+    STRCMP_EQUAL("tag1,tag2\ntag1,tag2",
+                 (const char *)hashtable_get (test_pipe_hsignal, "tags"));
+    WEE_CMD_CORE("/pipe -hsignal test_pipe -concat , "
+                 "/print -escape line1\\nline2");
+    STRCMP_EQUAL("line1,line2",
+                 (const char *)hashtable_get (test_pipe_hsignal, "output"));
+    unhook (ptr_hook_hsignal);
+    hashtable_free (test_pipe_hsignal);
+    test_pipe_hsignal = NULL;
+
+    /* Output written in a file (with permissions 0600). */
+    snprintf (filename, sizeof (filename),
+              "%s/test_pipe.txt", weechat_data_dir);
+    unlink (filename);
+    snprintf (command, sizeof (command),
+              "/pipe -file %s /print -escape line1\\nline2", filename);
+    lines_count = gui_buffers->own_lines->lines_count;
+    WEE_CMD_CORE(command);
+    LONGS_EQUAL(lines_count, gui_buffers->own_lines->lines_count);
+    content = test_pipe_read_file (filename);
+    STRCMP_EQUAL("line1\nline2\n", content);
+    free (content);
+    LONGS_EQUAL(0, stat (filename, &st));
+    LONGS_EQUAL(0600, st.st_mode & 0777);
+    snprintf (command, sizeof (command),
+              "/pipe -file %s -concat , /print -escape line1\\nline2",
+              filename);
+    WEE_CMD_CORE(command);
+    content = test_pipe_read_file (filename);
+    STRCMP_EQUAL("line1,line2\n", content);
+    free (content);
+    unlink (filename);
+
+    /* File that can not be opened. */
+    snprintf (command, sizeof (command),
+              "/pipe -file %s/xxx/test_pipe.txt /print test",
+              weechat_data_dir);
+    LONGS_EQUAL(WEECHAT_RC_ERROR, command_record ("core.weechat", command));
+    WEE_CHECK_MSG_REGEX_CORE("Unable to open file .*/xxx/test_pipe.txt");
+    LONGS_EQUAL(0, gui_chat_pipe);
+
+    /* Colors: stripped by default in a file, kept in a buffer. */
+    snprintf (command, sizeof (command),
+              "/pipe -file %s /eval /print ${color:red}red", filename);
+    WEE_CMD_CORE(command);
+    content = test_pipe_read_file (filename);
+    STRCMP_EQUAL("red\n", content);
+    free (content);
+    snprintf (command, sizeof (command),
+              "/pipe -file %s -color ansi /eval /print ${color:red}red",
+              filename);
+    WEE_CMD_CORE(command);
+    content = test_pipe_read_file (filename);
+    STRCMP_EQUAL("\x1B[31mred\n", content);
+    free (content);
+    unlink (filename);
+
+    /* Messages in English. */
+    WEE_CMD_CORE("/pipe -nl -buffer core.test_pipe /print test english");
+    STRCMP_EQUAL("test english", test_pipe_last_message (ptr_buffer));
+
+    gui_buffer_close (ptr_buffer);
+    gui_buffer_close (ptr_buffer2);
+    gui_buffer_close (ptr_buffer_free);
 }
 
 /*
