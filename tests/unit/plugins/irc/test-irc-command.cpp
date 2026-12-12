@@ -18,6 +18,7 @@ extern "C"
 #include "src/core/core-config-file.h"
 #include "src/core/core-hashtable.h"
 #include "src/core/core-hook.h"
+#include "src/core/core-infolist.h"
 #include "src/gui/gui-buffer.h"
 #include "src/core/core-string.h"
 #include "src/plugins/plugin.h"
@@ -26,6 +27,7 @@ extern "C"
 #include "src/plugins/irc/irc-config.h"
 #include "src/plugins/irc/irc-ignore.h"
 #include "src/plugins/irc/irc-raw.h"
+#include "src/plugins/irc/irc-sasl.h"
 #include "src/plugins/irc/irc-notify.h"
 #include "src/plugins/irc/irc-server.h"
 #include "src/plugins/logger/logger-config.h"
@@ -37,6 +39,8 @@ extern void irc_command_display_away (struct t_irc_server *server,
 extern int irc_command_run_away (const void *pointer, void *data,
                                  struct t_gui_buffer *buffer,
                                  const char *command);
+extern int irc_command_reconnect_one_server (struct t_irc_server *server,
+                                            int switch_address, int no_join);
 extern void irc_send_nick_server (struct t_irc_server *server,
                                   const char *nickname);
 extern char *irc_raw_filter;
@@ -97,6 +101,43 @@ TEST_GROUP(IrcCommandWithServer)
             string_dyn_concat (ptr_sent, "\n", -1);
         string_dyn_concat (ptr_sent, (const char *)signal_data, -1);
         return WEECHAT_RC_OK;
+    }
+
+    /*
+     * Save string variables of infolist sent with signal "xfer_add" in the
+     * hashtable pointed by pointer, and eat the signal (xfer plugin is not
+     * called).
+     */
+    static int test_xfer_add_cb (const void *pointer, void *data,
+                                 const char *signal, const char *type_data,
+                                 void *signal_data)
+    {
+        struct t_infolist *ptr_infolist;
+        char **fields;
+        int i, num_fields;
+
+        (void) data;
+        (void) signal;
+        (void) type_data;
+
+        ptr_infolist = (struct t_infolist *)signal_data;
+        if (ptr_infolist && infolist_next (ptr_infolist))
+        {
+            fields = string_split (infolist_fields (ptr_infolist), ",", NULL,
+                                   0, 0, &num_fields);
+            for (i = 0; i < num_fields; i++)
+            {
+                if (strncmp (fields[i], "s:", 2) == 0)
+                {
+                    hashtable_set ((struct t_hashtable *)pointer,
+                                   fields[i] + 2,
+                                   infolist_string (ptr_infolist,
+                                                    fields[i] + 2));
+                }
+            }
+            string_free_split (fields);
+        }
+        return WEECHAT_RC_OK_EAT;
     }
 
     void server_recv (const char *message)
@@ -1148,6 +1189,404 @@ TEST(IrcCommandWithServer, Server)
 
 /*
  * Test functions:
+ *   irc_command_exec_buffers
+ *   irc_command_exec_all_channels
+ *   irc_command_allchan
+ */
+
+TEST(IrcCommandWithServer, Allchan)
+{
+    /* Second channel, parted channel and private buffer. */
+    server_recv (":alice!user_a@host_a JOIN #test2");
+    server_recv (":alice!user_a@host_a JOIN #parted");
+    server_recv (":alice!user_a@host_a PART #parted");
+    server_recv (":bob!user_b@host_b PRIVMSG alice :hello");
+    CHECK(irc_channel_search (server, "#test2"));
+    CHECK(irc_channel_search (server, "#parted"));
+    POINTERS_EQUAL(NULL, irc_channel_search (server, "#parted")->nicks);
+    CHECK(irc_channel_search (server, "bob"));
+
+    /* Missing command. */
+    CMD_SRV("/allchan");
+    CHECK_SENT("");
+    CMD_SRV("/allchan -exclude=#test");
+    CHECK_SENT("");
+
+    /* Joined channels (default), with IRC vars replaced. */
+    CMD_SRV("/allchan /notice x $server $channel $nick");
+    CHECK_SENT("NOTICE x :fake_cmd #test alice\n"
+               "NOTICE x :fake_cmd #test2 alice");
+
+    /* Evaluated expression, with pointers to the buffer and channel. */
+    CMD_SRV("/allchan /notice x ${buffer.short_name} ${irc_channel.name} "
+            "${irc_server.name}");
+    CHECK_SENT("NOTICE x :#test #test fake_cmd\n"
+               "NOTICE x :#test2 #test2 fake_cmd");
+
+    /* All channels (joined and parted), parted channels only. */
+    CMD_SRV("/allchan -all /notice x $channel");
+    CHECK_SENT("NOTICE x :#test\n"
+               "NOTICE x :#test2\n"
+               "NOTICE x :#parted");
+    CMD_SRV("/allchan -parted /notice x $channel");
+    CHECK_SENT("NOTICE x :#parted");
+    CMD_SRV("/allchan -all -parted /notice x $channel");
+    CHECK_SENT("NOTICE x :#parted");
+    CMD_SRV("/allchan -parted -all /notice x $channel");
+    CHECK_SENT("NOTICE x :#test\n"
+               "NOTICE x :#test2\n"
+               "NOTICE x :#parted");
+
+    /* Excluded channels (case-insensitive, with masks). */
+    CMD_SRV("/allchan -exclude=#TEST2 /notice x $channel");
+    CHECK_SENT("NOTICE x :#test");
+    CMD_SRV("/allchan -exclude=#test* /notice x $channel");
+    CHECK_SENT("");
+    CMD_SRV("/allchan -all -exclude=#xxx,#test /notice x $channel");
+    CHECK_SENT("NOTICE x :#test2\n"
+               "NOTICE x :#parted");
+
+    /* Included channels. */
+    CMD_SRV("/allchan -include=#test2 /notice x $channel");
+    CHECK_SENT("NOTICE x :#test2");
+    CMD_SRV("/allchan -include=#xxx /notice x $channel");
+    CHECK_SENT("");
+    CMD_SRV("/allchan -all -include=*e* /notice x $channel");
+    CHECK_SENT("NOTICE x :#test\n"
+               "NOTICE x :#test2\n"
+               "NOTICE x :#parted");
+
+    /* Current server. */
+    CMD_CHAN("/allchan -current /notice x $channel");
+    CHECK_SENT("NOTICE x :#test\n"
+               "NOTICE x :#test2");
+    run_command ("core.weechat", "/allchan -current /notice x $channel");
+    CHECK_SENT("");
+    CHECK(record_search ("core.weechat", "=!=",
+                         "irc: command \"allchan\" with option \"-current\" "
+                         "must be executed on irc buffer (server, channel or "
+                         "private)",
+                         NULL));
+}
+
+/*
+ * Test functions:
+ *   irc_command_allpv
+ */
+
+TEST(IrcCommandWithServer, Allpv)
+{
+    server_recv (":bob!user_b@host_b PRIVMSG alice :hello");
+    server_recv (":carol!user_c@host_c PRIVMSG alice :hello");
+    CHECK(irc_channel_search (server, "bob"));
+    CHECK(irc_channel_search (server, "carol"));
+
+    /* Missing command. */
+    CMD_SRV("/allpv");
+    CHECK_SENT("");
+    CMD_SRV("/allpv -include=bob");
+    CHECK_SENT("");
+
+    /* All private buffers. */
+    CMD_SRV("/allpv /notice x $channel");
+    CHECK_SENT("NOTICE x :bob\n"
+               "NOTICE x :carol");
+
+    /* Excluded and included nicks. */
+    CMD_SRV("/allpv -exclude=BOB /notice x $channel");
+    CHECK_SENT("NOTICE x :carol");
+    CMD_SRV("/allpv -include=c* /notice x $channel");
+    CHECK_SENT("NOTICE x :carol");
+    CMD_SRV("/allpv -include=xxx /notice x $channel");
+    CHECK_SENT("");
+
+    /* Current server. */
+    CMD_CHAN("/allpv -current /notice x $channel");
+    CHECK_SENT("NOTICE x :bob\n"
+               "NOTICE x :carol");
+    run_command ("core.weechat", "/allpv -current /notice x $channel");
+    CHECK_SENT("");
+    CHECK(record_search ("core.weechat", "=!=",
+                         "irc: command \"allpv\" with option \"-current\" "
+                         "must be executed on irc buffer (server, channel or "
+                         "private)",
+                         NULL));
+}
+
+/*
+ * Test functions:
+ *   irc_command_exec_all_servers
+ *   irc_command_allserv
+ */
+
+TEST(IrcCommandWithServer, Allserv)
+{
+    /* Missing command. */
+    CMD_SRV("/allserv");
+    CHECK_SENT("");
+    CMD_SRV("/allserv -exclude=xxx");
+    CHECK_SENT("");
+
+    /* All servers, from any buffer. */
+    run_command ("core.weechat", "/allserv /notice x $server $nick");
+    CHECK_SENT("NOTICE x :fake_cmd alice");
+    CMD_CHAN("/allserv /notice x ${irc_server.name} ${buffer.name}");
+    CHECK_SENT("NOTICE x :fake_cmd server.fake_cmd");
+
+    /* Excluded and included servers (case-sensitive, with masks). */
+    CMD_SRV("/allserv -exclude=fake_* /notice x $server");
+    CHECK_SENT("");
+    CMD_SRV("/allserv -exclude=FAKE_CMD /notice x $server");
+    CHECK_SENT("NOTICE x :fake_cmd");
+    CMD_SRV("/allserv -include=xxx,fake_cmd /notice x $server");
+    CHECK_SENT("NOTICE x :fake_cmd");
+    CMD_SRV("/allserv -include=FAKE_CMD /notice x $server");
+    CHECK_SENT("");
+}
+
+/*
+ * Test functions:
+ *   irc_command_auth
+ */
+
+TEST(IrcCommandWithServer, Auth)
+{
+    /* SASL not enabled and no username/password. */
+    CMD_SRV("/auth");
+    CHECK_SENT("");
+    CHECK_SRV_ERROR("irc: \"auth\" command can only be executed if SASL is "
+                    "enabled via server options \"sasl_*\" (or you must give "
+                    "username and password)");
+
+    /* SASL not supported by the server. */
+    CMD_SRV("/auth user1 secret");
+    CHECK_SENT("");
+    CHECK_SRV_ERROR("irc: SASL is not supported by the server");
+
+    /* SASL supported by the server: request capability. */
+    hashtable_set (server->cap_ls, "sasl", NULL);
+    CMD_SRV("/auth user1 secret with spaces");
+    CHECK_SENT("CAP REQ sasl");
+    STRCMP_EQUAL("user1", server->sasl_temp_username);
+    STRCMP_EQUAL("secret with spaces", server->sasl_temp_password);
+
+    /* SASL capability enabled: authenticate. */
+    hashtable_set (server->cap_list, "sasl", NULL);
+    CMD_SRV("/auth user2 secret2");
+    CHECK_SENT("AUTHENTICATE PLAIN");
+    STRCMP_EQUAL("user2", server->sasl_temp_username);
+    STRCMP_EQUAL("secret2", server->sasl_temp_password);
+    LONGS_EQUAL(IRC_SASL_SCRAM_STATUS_NONE, server->sasl_scram_status);
+
+    /* SASL options of the server, SCRAM mechanism. */
+    config_file_option_set (server->options[IRC_SERVER_OPTION_SASL_USERNAME],
+                            "user3", 1);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_SASL_PASSWORD],
+                            "secret3", 1);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_SASL_MECHANISM],
+                            "scram-sha-256", 1);
+    CMD_SRV("/auth");
+    CHECK_SENT("AUTHENTICATE SCRAM-SHA-256");
+    POINTERS_EQUAL(NULL, server->sasl_temp_username);
+    POINTERS_EQUAL(NULL, server->sasl_temp_password);
+    LONGS_EQUAL(IRC_SASL_SCRAM_STATUS_PENDING, server->sasl_scram_status);
+    server->sasl_scram_status = IRC_SASL_SCRAM_STATUS_NONE;
+    config_file_option_reset (server->options[IRC_SERVER_OPTION_SASL_USERNAME],
+                              1);
+    config_file_option_reset (server->options[IRC_SERVER_OPTION_SASL_PASSWORD],
+                              1);
+    config_file_option_reset (server->options[IRC_SERVER_OPTION_SASL_MECHANISM],
+                              1);
+}
+
+/*
+ * Test functions:
+ *   irc_command_autojoin
+ */
+
+TEST(IrcCommandWithServer, Autojoin)
+{
+    struct t_config_option *ptr_option;
+
+    ptr_option = server->options[IRC_SERVER_OPTION_AUTOJOIN];
+
+    /* Missing argument. */
+    CMD_CHAN("/autojoin");
+    CHECK(record_search_msg_regex ("core.weechat", "^Too few arguments"));
+
+    /* Add current channel. */
+    CMD_CHAN("/autojoin add");
+    STRCMP_EQUAL("#test", CONFIG_STRING(ptr_option));
+    CHECK(record_search (SRV_BUFFER, "",
+                         "Autojoin changed from empty value to \"#test\"",
+                         NULL));
+
+    /* Add current channel again: no change. */
+    CMD_CHAN("/autojoin add");
+    STRCMP_EQUAL("#test", CONFIG_STRING(ptr_option));
+    POINTERS_EQUAL(NULL, record_search_msg_regex (SRV_BUFFER, "^Autojoin"));
+
+    /* Add current channel in server buffer. */
+    CMD_SRV("/autojoin add");
+    CHECK_SRV_ERROR("irc: \"autojoin add\" command can only be executed in a "
+                    "channel buffer");
+
+    /* Add channels, raw channels with keys. */
+    CMD_SRV("/autojoin add #zzz #aaa");
+    STRCMP_EQUAL("#test,#zzz,#aaa", CONFIG_STRING(ptr_option));
+    CHECK(record_search (SRV_BUFFER, "",
+                         "Autojoin changed from \"#test\" to "
+                         "\"#test,#zzz,#aaa\"",
+                         NULL));
+    CMD_SRV("/autojoin addraw");
+    CHECK(record_search_msg_regex ("core.weechat", "^Too few arguments"));
+    CMD_SRV("/autojoin addraw #key1,#bbb key1");
+    STRCMP_EQUAL("#key1,#test,#zzz,#aaa,#bbb key1",
+                 CONFIG_STRING(ptr_option));
+
+    /* Sort channels: alphabetically (default) or by buffer number. */
+    CMD_SRV("/autojoin sort");
+    STRCMP_EQUAL("#key1,#aaa,#bbb,#test,#zzz key1", CONFIG_STRING(ptr_option));
+    CMD_SRV("/autojoin sort buffer");
+    STRCMP_EQUAL("#key1,#test,#aaa,#bbb,#zzz key1", CONFIG_STRING(ptr_option));
+
+    /* Delete channels. */
+    CMD_SRV("/autojoin del #aaa #key1 #xxx");
+    STRCMP_EQUAL("#test,#bbb,#zzz", CONFIG_STRING(ptr_option));
+    CMD_CHAN("/autojoin del");
+    STRCMP_EQUAL("#bbb,#zzz", CONFIG_STRING(ptr_option));
+    CMD_SRV("/autojoin del");
+    CHECK(record_search_msg_regex (
+              SRV_BUFFER,
+              "command can only be executed in a channel buffer$"));
+
+    /* Join channels. */
+    CMD_SRV("/autojoin join");
+    CHECK_SENT("JOIN #bbb,#zzz");
+
+    /* Apply currently joined channels. */
+    CMD_SRV("/autojoin apply");
+    STRCMP_EQUAL("#test", CONFIG_STRING(ptr_option));
+
+    /* Unknown sub-command: no change. */
+    CMD_SRV("/autojoin xxx");
+    STRCMP_EQUAL("#test", CONFIG_STRING(ptr_option));
+
+    config_file_option_reset (ptr_option, 1);
+}
+
+/*
+ * Test functions:
+ *   irc_command_cap
+ */
+
+TEST(IrcCommandWithServer, Cap)
+{
+    CMD_SRV("/cap");
+    CHECK_SENT("CAP LS " IRC_SERVER_VERSION_CAP "\n"
+               "CAP LIST");
+    CMD_SRV("/cap ls");
+    CHECK_SENT("CAP LS " IRC_SERVER_VERSION_CAP);
+    CMD_SRV("/cap ls 999");
+    CHECK_SENT("CAP LS :999");
+    CMD_SRV("/cap list");
+    CHECK_SENT("CAP LIST");
+    CMD_SRV("/cap req sasl -away-notify");
+    CHECK_SENT("CAP REQ :sasl -away-notify");
+    CMD_SRV("/cap end");
+    CHECK_SENT("CAP END");
+}
+
+/*
+ * Test functions:
+ *   irc_command_dcc
+ */
+
+TEST(IrcCommandWithServer, Dcc)
+{
+    struct t_hook *ptr_hook;
+    struct t_hashtable *dcc;
+
+    dcc = hashtable_new (32,
+                         WEECHAT_HASHTABLE_STRING,
+                         WEECHAT_HASHTABLE_STRING,
+                         NULL, NULL);
+    CHECK(dcc);
+
+    /* Signal handled before the xfer plugin, which is not called. */
+    ptr_hook = hook_signal (NULL, "100000|xfer_add",
+                            &test_xfer_add_cb, dcc, NULL);
+
+    /* Missing arguments, unknown action. */
+    CMD_SRV("/dcc send");
+    CHECK(record_search_msg_regex ("core.weechat", "^Too few arguments"));
+    CMD_SRV("/dcc send bob");
+    CHECK(record_search_msg_regex ("core.weechat", "^Too few arguments"));
+    CMD_SRV("/dcc xxx bob");
+    CHECK(record_search_msg_regex ("core.weechat", "^Error with command"));
+    LONGS_EQUAL(0, dcc->items_count);
+
+    /* DCC send. */
+    CMD_SRV("/dcc send bob /path/to/my file.txt");
+    STRCMP_EQUAL("irc", (const char *)hashtable_get (dcc, "plugin_name"));
+    STRCMP_EQUAL(IRC_FAKE_SERVER,
+                 (const char *)hashtable_get (dcc, "plugin_id"));
+    STRCMP_EQUAL("file_send_passive",
+                 (const char *)hashtable_get (dcc, "type_string"));
+    STRCMP_EQUAL("dcc", (const char *)hashtable_get (dcc, "protocol_string"));
+    STRCMP_EQUAL("bob", (const char *)hashtable_get (dcc, "remote_nick"));
+    STRCMP_EQUAL("alice", (const char *)hashtable_get (dcc, "local_nick"));
+    STRCMP_EQUAL("/path/to/my file.txt",
+                 (const char *)hashtable_get (dcc, "filename"));
+    POINTERS_EQUAL(NULL, record_search_msg_regex (SRV_BUFFER, "DCC"));
+
+    /* DCC chat. */
+    hashtable_remove_all (dcc);
+    CMD_SRV("/dcc chat bob");
+    STRCMP_EQUAL("chat_send", (const char *)hashtable_get (dcc, "type_string"));
+    STRCMP_EQUAL("bob", (const char *)hashtable_get (dcc, "remote_nick"));
+    STRCMP_EQUAL("alice", (const char *)hashtable_get (dcc, "local_nick"));
+    STRCMP_EQUAL("irc." IRC_FAKE_SERVER ".bob",
+                 (const char *)hashtable_get (dcc, "charset_modifier"));
+    POINTERS_EQUAL(NULL, hashtable_get (dcc, "filename"));
+
+    unhook (ptr_hook);
+
+    hashtable_free (dcc);
+}
+
+/*
+ * Test functions:
+ *   irc_command_reconnect_one_server
+ *   irc_command_reconnect
+ */
+
+TEST(IrcCommandWithServer, Reconnect)
+{
+    LONGS_EQUAL(0, irc_command_reconnect_one_server (NULL, 0, 0));
+
+    /* Server not found. */
+    CMD_SRV("/reconnect zzz");
+    CHECK(record_search ("core.weechat", "=!=",
+                         "irc: server \"zzz\" not found", NULL));
+    LONGS_EQUAL(1, server->is_connected);
+
+    /* Reconnect current server, without autojoin. */
+    CMD_SRV("/reconnect -nojoin");
+    CHECK(strncmp (*sent, "QUIT", 4) == 0);
+    LONGS_EQUAL(1, server->disable_autojoin);
+    LONGS_EQUAL(0, server->reconnect_delay);
+    LONGS_EQUAL(0, server->reconnect_start);
+
+    /* Reconnect server by name, then all servers. */
+    CMD_CHAN("/reconnect " IRC_FAKE_SERVER);
+    LONGS_EQUAL(0, server->disable_autojoin);
+    CMD_SRV("/reconnect -all -switch");
+    LONGS_EQUAL(0, server->disable_autojoin);
+}
+
+/*
+ * Test functions:
  *   irc_command_mode_masks_convert_ranges
  */
 
@@ -1239,96 +1678,6 @@ TEST(IrcCommand, Action)
 
 /*
  * Test functions:
- *   irc_command_exec_buffers
- */
-
-TEST(IrcCommand, ExecBuffers)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_command_exec_all_channels
- */
-
-TEST(IrcCommand, ExecAllChannels)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_command_allchan
- */
-
-TEST(IrcCommand, Allchan)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_command_allpv
- */
-
-TEST(IrcCommand, Allpv)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_command_exec_all_servers
- */
-
-TEST(IrcCommand, ExecAllServers)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_command_allserv
- */
-
-TEST(IrcCommand, Allserv)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_command_auth
- */
-
-TEST(IrcCommand, Auth)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_command_autojoin
- */
-
-TEST(IrcCommand, Autojoin)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_command_cap
- */
-
-TEST(IrcCommand, Cap)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
  *   irc_command_connect_one_server
  */
 
@@ -1353,16 +1702,6 @@ TEST(IrcCommand, Connect)
  */
 
 TEST(IrcCommand, Ctcp)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_command_dcc
- */
-
-TEST(IrcCommand, Dcc)
 {
     /* TODO: write tests */
 }
@@ -1597,26 +1936,6 @@ TEST(IrcCommand, Query)
  */
 
 TEST(IrcCommand, Quote)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_command_reconnect_one_server
- */
-
-TEST(IrcCommand, ReconnectOneServer)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_command_reconnect
- */
-
-TEST(IrcCommand, Reconnect)
 {
     /* TODO: write tests */
 }
