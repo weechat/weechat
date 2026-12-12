@@ -1571,12 +1571,11 @@ gui_window_scroll_unread (struct t_gui_window *window)
     if (!window)
         return;
 
-    if (CONFIG_STRING(config_look_read_marker) &&
-        CONFIG_STRING(config_look_read_marker)[0] &&
-        (window->buffer->type == GUI_BUFFER_TYPE_FORMATTED) &&
-        (window->buffer->lines->first_line_not_read ||
-         (window->buffer->lines->last_read_line &&
-          window->buffer->lines->last_read_line != window->buffer->lines->last_line)))
+    if ((CONFIG_ENUM(config_look_read_marker) != CONFIG_LOOK_READ_MARKER_NONE)
+        && (window->buffer->type == GUI_BUFFER_TYPE_FORMATTED)
+        && (window->buffer->lines->first_line_not_read
+            || (window->buffer->lines->last_read_line
+                && (window->buffer->lines->last_read_line != window->buffer->lines->last_line))))
     {
         if (window->buffer->lines->first_line_not_read)
             window->scroll->start_line = window->buffer->lines->first_line;
