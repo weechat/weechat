@@ -146,6 +146,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix error "option not found" displayed by command `/set diff` with multiple options when no value has changed
 - core: fix memory leak in command `/repeat` when the buffer is closed before the last execution
 - core: fix memory leak in command `/toggle` when the first value is "null"
 - core: remove nonexistent option `-g` from help on command `/pipe`
