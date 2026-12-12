@@ -570,6 +570,7 @@ WeeChat „језгро” се налази у следећим директо�
 |          test-gui-nicklist.cpp                  | Тестови: функције листе надимака.
 |          test-gui-window.cpp                    | Тестови: функције прозора.
 |          curses/                                | Корен unit тестова за Curses интерфејс.
+|             test-gui-curses-key.cpp             | Тестови: тастери (Curses интерфејс).
 |             test-gui-curses-mouse.cpp           | Тестови: миш (Curses интерфејс).
 |             test-gui-curses-term.cpp            | Тестови: функције терминала (Curses интерфејс).
 |             test-gui-curses-window.cpp          | Тестови: функције прозора (Curses интерфејс).
