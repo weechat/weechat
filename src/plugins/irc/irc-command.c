@@ -1233,7 +1233,7 @@ IRC_COMMAND_CALLBACK(autojoin)
                     ptr_server->buffer,
                     _("%s%s: \"%s\" command can only be executed in a channel "
                       "buffer"),
-                    weechat_prefix ("error"), IRC_PLUGIN_NAME, "autojoin add");
+                    weechat_prefix ("error"), IRC_PLUGIN_NAME, "autojoin del");
                 rc = WEECHAT_RC_ERROR;
                 goto end;
             }

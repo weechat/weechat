@@ -1456,9 +1456,8 @@ TEST(IrcCommandWithServer, Autojoin)
     CMD_CHAN("/autojoin del");
     STRCMP_EQUAL("#bbb,#zzz", CONFIG_STRING(ptr_option));
     CMD_SRV("/autojoin del");
-    CHECK(record_search_msg_regex (
-              SRV_BUFFER,
-              "command can only be executed in a channel buffer$"));
+    CHECK_SRV_ERROR("irc: \"autojoin del\" command can only be executed in a "
+                    "channel buffer");
 
     /* Join channels. */
     CMD_SRV("/autojoin join");
