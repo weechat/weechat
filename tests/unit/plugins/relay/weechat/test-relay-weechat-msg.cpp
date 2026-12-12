@@ -16,13 +16,28 @@ extern "C"
 #include <string.h>
 #include <arpa/inet.h>
 #include <stdlib.h>
+#include <zlib.h>
+#ifdef HAVE_ZSTD
+#include <zstd.h>
+#endif
+#include "src/core/core-config-file.h"
 #include "src/core/core-hook.h"
 #include "src/core/core-infolist.h"
 #include "src/core/core-string.h"
 #include "src/core/hook/hook-infolist.h"
 #include "src/gui/gui-buffer.h"
 #include "src/plugins/irc/irc-channel.h"
+#include "src/plugins/relay/relay.h"
+#include "src/plugins/relay/relay-client.h"
+#include "src/plugins/relay/relay-config.h"
+#include "src/plugins/relay/relay-server.h"
+#include "src/plugins/relay/weechat/relay-weechat.h"
 #include "src/plugins/relay/weechat/relay-weechat-msg.h"
+
+extern int relay_weechat_msg_compress_zlib (struct t_relay_client *client,
+                                            struct t_relay_weechat_msg *msg);
+extern int relay_weechat_msg_compress_zstd (struct t_relay_client *client,
+                                            struct t_relay_weechat_msg *msg);
 }
 
 /*
@@ -330,4 +345,294 @@ TEST(RelayWeechatMsg, AddHdata)
     WEE_CHECK_ADD_HDATA(1, *path_expected, *path, "nick");
     string_dyn_free (path, 1);
     string_dyn_free (path_expected, 1);
+}
+
+#define TEST_MAX_SENT 8
+
+int test_sent_count = 0;
+char *test_sent[TEST_MAX_SENT];
+int test_sent_size[TEST_MAX_SENT];
+
+TEST_GROUP(RelayWeechatMsgWithClient)
+{
+    struct t_relay_server *server = NULL;
+    struct t_relay_client *client = NULL;
+
+    /* Save data sent to the client. */
+    static void fake_send_func (void *client, const char *data, int data_size)
+    {
+        (void) client;
+
+        if (test_sent_count >= TEST_MAX_SENT)
+            return;
+        test_sent[test_sent_count] = (char *)malloc (data_size);
+        memcpy (test_sent[test_sent_count], data, data_size);
+        test_sent_size[test_sent_count] = data_size;
+        test_sent_count++;
+    }
+
+    void free_sent ()
+    {
+        int i;
+
+        for (i = 0; i < test_sent_count; i++)
+        {
+            free (test_sent[i]);
+            test_sent[i] = NULL;
+        }
+        test_sent_count = 0;
+    }
+
+    /*
+     * Build a message with "length" bytes after the message id: "a" repeated
+     * (easy to compress) or pseudo-random bytes (impossible to compress).
+     */
+
+    struct t_relay_weechat_msg *build_msg (int length, int random)
+    {
+        struct t_relay_weechat_msg *msg;
+        char *bytes;
+        unsigned int seed;
+        int i;
+
+        msg = relay_weechat_msg_new ("test_id");
+        CHECK(msg);
+        bytes = (char *)malloc (length);
+        CHECK(bytes);
+        seed = 42;
+        for (i = 0; i < length; i++)
+        {
+            if (random)
+            {
+                seed = (seed * 1103515245) + 12345;
+                bytes[i] = (char)(seed >> 24);
+            }
+            else
+            {
+                bytes[i] = 'a';
+            }
+        }
+        relay_weechat_msg_add_bytes (msg, bytes, length);
+        free (bytes);
+        return msg;
+    }
+
+    /*
+     * Check a message sent to the client: size in header, compression flag
+     * and content (decompressed if needed) which must be the same as the
+     * message.
+     */
+
+    void check_sent (int index, struct t_relay_weechat_msg *msg,
+                     int compression)
+    {
+        uint32_t size32;
+        char *data;
+        unsigned long data_size;
+
+        CHECK(index < test_sent_count);
+        CHECK(test_sent_size[index] > 5);
+        memcpy (&size32, test_sent[index], 4);
+        LONGS_EQUAL(test_sent_size[index], (int)ntohl (size32));
+        LONGS_EQUAL(compression, test_sent[index][4]);
+
+        data = (char *)malloc (msg->data_size);
+        CHECK(data);
+        data_size = msg->data_size;
+        switch (compression)
+        {
+            case RELAY_WEECHAT_COMPRESSION_OFF:
+                LONGS_EQUAL(msg->data_size, test_sent_size[index]);
+                memcpy (data, test_sent[index] + 5, test_sent_size[index] - 5);
+                data_size = test_sent_size[index] - 5;
+                break;
+            case RELAY_WEECHAT_COMPRESSION_ZLIB:
+                CHECK(test_sent_size[index] < msg->data_size);
+                LONGS_EQUAL(Z_OK,
+                            uncompress ((Bytef *)data, &data_size,
+                                        (Bytef *)test_sent[index] + 5,
+                                        test_sent_size[index] - 5));
+                break;
+#ifdef HAVE_ZSTD
+            case RELAY_WEECHAT_COMPRESSION_ZSTD:
+                CHECK(test_sent_size[index] < msg->data_size);
+                data_size = ZSTD_decompress (data, msg->data_size,
+                                             test_sent[index] + 5,
+                                             test_sent_size[index] - 5);
+                CHECK(!ZSTD_isError (data_size));
+                break;
+#endif
+            default:
+                FAIL("unknown compression");
+        }
+        LONGS_EQUAL(msg->data_size - 5, (int)data_size);
+        MEMCMP_EQUAL(msg->data + 5, data, data_size);
+        free (data);
+    }
+
+    void setup ()
+    {
+        /* Disable auto-open of relay buffer (it would pollute other tests). */
+        config_file_option_set (relay_config_look_auto_open_buffer, "off", 1);
+        server = relay_server_new ("weechat", RELAY_PROTOCOL_WEECHAT, NULL,
+                                   9000,
+                                   NULL,  /* path */
+                                   1,  /* ipv4 */
+                                   0,  /* ipv6 */
+                                   0,  /* tls */
+                                   0);  /* unix_socket */
+        CHECK(server);
+        client = relay_client_new (-1, "test", server);
+        CHECK(client);
+        client->fake_send_func = &fake_send_func;
+    }
+
+    void teardown ()
+    {
+        free_sent ();
+        relay_client_free (client);
+        client = NULL;
+        relay_server_free (server);
+        server = NULL;
+        config_file_option_reset (relay_config_network_compression, 1);
+        config_file_option_reset (relay_config_look_auto_open_buffer, 1);
+    }
+};
+
+/*
+ * Test functions:
+ *   relay_weechat_msg_compress_zlib
+ */
+
+TEST(RelayWeechatMsgWithClient, CompressZlib)
+{
+    struct t_relay_weechat_msg *msg;
+    const char *levels[] = { "1", "20", "100", NULL };
+    int i;
+
+    /* Compressed data not smaller than the message: nothing is sent. */
+    msg = build_msg (4, 0);
+    LONGS_EQUAL(0, relay_weechat_msg_compress_zlib (client, msg));
+    LONGS_EQUAL(0, test_sent_count);
+    relay_weechat_msg_free (msg);
+    msg = build_msg (200, 1);
+    LONGS_EQUAL(0, relay_weechat_msg_compress_zlib (client, msg));
+    LONGS_EQUAL(0, test_sent_count);
+    relay_weechat_msg_free (msg);
+
+    /* Compressed message, with min/default/max compression level. */
+    msg = build_msg (4096, 0);
+    for (i = 0; levels[i]; i++)
+    {
+        config_file_option_set (relay_config_network_compression,
+                                levels[i], 1);
+        LONGS_EQUAL(1, relay_weechat_msg_compress_zlib (client, msg));
+        LONGS_EQUAL(i + 1, test_sent_count);
+        check_sent (i, msg, RELAY_WEECHAT_COMPRESSION_ZLIB);
+    }
+    relay_weechat_msg_free (msg);
+}
+
+/*
+ * Test functions:
+ *   relay_weechat_msg_compress_zstd
+ */
+
+TEST(RelayWeechatMsgWithClient, CompressZstd)
+{
+    struct t_relay_weechat_msg *msg;
+#ifdef HAVE_ZSTD
+    const char *levels[] = { "1", "20", "100", NULL };
+    int i;
+#endif
+
+    /* Compressed data not smaller than the message: nothing is sent. */
+    msg = build_msg (4, 0);
+    LONGS_EQUAL(0, relay_weechat_msg_compress_zstd (client, msg));
+    LONGS_EQUAL(0, test_sent_count);
+    relay_weechat_msg_free (msg);
+
+#ifdef HAVE_ZSTD
+    msg = build_msg (200, 1);
+    LONGS_EQUAL(0, relay_weechat_msg_compress_zstd (client, msg));
+    LONGS_EQUAL(0, test_sent_count);
+    relay_weechat_msg_free (msg);
+
+    /* Compressed message, with min/default/max compression level. */
+    msg = build_msg (4096, 0);
+    for (i = 0; levels[i]; i++)
+    {
+        config_file_option_set (relay_config_network_compression,
+                                levels[i], 1);
+        LONGS_EQUAL(1, relay_weechat_msg_compress_zstd (client, msg));
+        LONGS_EQUAL(i + 1, test_sent_count);
+        check_sent (i, msg, RELAY_WEECHAT_COMPRESSION_ZSTD);
+    }
+    relay_weechat_msg_free (msg);
+#else
+    /* Without zstd, nothing is ever compressed. */
+    msg = build_msg (4096, 0);
+    LONGS_EQUAL(0, relay_weechat_msg_compress_zstd (client, msg));
+    LONGS_EQUAL(0, test_sent_count);
+    relay_weechat_msg_free (msg);
+#endif
+}
+
+/*
+ * Test functions:
+ *   relay_weechat_msg_send
+ */
+
+TEST(RelayWeechatMsgWithClient, Send)
+{
+    struct t_relay_weechat_msg *msg, *msg_small;
+
+    msg = build_msg (4096, 0);
+    msg_small = build_msg (4, 0);
+
+    /* Compression not asked by client. */
+    RELAY_WEECHAT_DATA(client, compression) = RELAY_WEECHAT_COMPRESSION_OFF;
+    relay_weechat_msg_send (client, msg);
+    LONGS_EQUAL(1, test_sent_count);
+    check_sent (0, msg, RELAY_WEECHAT_COMPRESSION_OFF);
+    free_sent ();
+
+    /* Compression with zlib. */
+    RELAY_WEECHAT_DATA(client, compression) = RELAY_WEECHAT_COMPRESSION_ZLIB;
+    relay_weechat_msg_send (client, msg);
+    LONGS_EQUAL(1, test_sent_count);
+    check_sent (0, msg, RELAY_WEECHAT_COMPRESSION_ZLIB);
+    free_sent ();
+
+    /* Compression with zlib, message too small: sent uncompressed. */
+    relay_weechat_msg_send (client, msg_small);
+    LONGS_EQUAL(1, test_sent_count);
+    check_sent (0, msg_small, RELAY_WEECHAT_COMPRESSION_OFF);
+    free_sent ();
+
+    /* Compression disabled in relay option. */
+    config_file_option_set (relay_config_network_compression, "0", 1);
+    relay_weechat_msg_send (client, msg);
+    LONGS_EQUAL(1, test_sent_count);
+    check_sent (0, msg, RELAY_WEECHAT_COMPRESSION_OFF);
+    free_sent ();
+    config_file_option_reset (relay_config_network_compression, 1);
+
+#ifdef HAVE_ZSTD
+    /* Compression with zstd. */
+    RELAY_WEECHAT_DATA(client, compression) = RELAY_WEECHAT_COMPRESSION_ZSTD;
+    relay_weechat_msg_send (client, msg);
+    LONGS_EQUAL(1, test_sent_count);
+    check_sent (0, msg, RELAY_WEECHAT_COMPRESSION_ZSTD);
+    free_sent ();
+
+    /* Compression with zstd, message too small: sent uncompressed. */
+    relay_weechat_msg_send (client, msg_small);
+    LONGS_EQUAL(1, test_sent_count);
+    check_sent (0, msg_small, RELAY_WEECHAT_COMPRESSION_OFF);
+    free_sent ();
+#endif
+
+    relay_weechat_msg_free (msg);
+    relay_weechat_msg_free (msg_small);
 }
