@@ -532,6 +532,14 @@ TEST(GuiWindowScroll, ScrollMessages)
     POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
     WEE_SCROLL(gui_window_scroll, "-");
     POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+    WEE_SCROLL(gui_window_scroll, "-x");
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+    WEE_SCROLL(gui_window_scroll, "-2x");
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+    test_gui_window_scroll_reset (lines[3]);
+    WEE_SCROLL(gui_window_scroll, "+x");
+    POINTERS_EQUAL(lines[3], gui_current_window->scroll->start_line);
+    test_gui_window_scroll_reset (NULL);
 
     /* Scroll up from bottom. */
     WEE_SCROLL(gui_window_scroll, "-1");

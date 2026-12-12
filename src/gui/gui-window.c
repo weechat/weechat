@@ -1224,6 +1224,10 @@ gui_window_scroll (struct t_gui_window *window, char *scroll)
     if ((number == 0) && (time_letter == ' '))
         return;
 
+    /* Time letter must be valid. */
+    if ((time_letter != ' ') && !strchr ("smhdMy", time_letter))
+        return;
+
     /* Do the scroll! */
     stop = 0;
     count_msg = 0;

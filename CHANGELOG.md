@@ -146,6 +146,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: ignore invalid time unit in command `/window scroll`
 - core: fix scroll to the first unread line with command `/window scroll_unread` on big-endian architectures
 - core: fix scroll to the previous or next second with command `/window scroll -s` or `/window scroll +s`
 - core: fix memory leak on each key pressed when the terminal charset is not UTF-8
