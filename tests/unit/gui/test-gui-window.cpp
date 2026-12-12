@@ -806,6 +806,13 @@ TEST(GuiWindowScroll, ScrollUnread)
     POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
     config_file_option_reset (config_look_read_marker, 1);
 
+    /* Read marker displayed as a char. */
+    config_file_option_set (config_look_read_marker, "char", 1);
+    gui_window_scroll_unread (gui_current_window);
+    POINTERS_EQUAL(lines[4], gui_current_window->scroll->start_line);
+    config_file_option_reset (config_look_read_marker, 1);
+    test_gui_window_scroll_reset (NULL);
+
     /* Last line read: no scroll. */
     buffer->lines->last_read_line = lines[6];
     gui_window_scroll_unread (gui_current_window);
