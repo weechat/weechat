@@ -43,6 +43,7 @@ extern "C"
 #include "src/core/core-upgrade.h"
 #include "src/core/core-url.h"
 #include "src/core/core-util.h"
+#include "src/gui/gui-bar-item-custom.h"
 #include "src/gui/gui-buffer.h"
 #include "src/gui/gui-chat.h"
 #include "src/gui/gui-color.h"
@@ -1173,7 +1174,23 @@ TEST(CoreCommand, Input)
 
 TEST(CoreCommand, Item)
 {
-    /* TODO: write tests */
+    /* add custom bar item */
+    WEE_CMD_CORE("/item add test_item1 \"\" \"content 1\"");
+    WEE_CHECK_MSG_CORE("", "Custom bar item \"test_item1\" added");
+    CHECK(gui_bar_item_custom_search ("test_item1"));
+
+    /* error: custom bar item can not be created */
+    WEE_CMD_CORE_ERROR_MSG("/item add test_item1 \"\" \"content\"",
+                           "Unable to add custom bar item \"test_item1\"");
+    WEE_CMD_CORE_ERROR_MSG("/item add time \"\" \"content\"",
+                           "Unable to add custom bar item \"time\"");
+    WEE_CMD_CORE_ERROR_MSG("/item add test.item \"\" \"content\"",
+                           "Unable to add custom bar item \"test.item\"");
+
+    /* delete custom bar item */
+    WEE_CMD_CORE("/item del test_item1");
+    WEE_CHECK_MSG_CORE("", "Custom bar item \"test_item1\" deleted");
+    POINTERS_EQUAL(NULL, gui_bar_item_custom_search ("test_item1"));
 }
 
 /*

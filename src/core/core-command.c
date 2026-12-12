@@ -3889,6 +3889,7 @@ COMMAND_CALLBACK(item)
                              _("%sUnable to add custom bar item \"%s\""),
                              gui_chat_prefix[GUI_CHAT_PREFIX_ERROR],
                              sargv[0]);
+            string_free_split (sargv);
             return WEECHAT_RC_ERROR;
         }
 
