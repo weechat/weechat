@@ -64,6 +64,8 @@ extern int input_data_timer_cb (const void *pointer, void *data,
                                 int remaining_calls);
 }
 
+extern int gui_key_grab_command;
+extern int gui_key_grab_delay;
 extern char *test_secure_encrypt_base16 (const char *passphrase,
                                          const char *data);
 
@@ -1198,9 +1200,270 @@ TEST(CoreCommand, Hotlist)
  *   command_input
  */
 
+/*
+ * Set input of a buffer and position of cursor (-1 = end of input).
+ */
+
+void
+test_command_input_set (struct t_gui_buffer *buffer, const char *input,
+                        int pos)
+{
+    char str_pos[32];
+
+    gui_buffer_set (buffer, "input", input);
+    snprintf (str_pos, sizeof (str_pos),
+              "%d", (pos < 0) ? (int)strlen (input) : pos);
+    gui_buffer_set (buffer, "input_pos", str_pos);
+}
+
+/*
+ * Callback for signal "buffer_user_input_test_input": save data received.
+ */
+
+int
+test_command_input_signal_cb (const void *pointer, void *data,
+                              const char *signal, const char *type_data,
+                              void *signal_data)
+{
+    /* Make C compiler happy. */
+    (void) data;
+    (void) signal;
+    (void) type_data;
+
+    if ((*((char **)pointer))[0])
+        string_dyn_concat ((char **)pointer, "|", -1);
+    string_dyn_concat ((char **)pointer, (const char *)signal_data, -1);
+
+    return WEECHAT_RC_OK_EAT;
+}
+
+#define WEE_CMD_INPUT(__input, __pos, __command, __result, __result_pos) \
+    test_command_input_set (ptr_buffer, __input, __pos);                \
+    LONGS_EQUAL(WEECHAT_RC_OK,                                          \
+                command_record ("core.test_input", __command));         \
+    STRCMP_EQUAL(__result, ptr_buffer->input_buffer);                   \
+    LONGS_EQUAL(__result_pos, ptr_buffer->input_buffer_pos);
+
 TEST(CoreCommand, Input)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *ptr_buffer, *ptr_old_buffer;
+    struct t_hook *ptr_hook;
+    char **received;
+
+    received = string_dyn_alloc (64);
+    CHECK(received);
+    ptr_hook = hook_signal (NULL, "buffer_user_input_test_input",
+                            &test_command_input_signal_cb, received, NULL);
+    CHECK(ptr_hook);
+    ptr_buffer = gui_buffer_new_user ("test_input", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(ptr_buffer);
+    ptr_old_buffer = gui_current_window->buffer;
+    gui_window_switch_to_buffer (gui_current_window, ptr_buffer, 1);
+
+    LONGS_EQUAL(WEECHAT_RC_ERROR,
+                command_record ("core.test_input", "/input"));
+    LONGS_EQUAL(WEECHAT_RC_ERROR,
+                command_record ("core.test_input", "/input xxx"));
+
+    /* Delete chars/words/lines. */
+    WEE_CMD_INPUT("abc def", -1, "/input delete_previous_char", "abc de", 6);
+    WEE_CMD_INPUT("abc def", 0, "/input delete_next_char", "bc def", 0);
+    WEE_CMD_INPUT("abc def", -1, "/input delete_previous_word", "abc ", 4);
+    WEE_CMD_INPUT("abc d/e", -1,
+                  "/input delete_previous_word_whitespace", "abc ", 4);
+    WEE_CMD_INPUT("abc def", 0, "/input delete_next_word", " def", 0);
+    WEE_CMD_INPUT("ab\ncd\nef", 4,
+                  "/input delete_beginning_of_line", "ab\nd\nef", 3);
+    WEE_CMD_INPUT("ab\ncd\nef", 4,
+                  "/input delete_beginning_of_input", "d\nef", 0);
+    WEE_CMD_INPUT("ab\ncd\nef", 4, "/input delete_end_of_line", "ab\nc\nef", 4);
+    WEE_CMD_INPUT("ab\ncd\nef", 4, "/input delete_end_of_input", "ab\nc", 4);
+    WEE_CMD_INPUT("ab\ncd\nef", 4, "/input delete_line", "ab\n\nef", 3);
+    WEE_CMD_INPUT("ab\ncd\nef", 4, "/input delete_input", "", 0);
+    WEE_CMD_INPUT("abc", -1, "/input transpose_chars", "acb", 3);
+
+    /* Move cursor. */
+    WEE_CMD_INPUT("ab\ncd\nef", 4, "/input move_beginning_of_line",
+                  "ab\ncd\nef", 3);
+    WEE_CMD_INPUT("ab\ncd\nef", 4, "/input move_beginning_of_input",
+                  "ab\ncd\nef", 0);
+    WEE_CMD_INPUT("ab\ncd\nef", 4, "/input move_end_of_line", "ab\ncd\nef", 5);
+    WEE_CMD_INPUT("ab\ncd\nef", 4, "/input move_end_of_input",
+                  "ab\ncd\nef", 8);
+    WEE_CMD_INPUT("ab\ncd\nef", 4, "/input move_previous_char",
+                  "ab\ncd\nef", 3);
+    WEE_CMD_INPUT("ab\ncd\nef", 4, "/input move_next_char", "ab\ncd\nef", 5);
+    WEE_CMD_INPUT("ab\ncd\nef", 4, "/input move_previous_line",
+                  "ab\ncd\nef", 1);
+    WEE_CMD_INPUT("ab\ncd\nef", 4, "/input move_next_line", "ab\ncd\nef", 7);
+    WEE_CMD_INPUT("abc def", -1, "/input move_previous_word", "abc def", 4);
+    WEE_CMD_INPUT("abc def", 0, "/input move_next_word", "abc def", 3);
+
+    /* Insert text, undo/redo. */
+    WEE_CMD_INPUT("ab", -1, "/input insert xy\\tz", "abxy\tz", 6);
+    WEE_CMD_INPUT("ab", -1, "/input insert_raw xy\\tz", "abxy\\tz", 7);
+    WEE_CMD_INPUT("ab", -1, "/input insert", "ab", 2);
+    gui_buffer_undo_free_all (ptr_buffer);
+    WEE_CMD_INPUT("ab", -1, "/input insert cd", "abcd", 4);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input", "/input undo"));
+    STRCMP_EQUAL("ab", ptr_buffer->input_buffer);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input", "/input redo"));
+    STRCMP_EQUAL("abcd", ptr_buffer->input_buffer);
+
+    /* Send/return/split_return (text sent to the user buffer). */
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input", "/input send"));
+    STRCMP_EQUAL("", *received);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input",
+                                "/input send test input send"));
+    STRCMP_EQUAL("test input send", *received);
+    string_dyn_copy (received, "");
+    WEE_CMD_INPUT("test input return", -1, "/input return", "", 0);
+    STRCMP_EQUAL("test input return", *received);
+    string_dyn_copy (received, "");
+    WEE_CMD_INPUT("line1\nline2", -1, "/input split_return", "", 0);
+    STRCMP_EQUAL("line1|line2", *received);
+    string_dyn_copy (received, "");
+
+    /* History. */
+    WEE_CMD_INPUT("", 0, "/input history_previous", "line2", 5);
+    WEE_CMD_INPUT("line2", -1, "/input history_previous", "line1", 5);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input", "/input history_next"));
+    STRCMP_EQUAL("line2", ptr_buffer->input_buffer);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input",
+                                "/input history_global_previous"));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input",
+                                "/input history_global_next"));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input",
+                                "/input history_use_get_next"));
+    test_command_input_set (ptr_buffer, "", 0);
+
+    /* Completion. */
+    WEE_CMD_INPUT("/inp", -1, "/input complete_next", "/input ", 7);
+    WEE_CMD_INPUT("/inp", -1, "/input complete_previous", "/input ", 7);
+    test_command_input_set (ptr_buffer, "", 0);
+
+    /* Search in lines. */
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input", "/input search_text"));
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_LINES, ptr_buffer->text_search);
+    LONGS_EQUAL(0, ptr_buffer->text_search_exact);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input",
+                                "/input search_switch_case"));
+    LONGS_EQUAL(1, ptr_buffer->text_search_exact);
+    LONGS_EQUAL(0, ptr_buffer->text_search_regex);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input",
+                                "/input search_switch_regex"));
+    LONGS_EQUAL(1, ptr_buffer->text_search_regex);
+    ptr_buffer->text_search_where = GUI_BUFFER_SEARCH_IN_MESSAGE;
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input",
+                                "/input search_switch_where"));
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_IN_PREFIX, ptr_buffer->text_search_where);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input", "/input search_previous"));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input", "/input search_next"));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input", "/input search_stop"));
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_DISABLED, ptr_buffer->text_search);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input",
+                                "/input search_text_here"));
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_LINES, ptr_buffer->text_search);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input",
+                                "/input search_stop_here"));
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_DISABLED, ptr_buffer->text_search);
+
+    /* Search in history. */
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input", "/input search_history"));
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_HISTORY, ptr_buffer->text_search);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input", "/input search_stop"));
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_DISABLED, ptr_buffer->text_search);
+
+    /* Grab key/mouse. */
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input", "/input grab_key"));
+    LONGS_EQUAL(1, gui_key_grab);
+    LONGS_EQUAL(0, gui_key_grab_command);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input",
+                                "/input grab_key_command 10"));
+    LONGS_EQUAL(1, gui_key_grab);
+    LONGS_EQUAL(1, gui_key_grab_command);
+    LONGS_EQUAL(10, gui_key_grab_delay);
+    gui_key_grab = 0;
+    gui_key_grab_command = 0;
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input", "/input grab_mouse"));
+    LONGS_EQUAL(1, gui_mouse_grab);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input", "/input grab_mouse_area"));
+    LONGS_EQUAL(2, gui_mouse_grab);
+    gui_mouse_grab = 0;
+
+    /* Clipboard paste (clipboard filled by delete actions). */
+    WEE_CMD_INPUT("ab cd", -1, "/input delete_previous_word", "ab ", 3);
+    WEE_CMD_INPUT("xy", -1, "/input clipboard_paste", "xycd", 4);
+    test_command_input_set (ptr_buffer, "", 0);
+
+    /* Deprecated actions. */
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input", "/input hotlist_clear"));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input",
+                                "/input hotlist_remove_buffer"));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input",
+                                "/input hotlist_restore_buffer"));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input",
+                                "/input hotlist_restore_all"));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input",
+                                "/input set_unread_current_buffer"));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input", "/input set_unread"));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input",
+                                "/input switch_active_buffer"));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input",
+                                "/input switch_active_buffer_previous"));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input",
+                                "/input zoom_merged_buffer"));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input",
+                                "/input jump_last_buffer_displayed"));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input",
+                                "/input jump_previously_visited_buffer"));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input",
+                                "/input jump_next_visited_buffer"));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input", "/input jump_smart"));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                command_record ("core.test_input",
+                                "/input jump_last_buffer"));
+
+    gui_window_switch_to_buffer (gui_current_window, ptr_old_buffer, 1);
+    gui_buffer_close (ptr_buffer);
+    unhook (ptr_hook);
+    string_dyn_free (received, 1);
 }
 
 /*
