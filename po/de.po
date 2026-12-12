@@ -10,7 +10,7 @@ msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
 "POT-Creation-Date: 2026-12-12 13:47+0100\n"
-"PO-Revision-Date: 2026-12-09 15:12+0100\n"
+"PO-Revision-Date: 2026-12-13 00:15+0100\n"
 "Last-Translator: Nils Görs <weechatter@arcor.de>\n"
 "Language-Team: German <weechatter@arcor.de>\n"
 "Language: de\n"
@@ -595,24 +595,20 @@ msgid "default command:"
 msgstr "Standardbefehl:"
 
 #. TRANSLATORS: first "%d" is number of keys.
-#, fuzzy, c-format
-#| msgid "%d key bindings added or redefined for context \"%s\":"
+#, c-format
 msgid "%d key binding added or redefined for context \"%s\":"
 msgid_plural "%d key bindings added or redefined for context \"%s\":"
 msgstr[0] ""
-"%d Tastenbelegungen, die für den Kontext \"%s\" hinzugefügt oder verändert "
-"wurden:"
+"%d Tastenkombination für den Kontext \"%s\" hinzugefügt oder neu definiert:"
 msgstr[1] ""
-"%d Tastenbelegungen, die für den Kontext \"%s\" hinzugefügt oder verändert "
-"wurden:"
+"%d Tastenkombinationen für den Kontext \"%s\" hinzugefügt oder neu definiert:"
 
 #. TRANSLATORS: first "%d" is number of keys.
-#, fuzzy, c-format
-#| msgid "%d key bindings deleted for context \"%s\":"
+#, c-format
 msgid "%d key binding deleted for context \"%s\":"
 msgid_plural "%d key bindings deleted for context \"%s\":"
-msgstr[0] "%d Tastenbelegungen, die für Kontext \"%s\" entfernt wurden:"
-msgstr[1] "%d Tastenbelegungen, die für Kontext \"%s\" entfernt wurden:"
+msgstr[0] "%d Tastenkombination für Kontext \"%s\" gelöscht:"
+msgstr[1] "%d Tastenkombinationen für Kontext \"%s\" gelöscht:"
 
 #, c-format
 msgid "No key binding added, redefined or removed for context \"%s\""
