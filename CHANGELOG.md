@@ -146,6 +146,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix memory leak when colors are rebuilt, after a change of color option or with command `/theme`
 - core: fix plural form of messages displayed by command `/key listdiff`
 - core: fix memory leak in commands `/item add` and `/item addreplace` when the custom bar item can not be created
 - core: fix error "option not found" displayed by command `/set diff` with multiple options when no value has changed
