@@ -12,6 +12,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix memory leak when a line is displayed on a buffer with command `/pipe`
 - core: fix memory leak in command `/pipe` when the file can not be opened or the buffer has free content
 - core: display an error in command `/pipe` when the target buffer has free content
 - core: fix memory leak when reading invalid windows of a layout in configuration file
