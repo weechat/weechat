@@ -23,7 +23,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-11-12 21:18+0100\n"
+"POT-Creation-Date: 2026-12-12 10:35+0100\n"
 "PO-Revision-Date: 2026-07-05 12:29+0200\n"
 "Last-Translator: Emir SARI <emir_sari@icloud.com>\n"
 "Language-Team: Turkish <emir_sari@icloud.com>\n"
@@ -18688,6 +18688,14 @@ msgid "%s%s: invalid address \"%s\": error %d %s"
 msgstr "%s%s: Geçersiz adres \"%s\": Hata %d %s"
 
 #, c-format
+msgid "%s%s: cannot create socket for xfer: error %d %s"
+msgstr "%s%s: xfer için soket oluşturulamıyor: Hata %d %s"
+
+#, c-format
+msgid "%s%s: cannot find available port for xfer"
+msgstr "%s%s: xfer için kullanılabilir kapı bulunamıyor"
+
+#, c-format
 msgid "%s%s: unable to create pipe: error %d %s"
 msgstr "%s%s: Boru oluşturulamıyor: Hata %d %s"
 
@@ -18868,14 +18876,6 @@ msgstr "%s%s: Bilinmeyen xfer protokolü \"%s\""
 #, c-format
 msgid "%s%s: cannot access file \"%s\""
 msgstr "%s%s: \"%s\" dosyasına erişilemiyor"
-
-#, c-format
-msgid "%s%s: cannot create socket for xfer: error %d %s"
-msgstr "%s%s: xfer için soket oluşturulamıyor: Hata %d %s"
-
-#, c-format
-msgid "%s%s: cannot find available port for xfer"
-msgstr "%s%s: xfer için kullanılabilir kapı bulunamıyor"
 
 #, c-format
 msgid "%s%s: error creating xfer"

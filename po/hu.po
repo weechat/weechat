@@ -22,7 +22,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-11-12 21:18+0100\n"
+"POT-Creation-Date: 2026-12-12 10:35+0100\n"
 "PO-Revision-Date: 2026-07-05 12:28+0200\n"
 "Last-Translator: Andras Voroskoi <voroskoi@frugalware.org>\n"
 "Language-Team: Hungarian <weechat-dev@nongnu.org>\n"
@@ -16774,6 +16774,14 @@ msgid "%s%s: invalid address \"%s\": error %d %s"
 msgstr "Nem sikerült a(z) \"%s\" naplófájlt írni\n"
 
 #, fuzzy, c-format
+msgid "%s%s: cannot create socket for xfer: error %d %s"
+msgstr "%s nem sikerült a csatornát létrehozni\n"
+
+#, fuzzy, c-format
+msgid "%s%s: cannot find available port for xfer"
+msgstr "%s nem sikerült elérhető portot találni a DCC-hez\n"
+
+#, fuzzy, c-format
 msgid "%s%s: unable to create pipe: error %d %s"
 msgstr "%s DCC: nem sikerült a csövet létrehozni\n"
 
@@ -16962,14 +16970,6 @@ msgstr "%s ismeretlen billentyűparancs \"%s\"\n"
 #, fuzzy, c-format
 msgid "%s%s: cannot access file \"%s\""
 msgstr "%s nem sikerült a(z) \"%s\" fájlt elérni\n"
-
-#, fuzzy, c-format
-msgid "%s%s: cannot create socket for xfer: error %d %s"
-msgstr "%s nem sikerült a csatornát létrehozni\n"
-
-#, fuzzy, c-format
-msgid "%s%s: cannot find available port for xfer"
-msgstr "%s nem sikerült elérhető portot találni a DCC-hez\n"
 
 #, fuzzy, c-format
 msgid "%s%s: error creating xfer"

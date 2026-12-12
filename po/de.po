@@ -26,7 +26,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-11-12 21:18+0100\n"
+"POT-Creation-Date: 2026-12-12 10:35+0100\n"
 "PO-Revision-Date: 2026-10-30 13:39+0100\n"
 "Last-Translator: Nils Görs <weechatter@arcor.de>\n"
 "Language-Team: German <weechatter@arcor.de>\n"
@@ -19190,6 +19190,14 @@ msgid "%s%s: invalid address \"%s\": error %d %s"
 msgstr "%s%s: ungültige Adresse \"%s\": Fehler %d %s"
 
 #, c-format
+msgid "%s%s: cannot create socket for xfer: error %d %s"
+msgstr "%s%s: Socket kann für xfer nicht erstellt werden: Fehler %d %s"
+
+#, c-format
+msgid "%s%s: cannot find available port for xfer"
+msgstr "%s%s: Es konnte kein Port für den Transfer ermitteln werden"
+
+#, c-format
 msgid "%s%s: unable to create pipe: error %d %s"
 msgstr "%s%s: Pipe kann nicht erstellt werden: Fehler %d %s"
 
@@ -19375,14 +19383,6 @@ msgstr "%s%s: unbekanntes Transferprotokoll \"%s\""
 #, c-format
 msgid "%s%s: cannot access file \"%s\""
 msgstr "%s%s: auf die Datei \"%s\" kann nicht zugegriffen werden"
-
-#, c-format
-msgid "%s%s: cannot create socket for xfer: error %d %s"
-msgstr "%s%s: Socket kann für xfer nicht erstellt werden: Fehler %d %s"
-
-#, c-format
-msgid "%s%s: cannot find available port for xfer"
-msgstr "%s%s: Es konnte kein Port für den Transfer ermitteln werden"
 
 #, c-format
 msgid "%s%s: error creating xfer"

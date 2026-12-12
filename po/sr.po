@@ -22,7 +22,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-11-12 21:18+0100\n"
+"POT-Creation-Date: 2026-12-12 10:35+0100\n"
 "PO-Revision-Date: 2026-07-05 12:29+0200\n"
 "Last-Translator: Ivan Pešić <ivan.pesic@gmail.com>\n"
 "Language-Team: Serbian <ivan.pesic@gmail.com>\n"
@@ -18275,6 +18275,14 @@ msgid "%s%s: invalid address \"%s\": error %d %s"
 msgstr "%s%s: неважећа адреса „%s”: грешка %d %s"
 
 #, c-format
+msgid "%s%s: cannot create socket for xfer: error %d %s"
+msgstr "%s%s: не може да се креира сокет за xfer: грешка %d %s"
+
+#, c-format
+msgid "%s%s: cannot find available port for xfer"
+msgstr "%s%s: не може да се пронађе доступни порт за xfer"
+
+#, c-format
 msgid "%s%s: unable to create pipe: error %d %s"
 msgstr "%s%s: пајп није могао да се креира: грешка %d %s"
 
@@ -18455,14 +18463,6 @@ msgstr "%s%s: непознати xfer протокол „%s”"
 #, c-format
 msgid "%s%s: cannot access file \"%s\""
 msgstr "%s%s: не може да се приступи фајлу „%s”"
-
-#, c-format
-msgid "%s%s: cannot create socket for xfer: error %d %s"
-msgstr "%s%s: не може да се креира сокет за xfer: грешка %d %s"
-
-#, c-format
-msgid "%s%s: cannot find available port for xfer"
-msgstr "%s%s: не може да се пронађе доступни порт за xfer"
 
 #, c-format
 msgid "%s%s: error creating xfer"
