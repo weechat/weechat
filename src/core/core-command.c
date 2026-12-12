@@ -9589,7 +9589,7 @@ command_init (void)
         /* TRANSLATORS: only text between angle brackets (eg: "<name>") may be translated */
         N_("[-buffer <name>|-file <filename>|-hsignal <name>] "
            "[-color strip|keep|ansi] [-concat <separator>] "
-           "[-strip <chars>] [-skipempty] [-c] [-o] [-g] [-nl] <command>"),
+           "[-strip <chars>] [-skipempty] [-c] [-o] [-nl] <command>"),
         CMD_ARGS_DESC(
             N_("raw[-buffer]: display command output on this buffer"),
             N_("name: full buffer name (examples: \"core.weechat\", "
