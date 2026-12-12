@@ -10,14 +10,99 @@
 
 extern "C"
 {
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#include "src/core/core-config.h"
+#include "src/core/core-config-file.h"
 #include "src/gui/gui-buffer.h"
+#include "src/gui/gui-chat.h"
+#include "src/gui/gui-history.h"
+#include "src/gui/gui-input.h"
 #include "src/gui/gui-layout.h"
 #include "src/gui/gui-line.h"
 #include "src/gui/gui-window.h"
 
 extern void gui_buffer_visited_remove_all ();
+}
+
+#define WEE_SCROLL(__function, __scroll)                                \
+    snprintf (str_scroll, sizeof (str_scroll), "%s", __scroll);         \
+    __function (gui_current_window, str_scroll);
+
+/*
+ * Return a timestamp built from a local date/time.
+ */
+
+time_t
+test_gui_window_date (int year, int month, int day,
+                      int hour, int min, int sec)
+{
+    struct tm date;
+
+    memset (&date, 0, sizeof (date));
+    date.tm_year = year - 1900;
+    date.tm_mon = month - 1;
+    date.tm_mday = day;
+    date.tm_hour = hour;
+    date.tm_min = min;
+    date.tm_sec = sec;
+    date.tm_isdst = -1;
+
+    return mktime (&date);
+}
+
+/*
+ * Return the index of a line in its buffer (-1 if line is NULL).
+ */
+
+int
+test_gui_window_line_index (struct t_gui_line *line)
+{
+    int index;
+
+    if (!line)
+        return -1;
+
+    index = 0;
+    while (line->prev_line)
+    {
+        line = line->prev_line;
+        index++;
+    }
+    return index;
+}
+
+/*
+ * Return the line at an index in a buffer.
+ */
+
+struct t_gui_line *
+test_gui_window_line_at (struct t_gui_buffer *buffer, int index)
+{
+    struct t_gui_line *ptr_line;
+
+    ptr_line = buffer->lines->first_line;
+    while (ptr_line && (index > 0))
+    {
+        ptr_line = ptr_line->next_line;
+        index--;
+    }
+    return ptr_line;
+}
+
+/*
+ * Reset scroll of current window (bottom of buffer).
+ */
+
+void
+test_gui_window_scroll_reset (struct t_gui_line *start_line)
+{
+    gui_current_window->scroll->start_line = start_line;
+    gui_current_window->scroll->start_line_pos = 0;
+    gui_current_window->scroll->first_line_displayed = 0;
+    gui_current_window->scroll->start_col = 0;
 }
 
 TEST_GROUP(GuiWindow)
@@ -373,4 +458,666 @@ TEST(GuiWindow, LayoutApply)
 
     gui_window_merge_all (gui_current_window);
     gui_layout_remove (layout);
+}
+
+TEST_GROUP(GuiWindowScroll)
+{
+    struct t_gui_buffer *buffer = NULL;
+    struct t_gui_buffer *old_buffer = NULL;
+    struct t_gui_line *lines[7];
+
+    void setup ()
+    {
+        struct t_gui_line *ptr_line;
+        int i;
+
+        buffer = gui_buffer_new_user ("test_window_scroll",
+                                      GUI_BUFFER_TYPE_FORMATTED);
+        old_buffer = gui_current_window->buffer;
+        gui_window_switch_to_buffer (gui_current_window, buffer, 1);
+
+        gui_chat_printf_date_tags (
+            buffer, test_gui_window_date (2025, 12, 31, 10, 0, 0), NULL,
+            "nick1\tmessage 1");
+        gui_chat_printf_date_tags (
+            buffer, test_gui_window_date (2026, 1, 1, 8, 0, 0), NULL,
+            "nick2\tmessage 2");
+        gui_chat_printf_date_tags (
+            buffer, test_gui_window_date (2026, 1, 1, 10, 0, 0), NULL,
+            "nick1\tmessage 3");
+        gui_chat_printf_date_tags (
+            buffer, test_gui_window_date (2026, 1, 1, 10, 30, 0), NULL,
+            "nick2\tmessage 4");
+        gui_chat_printf_date_tags (
+            buffer, test_gui_window_date (2026, 1, 1, 10, 30, 30), NULL,
+            "nick1\tmessage 5");
+        gui_chat_printf_date_tags (
+            buffer, test_gui_window_date (2026, 1, 1, 10, 30, 40), NULL,
+            "nick2\tmessage 6");
+        gui_chat_printf_date_tags (
+            buffer, test_gui_window_date (2026, 1, 1, 10, 31, 40), NULL,
+            "nick1\tmessage 7");
+
+        i = 0;
+        for (ptr_line = buffer->lines->first_line; ptr_line;
+             ptr_line = ptr_line->next_line)
+        {
+            lines[i++] = ptr_line;
+        }
+        test_gui_window_scroll_reset (NULL);
+    }
+
+    void teardown ()
+    {
+        test_gui_window_scroll_reset (NULL);
+        gui_window_switch_to_buffer (gui_current_window, old_buffer, 1);
+        gui_buffer_close (buffer);
+        buffer = NULL;
+    }
+};
+
+/*
+ * Test functions:
+ *   gui_window_scroll (number of messages)
+ */
+
+TEST(GuiWindowScroll, ScrollMessages)
+{
+    char str_scroll[64];
+
+    /* Invalid scroll: no change. */
+    WEE_SCROLL(gui_window_scroll, "");
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+    WEE_SCROLL(gui_window_scroll, "0");
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+    WEE_SCROLL(gui_window_scroll, "-");
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+
+    /* Scroll up from bottom. */
+    WEE_SCROLL(gui_window_scroll, "-1");
+    POINTERS_EQUAL(lines[5], gui_current_window->scroll->start_line);
+    LONGS_EQUAL(0, gui_current_window->scroll->first_line_displayed);
+    WEE_SCROLL(gui_window_scroll, "-2");
+    POINTERS_EQUAL(lines[3], gui_current_window->scroll->start_line);
+    test_gui_window_scroll_reset (NULL);
+    WEE_SCROLL(gui_window_scroll, "-6");
+    POINTERS_EQUAL(lines[0], gui_current_window->scroll->start_line);
+    LONGS_EQUAL(1, gui_current_window->scroll->first_line_displayed);
+
+    /* Scroll up beyond first line: scroll to top. */
+    test_gui_window_scroll_reset (NULL);
+    WEE_SCROLL(gui_window_scroll, "-100");
+    POINTERS_EQUAL(lines[0], gui_current_window->scroll->start_line);
+
+    /* Scroll down. */
+    WEE_SCROLL(gui_window_scroll, "+2");
+    POINTERS_EQUAL(lines[2], gui_current_window->scroll->start_line);
+    WEE_SCROLL(gui_window_scroll, "3");
+    POINTERS_EQUAL(lines[5], gui_current_window->scroll->start_line);
+
+    /* Scroll down beyond last line: scroll to bottom. */
+    WEE_SCROLL(gui_window_scroll, "+100");
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+
+    /* Filtered lines are skipped. */
+    test_gui_window_scroll_reset (NULL);
+    lines[5]->data->displayed = 0;
+    WEE_SCROLL(gui_window_scroll, "-1");
+    POINTERS_EQUAL(lines[4], gui_current_window->scroll->start_line);
+    lines[5]->data->displayed = 1;
+}
+
+/*
+ * Test functions:
+ *   gui_window_scroll (time)
+ */
+
+TEST(GuiWindowScroll, ScrollTime)
+{
+    char str_scroll[64];
+
+    /* Seconds. */
+    WEE_SCROLL(gui_window_scroll, "-30s");
+    POINTERS_EQUAL(lines[5], gui_current_window->scroll->start_line);
+    test_gui_window_scroll_reset (NULL);
+    WEE_SCROLL(gui_window_scroll, "-90s");
+    POINTERS_EQUAL(lines[3], gui_current_window->scroll->start_line);
+    test_gui_window_scroll_reset (lines[5]);
+    WEE_SCROLL(gui_window_scroll, "-s");
+    POINTERS_EQUAL(lines[4], gui_current_window->scroll->start_line);
+
+    /* Minutes. */
+    test_gui_window_scroll_reset (NULL);
+    WEE_SCROLL(gui_window_scroll, "-1m");
+    POINTERS_EQUAL(lines[5], gui_current_window->scroll->start_line);
+    test_gui_window_scroll_reset (NULL);
+    WEE_SCROLL(gui_window_scroll, "-2m");
+    POINTERS_EQUAL(lines[2], gui_current_window->scroll->start_line);
+    test_gui_window_scroll_reset (lines[3]);
+    WEE_SCROLL(gui_window_scroll, "+m");
+    POINTERS_EQUAL(lines[6], gui_current_window->scroll->start_line);
+
+    /* Hours. */
+    test_gui_window_scroll_reset (NULL);
+    WEE_SCROLL(gui_window_scroll, "-1h");
+    POINTERS_EQUAL(lines[1], gui_current_window->scroll->start_line);
+    test_gui_window_scroll_reset (lines[3]);
+    WEE_SCROLL(gui_window_scroll, "-30m");
+    POINTERS_EQUAL(lines[2], gui_current_window->scroll->start_line);
+    test_gui_window_scroll_reset (NULL);
+    WEE_SCROLL(gui_window_scroll, "-h");
+    POINTERS_EQUAL(lines[1], gui_current_window->scroll->start_line);
+
+    /* Days. */
+    test_gui_window_scroll_reset (NULL);
+    WEE_SCROLL(gui_window_scroll, "-1d");
+    POINTERS_EQUAL(lines[0], gui_current_window->scroll->start_line);
+    test_gui_window_scroll_reset (NULL);
+    WEE_SCROLL(gui_window_scroll, "-d");
+    POINTERS_EQUAL(lines[0], gui_current_window->scroll->start_line);
+    test_gui_window_scroll_reset (lines[0]);
+    WEE_SCROLL(gui_window_scroll, "+d");
+    POINTERS_EQUAL(lines[1], gui_current_window->scroll->start_line);
+
+    /* Months. */
+    test_gui_window_scroll_reset (lines[0]);
+    WEE_SCROLL(gui_window_scroll, "+M");
+    POINTERS_EQUAL(lines[1], gui_current_window->scroll->start_line);
+    test_gui_window_scroll_reset (lines[0]);
+    WEE_SCROLL(gui_window_scroll, "+1M");
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+
+    /* Years. */
+    test_gui_window_scroll_reset (NULL);
+    WEE_SCROLL(gui_window_scroll, "-y");
+    POINTERS_EQUAL(lines[0], gui_current_window->scroll->start_line);
+    test_gui_window_scroll_reset (lines[0]);
+    WEE_SCROLL(gui_window_scroll, "+1y");
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+}
+
+/*
+ * Test functions:
+ *   gui_window_scroll (buffer with free content)
+ */
+
+TEST(GuiWindowScroll, ScrollFree)
+{
+    struct t_gui_buffer *buffer_free;
+    char str_scroll[64];
+    int i;
+
+    buffer_free = gui_buffer_new_user ("test_window_scroll_free",
+                                       GUI_BUFFER_TYPE_FREE);
+    CHECK(buffer_free);
+    gui_window_switch_to_buffer (gui_current_window, buffer_free, 1);
+    for (i = 0; i < 10; i++)
+    {
+        gui_chat_printf_y (buffer_free, i, "line %d", i);
+    }
+    test_gui_window_scroll_reset (NULL);
+
+    /* Scroll up not possible from the first line. */
+    WEE_SCROLL(gui_window_scroll, "-2");
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+
+    /* Scroll down. */
+    WEE_SCROLL(gui_window_scroll, "+3");
+    POINTERS_EQUAL(buffer_free->lines->first_line->next_line->next_line->next_line,
+                   gui_current_window->scroll->start_line);
+    WEE_SCROLL(gui_window_scroll, "-1");
+    POINTERS_EQUAL(buffer_free->lines->first_line->next_line->next_line,
+                   gui_current_window->scroll->start_line);
+
+    /* Scroll up from the end of buffer. */
+    test_gui_window_scroll_reset (NULL);
+    WEE_SCROLL(gui_window_scroll, "--2");
+    POINTERS_EQUAL(buffer_free->lines->last_line->prev_line->prev_line,
+                   gui_current_window->scroll->start_line);
+
+    /* Scroll down beyond last line: no scroll to bottom. */
+    WEE_SCROLL(gui_window_scroll, "+100");
+    POINTERS_EQUAL(buffer_free->lines->last_line->prev_line->prev_line,
+                   gui_current_window->scroll->start_line);
+
+    test_gui_window_scroll_reset (NULL);
+    gui_window_switch_to_buffer (gui_current_window, buffer, 1);
+    gui_buffer_close (buffer_free);
+}
+
+/*
+ * Test functions:
+ *   gui_window_scroll_horiz
+ */
+
+TEST(GuiWindowScroll, ScrollHoriz)
+{
+    char str_scroll[64];
+
+    /* Invalid scroll: no change. */
+    WEE_SCROLL(gui_window_scroll_horiz, "");
+    LONGS_EQUAL(0, gui_current_window->scroll->start_col);
+    WEE_SCROLL(gui_window_scroll_horiz, "0");
+    LONGS_EQUAL(0, gui_current_window->scroll->start_col);
+    WEE_SCROLL(gui_window_scroll_horiz, "+abc");
+    LONGS_EQUAL(0, gui_current_window->scroll->start_col);
+
+    WEE_SCROLL(gui_window_scroll_horiz, "+10");
+    LONGS_EQUAL(10, gui_current_window->scroll->start_col);
+    WEE_SCROLL(gui_window_scroll_horiz, "5");
+    LONGS_EQUAL(15, gui_current_window->scroll->start_col);
+    WEE_SCROLL(gui_window_scroll_horiz, "-3");
+    LONGS_EQUAL(12, gui_current_window->scroll->start_col);
+    WEE_SCROLL(gui_window_scroll_horiz, "-100");
+    LONGS_EQUAL(0, gui_current_window->scroll->start_col);
+
+    /* Percentage of chat width. */
+    WEE_SCROLL(gui_window_scroll_horiz, "+50%");
+    LONGS_EQUAL(gui_current_window->win_chat_width / 2,
+                gui_current_window->scroll->start_col);
+    WEE_SCROLL(gui_window_scroll_horiz, "-50%");
+    LONGS_EQUAL(0, gui_current_window->scroll->start_col);
+}
+
+/*
+ * Test functions:
+ *   gui_window_scroll_previous_highlight
+ *   gui_window_scroll_next_highlight
+ */
+
+TEST(GuiWindowScroll, ScrollHighlight)
+{
+    gui_window_scroll_previous_highlight (NULL);
+    gui_window_scroll_next_highlight (NULL);
+
+    /* No highlight: scroll to bottom. */
+    test_gui_window_scroll_reset (lines[2]);
+    gui_window_scroll_previous_highlight (gui_current_window);
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+    test_gui_window_scroll_reset (lines[2]);
+    gui_window_scroll_next_highlight (gui_current_window);
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+
+    lines[1]->data->highlight = 1;
+    lines[4]->data->highlight = 1;
+
+    /* Previous highlights, from bottom. */
+    test_gui_window_scroll_reset (NULL);
+    gui_window_scroll_previous_highlight (gui_current_window);
+    POINTERS_EQUAL(lines[4], gui_current_window->scroll->start_line);
+    gui_window_scroll_previous_highlight (gui_current_window);
+    POINTERS_EQUAL(lines[1], gui_current_window->scroll->start_line);
+    gui_window_scroll_previous_highlight (gui_current_window);
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+
+    /* Next highlights, from top. */
+    test_gui_window_scroll_reset (lines[0]);
+    gui_window_scroll_next_highlight (gui_current_window);
+    POINTERS_EQUAL(lines[1], gui_current_window->scroll->start_line);
+    gui_window_scroll_next_highlight (gui_current_window);
+    POINTERS_EQUAL(lines[4], gui_current_window->scroll->start_line);
+    gui_window_scroll_next_highlight (gui_current_window);
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+}
+
+/*
+ * Test functions:
+ *   gui_window_scroll_unread
+ */
+
+TEST(GuiWindowScroll, ScrollUnread)
+{
+    gui_window_scroll_unread (NULL);
+
+    /* No read marker: no scroll. */
+    gui_window_scroll_unread (gui_current_window);
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+
+    /* Scroll to first unread line. */
+    buffer->lines->last_read_line = lines[3];
+    gui_window_scroll_unread (gui_current_window);
+    POINTERS_EQUAL(lines[4], gui_current_window->scroll->start_line);
+    LONGS_EQUAL(0, gui_current_window->scroll->first_line_displayed);
+
+    /* First unread line filtered: next displayed line. */
+    test_gui_window_scroll_reset (NULL);
+    lines[4]->data->displayed = 0;
+    gui_window_scroll_unread (gui_current_window);
+    POINTERS_EQUAL(lines[5], gui_current_window->scroll->start_line);
+    lines[4]->data->displayed = 1;
+
+    /* All lines unread. */
+    test_gui_window_scroll_reset (NULL);
+    buffer->lines->last_read_line = NULL;
+    buffer->lines->first_line_not_read = 1;
+    gui_window_scroll_unread (gui_current_window);
+    POINTERS_EQUAL(lines[0], gui_current_window->scroll->start_line);
+    LONGS_EQUAL(1, gui_current_window->scroll->first_line_displayed);
+    buffer->lines->first_line_not_read = 0;
+
+    /* Read marker disabled: no scroll. */
+    test_gui_window_scroll_reset (NULL);
+    buffer->lines->last_read_line = lines[3];
+    config_file_option_set (config_look_read_marker, "none", 1);
+    gui_window_scroll_unread (gui_current_window);
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+    config_file_option_reset (config_look_read_marker, 1);
+
+    /* Last line read: no scroll. */
+    buffer->lines->last_read_line = lines[6];
+    gui_window_scroll_unread (gui_current_window);
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+
+    buffer->lines->last_read_line = NULL;
+}
+
+/*
+ * Test functions:
+ *   gui_window_search_start
+ *   gui_window_search_text
+ *   gui_window_search_restart
+ *   gui_window_search_stop
+ */
+
+TEST(GuiWindowScroll, SearchLines)
+{
+    gui_window_search_start (NULL, GUI_BUFFER_SEARCH_LINES, NULL);
+    gui_window_search_restart (NULL);
+    gui_window_search_stop (NULL, 0);
+    LONGS_EQUAL(0, gui_window_search_text (NULL));
+
+    config_file_option_set (config_look_search_text_not_found_alert, "off", 1);
+
+    /* Start search: input is saved and cleared. */
+    gui_input_insert_string (buffer, "initial input");
+    buffer->text_search_where = 0;
+    gui_window_search_start (gui_current_window, GUI_BUFFER_SEARCH_LINES,
+                             lines[6]);
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_LINES, buffer->text_search);
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_DIR_BACKWARD, buffer->text_search_direction);
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_IN_PREFIX | GUI_BUFFER_SEARCH_IN_MESSAGE,
+                buffer->text_search_where);
+    POINTERS_EQUAL(lines[6], gui_current_window->scroll->text_search_start_line);
+    STRCMP_EQUAL("initial input", buffer->text_search_input);
+    STRCMP_EQUAL("", buffer->input_buffer);
+
+    /* No input: nothing found. */
+    LONGS_EQUAL(0, gui_window_search_text (gui_current_window));
+
+    /* Search backward from start line. */
+    gui_input_insert_string (buffer, "message");
+    gui_window_search_restart (gui_current_window);
+    LONGS_EQUAL(1, buffer->text_search_found);
+    POINTERS_EQUAL(lines[5], gui_current_window->scroll->start_line);
+    LONGS_EQUAL(1, gui_window_search_text (gui_current_window));
+    POINTERS_EQUAL(lines[4], gui_current_window->scroll->start_line);
+
+    /* Search forward. */
+    buffer->text_search_direction = GUI_BUFFER_SEARCH_DIR_FORWARD;
+    LONGS_EQUAL(1, gui_window_search_text (gui_current_window));
+    POINTERS_EQUAL(lines[5], gui_current_window->scroll->start_line);
+    LONGS_EQUAL(1, gui_window_search_text (gui_current_window));
+    POINTERS_EQUAL(lines[6], gui_current_window->scroll->start_line);
+    LONGS_EQUAL(0, gui_window_search_text (gui_current_window));
+    POINTERS_EQUAL(lines[6], gui_current_window->scroll->start_line);
+
+    /* Text not found. */
+    gui_input_insert_string (buffer, " 9");
+    gui_window_search_restart (gui_current_window);
+    LONGS_EQUAL(0, buffer->text_search_found);
+    POINTERS_EQUAL(lines[6], gui_current_window->scroll->start_line);
+
+    /* Search in prefix only. */
+    gui_input_delete_line (buffer);
+    gui_input_insert_string (buffer, "nick2");
+    buffer->text_search_where = GUI_BUFFER_SEARCH_IN_PREFIX;
+    gui_window_search_restart (gui_current_window);
+    LONGS_EQUAL(1, buffer->text_search_found);
+    POINTERS_EQUAL(lines[5], gui_current_window->scroll->start_line);
+    LONGS_EQUAL(1, gui_window_search_text (gui_current_window));
+    POINTERS_EQUAL(lines[3], gui_current_window->scroll->start_line);
+
+    /* Stop search, back to initial scroll and input. */
+    gui_window_search_stop (gui_current_window, 0);
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_DISABLED, buffer->text_search);
+    POINTERS_EQUAL(lines[6], gui_current_window->scroll->start_line);
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->text_search_start_line);
+    STRCMP_EQUAL("initial input", buffer->input_buffer);
+    POINTERS_EQUAL(NULL, buffer->text_search_input);
+
+    /* Search from bottom and stop here. */
+    test_gui_window_scroll_reset (NULL);
+    buffer->text_search_where = 0;
+    gui_window_search_start (gui_current_window, GUI_BUFFER_SEARCH_LINES,
+                             NULL);
+    gui_input_insert_string (buffer, "message 2");
+    gui_window_search_restart (gui_current_window);
+    LONGS_EQUAL(1, buffer->text_search_found);
+    POINTERS_EQUAL(lines[1], gui_current_window->scroll->start_line);
+    gui_window_search_stop (gui_current_window, 1);
+    POINTERS_EQUAL(lines[1], gui_current_window->scroll->start_line);
+    STRCMP_EQUAL("initial input", buffer->input_buffer);
+
+    /* Default "where" forced by option. */
+    buffer->text_search_where = GUI_BUFFER_SEARCH_IN_PREFIX;
+    config_file_option_set (config_look_buffer_search_force_default, "on", 1);
+    config_file_option_set (config_look_buffer_search_where, "message", 1);
+    gui_window_search_start (gui_current_window, GUI_BUFFER_SEARCH_LINES,
+                             NULL);
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_IN_MESSAGE, buffer->text_search_where);
+    gui_window_search_stop (gui_current_window, 0);
+    config_file_option_set (config_look_buffer_search_where, "prefix", 1);
+    gui_window_search_start (gui_current_window, GUI_BUFFER_SEARCH_LINES,
+                             NULL);
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_IN_PREFIX, buffer->text_search_where);
+    gui_window_search_stop (gui_current_window, 0);
+    config_file_option_reset (config_look_buffer_search_where, 1);
+    config_file_option_reset (config_look_buffer_search_force_default, 1);
+
+    gui_input_delete_line (buffer);
+    config_file_option_reset (config_look_search_text_not_found_alert, 1);
+}
+
+/*
+ * Test functions:
+ *   gui_window_search_start
+ *   gui_window_search_text
+ *   gui_window_search_restart
+ *   gui_window_search_stop
+ */
+
+TEST(GuiWindowScroll, SearchHistory)
+{
+    config_file_option_set (config_look_search_text_not_found_alert, "off", 1);
+
+    gui_history_buffer_add (buffer, "/command 1");
+    gui_history_buffer_add (buffer, "text 2");
+    gui_history_buffer_add (buffer, "/command 3");
+
+    /* Start search in local history. */
+    buffer->text_search_history = GUI_BUFFER_SEARCH_HISTORY_NONE;
+    gui_window_search_start (gui_current_window, GUI_BUFFER_SEARCH_HISTORY,
+                             NULL);
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_HISTORY, buffer->text_search);
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_DIR_BACKWARD, buffer->text_search_direction);
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_HISTORY_LOCAL, buffer->text_search_history);
+
+    gui_input_insert_string (buffer, "command");
+    gui_window_search_restart (gui_current_window);
+    LONGS_EQUAL(1, buffer->text_search_found);
+    CHECK(buffer->text_search_ptr_history);
+    STRCMP_EQUAL("/command 3", buffer->text_search_ptr_history->text);
+
+    /* Not found. */
+    gui_input_delete_line (buffer);
+    gui_input_insert_string (buffer, "xyz");
+    gui_window_search_restart (gui_current_window);
+    LONGS_EQUAL(0, buffer->text_search_found);
+
+    /* Stop here: input replaced by the history entry found. */
+    gui_input_delete_line (buffer);
+    gui_input_insert_string (buffer, "text");
+    gui_window_search_restart (gui_current_window);
+    LONGS_EQUAL(1, buffer->text_search_found);
+    gui_window_search_stop (gui_current_window, 1);
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_DISABLED, buffer->text_search);
+    STRCMP_EQUAL("text 2", buffer->input_buffer);
+    POINTERS_EQUAL(NULL, buffer->text_search_ptr_history);
+
+    /* Global history forced by option. */
+    config_file_option_set (config_look_buffer_search_force_default, "on", 1);
+    config_file_option_set (config_look_buffer_search_history, "global", 1);
+    gui_window_search_start (gui_current_window, GUI_BUFFER_SEARCH_HISTORY,
+                             NULL);
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_HISTORY_GLOBAL, buffer->text_search_history);
+    gui_window_search_stop (gui_current_window, 0);
+    STRCMP_EQUAL("text 2", buffer->input_buffer);
+    config_file_option_reset (config_look_buffer_search_history, 1);
+    config_file_option_reset (config_look_buffer_search_force_default, 1);
+
+    gui_input_delete_line (buffer);
+    config_file_option_reset (config_look_search_text_not_found_alert, 1);
+}
+
+/*
+ * Test functions:
+ *   gui_window_page_up
+ *   gui_window_page_down
+ *   gui_window_scroll_up
+ *   gui_window_scroll_down
+ *   gui_window_scroll_top
+ *   gui_window_scroll_bottom
+ *   gui_window_scroll_beyond_end
+ */
+
+TEST(GuiWindowScroll, PageAndScrollFormatted)
+{
+    int i;
+
+    /* 57 lines, each one displayed on a single line. */
+    config_file_option_set (config_look_day_change, "off", 1);
+    for (i = 0; i < 50; i++)
+    {
+        gui_chat_printf (buffer, "line %d", i + 8);
+    }
+    LONGS_EQUAL(22, gui_current_window->win_chat_height);
+
+    /* Page up from bottom: one page of 21 lines above the last screen. */
+    gui_window_page_up (gui_current_window);
+    LONGS_EQUAL(14, test_gui_window_line_index (gui_current_window->scroll->start_line));
+    gui_window_page_up (gui_current_window);
+    LONGS_EQUAL(0, test_gui_window_line_index (gui_current_window->scroll->start_line));
+
+    /* No page up if first line is displayed. */
+    test_gui_window_scroll_reset (test_gui_window_line_at (buffer, 30));
+    gui_current_window->scroll->first_line_displayed = 1;
+    gui_window_page_up (gui_current_window);
+    LONGS_EQUAL(30, test_gui_window_line_index (gui_current_window->scroll->start_line));
+
+    /* Half page up. */
+    test_gui_window_scroll_reset (test_gui_window_line_at (buffer, 30));
+    config_file_option_set (config_look_scroll_page_percent, "50", 1);
+    gui_window_page_up (gui_current_window);
+    LONGS_EQUAL(20, test_gui_window_line_index (gui_current_window->scroll->start_line));
+    config_file_option_reset (config_look_scroll_page_percent, 1);
+
+    /* Page down. */
+    test_gui_window_scroll_reset (buffer->lines->first_line);
+    gui_window_page_down (gui_current_window);
+    LONGS_EQUAL(21, test_gui_window_line_index (gui_current_window->scroll->start_line));
+    gui_window_page_down (gui_current_window);
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+    gui_window_page_down (gui_current_window);
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+
+    /* Scroll up (3 lines). */
+    test_gui_window_scroll_reset (NULL);
+    gui_window_scroll_up (gui_current_window);
+    LONGS_EQUAL(32, test_gui_window_line_index (gui_current_window->scroll->start_line));
+    gui_window_scroll_up (gui_current_window);
+    LONGS_EQUAL(29, test_gui_window_line_index (gui_current_window->scroll->start_line));
+
+    /* Scroll down (3 lines). */
+    gui_window_scroll_down (gui_current_window);
+    LONGS_EQUAL(32, test_gui_window_line_index (gui_current_window->scroll->start_line));
+    gui_window_scroll_down (gui_current_window);
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+
+    /* Scroll to top and bottom. */
+    test_gui_window_scroll_reset (NULL);
+    gui_window_scroll_top (gui_current_window);
+    POINTERS_EQUAL(buffer->lines->first_line,
+                   gui_current_window->scroll->start_line);
+    gui_window_scroll_bottom (gui_current_window);
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+
+    /* Scroll beyond end: no scroll down possible. */
+    gui_window_scroll_beyond_end (gui_current_window);
+    POINTERS_EQUAL(buffer->lines->last_line,
+                   gui_current_window->scroll->start_line);
+    LONGS_EQUAL(-1, gui_current_window->scroll->start_line_pos);
+    gui_window_scroll_down (gui_current_window);
+    POINTERS_EQUAL(buffer->lines->last_line,
+                   gui_current_window->scroll->start_line);
+    gui_window_page_down (gui_current_window);
+    POINTERS_EQUAL(buffer->lines->last_line,
+                   gui_current_window->scroll->start_line);
+
+    config_file_option_reset (config_look_day_change, 1);
+}
+
+/*
+ * Test functions:
+ *   gui_window_page_up
+ *   gui_window_page_down
+ *   gui_window_scroll_up
+ *   gui_window_scroll_down
+ *   gui_window_scroll_top
+ *   gui_window_scroll_bottom
+ */
+
+TEST(GuiWindowScroll, PageAndScrollFree)
+{
+    struct t_gui_buffer *buffer_free;
+    int i;
+
+    buffer_free = gui_buffer_new_user ("test_window_scroll_free",
+                                       GUI_BUFFER_TYPE_FREE);
+    CHECK(buffer_free);
+    gui_window_switch_to_buffer (gui_current_window, buffer_free, 1);
+    for (i = 0; i < 40; i++)
+    {
+        gui_chat_printf_y (buffer_free, i, "line %d", i);
+    }
+    test_gui_window_scroll_reset (NULL);
+
+    /* No scroll up on top of buffer. */
+    gui_window_page_up (gui_current_window);
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+    gui_window_scroll_up (gui_current_window);
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+    gui_window_scroll_top (gui_current_window);
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+
+    /* Page down and up. */
+    gui_window_page_down (gui_current_window);
+    LONGS_EQUAL(22, test_gui_window_line_index (gui_current_window->scroll->start_line));
+    gui_window_page_up (gui_current_window);
+    LONGS_EQUAL(0, test_gui_window_line_index (gui_current_window->scroll->start_line));
+
+    /* Scroll down and up. */
+    gui_window_scroll_down (gui_current_window);
+    LONGS_EQUAL(3, test_gui_window_line_index (gui_current_window->scroll->start_line));
+    gui_window_scroll_up (gui_current_window);
+    LONGS_EQUAL(0, test_gui_window_line_index (gui_current_window->scroll->start_line));
+
+    /* Scroll to bottom: last screen of buffer. */
+    gui_window_scroll_bottom (gui_current_window);
+    LONGS_EQUAL(18, test_gui_window_line_index (gui_current_window->scroll->start_line));
+    gui_window_scroll_top (gui_current_window);
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+
+    test_gui_window_scroll_reset (NULL);
+    gui_window_switch_to_buffer (gui_current_window, buffer, 1);
+    gui_buffer_close (buffer_free);
 }

@@ -117,6 +117,7 @@ IMPORT_TEST_GROUP(GuiLine);
 IMPORT_TEST_GROUP(GuiNick);
 IMPORT_TEST_GROUP(GuiNicklist);
 IMPORT_TEST_GROUP(GuiWindow);
+IMPORT_TEST_GROUP(GuiWindowScroll);
 /* GUI - Curses */
 IMPORT_TEST_GROUP(GuiCursesBarWindow);
 IMPORT_TEST_GROUP(GuiCursesChat);
