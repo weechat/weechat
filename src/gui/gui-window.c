@@ -1305,8 +1305,7 @@ gui_window_scroll (struct t_gui_window *window, char *scroll)
                                 || (line_date.tm_mday != old_line_date.tm_mday)
                                 || (line_date.tm_mon != old_line_date.tm_mon)
                                 || (line_date.tm_year != old_line_date.tm_year))
-                                if (line_date.tm_sec != old_line_date.tm_sec)
-                                    stop = 1;
+                                stop = 1;
                         }
                         else if (diff_date >= number)
                             stop = 1;

@@ -585,6 +585,9 @@ TEST(GuiWindowScroll, ScrollTime)
     test_gui_window_scroll_reset (lines[5]);
     WEE_SCROLL(gui_window_scroll, "-s");
     POINTERS_EQUAL(lines[4], gui_current_window->scroll->start_line);
+    test_gui_window_scroll_reset (NULL);
+    WEE_SCROLL(gui_window_scroll, "-s");
+    POINTERS_EQUAL(lines[5], gui_current_window->scroll->start_line);
 
     /* Minutes. */
     test_gui_window_scroll_reset (NULL);

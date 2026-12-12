@@ -146,6 +146,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix scroll to the previous or next second with command `/window scroll -s` or `/window scroll +s`
 - core: fix memory leak on each key pressed when the terminal charset is not UTF-8
 - core: fix memory leak when colors are rebuilt, after a change of color option or with command `/theme`
 - core: fix plural form of messages displayed by command `/key listdiff`
