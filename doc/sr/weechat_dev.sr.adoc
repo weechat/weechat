@@ -498,6 +498,8 @@ WeeChat „језгро” се налази у следећим директо�
 |          test-core-command.cpp                  | Тестови: команде.
 // TRANSLATION MISSING
 |          test-core-completion.cpp               | Tests: default completions.
+// TRANSLATION MISSING
+|          test-core-config.cpp                   | Tests: WeeChat core configuration options.
 |          test-core-config-file.cpp              | Тестови: конфигурациони фајлови.
 |          test-core-crypto.cpp                   | Тестови: криптографске функције.
 |          test-core-dir.cpp                      | Тестови: функције директоријума/фајла.
