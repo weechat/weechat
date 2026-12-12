@@ -48,6 +48,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - irc: fix memory leak when the client TLS certificate is invalid (option tls_cert)
 - irc: fix memory leak when sending a DCC file or starting a DCC chat
 - logger: fix exit of the child process compressing a rotated log file
+- perl: fix prefix of warnings and errors displayed by scripts with Perl built without multiplicity
 - relay: display an error for a remote with an invalid URL in configuration file, and allow to add it again
 - relay: display an error for an invalid new name in command `/remote rename`
 - relay: display path of UNIX socket as given in command `/relay del`
