@@ -90,6 +90,7 @@ TEST_GROUP(CoreConfig)
         gui_filter_free (gui_filter_search_by_name ("test"));
         gui_filter_free (gui_filter_search_by_name ("test2"));
         gui_bar_free (gui_bar_search ("test"));
+        gui_bar_free (gui_bar_search ("test.dots"));
         gui_bar_item_custom_free (gui_bar_item_custom_search ("test"));
         record_stop ();
     }
@@ -133,6 +134,13 @@ TEST(CoreConfig, BarReadCb)
                      "test.unknown (value: \"value\")",
                      NULL);
 
+    /* Bar name with dots. */
+    READ_BAR("test.dots.type", "window");
+    CHECK(gui_temp_bars->next_bar);
+    STRCMP_EQUAL("test.dots", gui_temp_bars->next_bar->name);
+    CHECK(gui_temp_bars->next_bar->options[GUI_BAR_OPTION_TYPE]);
+    POINTERS_EQUAL(gui_temp_bars->next_bar, last_gui_temp_bar);
+
     /* Use temporary bar: the bar is created, other options are default. */
     gui_bar_use_temp_bars ();
     POINTERS_EQUAL(NULL, gui_temp_bars);
@@ -146,6 +154,10 @@ TEST(CoreConfig, BarReadCb)
     STRCMP_EQUAL("buffer_name",
                  CONFIG_STRING(ptr_bar->options[GUI_BAR_OPTION_ITEMS]));
     LONGS_EQUAL(0, CONFIG_INTEGER(ptr_bar->options[GUI_BAR_OPTION_SIZE]));
+    ptr_bar = gui_bar_search ("test.dots");
+    CHECK(ptr_bar);
+    LONGS_EQUAL(GUI_BAR_TYPE_WINDOW,
+                CONFIG_ENUM(ptr_bar->options[GUI_BAR_OPTION_TYPE]));
 }
 
 /*

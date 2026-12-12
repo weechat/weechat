@@ -13,6 +13,8 @@ extern "C"
 #include <string.h>
 #include "src/core/core-config-file.h"
 #include "src/gui/gui-bar.h"
+
+extern struct t_gui_bar *gui_bar_search_with_option_name (const char *option_name);
 }
 
 TEST_GROUP(GuiBar)
@@ -190,7 +192,29 @@ TEST(GuiBar, Search)
 
 TEST(GuiBar, SearchWithOptionName)
 {
-    /* TODO: write tests */
+    struct t_gui_bar *bar1, *bar2;
+
+    bar1 = gui_bar_new ("test", "0", "0", "window", "", "top",
+                        "horizontal", "vertical", "1", "0",
+                        "default", "cyan", "default", "default",
+                        "off", "time");
+    CHECK(bar1);
+    bar2 = gui_bar_new ("test.dots", "0", "0", "window", "", "top",
+                        "horizontal", "vertical", "1", "0",
+                        "default", "cyan", "default", "default",
+                        "off", "time");
+    CHECK(bar2);
+
+    POINTERS_EQUAL(NULL, gui_bar_search_with_option_name (NULL));
+    POINTERS_EQUAL(NULL, gui_bar_search_with_option_name (""));
+    POINTERS_EQUAL(NULL, gui_bar_search_with_option_name ("test"));
+    POINTERS_EQUAL(NULL, gui_bar_search_with_option_name ("unknown.size"));
+
+    POINTERS_EQUAL(bar1, gui_bar_search_with_option_name ("test.size"));
+    POINTERS_EQUAL(bar2, gui_bar_search_with_option_name ("test.dots.size"));
+
+    gui_bar_free (bar1);
+    gui_bar_free (bar2);
 }
 
 /*
