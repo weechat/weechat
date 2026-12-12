@@ -407,7 +407,11 @@ gui_key_flush (int paste)
             key_temp[0] = (char)key;
             key_temp[1] = '\0';
             key_utf = string_iconv_to_internal (NULL, key_temp);
-            strcat (key_str, key_utf);
+            if (key_utf)
+            {
+                strcat (key_str, key_utf);
+                free (key_utf);
+            }
         }
 
         if (key_str[0])
