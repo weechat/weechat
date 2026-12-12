@@ -1218,7 +1218,20 @@ TEST(CoreCommand, Mute)
 
 TEST(CoreCommand, Pipe)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *ptr_buffer_free;
+
+    ptr_buffer_free = gui_buffer_new_user ("test_pipe_free",
+                                           GUI_BUFFER_TYPE_FREE);
+    CHECK(ptr_buffer_free);
+
+    /* buffer with free content */
+    WEE_CMD_CORE_ERROR_MSG("/pipe -buffer core.test_pipe_free /print test",
+                           "Command /pipe can only use buffers with "
+                           "formatted content");
+    LONGS_EQUAL(0, gui_chat_pipe);
+    POINTERS_EQUAL(NULL, gui_chat_pipe_buffer);
+
+    gui_buffer_close (ptr_buffer_free);
 }
 
 /*
