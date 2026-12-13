@@ -664,6 +664,7 @@ WeeChat "core" is located in following directories:
 |             test-script-action.cpp              | Tests: script actions.
 |             test-script-buffer.cpp              | Tests: script buffer.
 |             test-script-command.cpp             | Tests: script command.
+|             test-script-info.cpp                | Tests: script info.
 |             test-script-mouse.cpp               | Tests: script mouse.
 |             test-script-repo.cpp                | Tests: script repository.
 |          spell/                                 | Root of unit tests for spell plugin.
