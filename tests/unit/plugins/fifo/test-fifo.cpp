@@ -78,7 +78,7 @@ TEST(Fifo, CreateRemove)
     struct stat st;
     char *filename;
 
-    POINTERS_EQUAL(0, stat (fifo_filename, &st));
+    LONGS_EQUAL(0, stat (fifo_filename, &st));
     CHECK(S_ISFIFO(st.st_mode));
     CHECK(fifo_fd_hook);
 
@@ -114,7 +114,7 @@ TEST(Fifo, CreateRemove)
     CHECK(fifo_fd >= 0);
     CHECK(fifo_fd_hook);
     STRCMP_EQUAL(filename, fifo_filename);
-    POINTERS_EQUAL(0, stat (fifo_filename, &st));
+    LONGS_EQUAL(0, stat (fifo_filename, &st));
     CHECK(S_ISFIFO(st.st_mode));
 
     /* Create pipe again (quiet): existing pipe is replaced. */
