@@ -784,6 +784,8 @@ WeeChat „језгро” се налази у следећим директо�
 |             test-typing-status.cpp              | Тестови: typing статус.
 |          xfer/                                  | Корен unit тестова за Xfer додатак.
 |             test-xfer.cpp                       | Тестови: xfer функције.
+// TRANSLATION MISSING
+|             test-xfer-buffer.cpp                | Tests: xfer buffer.
 |             test-xfer-chat.cpp                  | Тестови: DCC чет.
 // TRANSLATION MISSING
 |             test-xfer-command.cpp               | Tests: xfer commands.

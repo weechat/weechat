@@ -684,6 +684,7 @@ Le cœur de WeeChat est situé dans les répertoires suivants :
 |             test-typing-status.cpp              | Tests : statut d'écriture.
 |          xfer/                                  | Racine des tests unitaires pour l'extension Xfer.
 |             test-xfer.cpp                       | Tests : fonctions xfer.
+|             test-xfer-buffer.cpp                | Tests : tampon xfer.
 |             test-xfer-chat.cpp                  | Tests : discussion DCC.
 |             test-xfer-command.cpp               | Tests : commandes xfer.
 |             test-xfer-dcc.cpp                   | Tests : transfert de fichier DCC.
