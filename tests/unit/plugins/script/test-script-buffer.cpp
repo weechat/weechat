@@ -292,9 +292,13 @@ TEST(ScriptBuffer, DisplayLineScript)
 
 TEST(ScriptBuffer, DetailLabel)
 {
+    STRCMP_EQUAL("abc", script_buffer_detail_label ("abc", -1));
+    STRCMP_EQUAL("abc", script_buffer_detail_label ("abc", 0));
+    STRCMP_EQUAL("abc", script_buffer_detail_label ("abc", 2));
     STRCMP_EQUAL("abc", script_buffer_detail_label ("abc", 3));
     STRCMP_EQUAL("   abc", script_buffer_detail_label ("abc", 6));
     STRCMP_EQUAL("  é", script_buffer_detail_label ("é", 3));
+    LONGS_EQUAL(1023, strlen (script_buffer_detail_label ("abc", 5000)));
 }
 
 /*
