@@ -1128,21 +1128,51 @@ hashtable_build_string_keys_values_cb (void *data,
 }
 
 /*
+ * Compare two hashtable items by key, for the sorted list of keys and/or
+ * values: string keys are compared without case, other keys with the compare
+ * callback of hashtable.
+ */
+
+int
+hashtable_get_keys_values_cmp_cb (void *data, struct t_arraylist *arraylist,
+                                  void *pointer1, void *pointer2)
+{
+    struct t_hashtable *hashtable;
+    struct t_hashtable_item *item1, *item2;
+
+    /* Make C compiler happy. */
+    (void) arraylist;
+
+    hashtable = (struct t_hashtable *)data;
+    item1 = (struct t_hashtable_item *)pointer1;
+    item2 = (struct t_hashtable_item *)pointer2;
+
+    if (hashtable->type_keys == HASHTABLE_STRING)
+        return string_strcasecmp ((const char *)item1->key,
+                                  (const char *)item2->key);
+
+    return (hashtable->callback_keycmp) (hashtable, item1->key, item2->key);
+}
+
+/*
  * Get keys and/or values of hashtable as string.
  *
  * Return a string with one of these formats:
  *   if keys == 1 and values == 0: "key1,key2,key3"
  *   if keys == 0 and values == 1: "value1,value2,value3"
  *   if keys == 1 and values == 1: "key1:value1,key2:value2,key3:value3"
+ *
+ * If keys == 1 and sort_keys == 1, the entries are sorted by key: string keys
+ * without case, other keys with the compare callback of hashtable.
  */
 
 const char *
 hashtable_get_keys_values (struct t_hashtable *hashtable,
                            int keys, int sort_keys, int values)
 {
-    int length;
-    struct t_weelist *list_keys;
-    struct t_weelist_item *ptr_item;
+    int length, i, size;
+    struct t_arraylist *items;
+    struct t_hashtable_item *ptr_item;
 
     if (hashtable->keys_values)
     {
@@ -1167,29 +1197,36 @@ hashtable_get_keys_values (struct t_hashtable *hashtable,
     hashtable->keys_values[0] = '\0';
     if (keys && sort_keys)
     {
-        list_keys = hashtable_get_list_keys (hashtable);
-        if (list_keys)
+        items = arraylist_new (hashtable->items_count, 1, 1,
+                               &hashtable_get_keys_values_cmp_cb, hashtable,
+                               NULL, NULL);
+        if (items)
         {
-            for (ptr_item = list_keys->items; ptr_item;
-                 ptr_item = ptr_item->next_item)
+            for (ptr_item = hashtable->oldest_item; ptr_item;
+                 ptr_item = ptr_item->next_created_item)
             {
+                arraylist_add (items, ptr_item);
+            }
+            size = arraylist_size (items);
+            for (i = 0; i < size; i++)
+            {
+                ptr_item = (struct t_hashtable_item *)arraylist_get (items, i);
                 if (values)
                 {
                     hashtable_build_string_keys_values_cb (hashtable->keys_values,
                                                            hashtable,
-                                                           ptr_item->data,
-                                                           hashtable_get (hashtable,
-                                                                          ptr_item->data));
+                                                           ptr_item->key,
+                                                           ptr_item->value);
                 }
                 else
                 {
                     hashtable_build_string_keys_cb (hashtable->keys_values,
                                                     hashtable,
-                                                    ptr_item->data,
+                                                    ptr_item->key,
                                                     NULL);
                 }
             }
-            weelist_free (list_keys);
+            arraylist_free (items);
         }
     }
     else

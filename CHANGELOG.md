@@ -241,6 +241,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - core: reject theme names that cannot be used as file names in command `/theme`
 - core: fix active buffer in group of merged buffers when the merged buffer is not displayed in a window
 - core: fix buffer selected when searching by partial name and another buffer has a similar name ([#700](https://github.com/weechat/weechat/issues/700))
+- api: fix crash in function hashtable_get_string with properties "keys_sorted" and "keys_values_sorted" when keys are not strings
 - api: fix value of variable "items_count" in infolist "bar_window"
 - api: fix value returned by function hdata_update for hdata "history"
 - api: fix pointer to a freed hook returned by function hook_connect when the connection can not be started (TLS init error, pipe or fork error)

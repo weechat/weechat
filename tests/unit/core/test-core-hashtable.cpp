@@ -1194,6 +1194,8 @@ TEST(CoreHashtable, GetInteger)
 TEST(CoreHashtable, GetString)
 {
     struct t_hashtable *hashtable;
+    int key_int, value_int;
+    time_t key_time;
 
     hashtable = get_weechat_hashtable ();
 
@@ -1217,6 +1219,50 @@ TEST(CoreHashtable, GetString)
                  "light:item2,weechat:the first item",
                  hashtable_get_string (hashtable, "keys_values_sorted"));
 
+    hashtable_free (hashtable);
+
+    /* String keys are sorted without case. */
+    hashtable = hashtable_new (8, WEECHAT_HASHTABLE_STRING,
+                               WEECHAT_HASHTABLE_STRING, NULL, NULL);
+    hashtable_set (hashtable, "b", "1");
+    hashtable_set (hashtable, "C", "2");
+    hashtable_set (hashtable, "A", "3");
+    STRCMP_EQUAL("A,b,C", hashtable_get_string (hashtable, "keys_sorted"));
+    STRCMP_EQUAL("A:3,b:1,C:2",
+                 hashtable_get_string (hashtable, "keys_values_sorted"));
+    hashtable_free (hashtable);
+
+    /* Integer keys are sorted by value. */
+    hashtable = hashtable_new (8, WEECHAT_HASHTABLE_INTEGER,
+                               WEECHAT_HASHTABLE_STRING, NULL, NULL);
+    key_int = 10;
+    hashtable_set (hashtable, &key_int, "ten");
+    key_int = 5;
+    hashtable_set (hashtable, &key_int, "five");
+    key_int = 70000;
+    hashtable_set (hashtable, &key_int, NULL);
+    key_int = 7;
+    hashtable_set (hashtable, &key_int, "seven");
+    STRCMP_EQUAL("10,5,70000,7", hashtable_get_string (hashtable, "keys"));
+    STRCMP_EQUAL("5,7,10,70000",
+                 hashtable_get_string (hashtable, "keys_sorted"));
+    STRCMP_EQUAL("5:five,7:seven,10:ten,70000:(null)",
+                 hashtable_get_string (hashtable, "keys_values_sorted"));
+    hashtable_free (hashtable);
+
+    /* Time keys are sorted by value. */
+    hashtable = hashtable_new (8, WEECHAT_HASHTABLE_TIME,
+                               WEECHAT_HASHTABLE_INTEGER, NULL, NULL);
+    key_time = 1700000000;
+    value_int = 2;
+    hashtable_set (hashtable, &key_time, &value_int);
+    key_time = 3;
+    value_int = 1;
+    hashtable_set (hashtable, &key_time, &value_int);
+    STRCMP_EQUAL("3,1700000000",
+                 hashtable_get_string (hashtable, "keys_sorted"));
+    STRCMP_EQUAL("3:1,1700000000:2",
+                 hashtable_get_string (hashtable, "keys_values_sorted"));
     hashtable_free (hashtable);
 }
 
