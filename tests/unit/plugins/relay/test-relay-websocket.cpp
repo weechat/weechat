@@ -648,7 +648,185 @@ TEST(RelayWebsocket, DecodeFrame)
 
 TEST(RelayWebsocket, EncodeFrame)
 {
-    /* TODO: write tests */
+    struct t_relay_websocket_deflate *ws_deflate, *ws_inflate;
+    struct t_relay_websocket_frame *frames;
+    char *frame, *payload, *partial_ws_frame;
+    unsigned long long length_frame;
+    int i, num_frames, partial_ws_frame_size;
+
+    /* Small frame, not masked. */
+    frame = relay_websocket_encode_frame (NULL, WEBSOCKET_FRAME_OPCODE_TEXT,
+                                          0, "hello", 5, &length_frame);
+    CHECK(frame);
+    LONGS_EQUAL(7, length_frame);
+    MEMCMP_EQUAL("\x81\x05hello", frame, 7);
+    free (frame);
+
+    /* Empty frame (pong). */
+    frame = relay_websocket_encode_frame (NULL, WEBSOCKET_FRAME_OPCODE_PONG,
+                                          0, "", 0, &length_frame);
+    CHECK(frame);
+    LONGS_EQUAL(2, length_frame);
+    MEMCMP_EQUAL("\x8A\x00", frame, 2);
+    free (frame);
+
+    /* Small frame, masked: decoded as a masked frame. */
+    frame = relay_websocket_encode_frame (NULL, WEBSOCKET_FRAME_OPCODE_BINARY,
+                                          1, "hello", 5, &length_frame);
+    CHECK(frame);
+    LONGS_EQUAL(11, length_frame);
+    LONGS_EQUAL(0x82, (unsigned char)frame[0]);
+    LONGS_EQUAL(0x85, (unsigned char)frame[1]);
+    frames = NULL;
+    num_frames = 0;
+    partial_ws_frame = NULL;
+    partial_ws_frame_size = 0;
+    LONGS_EQUAL(1, relay_websocket_decode_frame (
+                    (unsigned char *)frame, length_frame, 1, NULL,
+                    &frames, &num_frames, &partial_ws_frame,
+                    &partial_ws_frame_size));
+    LONGS_EQUAL(1, num_frames);
+    LONGS_EQUAL(5, frames[0].payload_size);
+    MEMCMP_EQUAL("hello", frames[0].payload, 5);
+    free (frames[0].payload);
+    free (frames);
+    free (partial_ws_frame);
+    free (frame);
+
+    payload = (char *)malloc (70000);
+    CHECK(payload);
+    for (i = 0; i < 70000; i++)
+    {
+        payload[i] = 'a' + (i % 26);
+    }
+
+    /* Length on 2 bytes (126 to 65535 bytes). */
+    frame = relay_websocket_encode_frame (NULL, WEBSOCKET_FRAME_OPCODE_TEXT,
+                                          0, payload, 300, &length_frame);
+    CHECK(frame);
+    LONGS_EQUAL(4 + 300, length_frame);
+    MEMCMP_EQUAL("\x81\x7E\x01\x2C", frame, 4);
+    MEMCMP_EQUAL(payload, frame + 4, 300);
+    free (frame);
+
+    /* Length on 8 bytes (more than 65535 bytes). */
+    frame = relay_websocket_encode_frame (NULL, WEBSOCKET_FRAME_OPCODE_TEXT,
+                                          0, payload, 70000, &length_frame);
+    CHECK(frame);
+    LONGS_EQUAL(10 + 70000, length_frame);
+    MEMCMP_EQUAL("\x81\x7F\x00\x00\x00\x00\x00\x01\x11\x70",
+                 frame, 10);
+    MEMCMP_EQUAL(payload, frame + 10, 70000);
+    free (frame);
+
+    /* Masked with length on 8 bytes. */
+    frame = relay_websocket_encode_frame (NULL, WEBSOCKET_FRAME_OPCODE_TEXT,
+                                          1, payload, 70000, &length_frame);
+    CHECK(frame);
+    LONGS_EQUAL(14 + 70000, length_frame);
+    LONGS_EQUAL(0xFF, (unsigned char)frame[1]);
+    free (frame);
+
+    /* Compression (permessage-deflate), with context takeover. */
+    ws_deflate = relay_websocket_deflate_alloc ();
+    CHECK(ws_deflate);
+    ws_deflate->enabled = 1;
+    ws_deflate->server_context_takeover = 1;
+    ws_deflate->window_bits_deflate = 15;
+    ws_inflate = relay_websocket_deflate_alloc ();
+    CHECK(ws_inflate);
+    ws_inflate->enabled = 1;
+    ws_inflate->client_context_takeover = 1;
+    ws_inflate->window_bits_inflate = 15;
+    for (i = 0; i < 2; i++)
+    {
+        frame = relay_websocket_encode_frame (ws_deflate,
+                                              WEBSOCKET_FRAME_OPCODE_TEXT,
+                                              0, payload, 1000,
+                                              &length_frame);
+        CHECK(frame);
+        /* Bits FIN and RSV1 set. */
+        LONGS_EQUAL(0xC1, (unsigned char)frame[0]);
+        CHECK(length_frame < 1000);
+        CHECK(ws_deflate->strm_deflate);
+        frames = NULL;
+        num_frames = 0;
+        partial_ws_frame = NULL;
+        partial_ws_frame_size = 0;
+        LONGS_EQUAL(1, relay_websocket_decode_frame (
+                        (unsigned char *)frame, length_frame, 0, ws_inflate,
+                        &frames, &num_frames, &partial_ws_frame,
+                        &partial_ws_frame_size));
+        LONGS_EQUAL(1, num_frames);
+        LONGS_EQUAL(1000, frames[0].payload_size);
+        MEMCMP_EQUAL(payload, frames[0].payload, 1000);
+        free (frames[0].payload);
+        free (frames);
+        free (partial_ws_frame);
+        free (frame);
+    }
+
+    /* Control frame: not compressed. */
+    frame = relay_websocket_encode_frame (ws_deflate,
+                                          WEBSOCKET_FRAME_OPCODE_PING,
+                                          0, "hi", 2, &length_frame);
+    CHECK(frame);
+    LONGS_EQUAL(4, length_frame);
+    MEMCMP_EQUAL("\x89\x02hi", frame, 4);
+    free (frame);
+
+    /* Empty payload: not compressed. */
+    frame = relay_websocket_encode_frame (ws_deflate,
+                                          WEBSOCKET_FRAME_OPCODE_TEXT,
+                                          0, "", 0, &length_frame);
+    CHECK(frame);
+    LONGS_EQUAL(2, length_frame);
+    MEMCMP_EQUAL("\x81\x00", frame, 2);
+    free (frame);
+
+    relay_websocket_deflate_free (ws_deflate);
+    relay_websocket_deflate_free (ws_inflate);
+
+    /* Compression without context takeover: stream freed after use. */
+    ws_deflate = relay_websocket_deflate_alloc ();
+    CHECK(ws_deflate);
+    ws_deflate->enabled = 1;
+    ws_deflate->server_context_takeover = 0;
+    ws_deflate->window_bits_deflate = 15;
+    ws_inflate = relay_websocket_deflate_alloc ();
+    CHECK(ws_inflate);
+    ws_inflate->enabled = 1;
+    ws_inflate->window_bits_inflate = 15;
+    for (i = 0; i < 2; i++)
+    {
+        frame = relay_websocket_encode_frame (ws_deflate,
+                                              WEBSOCKET_FRAME_OPCODE_BINARY,
+                                              0, payload, 1000,
+                                              &length_frame);
+        CHECK(frame);
+        LONGS_EQUAL(0xC2, (unsigned char)frame[0]);
+        POINTERS_EQUAL(NULL, ws_deflate->strm_deflate);
+        frames = NULL;
+        num_frames = 0;
+        partial_ws_frame = NULL;
+        partial_ws_frame_size = 0;
+        LONGS_EQUAL(1, relay_websocket_decode_frame (
+                        (unsigned char *)frame, length_frame, 0, ws_inflate,
+                        &frames, &num_frames, &partial_ws_frame,
+                        &partial_ws_frame_size));
+        LONGS_EQUAL(1, num_frames);
+        LONGS_EQUAL(1000, frames[0].payload_size);
+        MEMCMP_EQUAL(payload, frames[0].payload, 1000);
+        free (frames[0].payload);
+        free (frames);
+        free (partial_ws_frame);
+        free (frame);
+        POINTERS_EQUAL(NULL, ws_inflate->strm_inflate);
+    }
+    relay_websocket_deflate_free (ws_deflate);
+    relay_websocket_deflate_free (ws_inflate);
+
+    free (payload);
 }
 
 /*
