@@ -1704,7 +1704,7 @@ gui_bar_window_add_to_infolist (struct t_infolist *infolist,
         return 0;
     if (!infolist_new_var_integer (ptr_item, "current_size", bar_window->current_size))
         return 0;
-    if (!infolist_new_var_integer (ptr_item, "items_count", bar_window->current_size))
+    if (!infolist_new_var_integer (ptr_item, "items_count", bar_window->items_count))
         return 0;
     for (i = 0; i < bar_window->items_count; i++)
     {

@@ -1055,7 +1055,7 @@ TEST(GuiBarWindow, AddToInfolist)
     test_gui_bar_window_items_new ();
     test_gui_bar_window_set_content (0, "abc\ndef");
 
-    bar = test_gui_bar_window_bar_new ("top", "horizontal", "2",
+    bar = test_gui_bar_window_bar_new ("top", "horizontal", "3",
                                        "test_bw_item1,test_bw_item2");
     CHECK(bar);
     bar_window = gui_bar_window_search_bar (gui_current_window, bar);
@@ -1071,12 +1071,13 @@ TEST(GuiBarWindow, AddToInfolist)
     LONGS_EQUAL(bar_window->x, infolist_integer (infolist, "x"));
     LONGS_EQUAL(bar_window->y, infolist_integer (infolist, "y"));
     LONGS_EQUAL(bar_window->width, infolist_integer (infolist, "width"));
-    LONGS_EQUAL(2, infolist_integer (infolist, "height"));
+    LONGS_EQUAL(3, infolist_integer (infolist, "height"));
     LONGS_EQUAL(0, infolist_integer (infolist, "scroll_x"));
     LONGS_EQUAL(0, infolist_integer (infolist, "scroll_y"));
     LONGS_EQUAL(-1, infolist_integer (infolist, "cursor_x"));
     LONGS_EQUAL(-1, infolist_integer (infolist, "cursor_y"));
-    LONGS_EQUAL(2, infolist_integer (infolist, "current_size"));
+    LONGS_EQUAL(3, infolist_integer (infolist, "current_size"));
+    LONGS_EQUAL(2, infolist_integer (infolist, "items_count"));
     STRCMP_EQUAL("abc\ndef",
                  infolist_string (infolist, "items_content_00001_00001"));
     LONGS_EQUAL(2,
