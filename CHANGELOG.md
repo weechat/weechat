@@ -12,6 +12,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix reverse video lost after a control char displayed when an attribute is removed
 - core: fix mouse focus on time, buffer name and prefix of the first line in chat area
 - core: fix crash in bar item "hotlist" when options weechat.look.hotlist_prefix or weechat.look.hotlist_buffer_separator are very long
 - core: fix conversion of value "number_desc" in option weechat.look.hotlist_sort when upgrading from WeeChat < 4.3.0
