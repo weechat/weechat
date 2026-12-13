@@ -23,6 +23,7 @@ extern "C"
 #include "src/core/core-dir.h"
 #include "src/core/core-hashtable.h"
 #include "src/core/core-hook.h"
+#include "src/core/core-infolist.h"
 #include "src/core/core-string.h"
 #include "src/gui/gui-color.h"
 #include "src/plugins/script/script.h"
@@ -887,4 +888,56 @@ TEST(ScriptRepoWithFile, FileUpdateUrlCb)
     LONGS_EQUAL(3, script_repo_count);
 
     hashtable_free (output);
+}
+
+/*
+ * Test functions:
+ *   script_repo_add_to_infolist
+ */
+
+TEST(ScriptRepoWithFile, AddToInfolist)
+{
+    struct t_infolist *infolist;
+    struct t_script_repo *ptr_script;
+
+    LONGS_EQUAL(1, script_repo_file_read (1));
+    ptr_script = script_repo_search_by_name_ext ("go.py");
+    CHECK(ptr_script);
+
+    infolist = infolist_new (NULL);
+    CHECK(infolist);
+
+    LONGS_EQUAL(0, script_repo_add_to_infolist (NULL, NULL));
+    LONGS_EQUAL(0, script_repo_add_to_infolist (infolist, NULL));
+    LONGS_EQUAL(0, script_repo_add_to_infolist (NULL, ptr_script));
+    POINTERS_EQUAL(NULL, infolist->items);
+
+    LONGS_EQUAL(1, script_repo_add_to_infolist (infolist, ptr_script));
+    CHECK(infolist_next (infolist));
+    STRCMP_EQUAL("go", infolist_string (infolist, "name"));
+    STRCMP_EQUAL("go.py", infolist_string (infolist, "name_with_extension"));
+    LONGS_EQUAL(ptr_script->language, infolist_integer (infolist, "language"));
+    STRCMP_EQUAL("alice", infolist_string (infolist, "author"));
+    STRCMP_EQUAL("alice@example.com", infolist_string (infolist, "mail"));
+    STRCMP_EQUAL("3.0", infolist_string (infolist, "version"));
+    STRCMP_EQUAL("GPL3", infolist_string (infolist, "license"));
+    STRCMP_EQUAL("Jump to buffers (US)",
+                 infolist_string (infolist, "description"));
+    STRCMP_EQUAL("buffer,go", infolist_string (infolist, "tags"));
+    STRCMP_EQUAL("python3", infolist_string (infolist, "requirements"));
+    STRCMP_EQUAL("0.3.0", infolist_string (infolist, "min_weechat"));
+    POINTERS_EQUAL(NULL, infolist_string (infolist, "max_weechat"));
+    STRCMP_EQUAL(TEST_SCRIPT_SHA512, infolist_string (infolist, "sha512sum"));
+    STRCMP_EQUAL("https://weechat.org/files/scripts/go.py",
+                 infolist_string (infolist, "url"));
+    LONGS_EQUAL(10, infolist_integer (infolist, "popularity"));
+    LONGS_EQUAL(1238955731, infolist_time (infolist, "date_added"));
+    LONGS_EQUAL(1767323045, infolist_time (infolist, "date_updated"));
+    LONGS_EQUAL(ptr_script->status, infolist_integer (infolist, "status"));
+    POINTERS_EQUAL(NULL, infolist_string (infolist, "version_loaded"));
+    LONGS_EQUAL(1, infolist_integer (infolist, "displayed"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "install_order"));
+    CHECK(!infolist_next (infolist));
+
+    infolist_free (infolist);
 }
