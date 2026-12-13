@@ -4301,7 +4301,128 @@ TEST(IrcServer, HdataServerCb)
 
 TEST(IrcServer, AddToInfolist)
 {
-    /* TODO: write tests */
+    struct t_irc_server *server;
+    struct t_infolist *infolist;
+    time_t time_now;
+
+    infolist = infolist_new (NULL);
+    CHECK(infolist);
+
+    LONGS_EQUAL(0, irc_server_add_to_infolist (NULL, NULL, 0));
+    LONGS_EQUAL(0, irc_server_add_to_infolist (infolist, NULL, 0));
+    POINTERS_EQUAL(NULL, infolist->items);
+
+    run_cmd_quiet ("/mute /server add test_infolist fake:127.0.0.1/7000 "
+                   "-nicks=nick1,nick2 -username=user -realname=RealName "
+                   "-autojoin=#chan1,#chan2 -autoreconnect_delay=42 "
+                   "-msg_quit=bye -notls");
+    server = irc_server_search ("test_infolist");
+    CHECK(server);
+
+    /* Server not connected. */
+    LONGS_EQUAL(1, irc_server_add_to_infolist (infolist, server, 0));
+    infolist_reset_item_cursor (infolist);
+    CHECK(infolist_next (infolist));
+    STRCMP_EQUAL("test_infolist", infolist_string (infolist, "name"));
+    POINTERS_EQUAL(NULL, infolist_pointer (infolist, "buffer"));
+    STRCMP_EQUAL("", infolist_string (infolist, "buffer_name"));
+    STRCMP_EQUAL("", infolist_string (infolist, "buffer_short_name"));
+    STRCMP_EQUAL("fake:127.0.0.1/7000", infolist_string (infolist, "addresses"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "tls"));
+    STRCMP_EQUAL("nick1,nick2", infolist_string (infolist, "nicks"));
+    STRCMP_EQUAL("user", infolist_string (infolist, "username"));
+    STRCMP_EQUAL("RealName", infolist_string (infolist, "realname"));
+    STRCMP_EQUAL("#chan1,#chan2", infolist_string (infolist, "autojoin"));
+    LONGS_EQUAL(42, infolist_integer (infolist, "autoreconnect_delay"));
+    STRCMP_EQUAL("bye", infolist_string (infolist, "msg_quit"));
+    LONGS_EQUAL(1, infolist_integer (infolist, "fake_server"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "is_connected"));
+    LONGS_EQUAL(-1, infolist_integer (infolist, "sock"));
+    POINTERS_EQUAL(NULL, infolist_string (infolist, "nick"));
+    POINTERS_EQUAL(NULL, infolist_string (infolist, "retry_00000"));
+    infolist_free (infolist);
+
+    /* Server connected. */
+    run_cmd_quiet ("/connect test_infolist");
+    run_cmd_quiet ("/command -buffer irc.server.test_infolist irc "
+                   "/server fakerecv "
+                   "\":server 001 nick1 :Welcome on this server, nick1!\"");
+    run_cmd_quiet ("/command -buffer irc.server.test_infolist irc "
+                   "/server fakerecv "
+                   "\":server 005 nick1 CHANTYPES=#& PREFIX=(ohv)@%+ "
+                   "NICKLEN=25 CASEMAPPING=ascii "
+                   ":are supported by this server\"");
+    run_cmd_quiet ("/command -buffer irc.server.test_infolist irc "
+                   "/server fakerecv \":nick1 MODE nick1 :+i\"");
+    CHECK(server->is_connected);
+
+    infolist = infolist_new (NULL);
+    CHECK(infolist);
+    LONGS_EQUAL(1, irc_server_add_to_infolist (infolist, server, 0));
+    infolist_reset_item_cursor (infolist);
+    CHECK(infolist_next (infolist));
+    POINTERS_EQUAL(server->buffer, infolist_pointer (infolist, "buffer"));
+    STRCMP_EQUAL("server.test_infolist",
+                 infolist_string (infolist, "buffer_name"));
+    STRCMP_EQUAL("test_infolist",
+                 infolist_string (infolist, "buffer_short_name"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "index_current_address"));
+    STRCMP_EQUAL("127.0.0.1", infolist_string (infolist, "current_address"));
+    LONGS_EQUAL(7000, infolist_integer (infolist, "current_port"));
+    LONGS_EQUAL(server->retry_array[0],
+                infolist_integer (infolist, "retry_00000"));
+    POINTERS_EQUAL(NULL, infolist_string (infolist, "retry_00001"));
+    LONGS_EQUAL(1, infolist_integer (infolist, "is_connected"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "disconnected"));
+    STRCMP_EQUAL("nick1", infolist_string (infolist, "nick"));
+    STRCMP_EQUAL("i", infolist_string (infolist, "nick_modes"));
+    STRCMP_EQUAL(server->isupport, infolist_string (infolist, "isupport"));
+    STRCMP_EQUAL("ohv", infolist_string (infolist, "prefix_modes"));
+    STRCMP_EQUAL("@%+", infolist_string (infolist, "prefix_chars"));
+    LONGS_EQUAL(25, infolist_integer (infolist, "nick_max_length"));
+    LONGS_EQUAL(IRC_SERVER_CASEMAPPING_ASCII,
+                infolist_integer (infolist, "casemapping"));
+    STRCMP_EQUAL("ascii", infolist_string (infolist, "casemapping_string"));
+    LONGS_EQUAL(IRC_SERVER_UTF8MAPPING_NONE,
+                infolist_integer (infolist, "utf8mapping"));
+    STRCMP_EQUAL("none", infolist_string (infolist, "utf8mapping_string"));
+    STRCMP_EQUAL("#&", infolist_string (infolist, "chantypes"));
+    LONGS_EQUAL(server->lag_displayed,
+                infolist_integer (infolist, "lag_displayed"));
+    LONGS_EQUAL(server->multiline_max_bytes,
+                infolist_integer (infolist, "multiline_max_bytes"));
+    infolist_free (infolist);
+
+    /* Server connected, forced disconnected state (used by /upgrade). */
+    infolist = infolist_new (NULL);
+    CHECK(infolist);
+    time_now = time (NULL);
+    LONGS_EQUAL(1, irc_server_add_to_infolist (infolist, server, 1));
+    infolist_reset_item_cursor (infolist);
+    CHECK(infolist_next (infolist));
+    STRCMP_EQUAL("test_infolist", infolist_string (infolist, "name"));
+    POINTERS_EQUAL(server->buffer, infolist_pointer (infolist, "buffer"));
+    POINTERS_EQUAL(NULL, infolist_string (infolist, "current_address"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "current_port"));
+    POINTERS_EQUAL(NULL, infolist_string (infolist, "retry_00000"));
+    LONGS_EQUAL(-1, infolist_integer (infolist, "sock"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "is_connected"));
+    LONGS_EQUAL(1, infolist_integer (infolist, "disconnected"));
+    LONGS_EQUAL(42, infolist_integer (infolist, "reconnect_delay"));
+    CHECK(infolist_time (infolist, "reconnect_start") <= time_now - 43);
+    POINTERS_EQUAL(NULL, infolist_string (infolist, "nick"));
+    POINTERS_EQUAL(NULL, infolist_string (infolist, "nick_modes"));
+    LONGS_EQUAL(IRC_SERVER_MULTILINE_DEFAULT_MAX_BYTES,
+                infolist_integer (infolist, "multiline_max_bytes"));
+    LONGS_EQUAL(-1, infolist_integer (infolist, "lag_displayed"));
+    CHECK(infolist_time (infolist, "lag_next_check") >= time_now);
+    /* These variables are kept in the disconnected state. */
+    STRCMP_EQUAL(server->isupport, infolist_string (infolist, "isupport"));
+    STRCMP_EQUAL("#&", infolist_string (infolist, "chantypes"));
+    infolist_free (infolist);
+
+    run_cmd_quiet ("/mute /disconnect test_infolist");
+    run_cmd_quiet ("/mute /server del test_infolist");
 }
 
 /*
