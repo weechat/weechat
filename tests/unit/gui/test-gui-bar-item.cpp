@@ -1361,6 +1361,13 @@ TEST(GuiBarItem, FocusBufferNicklistCb)
     POINTERS_EQUAL(info,
                    gui_bar_item_focus_buffer_nicklist_cb (NULL, NULL, info));
     STRCMP_EQUAL("carol", (const char *)hashtable_get (info, "nick"));
+    hashtable_remove (info, "nick");
+    hashtable_remove (info, "prefix");
+    hashtable_set (info, "_bar_item_line", "4");
+    POINTERS_EQUAL(NULL,
+                   gui_bar_item_focus_buffer_nicklist_cb (NULL, NULL, info));
+    POINTERS_EQUAL(NULL, hashtable_get (info, "nick"));
+    POINTERS_EQUAL(NULL, hashtable_get (info, "group"));
     hashtable_set (info, "_bar_item_line", "5");
     POINTERS_EQUAL(NULL,
                    gui_bar_item_focus_buffer_nicklist_cb (NULL, NULL, info));

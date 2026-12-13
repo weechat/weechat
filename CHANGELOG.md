@@ -146,6 +146,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix focus on the empty line after the last nick in bar item "buffer_nicklist"
 - core: ignore invalid time unit in command `/window scroll`
 - core: fix scroll to the first unread line with command `/window scroll_unread` on big-endian architectures
 - core: fix scroll to the previous or next second with command `/window scroll -s` or `/window scroll +s`
