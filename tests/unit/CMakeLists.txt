@@ -271,6 +271,7 @@ if (BUILD_PLUGIN_RELAY)
     plugins/relay/test-relay.cpp
     plugins/relay/test-relay-auth.cpp
     plugins/relay/test-relay-bar-item.cpp
+    plugins/relay/test-relay-buffer.cpp
     plugins/relay/test-relay-client.cpp
     plugins/relay/test-relay-command.cpp
     plugins/relay/test-relay-config.cpp

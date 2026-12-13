@@ -638,6 +638,7 @@ Le cœur de WeeChat est situé dans les répertoires suivants :
 |             test-relay.cpp                      | Tests : fonctions principales de Relay.
 |             test-relay-auth.cpp                 | Tests : authentification des clients.
 |             test-relay-bar-item.cpp             | Tests : objets de barre pour l'extension Relay.
+|             test-relay-buffer.cpp               | Tests : tampon relay.
 |             test-relay-client.cpp               | Tests : clients du relai.
 |             test-relay-command.cpp              | Tests : commandes de Relay.
 |             test-relay-config.cpp               | Tests : fonctions de configuration pour l'extension Relay.
