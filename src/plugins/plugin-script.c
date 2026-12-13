@@ -1328,6 +1328,7 @@ plugin_script_remove_file (struct t_weechat_plugin *weechat_plugin,
                             weechat_plugin->name,
                             path_script,
                             strerror (errno));
+            free (path_script);
             break;
         }
         free (path_script);
