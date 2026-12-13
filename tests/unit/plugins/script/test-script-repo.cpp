@@ -528,6 +528,16 @@ TEST(ScriptRepo, CompareScripts)
     config_file_option_set (script_config_look_sort, "z", 1);
     LONGS_EQUAL(0, script_repo_compare_scripts (script1, script2));
 
+    /* Sort on author, with authors not set (sorted first). */
+    config_file_option_set (script_config_look_sort, "a", 1);
+    free (script2->author);
+    script2->author = NULL;
+    CHECK(script_repo_compare_scripts (script1, script2) > 0);
+    CHECK(script_repo_compare_scripts (script2, script1) < 0);
+    free (script1->author);
+    script1->author = NULL;
+    LONGS_EQUAL(0, script_repo_compare_scripts (script1, script2));
+
     config_file_option_reset (script_config_look_sort, 1);
 
     script_repo_free (script1);

@@ -447,7 +447,7 @@ script_repo_compare_scripts (struct t_script_repo *script1,
                 reverse = -1;
                 break;
             case 'a': /* Author */
-                cmp = strcmp (script1->author, script2->author);
+                cmp = weechat_strcmp (script1->author, script2->author);
                 break;
             case 'A': /* Status autoloaded */
                 if ((script1->status & SCRIPT_STATUS_AUTOLOADED)
