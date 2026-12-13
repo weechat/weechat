@@ -48,8 +48,8 @@ int script_buffer_detail_script_line_diff = -1;
 void
 script_buffer_display_line_script (int line, struct t_script_repo *script)
 {
-    char str_line[16384], str_item[1024], str_color_name[256], str_color[32];
-    char str_format[256], str_date[64], str_key[2], utf_char[16], *tags;
+    char **str_line, str_item[1024], str_color_name[256], str_color[32];
+    char str_date[64], str_key[2], utf_char[16], *tags, *spaces;
     const char *columns, *ptr_col;
     int char_size, *ptr_max_length, max_length, num_spaces, unknown;
     struct tm *tm;
@@ -65,10 +65,13 @@ script_buffer_display_line_script (int line, struct t_script_repo *script)
     snprintf (str_color, sizeof (str_color),
               "%s", weechat_color (str_color_name));
 
+    str_line = weechat_string_dyn_alloc (256);
+    if (!str_line)
+        return;
+
     columns = weechat_config_string (script_config_look_columns);
     ptr_col = columns;
 
-    str_line[0] = '\0';
     while (ptr_col[0])
     {
         unknown = 0;
@@ -315,23 +318,27 @@ script_buffer_display_line_script (int line, struct t_script_repo *script)
         {
             if (str_item[0])
             {
-                strcat (str_line, str_color);
-                strcat (str_line, str_item);
+                weechat_string_dyn_concat (str_line, str_color, -1);
+                weechat_string_dyn_concat (str_line, str_item, -1);
             }
             if (num_spaces > 0)
             {
-                snprintf (str_format, sizeof (str_format),
-                          "%%-%ds",
-                          num_spaces);
-                snprintf (str_item, sizeof (str_item),
-                          str_format, " ");
-                strcat (str_line, str_item);
+                spaces = malloc (num_spaces + 1);
+                if (spaces)
+                {
+                    memset (spaces, ' ', num_spaces);
+                    spaces[num_spaces] = '\0';
+                    weechat_string_dyn_concat (str_line, spaces, -1);
+                    free (spaces);
+                }
             }
         }
         ptr_col += char_size;
     }
 
-    weechat_printf_y (script_buffer, line, "%s", str_line);
+    weechat_printf_y (script_buffer, line, "%s", *str_line);
+
+    weechat_string_dyn_free (str_line, 1);
 }
 
 /*
