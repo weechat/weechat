@@ -31,6 +31,10 @@ extern "C"
 #include "src/plugins/script/script-repo.h"
 #include "src/plugins/weechat-plugin.h"
 
+extern struct t_script_repo *script_repo_alloc (void);
+extern void script_repo_free (struct t_script_repo *script);
+extern int script_repo_compare_scripts (struct t_script_repo *script1,
+                                        struct t_script_repo *script2);
 extern int script_repo_script_is_held (struct t_script_repo *script);
 extern char *script_repo_sha512sum_file (const char *filename);
 extern void script_repo_remove (struct t_script_repo *script);
@@ -430,6 +434,104 @@ TEST(ScriptRepoWithFile, FileRead)
 
     script_repo_remove_all ();
     POINTERS_EQUAL(NULL, script_repo_max_length_field);
+}
+
+/*
+ * Test functions:
+ *   script_repo_compare_scripts
+ */
+
+TEST(ScriptRepo, CompareScripts)
+{
+    struct t_script_repo *script1, *script2;
+    int i;
+    struct
+    {
+        const char *sort;
+        int status;
+    } status_keys[] = {
+        { "A", SCRIPT_STATUS_AUTOLOADED },
+        { "i", SCRIPT_STATUS_INSTALLED },
+        { "o", SCRIPT_STATUS_NEW_VERSION },
+        { "r", SCRIPT_STATUS_RUNNING },
+        { NULL, 0 },
+    };
+
+    script1 = script_repo_alloc ();
+    script1->name = strdup ("aaa");
+    script1->author = strdup ("alice");
+    script1->language = 3;  /* python */
+    script1->popularity = 10;
+    script1->date_added = 2000;
+    script1->date_updated = 3000;
+    script2 = script_repo_alloc ();
+    script2->name = strdup ("bbb");
+    script2->author = strdup ("bob");
+    script2->language = 2;  /* perl */
+    script2->popularity = 5;
+    script2->date_added = 1000;
+    script2->date_updated = 4000;
+
+    /* Sort on fields, in both directions. */
+    config_file_option_set (script_config_look_sort, "n", 1);
+    CHECK(script_repo_compare_scripts (script1, script2) < 0);
+    CHECK(script_repo_compare_scripts (script2, script1) > 0);
+    LONGS_EQUAL(0, script_repo_compare_scripts (script1, script1));
+    config_file_option_set (script_config_look_sort, "-n", 1);
+    CHECK(script_repo_compare_scripts (script1, script2) > 0);
+    config_file_option_set (script_config_look_sort, "a", 1);
+    CHECK(script_repo_compare_scripts (script1, script2) < 0);
+    config_file_option_set (script_config_look_sort, "l", 1);
+    CHECK(script_repo_compare_scripts (script1, script2) > 0);
+    config_file_option_set (script_config_look_sort, "e", 1);
+    CHECK(script_repo_compare_scripts (script1, script2) > 0);
+    config_file_option_set (script_config_look_sort, "p", 1);
+    CHECK(script_repo_compare_scripts (script1, script2) < 0);
+    CHECK(script_repo_compare_scripts (script2, script1) > 0);
+    config_file_option_set (script_config_look_sort, "-p", 1);
+    CHECK(script_repo_compare_scripts (script1, script2) > 0);
+    config_file_option_set (script_config_look_sort, "d", 1);
+    CHECK(script_repo_compare_scripts (script1, script2) < 0);
+    CHECK(script_repo_compare_scripts (script2, script1) > 0);
+    config_file_option_set (script_config_look_sort, "u", 1);
+    CHECK(script_repo_compare_scripts (script1, script2) > 0);
+    CHECK(script_repo_compare_scripts (script2, script1) < 0);
+    config_file_option_set (script_config_look_sort, "-u", 1);
+    CHECK(script_repo_compare_scripts (script1, script2) < 0);
+
+    /* Sort on status (scripts with status first). */
+    for (i = 0; status_keys[i].sort; i++)
+    {
+        config_file_option_set (script_config_look_sort,
+                                status_keys[i].sort, 1);
+        script1->status = 0;
+        script2->status = 0;
+        LONGS_EQUAL(0, script_repo_compare_scripts (script1, script2));
+        script2->status = status_keys[i].status;
+        CHECK(script_repo_compare_scripts (script1, script2) > 0);
+        CHECK(script_repo_compare_scripts (script2, script1) < 0);
+        script1->status = status_keys[i].status;
+        LONGS_EQUAL(0, script_repo_compare_scripts (script1, script2));
+    }
+
+    /* Several keys: first one equal, second one used. */
+    script1->status = SCRIPT_STATUS_INSTALLED;
+    script2->status = SCRIPT_STATUS_INSTALLED;
+    config_file_option_set (script_config_look_sort, "i,-n", 1);
+    CHECK(script_repo_compare_scripts (script1, script2) > 0);
+
+    /* Reverse order reset by any other char. */
+    config_file_option_set (script_config_look_sort, "-i,n", 1);
+    CHECK(script_repo_compare_scripts (script1, script2) < 0);
+
+    /* Unknown sort keys are ignored. */
+    config_file_option_set (script_config_look_sort, "z", 1);
+    LONGS_EQUAL(0, script_repo_compare_scripts (script1, script2));
+
+    config_file_option_reset (script_config_look_sort, 1);
+
+    script_repo_free (script1);
+    script_repo_free (script2);
 }
 
 /*
