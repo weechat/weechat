@@ -333,6 +333,18 @@ TEST(PluginScript, ActionInstall)
     LONGS_EQUAL(1, quiet);
     STRCMP_EQUAL("", test_plugin_script_signal);
 
+    /* Empty names: ignored. */
+    list = strdup ("-,-q,-q -,-a -q -");
+    plugin_script_action_install (plugin, script,
+                                  &test_plugin_script_unload_cb,
+                                  &test_plugin_script_load_cb,
+                                  &quiet, &list);
+    POINTERS_EQUAL(NULL, list);
+    LONGS_EQUAL(0, quiet);
+    STRCMP_EQUAL("", test_plugin_script_calls);
+    STRCMP_EQUAL("", test_plugin_script_signal);
+    RECORD_CHECK_NO_MSG();
+
     /* New script, no autoload: not loaded. */
     write_file ("test_install/new.py", "print('new')\n");
     filename = get_path ("test_install/new.py");
@@ -493,6 +505,12 @@ TEST(PluginScript, ActionAutoload)
     list = NULL;
     plugin_script_action_autoload (plugin, &quiet, &list);
     LONGS_EQUAL(1, quiet);
+
+    /* Empty names: ignored. */
+    list = strdup ("-,-q,-q -,-a -q -");
+    plugin_script_action_autoload (plugin, &quiet, &list);
+    POINTERS_EQUAL(NULL, list);
+    LONGS_EQUAL(0, quiet);
 
     /* Enable autoload. */
     list = strdup ("-q -a go.py,-a new.py");

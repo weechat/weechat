@@ -369,6 +369,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - script: fix install of scripts left from a previous failed install
 - script: fix display of missing info in detail of script
 - script: fix crash on script buffer when option script.look.columns is long
+- scripts: fix out-of-bounds read with option "-" in install and autoload of scripts
 - scripts: fix memory leak when a script file can not be removed
 - scripts: display an error if the directories of scripts can not be created
 - scripts: fix crash when a script is unloaded or reloaded while one of its functions is running, delay the unload until the function has returned ([#2380](https://github.com/weechat/weechat/issues/2380))

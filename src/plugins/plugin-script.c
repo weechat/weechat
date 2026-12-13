@@ -1414,9 +1414,11 @@ plugin_script_action_install (struct t_weechat_plugin *weechat_plugin,
                             *quiet = 1;
                             break;
                     }
-                    ptr_name += 2;
+                    ptr_name += (ptr_name[1]) ? 2 : 1;
                 }
             }
+            if (!ptr_name[0])
+                continue;
             name = strdup (ptr_name);
             if (name)
             {
@@ -1635,9 +1637,11 @@ plugin_script_action_autoload (struct t_weechat_plugin *weechat_plugin,
                             *quiet = 1;
                             break;
                     }
-                    ptr_name += 2;
+                    ptr_name += (ptr_name[1]) ? 2 : 1;
                 }
             }
+            if (!ptr_name[0])
+                continue;
             name = strdup (ptr_name);
             if (name)
             {
