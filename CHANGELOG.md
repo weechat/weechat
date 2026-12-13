@@ -17,6 +17,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - core: fix focus on the empty line after the last nick in bar item "buffer_nicklist"
 - api: fix value of variable "items_count" in infolist "bar_window"
 - logger: fix memory leak when displaying backlog
+- relay: fix relay name of clients restored after `/upgrade`
 
 ## [4.10.6] - 2026-12-13
 
