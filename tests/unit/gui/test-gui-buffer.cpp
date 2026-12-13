@@ -16,6 +16,7 @@ extern "C"
 #include "src/core/core-config.h"
 #include "src/core/core-hashtable.h"
 #include "src/core/core-hook.h"
+#include "src/core/core-infolist.h"
 #include "src/core/core-input.h"
 #include "src/core/core-list.h"
 #include "src/gui/gui-buffer.h"
@@ -3012,7 +3013,157 @@ TEST(GuiBuffer, HdataBufferVisitedCb)
 
 TEST(GuiBuffer, AddToInfolist)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *buffer;
+    struct t_infolist *infolist;
+    struct t_gui_nick_group *group;
+    int i, found_test;
+    char name[64];
+    const char *ptr_name;
+
+    infolist = infolist_new (NULL);
+    CHECK(infolist);
+
+    LONGS_EQUAL(0, gui_buffer_add_to_infolist (NULL, NULL));
+    LONGS_EQUAL(0, gui_buffer_add_to_infolist (infolist, NULL));
+    LONGS_EQUAL(0, gui_buffer_add_to_infolist (NULL, gui_buffers));
+    POINTERS_EQUAL(NULL, infolist->items);
+
+    buffer = gui_buffer_new_user (TEST_BUFFER_NAME, GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+    gui_buffer_set (buffer, "short_name", "short");
+    gui_buffer_set (buffer, "title", "the title");
+    gui_buffer_set (buffer, "modes", "+nt");
+    gui_buffer_set (buffer, "input_prompt", "prompt");
+    gui_buffer_set (buffer, "input", "some input");
+    gui_buffer_set (buffer, "input_pos", "4");
+    gui_buffer_set (buffer, "input_multiline", "1");
+    gui_buffer_set (buffer, "highlight_words", "word1,word2");
+    gui_buffer_set (buffer, "highlight_regex", "^test");
+    gui_buffer_set (buffer, "highlight_disable_regex", "^nohl");
+    gui_buffer_set (buffer, "highlight_tags_restrict", "irc_privmsg");
+    gui_buffer_set (buffer, "highlight_tags", "nick_alice");
+    gui_buffer_set (buffer, "hotlist_max_level_nicks_add", "bob:2");
+    gui_buffer_set (buffer, "key_bind_meta-a", "/test a");
+    gui_buffer_set (buffer, "key_bind_meta-b", "/test b");
+    gui_buffer_set (buffer, "localvar_set_test", "value");
+    gui_buffer_set (buffer, "nicklist", "1");
+    group = gui_nicklist_add_group (buffer, NULL, "group", "blue", 1);
+    CHECK(group);
+    CHECK(gui_nicklist_add_nick (buffer, group, "alice", NULL, NULL, NULL, 1));
+    CHECK(gui_nicklist_add_nick (buffer, group, "bob", NULL, NULL, NULL, 0));
+    gui_chat_printf (buffer, "line 1");
+
+    LONGS_EQUAL(1, gui_buffer_add_to_infolist (infolist, buffer));
+    CHECK(infolist->items);
+    POINTERS_EQUAL(NULL, infolist->items->next_item);
+
+    infolist_reset_item_cursor (infolist);
+    CHECK(infolist_next (infolist));
+    POINTERS_EQUAL(buffer, infolist_pointer (infolist, "pointer"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "current_buffer"));
+    CHECK(infolist_longlong (infolist, "id") == buffer->id);
+    LONGS_EQUAL(0, infolist_integer (infolist, "opening"));
+    POINTERS_EQUAL(NULL, infolist_pointer (infolist, "plugin"));
+    STRCMP_EQUAL("core", infolist_string (infolist, "plugin_name"));
+    LONGS_EQUAL(buffer->number, infolist_integer (infolist, "number"));
+    LONGS_EQUAL(buffer->layout_number,
+                infolist_integer (infolist, "layout_number"));
+    STRCMP_EQUAL(TEST_BUFFER_NAME, infolist_string (infolist, "name"));
+    STRCMP_EQUAL("core." TEST_BUFFER_NAME,
+                 infolist_string (infolist, "full_name"));
+    POINTERS_EQUAL(NULL, infolist_string (infolist, "old_full_name"));
+    STRCMP_EQUAL("short", infolist_string (infolist, "short_name"));
+    LONGS_EQUAL(GUI_BUFFER_TYPE_FORMATTED, infolist_integer (infolist, "type"));
+    LONGS_EQUAL(buffer->notify, infolist_integer (infolist, "notify"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "num_displayed"));
+    LONGS_EQUAL(1, infolist_integer (infolist, "active"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "hidden"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "zoomed"));
+    LONGS_EQUAL(1, infolist_integer (infolist, "print_hooks_enabled"));
+    LONGS_EQUAL(1, infolist_integer (infolist, "day_change"));
+    LONGS_EQUAL(1, infolist_integer (infolist, "clear"));
+    LONGS_EQUAL(1, infolist_integer (infolist, "filter"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "closing"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "lines_hidden"));
+    CHECK(infolist_longlong (infolist, "lines_last_id_assigned")
+          == buffer->lines_last_id_assigned);
+    LONGS_EQUAL(1, infolist_integer (infolist, "time_for_each_line"));
+    LONGS_EQUAL(1, infolist_integer (infolist, "prefix_for_each_line"));
+    LONGS_EQUAL(1, infolist_integer (infolist, "nicklist_display_groups"));
+    LONGS_EQUAL(buffer->nicklist_count,
+                infolist_integer (infolist, "nicklist_count"));
+    LONGS_EQUAL(buffer->nicklist_visible_count,
+                infolist_integer (infolist, "nicklist_visible_count"));
+    LONGS_EQUAL(buffer->nicklist_groups_count,
+                infolist_integer (infolist, "nicklist_groups_count"));
+    LONGS_EQUAL(2, infolist_integer (infolist, "nicklist_nicks_count"));
+    LONGS_EQUAL(1, infolist_integer (infolist, "nicklist_nicks_visible_count"));
+    CHECK(infolist_longlong (infolist, "nicklist_last_id_assigned")
+          == buffer->nicklist_last_id_assigned);
+    STRCMP_EQUAL("the title", infolist_string (infolist, "title"));
+    STRCMP_EQUAL("+nt", infolist_string (infolist, "modes"));
+    LONGS_EQUAL(1, infolist_integer (infolist, "input"));
+    LONGS_EQUAL(1, infolist_integer (infolist, "input_multiline"));
+    STRCMP_EQUAL("prompt", infolist_string (infolist, "input_prompt"));
+    STRCMP_EQUAL("some input", infolist_string (infolist, "input_buffer"));
+    LONGS_EQUAL(buffer->input_buffer_alloc,
+                infolist_integer (infolist, "input_buffer_alloc"));
+    LONGS_EQUAL(10, infolist_integer (infolist, "input_buffer_size"));
+    LONGS_EQUAL(10, infolist_integer (infolist, "input_buffer_length"));
+    LONGS_EQUAL(4, infolist_integer (infolist, "input_buffer_pos"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "num_history"));
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_DISABLED,
+                infolist_integer (infolist, "text_search"));
+    POINTERS_EQUAL(NULL, infolist_pointer (infolist, "text_search_regex_compiled"));
+    POINTERS_EQUAL(NULL, infolist_string (infolist, "text_search_input"));
+    STRCMP_EQUAL("word1,word2", infolist_string (infolist, "highlight_words"));
+    STRCMP_EQUAL("^nohl", infolist_string (infolist, "highlight_disable_regex"));
+    CHECK(infolist_pointer (infolist, "highlight_disable_regex_compiled"));
+    STRCMP_EQUAL("^test", infolist_string (infolist, "highlight_regex"));
+    CHECK(infolist_pointer (infolist, "highlight_regex_compiled"));
+    STRCMP_EQUAL("irc_privmsg",
+                 infolist_string (infolist, "highlight_tags_restrict"));
+    STRCMP_EQUAL("nick_alice", infolist_string (infolist, "highlight_tags"));
+    STRCMP_EQUAL("bob:2", infolist_string (infolist, "hotlist_max_level_nicks"));
+    LONGS_EQUAL(2, infolist_integer (infolist, "keys_count"));
+    STRCMP_EQUAL("meta-a", infolist_string (infolist, "key_00000"));
+    STRCMP_EQUAL("/test a", infolist_string (infolist, "key_command_00000"));
+    STRCMP_EQUAL("meta-b", infolist_string (infolist, "key_00001"));
+    STRCMP_EQUAL("/test b", infolist_string (infolist, "key_command_00001"));
+    POINTERS_EQUAL(NULL, infolist_string (infolist, "key_00002"));
+
+    /* Local variables. */
+    found_test = 0;
+    for (i = 0; i < buffer->local_variables->items_count; i++)
+    {
+        snprintf (name, sizeof (name), "localvar_name_%05d", i);
+        ptr_name = infolist_string (infolist, name);
+        CHECK(ptr_name);
+        snprintf (name, sizeof (name), "localvar_value_%05d", i);
+        STRCMP_EQUAL(
+            (const char *)hashtable_get (buffer->local_variables, ptr_name),
+            infolist_string (infolist, name));
+        if (strcmp (ptr_name, "test") == 0)
+            found_test = 1;
+    }
+    LONGS_EQUAL(1, found_test);
+    snprintf (name, sizeof (name), "localvar_name_%05d",
+              buffer->local_variables->items_count);
+    POINTERS_EQUAL(NULL, infolist_string (infolist, name));
+
+    CHECK(!infolist_next (infolist));
+
+    /* Current buffer. */
+    LONGS_EQUAL(1, gui_buffer_add_to_infolist (infolist,
+                                               gui_current_window->buffer));
+    CHECK(infolist_prev (infolist));
+    POINTERS_EQUAL(gui_current_window->buffer,
+                   infolist_pointer (infolist, "pointer"));
+    LONGS_EQUAL(1, infolist_integer (infolist, "current_buffer"));
+    LONGS_EQUAL(1, infolist_integer (infolist, "num_displayed"));
+
+    infolist_free (infolist);
+    gui_buffer_close (buffer);
 }
 
 /*
