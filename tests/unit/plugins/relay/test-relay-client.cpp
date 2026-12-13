@@ -1175,6 +1175,93 @@ TEST(RelayClientWithSocket, Infolist)
 
 /*
  * Test functions:
+ *   relay_client_add_to_infolist (protocols "irc" and "api")
+ *   relay_client_new_with_infolist (protocols "irc" and "api")
+ */
+
+TEST(RelayClient, InfolistIrcApi)
+{
+    struct t_relay_server *server_irc, *server_api;
+    struct t_relay_client *client_irc, *client_api, *client2;
+    struct t_infolist *infolist;
+
+    server_irc = relay_server_new ("irc.libera", RELAY_PROTOCOL_IRC, "libera",
+                                   9001,
+                                   NULL,  /* path */
+                                   1,  /* ipv4 */
+                                   0,  /* ipv6 */
+                                   0,  /* tls */
+                                   0);  /* unix_socket */
+    CHECK(server_irc);
+    server_api = relay_server_new ("api", RELAY_PROTOCOL_API, NULL,
+                                   9002,
+                                   NULL,  /* path */
+                                   1,  /* ipv4 */
+                                   0,  /* ipv6 */
+                                   0,  /* tls */
+                                   0);  /* unix_socket */
+    CHECK(server_api);
+
+    /* Client with protocol "irc". */
+    client_irc = relay_client_new (-1, "192.168.1.3", server_irc);
+    CHECK(client_irc);
+    STRCMP_EQUAL("irc.libera", client_irc->protocol_string);
+    RELAY_IRC_DATA(client_irc, nick) = strdup ("alice");
+    RELAY_IRC_DATA(client_irc, user_received) = 1;
+    infolist = infolist_new (NULL);
+    CHECK(infolist);
+    LONGS_EQUAL(1, relay_client_add_to_infolist (infolist, client_irc, 0));
+    CHECK(infolist_next (infolist));
+    LONGS_EQUAL(RELAY_PROTOCOL_IRC, infolist_integer (infolist, "protocol"));
+    STRCMP_EQUAL("libera", infolist_string (infolist, "protocol_args"));
+    STRCMP_EQUAL("alice", infolist_string (infolist, "nick"));
+    LONGS_EQUAL(1, infolist_integer (infolist, "user_received"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "connected"));
+    infolist_reset_item_cursor (infolist);
+    CHECK(infolist_next (infolist));
+    client2 = relay_client_new_with_infolist (infolist);
+    CHECK(client2);
+    STRCMP_EQUAL("192.168.1.3", client2->address);
+    LONGS_EQUAL(RELAY_PROTOCOL_IRC, client2->protocol);
+    STRCMP_EQUAL("libera", client2->protocol_args);
+    CHECK(client2->protocol_data);
+    STRCMP_EQUAL("alice", RELAY_IRC_DATA(client2, nick));
+    LONGS_EQUAL(1, RELAY_IRC_DATA(client2, user_received));
+    LONGS_EQUAL(0, RELAY_IRC_DATA(client2, connected));
+    POINTERS_EQUAL(NULL, RELAY_IRC_DATA(client2, hook_signal_irc_in2));
+    relay_client_free (client2);
+    infolist_free (infolist);
+    relay_client_free (client_irc);
+
+    /* Client with protocol "api". */
+    client_api = relay_client_new (-1, "192.168.1.4", server_api);
+    CHECK(client_api);
+    infolist = infolist_new (NULL);
+    CHECK(infolist);
+    LONGS_EQUAL(1, relay_client_add_to_infolist (infolist, client_api, 0));
+    CHECK(infolist_next (infolist));
+    LONGS_EQUAL(RELAY_PROTOCOL_API, infolist_integer (infolist, "protocol"));
+    STRCMP_EQUAL("api", infolist_string (infolist, "protocol_string"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "sync_enabled"));
+    POINTERS_EQUAL(NULL, infolist_string (infolist, "sync_options"));
+    infolist_reset_item_cursor (infolist);
+    CHECK(infolist_next (infolist));
+    client2 = relay_client_new_with_infolist (infolist);
+    CHECK(client2);
+    STRCMP_EQUAL("192.168.1.4", client2->address);
+    LONGS_EQUAL(RELAY_PROTOCOL_API, client2->protocol);
+    STRCMP_EQUAL("api", client2->protocol_string);
+    CHECK(client2->protocol_data);
+    relay_client_free (client2);
+    infolist_free (infolist);
+    relay_client_free (client_api);
+
+    relay_server_free (server_irc);
+    relay_server_free (server_api);
+}
+
+/*
+ * Test functions:
  *   relay_client_new (TLS)
  *   relay_client_handshake_timer_cb
  *   relay_client_recv_cb (TLS)
