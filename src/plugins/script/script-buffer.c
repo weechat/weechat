@@ -344,23 +344,27 @@ script_buffer_display_line_script (int line, struct t_script_repo *script)
 /*
  * Get header of a line for detail of script.
  *
- * Return a string aligned on the right.
+ * Return a string aligned on the right on max_length chars (no spaces are
+ * added if text is longer), truncated to 1023 bytes.
  */
 
 const char *
 script_buffer_detail_label (const char *text, int max_length)
 {
-    char str_format[128];
     static char result[1024];
-    int num_spaces;
+    int num_spaces, length;
 
     num_spaces = max_length - weechat_utf8_strlen_screen (text);
-    snprintf (str_format, sizeof (str_format),
-              "%%-%ds%%s", num_spaces);
-    snprintf (result, sizeof (result),
-              str_format,
-              (num_spaces > 0) ? " " : "",
-              text);
+    if (num_spaces < 0)
+        num_spaces = 0;
+    else if (num_spaces > (int)sizeof (result) - 1)
+        num_spaces = sizeof (result) - 1;
+    memset (result, ' ', num_spaces);
+    length = strlen (text);
+    if (length > (int)sizeof (result) - 1 - num_spaces)
+        length = sizeof (result) - 1 - num_spaces;
+    memcpy (result + num_spaces, text, length);
+    result[num_spaces + length] = '\0';
 
     return result;
 }
