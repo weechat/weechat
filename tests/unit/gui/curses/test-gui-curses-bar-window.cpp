@@ -16,12 +16,26 @@ extern "C"
 #include "src/core/weechat.h"
 #include "src/core/core-config.h"
 #include "src/core/core-config-file.h"
+#include "src/core/core-utf8.h"
 #include "src/gui/gui-bar.h"
 #include "src/gui/gui-bar-item.h"
 #include "src/gui/gui-bar-window.h"
+#include "src/gui/gui-chat.h"
 #include "src/gui/gui-color.h"
 #include "src/gui/gui-window.h"
+#include "src/gui/curses/gui-curses.h"
+#include "src/gui/curses/gui-curses-window.h"
 
+extern int gui_window_user_style_depth;
+extern int gui_bar_window_print_string (struct t_gui_bar_window *bar_window,
+                                        struct t_gui_window *window,
+                                        enum t_gui_bar_filling filling,
+                                        int *x, int *y,
+                                        const char *string,
+                                        int reset_color_before_display,
+                                        int hide_chars_if_scrolling,
+                                        int *index_item, int *index_subitem,
+                                        int *index_line);
 extern char *gui_bar_window_expand_spacers (const char *string,
                                             int length_on_screen,
                                             int bar_window_width,
@@ -302,4 +316,190 @@ TEST(GuiCursesBarWindow, DrawInput)
 
     gui_window_cursor_x = old_cursor_x;
     gui_window_cursor_y = old_cursor_y;
+}
+
+/*
+ * Test functions:
+ *   gui_bar_window_print_string
+ */
+
+#define WEE_PRINT(__string, __reset, __hide)                            \
+    rc = gui_bar_window_print_string (bar_window, gui_current_window,   \
+                                      GUI_BAR_FILLING_HORIZONTAL,       \
+                                      &x, &y, __string, __reset,        \
+                                      __hide, &index_item,              \
+                                      &index_subitem, &index_line);
+
+TEST(GuiCursesBarWindow, PrintString)
+{
+    char string[1024];
+    int rc, x, y, index_item, index_subitem, index_line, length_tab;
+
+    create_bar ("top", "horizontal", "2", "test_item");
+    CHECK(bar_window);
+    set_content ("test");
+    gui_bar_window_draw (bar_window, gui_current_window);
+    LONGS_EQUAL(80, bar_window->width);
+    LONGS_EQUAL(2, bar_window->height);
+
+    x = 0;
+    y = 0;
+    index_item = -1;
+    index_subitem = -1;
+    index_line = 0;
+
+    /* Invalid arguments or empty string: nothing displayed. */
+    LONGS_EQUAL(1, gui_bar_window_print_string (
+                    NULL, gui_current_window, GUI_BAR_FILLING_HORIZONTAL,
+                    &x, &y, "abc", 0, 0,
+                    &index_item, &index_subitem, &index_line));
+    WEE_PRINT(NULL, 0, 0);
+    LONGS_EQUAL(1, rc);
+    WEE_PRINT("", 0, 0);
+    LONGS_EQUAL(1, rc);
+    LONGS_EQUAL(0, x);
+    LONGS_EQUAL(0, y);
+
+    /* Text, with reset of color before display. */
+    WEE_PRINT("abc", 1, 0);
+    LONGS_EQUAL(1, rc);
+    LONGS_EQUAL(3, x);
+
+    /*
+     * Color codes take no space on screen: fg, bg, fg+bg, pair, WeeChat
+     * color, bar colors, unknown bar code (char after it is displayed),
+     * reset color, set/remove attribute and reset.
+     */
+    x = 0;
+    snprintf (string, sizeof (string),
+              "%s%s%s%c%c00005%c01%c%cF%c%cD%c%cB%c%cs%c%c"
+              "%c%c%c%c%c%c%cab%c%czc",
+              gui_color_get_custom ("red"),
+              gui_color_get_custom (",blue"),
+              gui_color_get_custom ("yellow,green"),
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_EXTENDED_CHAR,
+              GUI_COLOR_COLOR_CHAR,
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_BAR_CHAR,
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_BAR_CHAR,
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_BAR_CHAR,
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_BAR_CHAR,
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_RESET_CHAR,
+              GUI_COLOR_SET_ATTR_CHAR, GUI_COLOR_ATTR_BOLD_CHAR,
+              GUI_COLOR_REMOVE_ATTR_CHAR, GUI_COLOR_ATTR_BOLD_CHAR,
+              GUI_COLOR_SET_ATTR_CHAR, GUI_COLOR_ATTR_UNDERLINE_CHAR,
+              GUI_COLOR_RESET_CHAR,
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_BAR_CHAR);
+    WEE_PRINT(string, 0, 0);
+    LONGS_EQUAL(1, rc);
+    LONGS_EQUAL(4, x);
+
+    /* Emphasis enabled, then disabled. */
+    x = 0;
+    gui_window_current_emphasis = 0;
+    snprintf (string, sizeof (string), "%c%cab",
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_EMPHASIS_CHAR);
+    WEE_PRINT(string, 0, 0);
+    LONGS_EQUAL(1, gui_window_current_emphasis);
+    LONGS_EQUAL(2, x);
+    snprintf (string, sizeof (string), "%c%c",
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_EMPHASIS_CHAR);
+    WEE_PRINT(string, 0, 0);
+    LONGS_EQUAL(0, gui_window_current_emphasis);
+
+    /* Save and restore style. */
+    gui_window_user_style_reset ();
+    snprintf (string, sizeof (string), "%c%c",
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_SAVE_CHAR);
+    WEE_PRINT(string, 0, 0);
+    LONGS_EQUAL(1, gui_window_user_style_depth);
+    snprintf (string, sizeof (string), "%c%c",
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_RESTORE_CHAR);
+    WEE_PRINT(string, 0, 0);
+    LONGS_EQUAL(0, gui_window_user_style_depth);
+
+    /* Control char displayed as a letter (with or without reverse). */
+    x = 0;
+    WEE_PRINT("a\x01" "b", 0, 0);
+    LONGS_EQUAL(3, x);
+    snprintf (string, sizeof (string), "%c%c\x02",
+              GUI_COLOR_SET_ATTR_CHAR, GUI_COLOR_ATTR_REVERSE_CHAR);
+    WEE_PRINT(string, 0, 0);
+    CHECK(gui_window_current_color_attr & A_REVERSE);
+    LONGS_EQUAL(4, x);
+    snprintf (string, sizeof (string), "%c", GUI_COLOR_RESET_CHAR);
+    WEE_PRINT(string, 0, 0);
+    LONGS_EQUAL(0, gui_window_current_color_attr);
+
+    /* Tabulation expanded, UTF-8 chars (wide char on 2 columns). */
+    length_tab = strlen (config_tab_spaces);
+    x = 0;
+    WEE_PRINT("a\tb", 0, 0);
+    LONGS_EQUAL(2 + length_tab, x);
+    x = 0;
+    WEE_PRINT("é日", 0, 0);
+    LONGS_EQUAL(3, x);
+
+    /* Whitespace mode: spaces and tabulations replaced. */
+    gui_chat_whitespace_mode = 1;
+    x = 0;
+    WEE_PRINT("a b\tc", 0, 0);
+    LONGS_EQUAL(4 + utf8_strlen_screen (config_tab_spaces_whitespace), x);
+    gui_chat_whitespace_mode = 0;
+
+    /* Hidden input: chars not displayed. */
+    x = 0;
+    snprintf (string, sizeof (string), "%c%c%chidden%c%c%cab",
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_BAR_CHAR,
+              GUI_COLOR_BAR_START_INPUT_HIDDEN_CHAR,
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_BAR_CHAR,
+              GUI_COLOR_BAR_START_INPUT_CHAR);
+    WEE_PRINT(string, 0, 0);
+    LONGS_EQUAL(2, x);
+
+    /* Chars hidden by horizontal scroll. */
+    bar_window->scroll_x = 2;
+    x = 0;
+    WEE_PRINT("abcd", 0, 1);
+    LONGS_EQUAL(2, x);
+    x = 0;
+    WEE_PRINT("abcd", 0, 0);
+    LONGS_EQUAL(4, x);
+    bar_window->scroll_x = 0;
+
+    /* Text wrapped on second line, then not enough space. */
+    memset (string, 'a', 50);
+    string[50] = '\0';
+    x = 75;
+    y = 0;
+    WEE_PRINT(string, 0, 0);
+    LONGS_EQUAL(1, rc);
+    LONGS_EQUAL(1, y);
+    LONGS_EQUAL(45, x);
+    WEE_PRINT(string, 0, 0);
+    LONGS_EQUAL(0, rc);
+    LONGS_EQUAL(1, y);
+    LONGS_EQUAL(80, x);
+
+    /* Vertical filling: text truncated at end of line. */
+    x = 75;
+    y = 0;
+    rc = gui_bar_window_print_string (bar_window, gui_current_window,
+                                      GUI_BAR_FILLING_VERTICAL,
+                                      &x, &y, string, 0, 0,
+                                      &index_item, &index_subitem,
+                                      &index_line);
+    LONGS_EQUAL(1, rc);
+    LONGS_EQUAL(0, y);
+    LONGS_EQUAL(80, x);
+
+    /* Inactive window (background color for inactive window). */
+    x = 0;
+    y = 0;
+    rc = gui_bar_window_print_string (bar_window, NULL,
+                                      GUI_BAR_FILLING_HORIZONTAL,
+                                      &x, &y, "ab", 1, 0,
+                                      &index_item, &index_subitem,
+                                      &index_line);
+    LONGS_EQUAL(1, rc);
+    LONGS_EQUAL(2, x);
 }
