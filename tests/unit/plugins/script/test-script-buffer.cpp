@@ -395,6 +395,42 @@ TEST(ScriptBuffer, DisplayDetailScript)
     POINTERS_EQUAL(NULL, test_script_buffer_line_no_color (16));
     LONGS_EQUAL(17, script_buffer_detail_script_last_line);
 
+    /* Script with only the fields required in repository: "-" for others. */
+    gui_buffer_clear (script_buffer);
+    script_repo_free (test_script_buffer_script);
+    test_script_buffer_script = script_repo_alloc ();
+    test_script_buffer_script->name = strdup ("minimal");
+    test_script_buffer_script->name_with_extension = strdup ("minimal.py");
+    test_script_buffer_script->language = TEST_SCRIPT_BUFFER_LANG_PYTHON;
+    test_script_buffer_script->description = strdup ("Minimal script");
+    script_buffer_display_detail_script (test_script_buffer_script);
+    line = test_script_buffer_line_no_color (2);
+    STRCMP_EQUAL("       Version: -", line);
+    free (line);
+    line = test_script_buffer_line_no_color (4);
+    STRCMP_EQUAL("        Author: -", line);
+    free (line);
+    line = test_script_buffer_line_no_color (5);
+    STRCMP_EQUAL("       License: -", line);
+    free (line);
+    line = test_script_buffer_line_no_color (6);
+    STRCMP_EQUAL("   Description: Minimal script", line);
+    free (line);
+    line = test_script_buffer_line_no_color (7);
+    STRCMP_EQUAL("          Tags: -", line);
+    free (line);
+    line = test_script_buffer_line_no_color (11);
+    STRCMP_EQUAL("           URL: -", line);
+    free (line);
+
+    /* Author without mail. */
+    gui_buffer_clear (script_buffer);
+    test_script_buffer_script->author = strdup ("bob");
+    script_buffer_display_detail_script (test_script_buffer_script);
+    line = test_script_buffer_line_no_color (4);
+    STRCMP_EQUAL("        Author: bob", line);
+    free (line);
+
     free (date_added);
     free (date_updated);
 }

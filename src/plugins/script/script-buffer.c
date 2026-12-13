@@ -623,7 +623,7 @@ script_buffer_display_detail_script (struct t_script_repo *script)
     weechat_printf_y (script_buffer, line + 1, "%s: %s%s",
                       script_buffer_detail_label (_(labels[line]), max_length),
                       weechat_color (weechat_config_string (script_config_color_text_version)),
-                      script->version);
+                      (script->version) ? script->version : "-");
     line++;
     weechat_printf_y (script_buffer, line + 1, "%s: %s%s",
                       script_buffer_detail_label (_(labels[line]), max_length),
@@ -631,25 +631,27 @@ script_buffer_display_detail_script (struct t_script_repo *script)
                       (script->version_loaded) ? script->version_loaded : "-");
     line++;
     weechat_printf_y (script_buffer, line + 1,
-                      "%s: %s <%s>",
+                      "%s: %s%s%s%s",
                       script_buffer_detail_label (_(labels[line]), max_length),
-                      script->author,
-                      script->mail);
+                      (script->author) ? script->author : "-",
+                      (script->mail) ? " <" : "",
+                      (script->mail) ? script->mail : "",
+                      (script->mail) ? ">" : "");
     line++;
     weechat_printf_y (script_buffer, line + 1,
                       "%s: %s",
                       script_buffer_detail_label (_(labels[line]), max_length),
-                      script->license);
+                      (script->license) ? script->license : "-");
     line++;
     weechat_printf_y (script_buffer, line + 1,
                       "%s: %s",
                       script_buffer_detail_label (_(labels[line]), max_length),
-                      script->description);
+                      (script->description) ? script->description : "-");
     line++;
     weechat_printf_y (script_buffer, line + 1,
                       "%s: %s",
                       script_buffer_detail_label (_(labels[line]), max_length),
-                      script->tags);
+                      (script->tags) ? script->tags : "-");
     line++;
     if ((script->popularity == 0) && (script->status == 0))
     {
@@ -686,7 +688,7 @@ script_buffer_display_detail_script (struct t_script_repo *script)
     weechat_printf_y (script_buffer, line + 1,
                       "%s: %s",
                       script_buffer_detail_label (_(labels[line]), max_length),
-                      script->url);
+                      (script->url) ? script->url : "-");
     line++;
     weechat_printf_y (script_buffer, line + 1,
                       "%s: %s",
