@@ -141,6 +141,13 @@ set(LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
   plugins/test-plugin-config.cpp
 )
 
+if(BUILD_SCRIPTING_PLUGINS AND BUILD_PLUGIN_PYTHON)
+  # Functions of plugin-script.c are in scripting plugins, tests use python.
+  list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
+    plugins/test-plugin-script.cpp
+  )
+endif()
+
 if(BUILD_PLUGIN_ALIAS)
   list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
     plugins/alias/test-alias.cpp

@@ -549,6 +549,7 @@ WeeChat "core" is located in following directories:
 |       plugins/                                  | Root of unit tests for plugins.
 |          test-plugin-api-info.cpp               | Tests: plugin API info functions.
 |          test-plugin-config.cpp                 | Tests: plugin config functions.
+|          test-plugin-script.cpp                 | Tests: plugin script functions.
 |          test-plugins.cpp                       | Tests: plugins.
 |          alias/                                 | Root of unit tests for alias plugin.
 |             test-alias.cpp                      | Tests: aliases.

@@ -706,6 +706,8 @@ WeeChat "core" は以下のディレクトリに配置されています:
 |          test-plugin-api-info.cpp               | Tests: plugin API info functions.
 // TRANSLATION MISSING
 |          test-plugin-config.cpp                 | Tests: plugin config functions.
+// TRANSLATION MISSING
+|          test-plugin-script.cpp                 | Tests: plugin script functions.
 |          test-plugins.cpp                       | テスト: プラグイン
 // TRANSLATION MISSING
 |          alias/                                 | Root of unit tests for alias plugin.
