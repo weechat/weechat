@@ -90,10 +90,8 @@ TEST_GROUP(XferCommand)
         if (filename)
         {
             ptr_xfer->filename = strdup (filename);
-            ptr_xfer->local_filename = (char *)malloc (strlen (filename) + 6);
+            string_asprintf (&ptr_xfer->local_filename, "/tmp/%s", filename);
             CHECK(ptr_xfer->local_filename);
-            snprintf (ptr_xfer->local_filename, strlen (filename) + 6,
-                      "/tmp/%s", filename);
         }
         ptr_xfer->remote_address_str = strdup ("1.2.3.4");
         ptr_xfer->port = 1234;
