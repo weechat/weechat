@@ -428,6 +428,24 @@ TEST(ScriptCommand, Move)
     run_cmd ("/script -down 5");
     LONGS_EQUAL(2, script_buffer_selected_line);
 
+    /* Invalid or huge values. */
+    run_cmd ("/script -up 0");
+    LONGS_EQUAL(1, script_buffer_selected_line);
+    run_cmd ("/script -up -1");
+    LONGS_EQUAL(0, script_buffer_selected_line);
+    run_cmd ("/script -down 0");
+    LONGS_EQUAL(1, script_buffer_selected_line);
+    run_cmd ("/script -down -1");
+    LONGS_EQUAL(2, script_buffer_selected_line);
+    run_cmd ("/script -up -2147483648");
+    LONGS_EQUAL(1, script_buffer_selected_line);
+    run_cmd ("/script -down 2147483647");
+    LONGS_EQUAL(2, script_buffer_selected_line);
+    run_cmd ("/script -up 2147483647");
+    LONGS_EQUAL(0, script_buffer_selected_line);
+    run_cmd ("/script -go end");
+    LONGS_EQUAL(2, script_buffer_selected_line);
+
     /* Detail of script: scroll, current line unchanged. */
     script_buffer_show_detail_script (script_repo_search_displayed_by_number (2));
     run_cmd ("/script -go 0");
