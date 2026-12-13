@@ -90,6 +90,40 @@ TEST(GuiCursesWindow, StringApplyColorFgBg)
 
 /*
  * Test functions:
+ *   gui_window_set_color_style
+ *   gui_window_remove_color_style
+ */
+
+TEST(GuiCursesWindow, ColorStyle)
+{
+    int saved_attr;
+
+    saved_attr = gui_window_current_color_attr;
+    gui_window_current_color_attr = 0;
+
+    gui_window_set_color_style (stdscr, A_BOLD);
+    gui_window_set_color_style (stdscr, A_REVERSE);
+    gui_window_set_color_style (stdscr, A_UNDERLINE);
+    LONGS_EQUAL(A_BOLD | A_REVERSE | A_UNDERLINE,
+                gui_window_current_color_attr);
+
+    /* Remove one attribute: other attributes are kept. */
+    gui_window_remove_color_style (stdscr, A_BOLD);
+    LONGS_EQUAL(A_REVERSE | A_UNDERLINE, gui_window_current_color_attr);
+
+    /* Remove an attribute not set: nothing changed. */
+    gui_window_remove_color_style (stdscr, A_BOLD);
+    LONGS_EQUAL(A_REVERSE | A_UNDERLINE, gui_window_current_color_attr);
+
+    /* Remove two attributes. */
+    gui_window_remove_color_style (stdscr, A_REVERSE | A_UNDERLINE);
+    LONGS_EQUAL(0, gui_window_current_color_attr);
+
+    gui_window_current_color_attr = saved_attr;
+}
+
+/*
+ * Test functions:
  *   gui_window_user_style_push
  *   gui_window_user_style_pop
  *   gui_window_user_style_reset
