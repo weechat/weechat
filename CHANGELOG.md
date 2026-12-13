@@ -427,6 +427,70 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - xfer: limit size of partial message received in DCC chat to prevent memory exhaustion ([#2349](https://github.com/weechat/weechat/issues/2349))
 - xfer: remove path from filename received in DCC file transfer to prevent writing the file outside the download directory ([#2348](https://github.com/weechat/weechat/issues/2348))
 
+## [4.10.6] - 2026-12-13
+
+### Changed
+
+- php: add detection of PHP 8.5 and 8.6
+
+### Fixed
+
+- core: ignore invalid time unit in command `/window scroll`
+- core: fix scroll to the first unread line with command `/window scroll_unread` on big-endian architectures
+- core: fix scroll to the previous or next second with command `/window scroll -s` or `/window scroll +s`
+- core: fix memory leak on each key pressed when the terminal charset is not UTF-8
+- core: fix memory leak when colors are rebuilt, after a change of color option or with command `/theme`
+- core: fix memory leak in commands `/item add` and `/item addreplace` when the custom bar item can not be created
+- core: fix error "option not found" displayed by command `/set diff` with multiple options when no value has changed
+- core: fix memory leak in command `/repeat` when the buffer is closed before the last execution
+- core: fix memory leak in command `/toggle` when the first value is "null"
+- core: remove nonexistent option `-g` from help on command `/pipe`
+- core: fix memory leak of the expanded file name in command `/pipe` when the file can not be opened
+- core: fix memory leak when a line is displayed on a buffer with command `/pipe`
+- core: fix memory leak in command `/pipe` when the file can not be opened or the buffer has free content
+- core: display an error in command `/pipe` when the target buffer has free content
+- core: fix memory leak when reading invalid windows of a layout in configuration file
+- core: fix bars with a dot in name, which were lost after restart
+- core: fix connection to a socks4/socks5 proxy when its reply is received in many parts
+- core: fix loss of data received from the server just after the reply of an HTTP proxy
+- core: fix authentication with an HTTP proxy when username and password are longer than 127 chars
+- core: display an error for an invalid position in command `/cursor go`
+- core: fix terminal size in headless mode when the output is not a terminal
+- core: fix memory leak when moving cursor to another area with command `/cursor move`
+- core: fix use of uninitialized data in function exec_on_files when the path of a file is too long
+- core: fix error displayed when command line option `-d` (`--dir`) is an empty string
+- core: fix comparison of empty files and files with a size multiple of 4096 bytes in function file_compare
+- core: fix copy of empty files and files with a size multiple of 64 KB in function file_copy
+- core: fix read of empty files and files with a size multiple of 1024 bytes in function file_get_content
+- api: fix pointer to a freed hook returned by function hook_connect when the connection can not be started (TLS init error, pipe or fork error)
+- buflist: ignore mouse click and gesture on a line without buffer in buflist bar
+- fifo: ignore empty lines received in pipe
+- fifo: fix commands lost when lines ending with `\n` and `\r\n` are received together
+- irc: fix command name in error displayed by `/autojoin del` in a buffer which is not a channel
+- irc: fix crash when signal "irc_input_send" is sent with NULL data
+- irc: fix server name with one char ignored in signal "irc_input_send"
+- irc: fix text starting with `//` sent without unescaping by signal "irc_input_send"
+- irc: fix crash in SASL authentication with mechanism "ecdsa-nist256p-challenge" when the private key is an Ed25519 key
+- irc: fix completion of `/topic` when the topic starts with the name of another channel
+- irc: fix memory leak of the client TLS certificate and its private key on each connection (option tls_cert)
+- irc: fix memory leak when the client TLS certificate is invalid (option tls_cert)
+- irc: fix memory leak when sending a DCC file or starting a DCC chat
+- logger: fix exit of the child process compressing a rotated log file
+- perl: fix prefix of warnings and errors displayed by scripts with Perl built without multiplicity
+- relay: display an error for a remote with an invalid URL in configuration file, and allow to add it again
+- relay: display an error for an invalid new name in command `/remote rename`
+- relay: display path of UNIX socket as given in command `/relay del`
+- relay: keep the relay when its replacement fails in command `/relay addreplace`
+- relay: fix command name in errors displayed by commands `/remote reconnect` and `/remote rename`
+- relay: fix display of options autoconnect and tls_verify in command `/remote listfull`
+- trigger: fix post action of default trigger "server_pass" written as "(null)" in a new file trigger.conf
+- typing: fix use after free when a typing status is updated
+- typing: fix typing status not sent when only option typing.look.enabled_self is enabled
+
+### Security
+
+- core: fix out-of-bounds read and write when displaying a WeeChat color code with an invalid background color, which could be received from a remote relay
+
 ## [4.10.5] - 2026-11-26
 
 ### Fixed
@@ -5028,6 +5092,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - nicklist can be moved on top, bottom, left or right of window
 
 [Unreleased]: https://github.com/weechat/weechat/compare/v4.10.0...HEAD
+[4.10.6]: https://github.com/weechat/weechat/compare/v4.10.5...v4.10.6
 [4.10.5]: https://github.com/weechat/weechat/compare/v4.10.4...v4.10.5
 [4.10.4]: https://github.com/weechat/weechat/compare/v4.10.3...v4.10.4
 [4.10.3]: https://github.com/weechat/weechat/compare/v4.10.2...v4.10.3
