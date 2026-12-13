@@ -320,6 +320,193 @@ TEST(GuiCursesChat, Merged)
 
 /*
  * Test functions:
+ *   gui_chat_display_time_to_prefix (buffer name of merged buffers)
+ *
+ * Note: only lines displayed after the first one are checked, because the
+ * coordinates of time, buffer name and prefix on the first line are
+ * overwritten by the simulated display of lines.
+ */
+
+#define WEE_CHECK_BUFFER_COORDS(__y, __line, __buffer_x1, __buffer_x2,  \
+                                __prefix_x1)                            \
+    POINTERS_EQUAL(__line, gui_current_window->coords[__y].line);       \
+    LONGS_EQUAL(__buffer_x1, gui_current_window->coords[__y].buffer_x1); \
+    LONGS_EQUAL(__buffer_x2, gui_current_window->coords[__y].buffer_x2); \
+    LONGS_EQUAL(__prefix_x1, gui_current_window->coords[__y].prefix_x1);
+
+TEST(GuiCursesChat, MergedBufferName)
+{
+    struct t_gui_buffer *buffer2;
+    struct t_gui_line *line2, *line3, *line4;
+
+    buffer2 = gui_buffer_new_user ("test_curses_chat2",
+                                   GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer2);
+    gui_chat_printf_date_tags (buffer, 1700000000, NULL, "nick\tmessage 1");
+    gui_chat_printf_date_tags (buffer2, 1700000001, NULL, "nick\tmessage 2");
+    gui_chat_printf_date_tags (buffer, 1700000002, NULL, "nick\tmessage 3");
+    gui_buffer_merge (buffer2, buffer);
+    gui_window_switch_to_buffer (gui_current_window, buffer, 1);
+    line2 = buffer->mixed_lines->first_line->next_line;
+    line3 = buffer->mixed_lines->last_line;
+    POINTERS_EQUAL(buffer2, line2->data->buffer);
+    POINTERS_EQUAL(buffer, line3->data->buffer);
+    gui_line_compute_buffer_max_length (buffer, buffer->mixed_lines);
+    LONGS_EQUAL(17, buffer->mixed_lines->buffer_max_length);
+
+    /*
+     * Default: buffer names aligned on the right, on 17 chars:
+     * "test_curses_chat2" (17 chars), " test_curses_chat" (16 chars).
+     */
+    gui_chat_draw (buffer, 1);
+    WEE_CHECK_BUFFER_COORDS(1, line2, 9, 25, 27);
+    WEE_CHECK_BUFFER_COORDS(2, line3, 10, 25, 27);
+
+    /* Buffer names aligned on the left. */
+    config_file_option_set (config_look_prefix_buffer_align, "left", 1);
+    gui_chat_draw (buffer, 1);
+    WEE_CHECK_BUFFER_COORDS(1, line2, 9, 25, 27);
+    WEE_CHECK_BUFFER_COORDS(2, line3, 9, 24, 27);
+
+    /* Buffer names not aligned, prefix aligned: same as left. */
+    config_file_option_set (config_look_prefix_buffer_align, "none", 1);
+    gui_chat_draw (buffer, 1);
+    WEE_CHECK_BUFFER_COORDS(1, line2, 9, 25, 27);
+    WEE_CHECK_BUFFER_COORDS(2, line3, 9, 24, 27);
+
+    /* Buffer names and prefix not aligned. */
+    config_file_option_set (config_look_prefix_align, "none", 1);
+    gui_chat_draw (buffer, 1);
+    WEE_CHECK_BUFFER_COORDS(1, line2, 9, 25, 27);
+    WEE_CHECK_BUFFER_COORDS(2, line3, 9, 24, 26);
+    config_file_option_reset (config_look_prefix_align, 1);
+
+    /* Max length ignored if buffer names are not aligned. */
+    config_file_option_set (config_look_prefix_buffer_align_max, "8", 1);
+    gui_chat_draw (buffer, 1);
+    WEE_CHECK_BUFFER_COORDS(1, line2, 9, 25, 27);
+    WEE_CHECK_BUFFER_COORDS(2, line3, 9, 24, 27);
+    config_file_option_reset (config_look_prefix_buffer_align, 1);
+
+    /* Buffer names truncated to 8 chars, "+" displayed after. */
+    gui_chat_draw (buffer, 1);
+    WEE_CHECK_BUFFER_COORDS(1, line2, 9, 16, 18);
+    WEE_CHECK_BUFFER_COORDS(2, line3, 9, 16, 18);
+
+    /* Buffer names truncated to 7 chars, "+" displayed before space. */
+    config_file_option_set (config_look_prefix_buffer_align_more_after,
+                            "off", 1);
+    gui_chat_draw (buffer, 1);
+    WEE_CHECK_BUFFER_COORDS(1, line2, 9, 15, 18);
+    WEE_CHECK_BUFFER_COORDS(2, line3, 9, 15, 18);
+    config_file_option_reset (config_look_prefix_buffer_align_more_after, 1);
+    config_file_option_reset (config_look_prefix_buffer_align_max, 1);
+
+    /* Same time displayed with a string longer than time: truncated. */
+    gui_chat_printf_date_tags (buffer, 1700000002, NULL, "nick\tmessage 4");
+    line4 = buffer->mixed_lines->last_line;
+    config_file_option_set (config_look_buffer_time_same, "0123456789", 1);
+    gui_chat_draw (buffer, 1);
+    WEE_CHECK_COORDS(2, line3, 0, 7, 27, 30, 34);
+    WEE_CHECK_COORDS(3, line4, 0, 7, 27, 30, 34);
+    WEE_CHECK_BUFFER_COORDS(3, line4, 10, 25, 27);
+    config_file_option_reset (config_look_buffer_time_same, 1);
+
+    gui_buffer_unmerge (buffer2, -1);
+    gui_buffer_close (buffer2);
+    gui_window_switch_to_buffer (gui_current_window, buffer, 1);
+}
+
+/*
+ * Test functions:
+ *   gui_chat_display_time_to_prefix (prefix)
+ *
+ * Note: only lines displayed after the first one are checked (see above).
+ */
+
+TEST(GuiCursesChat, Prefix)
+{
+    struct t_gui_line *line2, *line3;
+
+    gui_chat_printf_date_tags (buffer, 1700000000,
+                               "prefix_nick_red,nick_bob",
+                               "bob\tmessage 1");
+    gui_chat_printf_date_tags (buffer, 1700000001,
+                               "prefix_nick_red,nick_alice",
+                               "alice\tmessage 2");
+    line2 = buffer->lines->last_line;
+    gui_chat_printf_date_tags (buffer, 1700000002,
+                               "prefix_nick_red,nick_alice",
+                               "alice\tmessage 3");
+    line3 = buffer->lines->last_line;
+
+    /* Default: prefix "alice" (5 chars) after time and a space. */
+    gui_chat_draw (buffer, 1);
+    WEE_CHECK_COORDS(1, line2, 0, 7, 9, 13, 17);
+    WEE_CHECK_COORDS(2, line3, 0, 7, 9, 13, 17);
+
+    /* Same nick: prefix replaced by a string (with the nick color). */
+    config_file_option_set (config_look_prefix_same_nick, "↪", 1);
+    gui_chat_draw (buffer, 1);
+    WEE_CHECK_COORDS(1, line2, 0, 7, 9, 13, 17);
+    WEE_CHECK_COORDS(2, line3, 0, 7, 13, 13, 17);
+    config_file_option_reset (config_look_prefix_same_nick, 1);
+
+    /* Nick prefix and suffix: "<alice>". */
+    config_file_option_set (config_look_nick_prefix, "<", 1);
+    config_file_option_set (config_look_nick_suffix, ">", 1);
+    gui_line_compute_prefix_max_length (buffer->lines);
+    LONGS_EQUAL(7, buffer->lines->prefix_max_length);
+    gui_chat_draw (buffer, 1);
+    WEE_CHECK_COORDS(1, line2, 0, 7, 10, 14, 19);
+
+    /* Nick prefix and suffix not displayed if not enough space. */
+    config_file_option_set (config_look_prefix_align_max, "2", 1);
+    gui_chat_draw (buffer, 1);
+    WEE_CHECK_COORDS(1, line2, 0, 7, 9, 10, 14);
+    config_file_option_reset (config_look_prefix_align_max, 1);
+    config_file_option_reset (config_look_nick_prefix, 1);
+    config_file_option_reset (config_look_nick_suffix, 1);
+    gui_line_compute_prefix_max_length (buffer->lines);
+    LONGS_EQUAL(5, buffer->lines->prefix_max_length);
+
+    /* Prefix truncated to 3 chars, "+" displayed after. */
+    config_file_option_set (config_look_prefix_align_max, "3", 1);
+    gui_chat_draw (buffer, 1);
+    WEE_CHECK_COORDS(1, line2, 0, 7, 9, 11, 15);
+
+    /* Prefix truncated to 2 chars, "+" displayed before space. */
+    config_file_option_set (config_look_prefix_align_more_after, "off", 1);
+    gui_chat_draw (buffer, 1);
+    WEE_CHECK_COORDS(1, line2, 0, 7, 9, 10, 15);
+    config_file_option_reset (config_look_prefix_align_more_after, 1);
+    config_file_option_reset (config_look_prefix_align_max, 1);
+
+    /* Prefix aligned on the left: "bob" followed by spaces. */
+    config_file_option_set (config_look_prefix_align, "left", 1);
+    gui_chat_draw (buffer, 1);
+    WEE_CHECK_COORDS(1, line2, 0, 7, 9, 13, 17);
+    config_file_option_reset (config_look_prefix_align, 1);
+
+    /* Highlighted prefix (same position). */
+    line2->data->highlight = 1;
+    gui_chat_draw (buffer, 1);
+    WEE_CHECK_COORDS(1, line2, 0, 7, 9, 13, 17);
+    config_file_option_set (config_look_prefix_align_max, "3", 1);
+    gui_chat_draw (buffer, 1);
+    WEE_CHECK_COORDS(1, line2, 0, 7, 9, 11, 15);
+    config_file_option_reset (config_look_prefix_align_max, 1);
+    line2->data->highlight = 0;
+
+    /* No prefix displayed. */
+    buffer->prefix_for_each_line = 0;
+    gui_chat_draw (buffer, 1);
+    WEE_CHECK_COORDS(1, line2, 0, 7, -1, -1, 9);
+    buffer->prefix_for_each_line = 1;
+}
+
+/*
+ * Test functions:
  *   gui_chat_draw_free_buffer
  *   gui_chat_display_line_y
  */
