@@ -114,6 +114,21 @@ TEST(IrcConfig, CheckAutojoin)
     LONGS_EQUAL(1, irc_config_check_autojoin ("#c1,#c2,#c3 key1,key2,key3"));
 }
 
+#define WEE_UPDATE(__version, __section, __option, __value)       \
+    hashtable_set (data_read, "config", "irc");                     \
+    hashtable_set (data_read, "section", __section);                \
+    hashtable_set (data_read, "option", __option);                  \
+    hashtable_set (data_read, "value", __value);                    \
+    ptr_data = irc_config_update_cb (NULL, NULL, NULL,              \
+                                     __version, data_read);
+
+#define WEE_CHECK_UPDATE(__option, __value)                             \
+    POINTERS_EQUAL(data_read, ptr_data);                                \
+    STRCMP_EQUAL(__option,                                              \
+                 (const char *)hashtable_get (data_read, "option"));    \
+    STRCMP_EQUAL(__value,                                               \
+                 (const char *)hashtable_get (data_read, "value"));
+
 /*
  * Test functions:
  *   irc_config_update_cb
@@ -121,7 +136,7 @@ TEST(IrcConfig, CheckAutojoin)
 
 TEST(IrcConfig, UpdateCb)
 {
-    struct t_hashtable *data_read;
+    struct t_hashtable *data_read, *ptr_data;
     const char *options_renamed[][2] = {
         { "item_tls_version_ok", "item_tls_modern" },
         { "item_tls_version_deprecated", "item_tls_acceptable" },
@@ -174,6 +189,106 @@ TEST(IrcConfig, UpdateCb)
                    irc_config_update_cb (NULL, NULL, NULL, 5, data_read));
     STRCMP_EQUAL("item_tls_version_ok",
                  (const char *)hashtable_get (data_read, "option"));
+
+    /* Version 4: server option "ipv6" converted. */
+    WEE_UPDATE(4, "server_default", "ipv6", "on");
+    WEE_CHECK_UPDATE("ipv6", "auto");
+    WEE_UPDATE(4, "server_default", "ipv6", "off");
+    WEE_CHECK_UPDATE("ipv6", "disable");
+    WEE_UPDATE(4, "server", "libera.ipv6", "on");
+    WEE_CHECK_UPDATE("libera.ipv6", "auto");
+    WEE_UPDATE(4, "server", "libera.ipv6", "off");
+    WEE_CHECK_UPDATE("libera.ipv6", "disable");
+    WEE_UPDATE(1, "server", "libera.ipv6", "off");
+    WEE_CHECK_UPDATE("libera.ipv6", "disable");
+
+    /* Version 4: option "ipv6" not changed (no value or other section). */
+    WEE_UPDATE(4, "server_default", "ipv6", NULL);
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(4, "server", "libera.ipv6", NULL);
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(4, "server", "ipv6", "off");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(4, "server", "libera.ipv6_test", "off");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(4, "network", "ipv6", "off");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(5, "server", "libera.ipv6", "off");
+    POINTERS_EQUAL(NULL, ptr_data);
+
+    /* Version 3: option "command_delay" renamed to "autojoin_delay". */
+    WEE_UPDATE(3, "server_default", "command_delay", "5");
+    WEE_CHECK_UPDATE("autojoin_delay", "5");
+    WEE_UPDATE(3, "server", "libera.command_delay", "10");
+    WEE_CHECK_UPDATE("libera.autojoin_delay", "10");
+    WEE_UPDATE(3, "server", "my.server.command_delay", NULL);
+    WEE_CHECK_UPDATE("my.server.autojoin_delay", NULL);
+    WEE_UPDATE(1, "server", "libera.command_delay", "10");
+    WEE_CHECK_UPDATE("libera.autojoin_delay", "10");
+
+    /* Version 3: other options or sections are not changed. */
+    WEE_UPDATE(3, "server_default", "command_delay_test", "5");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(3, "server", "command_delay", "5");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(3, "server", "libera.command", "/test");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(3, "look", "command_delay", "5");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(4, "server_default", "command_delay", "5");
+    POINTERS_EQUAL(NULL, ptr_data);
+
+    /* Version 2: CTCP format converted. */
+    WEE_UPDATE(2, "ctcp", "version", "WeeChat $version ($date)");
+    WEE_CHECK_UPDATE("version", "WeeChat ${version} (${date})");
+    WEE_UPDATE(1, "ctcp", "libera.clientinfo", "$clientinfo");
+    WEE_CHECK_UPDATE("libera.clientinfo", "${clientinfo}");
+
+    /* Version 2: CTCP not changed (no legacy format, empty or no value). */
+    WEE_UPDATE(2, "ctcp", "version", "WeeChat ${version}");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(2, "ctcp", "version", "");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(2, "ctcp", "version", NULL);
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(2, "look", "version", "$version");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(3, "ctcp", "version", "$version");
+    POINTERS_EQUAL(NULL, ptr_data);
+
+    /* Version 1: options "ssl*" renamed to "tls*". */
+    WEE_UPDATE(1, "server_default", "ssl", "on");
+    WEE_CHECK_UPDATE("tls", "on");
+    WEE_UPDATE(1, "server_default", "ssl_verify", "off");
+    WEE_CHECK_UPDATE("tls_verify", "off");
+    WEE_UPDATE(1, "server", "libera.ssl", "on");
+    WEE_CHECK_UPDATE("libera.tls", "on");
+    WEE_UPDATE(1, "server", "irc.libera.chat.ssl_priorities", "NORMAL");
+    WEE_CHECK_UPDATE("irc.libera.chat.tls_priorities", "NORMAL");
+
+    /* Version 1: other options or sections are not changed. */
+    WEE_UPDATE(1, "server_default", "sasl_mechanism", "plain");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(1, "server", "ssl", "on");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(1, "server", "ssl.sasl_mechanism", "plain");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(1, "look", "ssl", "on");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(2, "server_default", "ssl", "on");
+    POINTERS_EQUAL(NULL, ptr_data);
+
+    /* Version 1: only the prefix "ssl" is renamed. */
+    WEE_UPDATE(1, "server", "libera.ssl_command_delay", "on");
+    WEE_CHECK_UPDATE("libera.tls_command_delay", "on");
+
+    /* Missing section or option. */
+    hashtable_remove_all (data_read);
+    POINTERS_EQUAL(NULL,
+                   irc_config_update_cb (NULL, NULL, NULL, 1, data_read));
+    hashtable_set (data_read, "section", "server");
+    POINTERS_EQUAL(NULL,
+                   irc_config_update_cb (NULL, NULL, NULL, 1, data_read));
 
     hashtable_free (data_read);
 }
