@@ -241,8 +241,11 @@ script_command_script (const void *pointer, void *data,
             value = 1;
             if (argc > 2)
             {
-                if (!weechat_util_parse_int (argv[2], 10, &value))
+                if (!weechat_util_parse_int (argv[2], 10, &value)
+                    || (value < 1))
+                {
                     value = 1;
+                }
             }
             if (script_buffer_detail_script)
             {
@@ -253,9 +256,10 @@ script_command_script (const void *pointer, void *data,
             else if ((script_buffer_selected_line >= 0)
                      && (script_repo_count_displayed > 0))
             {
-                line = script_buffer_selected_line - value;
-                if (line < 0)
+                if (value > script_buffer_selected_line)
                     line = 0;
+                else
+                    line = script_buffer_selected_line - value;
                 if (line != script_buffer_selected_line)
                 {
                     script_buffer_set_current_line (line);
@@ -273,8 +277,11 @@ script_command_script (const void *pointer, void *data,
             value = 1;
             if (argc > 2)
             {
-                if (!weechat_util_parse_int (argv[2], 10, &value))
+                if (!weechat_util_parse_int (argv[2], 10, &value)
+                    || (value < 1))
+                {
                     value = 1;
+                }
             }
             if (script_buffer_detail_script)
             {
@@ -285,9 +292,15 @@ script_command_script (const void *pointer, void *data,
             else if ((script_buffer_selected_line >= 0)
                      && (script_repo_count_displayed > 0))
             {
-                line = script_buffer_selected_line + value;
-                if (line >= script_repo_count_displayed)
+                if (value >= script_repo_count_displayed
+                    - script_buffer_selected_line)
+                {
                     line = script_repo_count_displayed - 1;
+                }
+                else
+                {
+                    line = script_buffer_selected_line + value;
+                }
                 if (line != script_buffer_selected_line)
                 {
                     script_buffer_set_current_line (line);
