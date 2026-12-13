@@ -220,7 +220,7 @@ TEST(RelayUpgrade, SaveLoad)
     LONGS_EQUAL(server_weechat->port, ptr_client->server_port);
     STRCMP_EQUAL("1.2.3.4", ptr_client->address);
     LONGS_EQUAL(RELAY_PROTOCOL_WEECHAT, ptr_client->protocol);
-    STRCMP_EQUAL("weechat", ptr_client->protocol_string);
+    STRCMP_EQUAL("unix.weechat", ptr_client->protocol_string);
     LONGS_EQUAL(status_weechat, ptr_client->status);
     STRCMP_EQUAL(nonce_weechat, ptr_client->nonce);
     LONGS_EQUAL(2, ptr_client->password_hash_algo);
@@ -237,7 +237,7 @@ TEST(RelayUpgrade, SaveLoad)
     LONGS_EQUAL(server_api->port, ptr_client->server_port);
     STRCMP_EQUAL("5.6.7.8", ptr_client->address);
     LONGS_EQUAL(RELAY_PROTOCOL_API, ptr_client->protocol);
-    STRCMP_EQUAL("api", ptr_client->protocol_string);
+    STRCMP_EQUAL("unix.api", ptr_client->protocol_string);
     LONGS_EQUAL(RELAY_STATUS_CONNECTED, ptr_client->status);
     CHECK(ptr_client->protocol_data);
     LONGS_EQUAL(1, RELAY_API_DATA(ptr_client, sync_enabled));

@@ -2043,8 +2043,6 @@ relay_client_add_to_infolist (struct t_infolist *infolist,
         return 0;
     if (!weechat_infolist_new_var_integer (ptr_item, "protocol", client->protocol))
         return 0;
-    if (!weechat_infolist_new_var_string (ptr_item, "protocol_string", relay_protocol_string[client->protocol]))
-        return 0;
     if (!weechat_infolist_new_var_string (ptr_item, "protocol_string", client->protocol_string))
         return 0;
     if (!weechat_infolist_new_var_string (ptr_item, "protocol_args", client->protocol_args))

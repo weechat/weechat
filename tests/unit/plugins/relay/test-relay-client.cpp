@@ -83,6 +83,27 @@ extern void relay_client_outqueue_free (struct t_relay_client *client,
     memset (chunk, 'a', __size);                                        \
     chunk[__size] = '\0';
 
+/*
+ * Count variables with a given name in the first item of an infolist.
+ */
+
+int
+test_relay_client_infolist_count_var (struct t_infolist *infolist,
+                                      const char *name)
+{
+    struct t_infolist_var *ptr_var;
+    int count;
+
+    count = 0;
+    for (ptr_var = infolist->items->vars; ptr_var; ptr_var = ptr_var->next_var)
+    {
+        if (strcmp (ptr_var->name, name) == 0)
+            count++;
+    }
+
+    return count;
+}
+
 TEST_GROUP(RelayClient)
 {
     struct t_relay_server *server;
@@ -1217,12 +1238,15 @@ TEST(RelayClient, InfolistIrcApi)
     STRCMP_EQUAL("alice", infolist_string (infolist, "nick"));
     LONGS_EQUAL(1, infolist_integer (infolist, "user_received"));
     LONGS_EQUAL(0, infolist_integer (infolist, "connected"));
+    LONGS_EQUAL(1, test_relay_client_infolist_count_var (infolist,
+                                                         "protocol_string"));
     infolist_reset_item_cursor (infolist);
     CHECK(infolist_next (infolist));
     client2 = relay_client_new_with_infolist (infolist);
     CHECK(client2);
     STRCMP_EQUAL("192.168.1.3", client2->address);
     LONGS_EQUAL(RELAY_PROTOCOL_IRC, client2->protocol);
+    STRCMP_EQUAL("irc.libera", client2->protocol_string);
     STRCMP_EQUAL("libera", client2->protocol_args);
     CHECK(client2->protocol_data);
     STRCMP_EQUAL("alice", RELAY_IRC_DATA(client2, nick));
@@ -1230,6 +1254,7 @@ TEST(RelayClient, InfolistIrcApi)
     LONGS_EQUAL(0, RELAY_IRC_DATA(client2, connected));
     POINTERS_EQUAL(NULL, RELAY_IRC_DATA(client2, hook_signal_irc_in2));
     relay_client_free (client2);
+
     infolist_free (infolist);
     relay_client_free (client_irc);
 
@@ -1242,6 +1267,8 @@ TEST(RelayClient, InfolistIrcApi)
     CHECK(infolist_next (infolist));
     LONGS_EQUAL(RELAY_PROTOCOL_API, infolist_integer (infolist, "protocol"));
     STRCMP_EQUAL("api", infolist_string (infolist, "protocol_string"));
+    LONGS_EQUAL(1, test_relay_client_infolist_count_var (infolist,
+                                                         "protocol_string"));
     LONGS_EQUAL(0, infolist_integer (infolist, "sync_enabled"));
     POINTERS_EQUAL(NULL, infolist_string (infolist, "sync_options"));
     infolist_reset_item_cursor (infolist);
