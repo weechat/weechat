@@ -104,6 +104,78 @@ test_relay_client_infolist_count_var (struct t_infolist *infolist,
     return count;
 }
 
+/*
+ * Copy a variable of an infolist item to another item, with a new name.
+ */
+
+void
+test_relay_client_infolist_copy_var (struct t_infolist_item *item,
+                                     struct t_infolist_var *var,
+                                     const char *name)
+{
+    switch (var->type)
+    {
+        case INFOLIST_INTEGER:
+            infolist_new_var_integer (item, name, *((int *)var->value));
+            break;
+        case INFOLIST_STRING:
+            infolist_new_var_string (item, name, (const char *)var->value);
+            break;
+        case INFOLIST_POINTER:
+            infolist_new_var_pointer (item, name, var->value);
+            break;
+        case INFOLIST_BUFFER:
+            infolist_new_var_buffer (item, name, var->value, var->size);
+            break;
+        case INFOLIST_TIME:
+            infolist_new_var_time (item, name, *((time_t *)var->value));
+            break;
+        case INFOLIST_LONG:
+            infolist_new_var_long (item, name, *((long *)var->value));
+            break;
+        case INFOLIST_LONGLONG:
+            infolist_new_var_longlong (item, name,
+                                       *((long long *)var->value));
+            break;
+        case INFOLIST_NUM_TYPES:
+            break;
+    }
+}
+
+/*
+ * Build an infolist with a relay client saved by an older version of
+ * WeeChat, from an infolist saved by the current version: the IRC address
+ * is saved as "address" instead of "irc_address" (same name as the client
+ * address).
+ *
+ * Note: result must be freed after use.
+ */
+
+struct t_infolist *
+test_relay_client_infolist_old_format (struct t_infolist *infolist)
+{
+    struct t_infolist *old_infolist;
+    struct t_infolist_item *item;
+    struct t_infolist_var *ptr_var;
+
+    old_infolist = infolist_new (NULL);
+    if (!old_infolist)
+        return NULL;
+    item = infolist_new_item (old_infolist);
+    if (!item)
+        return old_infolist;
+
+    for (ptr_var = infolist->items->vars; ptr_var; ptr_var = ptr_var->next_var)
+    {
+        test_relay_client_infolist_copy_var (
+            item, ptr_var,
+            (strcmp (ptr_var->name, "irc_address") == 0) ?
+            "address" : ptr_var->name);
+    }
+
+    return old_infolist;
+}
+
 TEST_GROUP(RelayClient)
 {
     struct t_relay_server *server;
@@ -1204,7 +1276,7 @@ TEST(RelayClient, InfolistIrcApi)
 {
     struct t_relay_server *server_irc, *server_api;
     struct t_relay_client *client_irc, *client_api, *client2;
-    struct t_infolist *infolist;
+    struct t_infolist *infolist, *old_infolist;
 
     server_irc = relay_server_new ("irc.libera", RELAY_PROTOCOL_IRC, "libera",
                                    9001,
@@ -1249,11 +1321,25 @@ TEST(RelayClient, InfolistIrcApi)
     STRCMP_EQUAL("irc.libera", client2->protocol_string);
     STRCMP_EQUAL("libera", client2->protocol_args);
     CHECK(client2->protocol_data);
+    STRCMP_EQUAL("weechat.relay.irc", RELAY_IRC_DATA(client2, address));
     STRCMP_EQUAL("alice", RELAY_IRC_DATA(client2, nick));
     LONGS_EQUAL(1, RELAY_IRC_DATA(client2, user_received));
     LONGS_EQUAL(0, RELAY_IRC_DATA(client2, connected));
     POINTERS_EQUAL(NULL, RELAY_IRC_DATA(client2, hook_signal_irc_in2));
     relay_client_free (client2);
+
+    /* Restore of a client saved by an older version. */
+    old_infolist = test_relay_client_infolist_old_format (infolist);
+    CHECK(old_infolist);
+    CHECK(infolist_next (old_infolist));
+    client2 = relay_client_new_with_infolist (old_infolist);
+    CHECK(client2);
+    STRCMP_EQUAL("192.168.1.3", client2->address);
+    STRCMP_EQUAL("weechat.relay.irc", RELAY_IRC_DATA(client2, address));
+    STRCMP_EQUAL("alice", RELAY_IRC_DATA(client2, nick));
+    relay_client_free (client2);
+    infolist_free (old_infolist);
+
 
     infolist_free (infolist);
     relay_client_free (client_irc);

@@ -1959,7 +1959,7 @@ TEST(RelayIrcWithClient, AllocWithInfolist)
     /* Client connected: signals are hooked. */
     infolist = infolist_new (NULL);
     item = infolist_new_item (infolist);
-    infolist_new_var_string (item, "address", "my.address");
+    infolist_new_var_string (item, "irc_address", "my.address");
     infolist_new_var_integer (item, "password_ok", 1);
     infolist_new_var_string (item, "nick", "alice");
     infolist_new_var_integer (item, "user_received", 1);
@@ -1985,17 +1985,32 @@ TEST(RelayIrcWithClient, AllocWithInfolist)
     relay_irc_free (&client);
     infolist_free (infolist);
 
-    /* Client not connected, without nick: no hooks. */
+    /*
+     * Client not connected, without nick: no hooks (IRC address saved by an
+     * older version, after the client address with the same name).
+     */
     infolist = infolist_new (NULL);
     item = infolist_new_item (infolist);
-    infolist_new_var_string (item, "address", "my.address");
+    infolist_new_var_string (item, "address", "1.2.3.4");
     infolist_new_var_integer (item, "connected", 0);
+    infolist_new_var_string (item, "address", "my.address");
     CHECK(infolist_next (infolist));
     relay_irc_alloc_with_infolist (&client, infolist);
+    STRCMP_EQUAL("my.address", RELAY_IRC_DATA(ptr_client, address));
     POINTERS_EQUAL(NULL, RELAY_IRC_DATA(ptr_client, nick));
     LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_client, connected));
     POINTERS_EQUAL(NULL, RELAY_IRC_DATA(ptr_client, hook_signal_irc_in2));
     POINTERS_EQUAL(NULL, RELAY_IRC_DATA(ptr_client, hook_hsignal_irc_redir));
+    relay_irc_free (&client);
+    infolist_free (infolist);
+
+    /* No IRC address: default address is used. */
+    infolist = infolist_new (NULL);
+    item = infolist_new_item (infolist);
+    infolist_new_var_integer (item, "connected", 0);
+    CHECK(infolist_next (infolist));
+    relay_irc_alloc_with_infolist (&client, infolist);
+    STRCMP_EQUAL("weechat.relay.irc", RELAY_IRC_DATA(ptr_client, address));
     relay_irc_free (&client);
     infolist_free (infolist);
 }
@@ -2022,7 +2037,9 @@ TEST(RelayIrcWithClient, AddToInfolist)
     LONGS_EQUAL(1, relay_irc_add_to_infolist (item, ptr_relay_client, 0));
     CHECK(infolist_next (infolist));
     LONGS_EQUAL(1, infolist_integer (infolist, "connected"));
-    STRCMP_EQUAL("weechat.relay.irc", infolist_string (infolist, "address"));
+    STRCMP_EQUAL("weechat.relay.irc",
+                 infolist_string (infolist, "irc_address"));
+    POINTERS_EQUAL(NULL, infolist_search_var (infolist, "address"));
     LONGS_EQUAL(0, infolist_integer (infolist, "password_ok"));
     STRCMP_EQUAL("alice", infolist_string (infolist, "nick"));
     infolist_free (infolist);

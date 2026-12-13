@@ -2332,10 +2332,28 @@ void
 relay_irc_alloc_with_infolist (struct t_relay_client *client,
                                struct t_infolist *infolist)
 {
+    const char *ptr_address;
+
     client->protocol_data = malloc (sizeof (struct t_relay_irc_data));
     if (client->protocol_data)
     {
-        RELAY_IRC_DATA(client, address) = strdup (weechat_infolist_string (infolist, "address"));
+        if (weechat_infolist_search_var (infolist, "irc_address"))
+        {
+            ptr_address = weechat_infolist_string (infolist, "irc_address");
+        }
+        else
+        {
+            /*
+             * Older versions saved the IRC address as "address", after
+             * variable "connected" (the client address has the same name):
+             * as the search of a variable starts after the last variable
+             * read, read "connected" first to get the IRC address.
+             */
+            (void) weechat_infolist_integer (infolist, "connected");
+            ptr_address = weechat_infolist_string (infolist, "address");
+        }
+        RELAY_IRC_DATA(client, address) = strdup (
+            (ptr_address) ? ptr_address : "weechat.relay.irc");
         RELAY_IRC_DATA(client, password_ok) = weechat_infolist_integer (infolist, "password_ok");
         if (weechat_infolist_string (infolist, "nick"))
             RELAY_IRC_DATA(client, nick) = strdup (weechat_infolist_string (infolist, "nick"));
@@ -2428,7 +2446,7 @@ relay_irc_add_to_infolist (struct t_infolist_item *item,
         if (!weechat_infolist_new_var_integer (item, "connected", RELAY_IRC_DATA(client, connected)))
             return 0;
     }
-    if (!weechat_infolist_new_var_string (item, "address", RELAY_IRC_DATA(client, address)))
+    if (!weechat_infolist_new_var_string (item, "irc_address", RELAY_IRC_DATA(client, address)))
         return 0;
     if (!weechat_infolist_new_var_integer (item, "password_ok", RELAY_IRC_DATA(client, password_ok)))
         return 0;
