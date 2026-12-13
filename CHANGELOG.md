@@ -20,6 +20,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - logger: fix memory leak when displaying backlog
 - relay: fix address of WeeChat in messages sent to IRC clients restored after `/upgrade`
 - relay: fix relay name of clients restored after `/upgrade`
+- script: fix display of missing info in detail of script
 - script: fix crash on script buffer when option script.look.columns is long
 
 ## [4.10.6] - 2026-12-13
