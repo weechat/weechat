@@ -1273,7 +1273,7 @@ script_action_run_all (void)
     struct t_script_repo *ptr_script;
     struct t_gui_buffer *ptr_buffer;
 
-    if (!script_actions || !script_actions[0])
+    if (!script_actions || !(*script_actions)[0])
         return 0;
 
     script_get_loaded_plugins ();

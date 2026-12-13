@@ -1075,6 +1075,10 @@ TEST(ScriptAction, RunAll)
 
     hook_python_commands ();
 
+    /* No action. */
+    script_action_clear ();
+    LONGS_EQUAL(0, script_action_run_all ());
+
     /* Invalid action (no buffer name): ignored. */
     script_action_add (gui_buffers, "list");
     string_dyn_copy (script_actions, "list");
