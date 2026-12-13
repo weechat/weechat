@@ -660,7 +660,9 @@ WeeChat "core" is located in following directories:
 |                test-relay-weechat-nicklist.cpp  | Tests: Relay "weechat" protocol: nicklist.
 |                test-relay-weechat-protocol.cpp  | Tests: Relay "weechat" protocol: protocol.
 |          script/                                | Root of unit tests for script plugin.
+|             test-script-action.cpp              | Tests: script actions.
 |             test-script-buffer.cpp              | Tests: script buffer.
+|             test-script-command.cpp             | Tests: script command.
 |             test-script-repo.cpp                | Tests: script repository.
 |          spell/                                 | Root of unit tests for spell plugin.
 |             test-spell.cpp                      | Tests: spell functions.

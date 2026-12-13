@@ -752,7 +752,11 @@ WeeChat „језгро” се налази у следећим директо�
 |                test-relay-weechat-protocol.cpp  | Тестови: Релеј „weechat” протокол: протокол.
 |          script/                                | Корен unit тестова за script додатак.
 // TRANSLATION MISSING
+|             test-script-action.cpp              | Tests: script actions.
+// TRANSLATION MISSING
 |             test-script-buffer.cpp              | Tests: script buffer.
+// TRANSLATION MISSING
+|             test-script-command.cpp             | Tests: script command.
 |             test-script-repo.cpp                | Тестови: script репозиторијум.
 |          spell/                                 | Корен unit тестова за spell додатак.
 |             test-spell.cpp                      | Тестови: spell функције.

@@ -923,7 +923,11 @@ WeeChat "core" は以下のディレクトリに配置されています:
 // TRANSLATION MISSING
 |          script/                                | Root of unit tests for script plugin.
 // TRANSLATION MISSING
+|             test-script-action.cpp              | Tests: script actions.
+// TRANSLATION MISSING
 |             test-script-buffer.cpp              | Tests: script buffer.
+// TRANSLATION MISSING
+|             test-script-command.cpp             | Tests: script command.
 // TRANSLATION MISSING
 |             test-script-repo.cpp                | Tests: script repository.
 // TRANSLATION MISSING
