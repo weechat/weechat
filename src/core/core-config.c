@@ -1739,7 +1739,7 @@ config_weechat_update_cb (const void *pointer, void *data,
         { "group_number_asc", "-priority,buffer.number" },
         { "group_number_desc", "-priority,-buffer.number" },
         { "number_asc", "buffer.number" },
-        { "number_desc" "-buffer.number" },
+        { "number_desc", "-buffer.number" },
         { NULL, NULL },
     };
     char *new_option, *new_value;
