@@ -18,6 +18,7 @@ extern "C"
 #include "src/core/core-debug.h"
 #include "src/core/core-hashtable.h"
 #include "src/core/core-hook.h"
+#include "src/core/core-string.h"
 #include "src/gui/gui-bar.h"
 #include "src/gui/gui-bar-item.h"
 #include "src/gui/gui-buffer.h"
@@ -1024,7 +1025,8 @@ TEST(GuiBarItem, HotlistCb)
 {
     struct t_gui_buffer *buffers[3];
     struct t_gui_hotlist *old_hotlist, *old_last_hotlist;
-    char *str, *str_decoded, expected[256], name[32];
+    char *str, *str_decoded, expected[512], name[32], long_name[201];
+    char *long_prefix, *long_separator, *long_suffix, **long_expected;
     int i;
 
     /* Use an empty hotlist for the test. */
@@ -1088,6 +1090,58 @@ TEST(GuiBarItem, HotlistCb)
     config_file_option_reset (config_look_hotlist_names_count, 1);
     config_file_option_reset (config_look_hotlist_count_max, 1);
     config_file_option_reset (config_look_hotlist_count_min_msg, 1);
+
+    /* Long prefix, separator and suffix: no size limit. */
+    long_prefix = (char *)malloc (5001);
+    CHECK(long_prefix);
+    memset (long_prefix, 'p', 5000);
+    long_prefix[5000] = '\0';
+    long_separator = (char *)malloc (1001);
+    CHECK(long_separator);
+    memset (long_separator, 's', 1000);
+    long_separator[1000] = '\0';
+    long_suffix = (char *)malloc (1001);
+    CHECK(long_suffix);
+    memset (long_suffix, 'x', 1000);
+    long_suffix[1000] = '\0';
+    config_file_option_set (config_look_hotlist_prefix, long_prefix, 1);
+    config_file_option_set (config_look_hotlist_buffer_separator,
+                            long_separator, 1);
+    config_file_option_set (config_look_hotlist_suffix, long_suffix, 1);
+    config_file_option_set (config_look_hotlist_names_count, "0", 1);
+    config_file_option_set (config_look_hotlist_count_max, "0", 1);
+    long_expected = string_dyn_alloc (8192);
+    CHECK(long_expected);
+    string_dyn_concat (long_expected, long_prefix, -1);
+    snprintf (name, sizeof (name), "%d", buffers[2]->number);
+    string_dyn_concat (long_expected, name, -1);
+    string_dyn_concat (long_expected, long_separator, -1);
+    snprintf (name, sizeof (name), "%d", buffers[0]->number);
+    string_dyn_concat (long_expected, name, -1);
+    string_dyn_concat (long_expected, long_separator, -1);
+    snprintf (name, sizeof (name), "%d", buffers[1]->number);
+    string_dyn_concat (long_expected, name, -1);
+    string_dyn_concat (long_expected, long_suffix, -1);
+    WEE_CHECK_ITEM(*long_expected, hotlist, NULL, NULL);
+    string_dyn_free (long_expected, 1);
+    free (long_prefix);
+    free (long_separator);
+    free (long_suffix);
+    config_file_option_reset (config_look_hotlist_prefix, 1);
+    config_file_option_reset (config_look_hotlist_buffer_separator, 1);
+    config_file_option_reset (config_look_hotlist_suffix, 1);
+    config_file_option_reset (config_look_hotlist_names_count, 1);
+    config_file_option_reset (config_look_hotlist_count_max, 1);
+
+    /* Long buffer name: not truncated. */
+    memset (long_name, 'n', sizeof (long_name) - 1);
+    long_name[sizeof (long_name) - 1] = '\0';
+    gui_buffer_set (buffers[2], "short_name", long_name);
+    snprintf (expected, sizeof (expected),
+              "H: %d:%s(1,2), %d:test_bi1, %d(3)",
+              buffers[2]->number, long_name, buffers[0]->number,
+              buffers[1]->number);
+    WEE_CHECK_ITEM(expected, hotlist, NULL, NULL);
 
     for (i = 0; i < 3; i++)
     {

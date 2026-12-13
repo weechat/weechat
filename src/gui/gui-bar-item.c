@@ -1499,7 +1499,8 @@ gui_bar_item_hotlist_cb (const void *pointer, void *data,
                          struct t_gui_buffer *buffer,
                          struct t_hashtable *extra_info)
 {
-    char str_hotlist[4096], *buffer_without_name_displayed, *buffer_name;
+    char **str_hotlist, *buffer_without_name_displayed, *buffer_name;
+    char str_number[32];
     const char *hotlist_suffix, *ptr_buffer_name;
     struct t_gui_hotlist *ptr_hotlist;
     int numbers_count, names_count, display_name, count_max;
@@ -1516,9 +1517,12 @@ gui_bar_item_hotlist_cb (const void *pointer, void *data,
     if (!gui_hotlist)
         return NULL;
 
-    str_hotlist[0] = '\0';
+    str_hotlist = string_dyn_alloc (256);
+    if (!str_hotlist)
+        return NULL;
 
-    strcat (str_hotlist, CONFIG_STRING(config_look_hotlist_prefix));
+    string_dyn_concat (str_hotlist, CONFIG_STRING(config_look_hotlist_prefix),
+                       -1);
 
     buffer_without_name_displayed = NULL;
     if (CONFIG_BOOLEAN(config_look_hotlist_unique_numbers) && last_gui_buffer)
@@ -1561,28 +1565,28 @@ gui_bar_item_hotlist_cb (const void *pointer, void *data,
                 && (CONFIG_STRING(config_look_hotlist_buffer_separator))
                 && (CONFIG_STRING(config_look_hotlist_buffer_separator)[0]))
             {
-                strcat (str_hotlist, GUI_COLOR_CUSTOM_BAR_DELIM);
-                strcat (str_hotlist,
-                        CONFIG_STRING(config_look_hotlist_buffer_separator));
+                string_dyn_concat (str_hotlist, GUI_COLOR_CUSTOM_BAR_DELIM, -1);
+                string_dyn_concat (str_hotlist,
+                                   CONFIG_STRING(config_look_hotlist_buffer_separator), -1);
             }
 
             switch (ptr_hotlist->priority)
             {
                 case GUI_HOTLIST_LOW:
-                    strcat (str_hotlist,
-                            gui_color_get_custom (gui_color_get_name (CONFIG_COLOR(config_color_status_data_other))));
+                    string_dyn_concat (str_hotlist,
+                                       gui_color_get_custom (gui_color_get_name (CONFIG_COLOR(config_color_status_data_other))), -1);
                     break;
                 case GUI_HOTLIST_MESSAGE:
-                    strcat (str_hotlist,
-                            gui_color_get_custom (gui_color_get_name (CONFIG_COLOR(config_color_status_data_msg))));
+                    string_dyn_concat (str_hotlist,
+                                       gui_color_get_custom (gui_color_get_name (CONFIG_COLOR(config_color_status_data_msg))), -1);
                     break;
                 case GUI_HOTLIST_PRIVATE:
-                    strcat (str_hotlist,
-                            gui_color_get_custom (gui_color_get_name (CONFIG_COLOR(config_color_status_data_private))));
+                    string_dyn_concat (str_hotlist,
+                                       gui_color_get_custom (gui_color_get_name (CONFIG_COLOR(config_color_status_data_private))), -1);
                     break;
                 case GUI_HOTLIST_HIGHLIGHT:
-                    strcat (str_hotlist,
-                            gui_color_get_custom (gui_color_get_name (CONFIG_COLOR(config_color_status_data_highlight))));
+                    string_dyn_concat (str_hotlist,
+                                       gui_color_get_custom (gui_color_get_name (CONFIG_COLOR(config_color_status_data_highlight))), -1);
                     break;
                 case GUI_HOTLIST_NUM_PRIORITIES:
                     /*
@@ -1591,17 +1595,18 @@ gui_bar_item_hotlist_cb (const void *pointer, void *data,
                      */
                     break;
             }
-            snprintf (str_hotlist + strlen (str_hotlist), 16,
+            snprintf (str_number, sizeof (str_number),
                       "%d", ptr_hotlist->buffer->number);
+            string_dyn_concat (str_hotlist, str_number, -1);
             numbers_count++;
 
             if (display_name)
             {
                 names_count++;
 
-                strcat (str_hotlist, GUI_COLOR_CUSTOM_BAR_DELIM);
-                strcat (str_hotlist, ":");
-                strcat (str_hotlist, GUI_COLOR_CUSTOM_BAR_FG);
+                string_dyn_concat (str_hotlist, GUI_COLOR_CUSTOM_BAR_DELIM, -1);
+                string_dyn_concat (str_hotlist, ":", -1);
+                string_dyn_concat (str_hotlist, GUI_COLOR_CUSTOM_BAR_FG, -1);
                 ptr_buffer_name = (CONFIG_BOOLEAN(config_look_hotlist_short_names)) ?
                     ptr_hotlist->buffer->short_name : ptr_hotlist->buffer->name;
                 if (CONFIG_INTEGER(config_look_hotlist_names_length) == 0)
@@ -1616,9 +1621,7 @@ gui_bar_item_hotlist_cb (const void *pointer, void *data,
                 }
                 if (buffer_name)
                 {
-                    if (strlen (buffer_name) > 128)
-                        buffer_name[128] = '\0';
-                    strcat (str_hotlist, buffer_name);
+                    string_dyn_concat (str_hotlist, buffer_name, -1);
                     free (buffer_name);
                 }
             }
@@ -1672,21 +1675,21 @@ gui_bar_item_hotlist_cb (const void *pointer, void *data,
                             continue;
                         if (private && (priority == GUI_HOTLIST_MESSAGE))
                             continue;
-                        strcat (str_hotlist, GUI_COLOR_CUSTOM_BAR_DELIM);
-                        strcat (str_hotlist, (priority == (int)ptr_hotlist->priority) ? "(" : ",");
+                        string_dyn_concat (str_hotlist, GUI_COLOR_CUSTOM_BAR_DELIM, -1);
+                        string_dyn_concat (str_hotlist, (priority == (int)ptr_hotlist->priority) ? "(" : ",", -1);
                         switch (priority)
                         {
                             case GUI_HOTLIST_LOW:
-                                strcat (str_hotlist, gui_color_get_custom (gui_color_get_name (CONFIG_COLOR(config_color_status_count_other))));
+                                string_dyn_concat (str_hotlist, gui_color_get_custom (gui_color_get_name (CONFIG_COLOR(config_color_status_count_other))), -1);
                                 break;
                             case GUI_HOTLIST_MESSAGE:
-                                strcat (str_hotlist, gui_color_get_custom (gui_color_get_name (CONFIG_COLOR(config_color_status_count_msg))));
+                                string_dyn_concat (str_hotlist, gui_color_get_custom (gui_color_get_name (CONFIG_COLOR(config_color_status_count_msg))), -1);
                                 break;
                             case GUI_HOTLIST_PRIVATE:
-                                strcat (str_hotlist, gui_color_get_custom (gui_color_get_name (CONFIG_COLOR(config_color_status_count_private))));
+                                string_dyn_concat (str_hotlist, gui_color_get_custom (gui_color_get_name (CONFIG_COLOR(config_color_status_count_private))), -1);
                                 break;
                             case GUI_HOTLIST_HIGHLIGHT:
-                                strcat (str_hotlist, gui_color_get_custom (gui_color_get_name (CONFIG_COLOR(config_color_status_count_highlight))));
+                                string_dyn_concat (str_hotlist, gui_color_get_custom (gui_color_get_name (CONFIG_COLOR(config_color_status_count_highlight))), -1);
                                 break;
                             case GUI_HOTLIST_NUM_PRIORITIES:
                                 /*
@@ -1695,30 +1698,27 @@ gui_bar_item_hotlist_cb (const void *pointer, void *data,
                                  */
                                 break;
                         }
-                        snprintf (str_hotlist + strlen (str_hotlist), 16,
+                        snprintf (str_number, sizeof (str_number),
                                   "%d", ptr_hotlist->count[priority]);
+                        string_dyn_concat (str_hotlist, str_number, -1);
                     }
-                    strcat (str_hotlist, GUI_COLOR_CUSTOM_BAR_DELIM);
-                    strcat (str_hotlist, ")");
+                    string_dyn_concat (str_hotlist, GUI_COLOR_CUSTOM_BAR_DELIM, -1);
+                    string_dyn_concat (str_hotlist, ")", -1);
                 }
             }
-
-            if (strlen (str_hotlist) > sizeof (str_hotlist) - 256)
-                break;
         }
     }
 
     free (buffer_without_name_displayed);
 
     hotlist_suffix = CONFIG_STRING(config_look_hotlist_suffix);
-    if (hotlist_suffix[0]
-        && (strlen (str_hotlist) + strlen (CONFIG_STRING(config_look_hotlist_suffix)) + 16 < sizeof (str_hotlist)))
+    if (hotlist_suffix[0])
     {
-        strcat (str_hotlist, GUI_COLOR_CUSTOM_BAR_FG);
-        strcat (str_hotlist, hotlist_suffix);
+        string_dyn_concat (str_hotlist, GUI_COLOR_CUSTOM_BAR_FG, -1);
+        string_dyn_concat (str_hotlist, hotlist_suffix, -1);
     }
 
-    return strdup (str_hotlist);
+    return string_dyn_free (str_hotlist, 0);
 }
 
 /*
