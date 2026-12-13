@@ -12,6 +12,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix focus on the empty line after the last nick in bar item "buffer_nicklist"
 - api: fix value of variable "items_count" in infolist "bar_window"
 
 ## [4.10.6] - 2026-12-13

@@ -2212,7 +2212,8 @@ gui_bar_item_focus_buffer_nicklist_cb (const void *pointer,
         gui_nicklist_get_next_item (buffer, &ptr_group, &ptr_nick);
     }
 
-    if (i != bar_item_line)
+    /* line not found */
+    if (!ptr_group && !ptr_nick)
         return NULL;
 
     if (ptr_nick)
