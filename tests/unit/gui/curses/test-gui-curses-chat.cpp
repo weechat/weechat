@@ -321,10 +321,6 @@ TEST(GuiCursesChat, Merged)
 /*
  * Test functions:
  *   gui_chat_display_time_to_prefix (buffer name of merged buffers)
- *
- * Note: only lines displayed after the first one are checked, because the
- * coordinates of time, buffer name and prefix on the first line are
- * overwritten by the simulated display of lines.
  */
 
 #define WEE_CHECK_BUFFER_COORDS(__y, __line, __buffer_x1, __buffer_x2,  \
@@ -337,7 +333,7 @@ TEST(GuiCursesChat, Merged)
 TEST(GuiCursesChat, MergedBufferName)
 {
     struct t_gui_buffer *buffer2;
-    struct t_gui_line *line2, *line3, *line4;
+    struct t_gui_line *line1, *line2, *line3, *line4;
 
     buffer2 = gui_buffer_new_user ("test_curses_chat2",
                                    GUI_BUFFER_TYPE_FORMATTED);
@@ -347,6 +343,7 @@ TEST(GuiCursesChat, MergedBufferName)
     gui_chat_printf_date_tags (buffer, 1700000002, NULL, "nick\tmessage 3");
     gui_buffer_merge (buffer2, buffer);
     gui_window_switch_to_buffer (gui_current_window, buffer, 1);
+    line1 = buffer->mixed_lines->first_line;
     line2 = buffer->mixed_lines->first_line->next_line;
     line3 = buffer->mixed_lines->last_line;
     POINTERS_EQUAL(buffer2, line2->data->buffer);
@@ -359,6 +356,7 @@ TEST(GuiCursesChat, MergedBufferName)
      * "test_curses_chat2" (17 chars), " test_curses_chat" (16 chars).
      */
     gui_chat_draw (buffer, 1);
+    WEE_CHECK_BUFFER_COORDS(0, line1, 10, 25, 27);
     WEE_CHECK_BUFFER_COORDS(1, line2, 9, 25, 27);
     WEE_CHECK_BUFFER_COORDS(2, line3, 10, 25, 27);
 
@@ -420,17 +418,16 @@ TEST(GuiCursesChat, MergedBufferName)
 /*
  * Test functions:
  *   gui_chat_display_time_to_prefix (prefix)
- *
- * Note: only lines displayed after the first one are checked (see above).
  */
 
 TEST(GuiCursesChat, Prefix)
 {
-    struct t_gui_line *line2, *line3;
+    struct t_gui_line *line1, *line2, *line3;
 
     gui_chat_printf_date_tags (buffer, 1700000000,
                                "prefix_nick_red,nick_bob",
                                "bob\tmessage 1");
+    line1 = buffer->lines->last_line;
     gui_chat_printf_date_tags (buffer, 1700000001,
                                "prefix_nick_red,nick_alice",
                                "alice\tmessage 2");
@@ -440,14 +437,19 @@ TEST(GuiCursesChat, Prefix)
                                "alice\tmessage 3");
     line3 = buffer->lines->last_line;
 
-    /* Default: prefix "alice" (5 chars) after time and a space. */
+    /*
+     * Default: prefix "bob" (3 chars) aligned on the right, prefix "alice"
+     * (5 chars) after time and a space.
+     */
     gui_chat_draw (buffer, 1);
+    WEE_CHECK_COORDS(0, line1, 0, 7, 11, 13, 17);
     WEE_CHECK_COORDS(1, line2, 0, 7, 9, 13, 17);
     WEE_CHECK_COORDS(2, line3, 0, 7, 9, 13, 17);
 
     /* Same nick: prefix replaced by a string (with the nick color). */
     config_file_option_set (config_look_prefix_same_nick, "↪", 1);
     gui_chat_draw (buffer, 1);
+    WEE_CHECK_COORDS(0, line1, 0, 7, 11, 13, 17);
     WEE_CHECK_COORDS(1, line2, 0, 7, 9, 13, 17);
     WEE_CHECK_COORDS(2, line3, 0, 7, 13, 13, 17);
     config_file_option_reset (config_look_prefix_same_nick, 1);
