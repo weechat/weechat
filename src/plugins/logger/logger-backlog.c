@@ -81,8 +81,8 @@ logger_backlog_display_line (struct t_gui_buffer *buffer, const char *line)
                     &tm_line);
                 if (error && !error[0] && (tm_line.tm_year > 0))
                     datetime = mktime (&tm_line);
-                free (str_date);
             }
+            free (str_date);
         }
     }
     pos_message = (pos_message && (datetime != 0)) ?
