@@ -847,7 +847,7 @@ gui_chat_display_time_to_prefix (struct t_gui_window *window,
     if (window->buffer->time_for_each_line
         && line->data->str_time && line->data->str_time[0])
     {
-        if (window->win_chat_cursor_y < window->coords_size)
+        if (!simulate && (window->win_chat_cursor_y < window->coords_size))
             window->coords[window->win_chat_cursor_y].time_x1 = window->win_chat_cursor_x;
 
         if (CONFIG_STRING(config_look_buffer_time_same)
@@ -892,7 +892,7 @@ gui_chat_display_time_to_prefix (struct t_gui_window *window,
                 0);
         }
 
-        if (window->win_chat_cursor_y < window->coords_size)
+        if (!simulate && (window->win_chat_cursor_y < window->coords_size))
             window->coords[window->win_chat_cursor_y].time_x2 = window->win_chat_cursor_x - 1;
 
         if (!simulate)
@@ -960,7 +960,7 @@ gui_chat_display_time_to_prefix (struct t_gui_window *window,
                                   GUI_COLOR_CHAT_PREFIX_BUFFER);
         }
 
-        if (window->win_chat_cursor_y < window->coords_size)
+        if (!simulate && (window->win_chat_cursor_y < window->coords_size))
             window->coords[window->win_chat_cursor_y].buffer_x1 = window->win_chat_cursor_x;
 
         /* not enough space to display full buffer name? => truncate it! */
@@ -996,7 +996,7 @@ gui_chat_display_time_to_prefix (struct t_gui_window *window,
                                    0);
         }
 
-        if (window->win_chat_cursor_y < window->coords_size)
+        if (!simulate && (window->win_chat_cursor_y < window->coords_size))
             window->coords[window->win_chat_cursor_y].buffer_x2 = window->win_chat_cursor_x - 1;
 
         if ((CONFIG_ENUM(config_look_prefix_buffer_align) != CONFIG_LOOK_PREFIX_BUFFER_ALIGN_NONE)
@@ -1199,7 +1199,7 @@ gui_chat_display_time_to_prefix (struct t_gui_window *window,
             }
         }
 
-        if (window->win_chat_cursor_y < window->coords_size)
+        if (!simulate && (window->win_chat_cursor_y < window->coords_size))
             window->coords[window->win_chat_cursor_y].prefix_x1 = window->win_chat_cursor_x;
 
         /* not enough space to display full prefix? => truncate it! */
@@ -1240,7 +1240,7 @@ gui_chat_display_time_to_prefix (struct t_gui_window *window,
                                    nick_offline);
         }
 
-        if (window->win_chat_cursor_y < window->coords_size)
+        if (!simulate && (window->win_chat_cursor_y < window->coords_size))
             window->coords[window->win_chat_cursor_y].prefix_x2 = window->win_chat_cursor_x - 1;
 
         free (prefix_highlighted);
