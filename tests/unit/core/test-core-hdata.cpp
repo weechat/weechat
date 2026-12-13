@@ -20,6 +20,8 @@ extern "C"
 #include "src/core/core-string.h"
 #include "src/gui/gui-buffer.h"
 #include "src/plugins/plugin.h"
+
+extern char *hashtable_type_string[];
 }
 
 struct t_test_size
@@ -2424,6 +2426,148 @@ TEST(CoreHdataWithList, Compare)
     gui_buffer_set (gui_buffers, "localvar_del_myvar", "");
 
     gui_buffer_close (test_buffer);
+}
+
+/*
+ * Test functions:
+ *   hdata_compare (values in hashtables, unknown variable)
+ */
+
+TEST(CoreHdataWithList, CompareHashtableValues)
+{
+    struct t_hashtable *old_hashtable1, *old_hashtable2;
+    struct t_hashtable *hashtable1, *hashtable2;
+    int i, int1, int2;
+    long long longlong1, longlong2;
+    time_t time1, time2;
+    struct
+    {
+        int type;
+        void *value1;
+        void *value2;
+    } values[] = {
+        { HASHTABLE_INTEGER, &int1, &int2 },
+        { HASHTABLE_STRING, (void *)"abc", (void *)"def" },
+        { HASHTABLE_POINTER, (void *)0x1, (void *)0x2 },
+        { HASHTABLE_TIME, &time1, &time2 },
+        { HASHTABLE_LONGLONG, &longlong1, &longlong2 },
+        { -1, NULL, NULL },
+    };
+
+    int1 = -5;
+    int2 = 7;
+    longlong1 = 1LL << 40;
+    longlong2 = 1LL << 41;
+    time1 = 1000;
+    time2 = 2000;
+
+    /* Unknown variable. */
+    LONGS_EQUAL(0, hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                  "unknown", 0));
+    LONGS_EQUAL(0, hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                  "unknown.key1", 0));
+
+    /* Key only in the first or second hashtable, or in none of them. */
+    LONGS_EQUAL(1, hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                  "test_hashtable.key1", 0));
+    LONGS_EQUAL(-1, hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                   "test_hashtable.key2", 0));
+    LONGS_EQUAL(0, hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                  "test_hashtable.key3", 0));
+
+    /* Function call: compare "keys" of hashtables ("key1" and "key2"). */
+    LONGS_EQUAL(-1, hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                   "test_hashtable.keys()", 0));
+    LONGS_EQUAL(1, hdata_compare (ptr_hdata, ptr_item2, ptr_item1,
+                                  "test_hashtable.keys()", 0));
+    LONGS_EQUAL(0, hdata_compare (ptr_hdata, ptr_item1, ptr_item1,
+                                  "test_hashtable.keys()", 0));
+    LONGS_EQUAL(0, hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                  "test_hashtable.unknown()", 0));
+
+    old_hashtable1 = ptr_item1->test_hashtable;
+    old_hashtable2 = ptr_item2->test_hashtable;
+
+    /* Compare values of each type. */
+    for (i = 0; values[i].type >= 0; i++)
+    {
+        hashtable1 = hashtable_new (8, hashtable_type_string[HASHTABLE_STRING],
+                                    hashtable_type_string[values[i].type],
+                                    NULL, NULL);
+        hashtable2 = hashtable_new (8, hashtable_type_string[HASHTABLE_STRING],
+                                    hashtable_type_string[values[i].type],
+                                    NULL, NULL);
+        CHECK(hashtable1);
+        CHECK(hashtable2);
+        hashtable_set (hashtable1, "key", values[i].value1);
+        hashtable_set (hashtable2, "key", values[i].value2);
+        ptr_item1->test_hashtable = hashtable1;
+        ptr_item2->test_hashtable = hashtable2;
+        LONGS_EQUAL_TEXT(-1,
+                         hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                        "test_hashtable.key", 0),
+                         hashtable_type_string[values[i].type]);
+        LONGS_EQUAL_TEXT(1,
+                         hdata_compare (ptr_hdata, ptr_item2, ptr_item1,
+                                        "test_hashtable.key", 0),
+                         hashtable_type_string[values[i].type]);
+        LONGS_EQUAL_TEXT(0,
+                         hdata_compare (ptr_hdata, ptr_item1, ptr_item1,
+                                        "test_hashtable.key", 0),
+                         hashtable_type_string[values[i].type]);
+        hashtable_free (hashtable1);
+        hashtable_free (hashtable2);
+    }
+
+    /* Buffers: compared by pointer (arbitrary order). */
+    hashtable1 = hashtable_new (8, WEECHAT_HASHTABLE_STRING,
+                                WEECHAT_HASHTABLE_BUFFER, NULL, NULL);
+    hashtable2 = hashtable_new (8, WEECHAT_HASHTABLE_STRING,
+                                WEECHAT_HASHTABLE_BUFFER, NULL, NULL);
+    hashtable_set_with_size (hashtable1, "key", 0, "abc", 3);
+    hashtable_set_with_size (hashtable2, "key", 0, "abc", 3);
+    ptr_item1->test_hashtable = hashtable1;
+    ptr_item2->test_hashtable = hashtable2;
+    LONGS_EQUAL(0, hdata_compare (ptr_hdata, ptr_item1, ptr_item1,
+                                  "test_hashtable.key", 0));
+    CHECK(hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                         "test_hashtable.key", 0) != 0);
+    LONGS_EQUAL(-hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                "test_hashtable.key", 0),
+                hdata_compare (ptr_hdata, ptr_item2, ptr_item1,
+                               "test_hashtable.key", 0));
+    hashtable_free (hashtable1);
+    hashtable_free (hashtable2);
+
+    /* Strings: case-sensitive or not. */
+    hashtable1 = hashtable_new (8, WEECHAT_HASHTABLE_STRING,
+                                WEECHAT_HASHTABLE_STRING, NULL, NULL);
+    hashtable2 = hashtable_new (8, WEECHAT_HASHTABLE_STRING,
+                                WEECHAT_HASHTABLE_STRING, NULL, NULL);
+    hashtable_set (hashtable1, "key", "abc");
+    hashtable_set (hashtable2, "key", "ABC");
+    ptr_item1->test_hashtable = hashtable1;
+    ptr_item2->test_hashtable = hashtable2;
+    LONGS_EQUAL(0, hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                  "test_hashtable.key", 0));
+    LONGS_EQUAL(1, hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                  "test_hashtable.key", 1));
+    LONGS_EQUAL(-1, hdata_compare (ptr_hdata, ptr_item2, ptr_item1,
+                                   "test_hashtable.key", 1));
+    hashtable_free (hashtable2);
+
+    /* Different types of values: not compared. */
+    hashtable2 = hashtable_new (8, WEECHAT_HASHTABLE_STRING,
+                                WEECHAT_HASHTABLE_INTEGER, NULL, NULL);
+    hashtable_set (hashtable2, "key", &int1);
+    ptr_item2->test_hashtable = hashtable2;
+    LONGS_EQUAL(0, hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                  "test_hashtable.key", 0));
+    hashtable_free (hashtable1);
+    hashtable_free (hashtable2);
+
+    ptr_item1->test_hashtable = old_hashtable1;
+    ptr_item2->test_hashtable = old_hashtable2;
 }
 
 /*
