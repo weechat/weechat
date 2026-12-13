@@ -17,6 +17,7 @@ extern "C"
 #include <string.h>
 #include "src/core/core-config.h"
 #include "src/core/core-config-file.h"
+#include "src/core/core-hashtable.h"
 #include "src/core/core-hook.h"
 #include "src/core/core-string.h"
 #include "src/gui/gui-buffer.h"
@@ -1356,7 +1357,151 @@ TEST(GuiChat, PrintYDatetimeTags)
 
 TEST(GuiChat, HsignalQuoteLineCb)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *buffer, *ptr_buffer;
+    struct t_hashtable *hashtable;
+    char str_line_nick[64], str_line_no_nick[64];
+
+    buffer = gui_buffer_new_user ("test_quote", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+    gui_chat_printf_date_tags (buffer, 0, "prefix_nick_red,nick_alice",
+                               "alice\tmessage from alice");
+    snprintf (str_line_nick, sizeof (str_line_nick),
+              "0x%lx", (unsigned long)buffer->lines->last_line);
+    gui_chat_printf_date_tags (buffer, 0, NULL, "--\tmessage without nick");
+    snprintf (str_line_no_nick, sizeof (str_line_no_nick),
+              "0x%lx", (unsigned long)buffer->lines->last_line);
+
+    /* Quote is inserted in input of buffer displayed in current window. */
+    ptr_buffer = gui_current_window->buffer;
+    gui_buffer_set (ptr_buffer, "input", "");
+
+    hashtable = hashtable_new (8,
+                               WEECHAT_HASHTABLE_STRING,
+                               WEECHAT_HASHTABLE_STRING,
+                               NULL, NULL);
+    CHECK(hashtable);
+
+    /* No message: nothing inserted. */
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                gui_chat_hsignal_quote_line_cb (NULL, NULL,
+                                                "chat_quote_message",
+                                                hashtable));
+    STRCMP_EQUAL("", ptr_buffer->input_buffer);
+
+    hashtable_set (hashtable, "_chat_line", str_line_nick);
+    hashtable_set (hashtable, "_chat_line_date", "1700000000");
+    hashtable_set (hashtable, "_chat_line_date_usec", "123456");
+    hashtable_set (hashtable, "_chat_line_prefix", "  alice");
+    hashtable_set (hashtable, "_chat_line_message", "hello world");
+    hashtable_set (hashtable, "_chat_focused_line", "focused line");
+
+    /* Buffer without input: nothing inserted. */
+    ptr_buffer->input = 0;
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                gui_chat_hsignal_quote_line_cb (NULL, NULL,
+                                                "chat_quote_message",
+                                                hashtable));
+    ptr_buffer->input = 1;
+    STRCMP_EQUAL("", ptr_buffer->input_buffer);
+
+    /* Message only. */
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                gui_chat_hsignal_quote_line_cb (NULL, NULL,
+                                                "chat_quote_message",
+                                                hashtable));
+    STRCMP_EQUAL("hello world ", ptr_buffer->input_buffer);
+    gui_buffer_set (ptr_buffer, "input", "");
+
+    /* Focused line. */
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                gui_chat_hsignal_quote_line_cb (NULL, NULL,
+                                                "chat_quote_focused_line",
+                                                hashtable));
+    STRCMP_EQUAL("focused line ", ptr_buffer->input_buffer);
+    gui_buffer_set (ptr_buffer, "input", "");
+
+    /* Prefix (nick, leading spaces removed) and message. */
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                gui_chat_hsignal_quote_line_cb (NULL, NULL,
+                                                "chat_quote_prefix_message",
+                                                hashtable));
+    STRCMP_EQUAL("<alice> hello world ", ptr_buffer->input_buffer);
+    gui_buffer_set (ptr_buffer, "input", "");
+
+    /* Custom nick prefix/suffix. */
+    config_file_option_set (config_look_quote_nick_prefix, "[", 1);
+    config_file_option_set (config_look_quote_nick_suffix, "]:", 1);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                gui_chat_hsignal_quote_line_cb (NULL, NULL,
+                                                "chat_quote_prefix_message",
+                                                hashtable));
+    STRCMP_EQUAL("[alice]: hello world ", ptr_buffer->input_buffer);
+    gui_buffer_set (ptr_buffer, "input", "");
+    config_file_option_reset (config_look_quote_nick_prefix, 1);
+    config_file_option_reset (config_look_quote_nick_suffix, 1);
+
+    /* Time, prefix and message (quote inserted at cursor position). */
+    config_file_option_set (config_look_quote_time_format, "%!.%f", 1);
+    gui_buffer_set (ptr_buffer, "input", "quote: ");
+    gui_buffer_set (ptr_buffer, "input_pos", "7");
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                gui_chat_hsignal_quote_line_cb (
+                    NULL, NULL, "chat_quote_time_prefix_message", hashtable));
+    STRCMP_EQUAL("quote: 1700000000.123456 <alice> hello world ",
+                 ptr_buffer->input_buffer);
+    gui_buffer_set (ptr_buffer, "input", "");
+
+    /* Invalid microseconds: ignored. */
+    hashtable_set (hashtable, "_chat_line_date_usec", "abc");
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                gui_chat_hsignal_quote_line_cb (
+                    NULL, NULL, "chat_quote_time_prefix_message", hashtable));
+    STRCMP_EQUAL("1700000000.000000 <alice> hello world ",
+                 ptr_buffer->input_buffer);
+    gui_buffer_set (ptr_buffer, "input", "");
+
+    /* Invalid date: no time. */
+    hashtable_set (hashtable, "_chat_line_date", "abc");
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                gui_chat_hsignal_quote_line_cb (
+                    NULL, NULL, "chat_quote_time_prefix_message", hashtable));
+    STRCMP_EQUAL("<alice> hello world ", ptr_buffer->input_buffer);
+    gui_buffer_set (ptr_buffer, "input", "");
+    config_file_option_reset (config_look_quote_time_format, 1);
+
+    /* Prefix of a line without nick: no nick prefix/suffix. */
+    hashtable_set (hashtable, "_chat_line", str_line_no_nick);
+    hashtable_set (hashtable, "_chat_line_prefix", "--");
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                gui_chat_hsignal_quote_line_cb (NULL, NULL,
+                                                "chat_quote_prefix_message",
+                                                hashtable));
+    STRCMP_EQUAL("-- hello world ", ptr_buffer->input_buffer);
+    gui_buffer_set (ptr_buffer, "input", "");
+
+    /* Invalid line pointer: no nick prefix/suffix. */
+    hashtable_set (hashtable, "_chat_line", "invalid");
+    hashtable_set (hashtable, "_chat_line_prefix", "alice");
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                gui_chat_hsignal_quote_line_cb (NULL, NULL,
+                                                "chat_quote_prefix_message",
+                                                hashtable));
+    STRCMP_EQUAL("alice hello world ", ptr_buffer->input_buffer);
+    gui_buffer_set (ptr_buffer, "input", "");
+
+    /* Empty prefix. */
+    hashtable_set (hashtable, "_chat_line", str_line_nick);
+    hashtable_set (hashtable, "_chat_line_prefix", "  ");
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                gui_chat_hsignal_quote_line_cb (NULL, NULL,
+                                                "chat_quote_prefix_message",
+                                                hashtable));
+    STRCMP_EQUAL("hello world ", ptr_buffer->input_buffer);
+    gui_buffer_set (ptr_buffer, "input", "");
+
+    hashtable_free (hashtable);
+    gui_buffer_undo_free_all (ptr_buffer);
+    gui_buffer_close (buffer);
 }
 
 /*
