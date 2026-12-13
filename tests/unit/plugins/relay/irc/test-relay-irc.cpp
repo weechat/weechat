@@ -13,6 +13,7 @@
 extern "C"
 {
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "src/core/core-arraylist.h"
 #include "src/core/core-config-file.h"
@@ -28,6 +29,7 @@ extern "C"
 #include "src/plugins/relay/relay.h"
 #include "src/plugins/relay/relay-client.h"
 #include "src/plugins/relay/relay-config.h"
+#include "src/plugins/relay/relay-raw.h"
 #include "src/plugins/relay/relay-server.h"
 #include "src/plugins/relay/irc/relay-irc.h"
 
@@ -158,6 +160,100 @@ extern void relay_irc_capability_free_db (void *data,
                                                     __message);         \
     STRCMP_EQUAL(__result, message);                                    \
     free (message);
+
+
+/* Pattern and string of the last IRC redirection sent by relay. */
+char *test_relay_irc_redirect_pattern = NULL;
+char *test_relay_irc_redirect_string = NULL;
+int test_relay_irc_redirect_count = 0;
+
+/*
+ * Callback for hsignal "irc_redirect_command": save pattern and string.
+ */
+
+int
+test_relay_irc_redirect_cb (const void *pointer, void *data,
+                            const char *signal, struct t_hashtable *hashtable)
+{
+    const char *ptr_value;
+
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) signal;
+
+    free (test_relay_irc_redirect_pattern);
+    free (test_relay_irc_redirect_string);
+    ptr_value = (const char *)hashtable_get (hashtable, "pattern");
+    test_relay_irc_redirect_pattern = (ptr_value) ? strdup (ptr_value) : NULL;
+    ptr_value = (const char *)hashtable_get (hashtable, "string");
+    test_relay_irc_redirect_string = (ptr_value) ? strdup (ptr_value) : NULL;
+    test_relay_irc_redirect_count++;
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Reset the last IRC redirection.
+ */
+
+void
+test_relay_irc_redirect_reset ()
+{
+    free (test_relay_irc_redirect_pattern);
+    test_relay_irc_redirect_pattern = NULL;
+    free (test_relay_irc_redirect_string);
+    test_relay_irc_redirect_string = NULL;
+    test_relay_irc_redirect_count = 0;
+}
+
+/*
+ * Callback for modifier "relay_client_irc_in": drop message "DROP",
+ * replace message "PING :old", return the same message for "PING :same".
+ */
+
+char *
+test_relay_irc_in_modifier_cb (const void *pointer, void *data,
+                               const char *modifier,
+                               const char *modifier_data,
+                               const char *string)
+{
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) modifier;
+    (void) modifier_data;
+
+    if (strcmp (string, "DROP") == 0)
+        return strdup ("");
+    if (strcmp (string, "PING :old") == 0)
+        return strdup ("PING :new");
+    if (strcmp (string, "PING :same") == 0)
+        return strdup (string);
+    return NULL;
+}
+
+#define WEE_CHECK_REDIRECT(__msg, __pattern, __string, __quote)         \
+    test_relay_irc_redirect_reset ();                                   \
+    CLIENT_RECV(__msg);                                                 \
+    if (__pattern)                                                      \
+    {                                                                   \
+        LONGS_EQUAL(1, test_relay_irc_redirect_count);                  \
+        STRCMP_EQUAL(__pattern, test_relay_irc_redirect_pattern);       \
+        STRCMP_EQUAL(__string, test_relay_irc_redirect_string);         \
+    }                                                                   \
+    else                                                                \
+    {                                                                   \
+        LONGS_EQUAL(0, test_relay_irc_redirect_count);                  \
+    }                                                                   \
+    CHECK_SENT_IRC("test;;priority_high;relay_client_1;/quote " __quote);
+
+#define WEE_CONNECT_CLIENT                                              \
+    relay_client_set_status (ptr_relay_client, RELAY_STATUS_CONNECTING); \
+    CLIENT_RECV("NICK alice");                                          \
+    CLIENT_RECV("PASS secret");                                         \
+    CLIENT_RECV("USER alice 0 * :alice");                               \
+    LONGS_EQUAL(1, RELAY_IRC_DATA(ptr_relay_client, connected));
 
 TEST_GROUP(RelayIrc)
 {
@@ -1493,6 +1589,320 @@ TEST(RelayIrcWithClient, RecvTooLong)
     LONGS_EQUAL(RELAY_STATUS_CONNECTED, ptr_relay_client->status);
 
     free (message);
+}
+
+/*
+ * Test functions:
+ *   relay_irc_recv (registration errors)
+ */
+
+TEST(RelayIrcWithClient, RecvRegistrationErrors)
+{
+    relay_client_set_status (ptr_relay_client, RELAY_STATUS_CONNECTING);
+
+    /* Commands other than NICK/PASS/USER/CAP are ignored before connection. */
+    CLIENT_RECV("JOIN #test");
+    CHECK_SENT_IRC(NULL);
+    CHECK_SENT_CLIENT(NULL);
+    CLIENT_RECV("PRIVMSG #test :hello");
+    CHECK_SENT_IRC(NULL);
+    CHECK_SENT_CLIENT(NULL);
+
+    /* Commands without parameters. */
+    CLIENT_RECV("NICK");
+    POINTERS_EQUAL(NULL, RELAY_IRC_DATA(ptr_relay_client, nick));
+    CLIENT_RECV("PASS");
+    LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, password_ok));
+    CLIENT_RECV("USER");
+    LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, user_received));
+    LONGS_EQUAL(RELAY_STATUS_CONNECTING, ptr_relay_client->status);
+
+    /* Unknown server: USER is ignored. */
+    free (ptr_relay_client->protocol_args);
+    ptr_relay_client->protocol_args = strdup ("unknown");
+    CLIENT_RECV("USER alice 0 * :alice");
+    LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, user_received));
+    CHECK_SENT_CLIENT(NULL);
+    LONGS_EQUAL(RELAY_STATUS_CONNECTING, ptr_relay_client->status);
+
+    /* NICK + USER without password: authentication failed. */
+    free (ptr_relay_client->protocol_args);
+    ptr_relay_client->protocol_args = strdup ("test");
+    CLIENT_RECV("NICK alice");
+    CLIENT_RECV("USER alice 0 * :alice");
+    LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, connected));
+    CHECK_SENT_CLIENT(":weechat.relay.irc ERROR :WeeChat: password error");
+    LONGS_EQUAL(RELAY_STATUS_AUTH_FAILED, ptr_relay_client->status);
+}
+
+/*
+ * Test functions:
+ *   relay_irc_recv (server not specified)
+ */
+
+TEST(RelayIrcWithClient, RecvServerNotSpecified)
+{
+    relay_client_set_status (ptr_relay_client, RELAY_STATUS_CONNECTING);
+
+    free (ptr_relay_client->protocol_args);
+    ptr_relay_client->protocol_args = NULL;
+
+    CLIENT_RECV("PASS secret");
+    CLIENT_RECV("NICK alice");
+    CLIENT_RECV("USER alice 0 * :alice");
+    CHECK_SENT_CLIENT(":weechat.relay.irc ERROR :WeeChat: server not "
+                      "specified, command \"PASS server:password\" not "
+                      "received");
+    CHECK_SENT_CLIENT(":weechat.relay.irc ERROR :Closing Link");
+    LONGS_EQUAL(RELAY_STATUS_DISCONNECTED, ptr_relay_client->status);
+    LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, connected));
+}
+
+/*
+ * Test functions:
+ *   relay_irc_recv (server not connected)
+ */
+
+TEST(RelayIrcWithClient, RecvServerNotConnected)
+{
+    relay_client_set_status (ptr_relay_client, RELAY_STATUS_CONNECTING);
+
+    run_cmd_quiet ("/mute /disconnect test");
+
+    CLIENT_RECV("PASS secret");
+    CLIENT_RECV("NICK alice");
+    CLIENT_RECV("USER alice 0 * :alice");
+    CHECK_SENT_CLIENT(":weechat.relay.irc ERROR :WeeChat: no connection to "
+                      "server \"test\"");
+    CHECK_SENT_CLIENT(":weechat.relay.irc ERROR :Closing Link");
+    LONGS_EQUAL(RELAY_STATUS_DISCONNECTED, ptr_relay_client->status);
+    LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, connected));
+}
+
+/*
+ * Test functions:
+ *   relay_irc_recv (registration with capabilities)
+ */
+
+TEST(RelayIrcWithClient, RecvRegistrationCapab)
+{
+    relay_client_set_status (ptr_relay_client, RELAY_STATUS_CONNECTING);
+
+    /* Server with isupport and nick modes. */
+    run_cmd_quiet ("/command -buffer irc.server.test irc "
+                   "/server fakerecv "
+                   "\":server 005 alice CHANTYPES=# NICKLEN=30 "
+                   ":are supported by this server\"");
+    run_cmd_quiet ("/command -buffer irc.server.test irc "
+                   "/server fakerecv \":alice MODE alice :+iw\"");
+
+    /* CAP LS: registration is delayed until CAP END. */
+    CLIENT_RECV("CAP LS 302");
+    LONGS_EQUAL(1, RELAY_IRC_DATA(ptr_relay_client, cap_ls_received));
+    CLIENT_RECV("CAP REQ :server-time");
+    CLIENT_RECV("NICK alice");
+    CLIENT_RECV("PASS secret");
+    CLIENT_RECV("USER alice 0 * :alice");
+    LONGS_EQUAL(1, RELAY_IRC_DATA(ptr_relay_client, user_received));
+    LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, connected));
+    CHECK_SENT_CLIENT(NULL);
+
+    CLIENT_RECV("CAP END");
+    LONGS_EQUAL(1, RELAY_IRC_DATA(ptr_relay_client, cap_end_received));
+    LONGS_EQUAL(1, RELAY_IRC_DATA(ptr_relay_client, connected));
+    LONGS_EQUAL(1 << RELAY_IRC_CAPAB_SERVER_TIME,
+                RELAY_IRC_DATA(ptr_relay_client, server_capabilities));
+    LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, irc_cap_echo_message));
+    CHECK_SENT_CLIENT(":weechat.relay.irc 005 alice CHANTYPES=# NICKLEN=30 "
+                      ":are supported by this server");
+    CHECK_SENT_CLIENT(":weechat.relay.irc 422 alice :MOTD File is missing");
+    CHECK_SENT_CLIENT(":weechat.relay.irc MODE alice :+iw");
+
+    /* CAP is still processed after connection. */
+    CLIENT_RECV("CAP REQ :echo-message");
+    CHECK_SENT_CLIENT(":weechat.relay.irc CAP alice NAK :echo-message");
+    CHECK_SENT_IRC(NULL);
+}
+
+/*
+ * Test functions:
+ *   relay_irc_recv (empty CAP REQ, sent by some clients instead of CAP END)
+ */
+
+TEST(RelayIrcWithClient, RecvRegistrationEmptyCapReq)
+{
+    relay_client_set_status (ptr_relay_client, RELAY_STATUS_CONNECTING);
+
+    CLIENT_RECV("CAP LS");
+    CLIENT_RECV("NICK alice");
+    CLIENT_RECV("PASS secret");
+    CLIENT_RECV("USER alice 0 * :alice");
+    LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, connected));
+
+    CLIENT_RECV("CAP REQ :");
+    LONGS_EQUAL(1, RELAY_IRC_DATA(ptr_relay_client, cap_end_received));
+    LONGS_EQUAL(1, RELAY_IRC_DATA(ptr_relay_client, connected));
+    LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, irc_cap_echo_message));
+}
+
+/*
+ * Test functions:
+ *   relay_irc_recv (modifier "relay_client_irc_in")
+ */
+
+TEST(RelayIrcWithClient, RecvModifier)
+{
+    struct t_hook *hook;
+    int old_debug;
+
+    WEE_CONNECT_CLIENT;
+
+    hook = hook_modifier (NULL, "relay_client_irc_in",
+                          &test_relay_irc_in_modifier_cb, NULL, NULL);
+    CHECK(hook);
+
+    /* Message dropped. */
+    CLIENT_RECV("DROP");
+    CHECK_SENT_CLIENT(NULL);
+    CHECK_SENT_IRC(NULL);
+
+    /* Message changed. */
+    CLIENT_RECV("PING :old");
+    CHECK_SENT_CLIENT(":weechat.relay.irc PONG weechat.relay.irc :new");
+
+    /* Same message returned. */
+    CLIENT_RECV("PING :same");
+    CHECK_SENT_CLIENT(":weechat.relay.irc PONG weechat.relay.irc :same");
+
+    unhook (hook);
+
+    /* Display of messages received with debug enabled. */
+    old_debug = weechat_relay_plugin->debug;
+    weechat_relay_plugin->debug = 2;
+    CLIENT_RECV("PING :debug");
+    CHECK_SENT_CLIENT(":weechat.relay.irc PONG weechat.relay.irc :debug");
+    weechat_relay_plugin->debug = old_debug;
+    if (relay_raw_buffer)
+        gui_buffer_close (relay_raw_buffer);
+}
+
+/*
+ * Test functions:
+ *   relay_irc_recv (commands sent by a connected client)
+ */
+
+TEST(RelayIrcWithClient, RecvCommands)
+{
+    WEE_CONNECT_CLIENT;
+
+    /* JOIN/PART with multiple parameters or no parameter. */
+    CLIENT_RECV("JOIN #a,#b key1");
+    CHECK_SENT_IRC("test;;priority_high;relay_client_1;/join #a,#b key1");
+    CLIENT_RECV("PART #a :bye bye");
+    CHECK_SENT_IRC("test;;priority_high;relay_client_1;/part #a bye bye");
+    CLIENT_RECV("JOIN");
+    CHECK_SENT_IRC("test;;priority_high;relay_client_1;/join ");
+
+    /* PING without parameter. */
+    CLIENT_RECV("PING");
+    CHECK_SENT_CLIENT(":weechat.relay.irc PONG weechat.relay.irc :");
+
+    /* NOTICE/PRIVMSG without text: ignored. */
+    CLIENT_RECV("NOTICE bob");
+    CHECK_SENT_IRC(NULL);
+    CLIENT_RECV("PRIVMSG #test");
+    CHECK_SENT_IRC(NULL);
+
+    /* CTCP to a channel. */
+    CLIENT_RECV("PRIVMSG #test :\001ACTION is testing\001");
+    CHECK_SENT_IRC("test;;priority_high;relay_client_1;"
+                   "/ctcp #test ACTION is testing");
+    CLIENT_RECV("PRIVMSG #test :\001VERSION\001");
+    CHECK_SENT_IRC("test;;priority_high;relay_client_1;/ctcp #test VERSION");
+
+    /* CTCP to a nick. */
+    CLIENT_RECV("PRIVMSG bob :\001ACTION is testing\001");
+    CHECK_SENT_IRC("test;;priority_high;relay_client_1;/query bob");
+    CHECK_SENT_IRC("test;;priority_high;relay_client_1;"
+                   "/ctcp bob ACTION is testing");
+    CLIENT_RECV("PRIVMSG bob :\001VERSION\001");
+    CHECK_SENT_IRC("test;;priority_high;relay_client_1;/ctcp bob VERSION");
+
+    /* Invalid CTCP: sent as a message. */
+    CLIENT_RECV("PRIVMSG bob :\001VERSION");
+    CHECK_SENT_IRC("test;;priority_high;relay_client_1;"
+                   "/query bob \001VERSION");
+
+    /* Ignored commands. */
+    CLIENT_RECV("PONG :12345");
+    CHECK_SENT_IRC(NULL);
+    CLIENT_RECV("QUIT :bye");
+    CHECK_SENT_IRC(NULL);
+    CLIENT_RECV("CAP LS");
+    CHECK_SENT_IRC(NULL);
+
+    /* NICK is sent to the server. */
+    CLIENT_RECV("NICK alice2");
+    STRCMP_EQUAL("alice2", RELAY_IRC_DATA(ptr_relay_client, nick));
+    CHECK_SENT_IRC("test;;priority_high;relay_client_1;/quote NICK alice2");
+
+    /* Other command sent as-is to the server. */
+    CLIENT_RECV("AWAY :gone");
+    CHECK_SENT_IRC("test;;priority_high;relay_client_1;/quote AWAY :gone");
+}
+
+/*
+ * Test functions:
+ *   relay_irc_recv (redirection of IRC messages)
+ */
+
+TEST(RelayIrcWithClient, RecvRedirect)
+{
+    struct t_hook *hook;
+
+    WEE_CONNECT_CLIENT;
+
+    hook = hook_hsignal (NULL, "irc_redirect_command",
+                         &test_relay_irc_redirect_cb, NULL, NULL);
+    CHECK(hook);
+
+    /* MODE: channel modes, lists, user modes. */
+    WEE_CHECK_REDIRECT("MODE #test", "mode_channel", "#test", "MODE #test");
+    WEE_CHECK_REDIRECT("MODE #test b", "mode_channel_ban", "#test",
+                       "MODE #test b");
+    WEE_CHECK_REDIRECT("MODE #test +b", "mode_channel_ban", "#test",
+                       "MODE #test +b");
+    WEE_CHECK_REDIRECT("MODE #test e", "mode_channel_ban_exception", "#test",
+                       "MODE #test e");
+    WEE_CHECK_REDIRECT("MODE #test +e", "mode_channel_ban_exception", "#test",
+                       "MODE #test +e");
+    WEE_CHECK_REDIRECT("MODE #test I", "mode_channel_invite", "#test",
+                       "MODE #test I");
+    WEE_CHECK_REDIRECT("MODE #test +I", "mode_channel_invite", "#test",
+                       "MODE #test +I");
+    WEE_CHECK_REDIRECT("MODE #test +m", NULL, NULL, "MODE #test +m");
+    WEE_CHECK_REDIRECT("MODE #test +o bob", NULL, NULL, "MODE #test +o bob");
+    WEE_CHECK_REDIRECT("MODE alice", "mode_user", "alice", "MODE alice");
+    WEE_CHECK_REDIRECT("MODE alice +i", NULL, NULL, "MODE alice +i");
+    WEE_CHECK_REDIRECT("MODE", NULL, NULL, "MODE");
+
+    /* Other redirected commands. */
+    WEE_CHECK_REDIRECT("ISON bob", "ison", NULL, "ISON bob");
+    WEE_CHECK_REDIRECT("LIST", "list", NULL, "LIST");
+    WEE_CHECK_REDIRECT("NAMES #test", "names", "#test", "NAMES #test");
+    WEE_CHECK_REDIRECT("TOPIC #test", "topic", "#test", "TOPIC #test");
+    WEE_CHECK_REDIRECT("WHO #test", "who", "#test", "WHO #test");
+    WEE_CHECK_REDIRECT("whois bob", "whois", "bob", "whois bob");
+    WEE_CHECK_REDIRECT("WHOWAS bob", "whowas", "bob", "WHOWAS bob");
+    WEE_CHECK_REDIRECT("NAMES", NULL, NULL, "NAMES");
+    WEE_CHECK_REDIRECT("TIME", "time", NULL, "TIME");
+    WEE_CHECK_REDIRECT("USERHOST bob", "userhost", NULL, "USERHOST bob");
+
+    /* Command not redirected. */
+    WEE_CHECK_REDIRECT("VERSION", NULL, NULL, "VERSION");
+
+    unhook (hook);
+    test_relay_irc_redirect_reset ();
 }
 
 /*
