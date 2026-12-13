@@ -289,6 +289,7 @@ endif()
 
 if(BUILD_PLUGIN_SCRIPT)
   list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
+    plugins/script/test-script-buffer.cpp
     plugins/script/test-script-repo.cpp
   )
 endif()
