@@ -646,6 +646,22 @@ script_action_install_url_cb (const void *pointer, void *data,
 }
 
 /*
+ * Reset install order of all scripts (no script marked for install).
+ */
+
+void
+script_action_reset_install_order (void)
+{
+    struct t_script_repo *ptr_script;
+
+    for (ptr_script = scripts_repo; ptr_script;
+         ptr_script = ptr_script->next_script)
+    {
+        ptr_script->install_order = 0;
+    }
+}
+
+/*
  * Get next script to install according to "install_order" in scripts.
  */
 
@@ -1436,6 +1452,7 @@ script_action_run_all (void)
                 else if (weechat_strcmp (argv[0], "install") == 0)
                 {
                     script_found = 0;
+                    script_action_reset_install_order ();
                     for (j = 1; j < argc; j++)
                     {
                         ptr_script = script_repo_search_by_name_ext (argv[j]);
@@ -1481,6 +1498,7 @@ script_action_run_all (void)
                 else if (weechat_strcmp (argv[0], "installremove") == 0)
                 {
                     script_found = 0;
+                    script_action_reset_install_order ();
                     for (j = 1; j < argc; j++)
                     {
                         ptr_script = script_repo_search_by_name_ext (argv[j]);
@@ -1538,6 +1556,7 @@ script_action_run_all (void)
                 else if (weechat_strcmp (argv[0], "upgrade") == 0)
                 {
                     script_found = 0;
+                    script_action_reset_install_order ();
                     for (ptr_script = scripts_repo; ptr_script;
                          ptr_script = ptr_script->next_script)
                     {
