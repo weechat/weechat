@@ -665,6 +665,7 @@ Le cœur de WeeChat est situé dans les répertoires suivants :
 |             test-script-action.cpp              | Tests : actions sur les scripts.
 |             test-script-buffer.cpp              | Tests : tampon des scripts.
 |             test-script-command.cpp             | Tests : commande des scripts.
+|             test-script-mouse.cpp               | Tests : souris dans le tampon des scripts.
 |             test-script-repo.cpp                | Tests : dépôt de scripts.
 |          spell/                                 | Racine des tests unitaires pour l'extension spell.
 |             test-spell.cpp                      | Tests : fonctions spell.

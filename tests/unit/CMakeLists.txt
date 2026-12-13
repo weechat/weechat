@@ -299,6 +299,7 @@ if(BUILD_PLUGIN_SCRIPT)
     plugins/script/test-script-action.cpp
     plugins/script/test-script-buffer.cpp
     plugins/script/test-script-command.cpp
+    plugins/script/test-script-mouse.cpp
     plugins/script/test-script-repo.cpp
   )
 endif()

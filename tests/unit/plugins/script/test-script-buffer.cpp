@@ -48,6 +48,29 @@ extern int script_buffer_detail_script_last_line;
 
 struct t_script_repo *test_script_buffer_script = NULL;
 
+/* Last command "/script ..." executed (empty if none). */
+char test_script_buffer_command[256];
+
+/*
+ * Callback for commands "/script ...": save command and eat it.
+ */
+
+int
+test_script_buffer_command_run_cb (const void *pointer, void *data,
+                                   struct t_gui_buffer *buffer,
+                                   const char *command)
+{
+    /* Make C compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) buffer;
+
+    snprintf (test_script_buffer_command, sizeof (test_script_buffer_command),
+              "%s", command);
+
+    return WEECHAT_RC_OK_EAT;
+}
+
 /*
  * Return the message of the line with a given "y" in script buffer, without
  * colors (NULL if line is not found).
@@ -167,6 +190,8 @@ TEST_GROUP(ScriptBuffer)
         gui_buffer_close (script_buffer);
 
         config_file_option_reset (script_config_look_columns, 1);
+        config_file_option_reset (script_config_look_sort, 1);
+        script_repo_set_filter (NULL);
     }
 };
 
@@ -619,4 +644,102 @@ TEST(ScriptBuffer, Refresh)
     STRCMP_EQUAL("bbb", line);
     free (line);
     POINTERS_EQUAL(NULL, test_script_buffer_line_no_color (2));
+}
+
+/*
+ * Test functions:
+ *   script_buffer_input_cb
+ */
+
+TEST(ScriptBuffer, InputCb)
+{
+    struct t_script_repo *script1, *script2;
+    struct t_hook *hook;
+    const char *actions[][2] = { { "A", "toggleautoload" },
+                                 { "l", "load"           },
+                                 { "u", "unload"         },
+                                 { "L", "reload"         },
+                                 { "i", "install"        },
+                                 { "r", "remove"         },
+                                 { "h", "hold"           },
+                                 { "v", "show"           },
+                                 { "d", "showdiff"       },
+                                 { NULL, NULL            } };
+    char str_command[256];
+    int i;
+
+    hook = hook_command_run (NULL, "2000|/script *",
+                             &test_script_buffer_command_run_cb, NULL, NULL);
+
+    script1 = test_script_buffer_new_script ("aaa");
+    script2 = test_script_buffer_new_script ("bbb");
+    free (script2->description);
+    script2->description = strdup ("Other script");
+    script_repo_add (script1);
+    script_repo_add (script2);
+    script_buffer_refresh (1);
+    LONGS_EQUAL(2, script_repo_count_displayed);
+
+    /* Actions on scripts. */
+    for (i = 0; actions[i][0]; i++)
+    {
+        test_script_buffer_command[0] = '\0';
+        LONGS_EQUAL(WEECHAT_RC_OK,
+                    script_buffer_input_cb (NULL, NULL, script_buffer,
+                                            actions[i][0]));
+        snprintf (str_command, sizeof (str_command),
+                  "/script %s", actions[i][1]);
+        STRCMP_EQUAL(str_command, test_script_buffer_command);
+    }
+
+    /* Filter scripts. */
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                script_buffer_input_cb (NULL, NULL, script_buffer, "other"));
+    STRCMP_EQUAL("other", script_repo_filter);
+    LONGS_EQUAL(1, script_repo_count_displayed);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                script_buffer_input_cb (NULL, NULL, script_buffer, "*"));
+    LONGS_EQUAL(2, script_repo_count_displayed);
+
+    /* Detail of script: no sort, no filter. */
+    script_buffer_show_detail_script (script1);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                script_buffer_input_cb (NULL, NULL, script_buffer, "s:-n"));
+    STRCMP_EQUAL(CONFIG_STRING_DEFAULT(script_config_look_sort),
+                 CONFIG_STRING(script_config_look_sort));
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                script_buffer_input_cb (NULL, NULL, script_buffer, "other"));
+    STRCMP_EQUAL("*", script_repo_filter);
+    test_script_buffer_command[0] = '\0';
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                script_buffer_input_cb (NULL, NULL, script_buffer, "v"));
+    STRCMP_EQUAL("/script show", test_script_buffer_command);
+    script_buffer_show_detail_script (NULL);
+
+    /*
+     * Change sort keys (repository read again: no file, so the scripts
+     * are removed).
+     */
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                script_buffer_input_cb (NULL, NULL, script_buffer, "s:-n"));
+    STRCMP_EQUAL("-n", CONFIG_STRING(script_config_look_sort));
+    POINTERS_EQUAL(NULL, scripts_repo);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                script_buffer_input_cb (NULL, NULL, script_buffer, "s:"));
+    STRCMP_EQUAL(CONFIG_STRING_DEFAULT(script_config_look_sort),
+                 CONFIG_STRING(script_config_look_sort));
+
+    /* Refresh: repository read again (no file: no scripts). */
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                script_buffer_input_cb (NULL, NULL, script_buffer, "$"));
+    POINTERS_EQUAL(NULL, scripts_repo);
+    LONGS_EQUAL(0, script_repo_count_displayed);
+
+    unhook (hook);
+
+    /* Close buffer. */
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                script_buffer_input_cb (NULL, NULL, script_buffer, "q"));
+    POINTERS_EQUAL(NULL, script_buffer);
+    script_buffer_open ();
 }
