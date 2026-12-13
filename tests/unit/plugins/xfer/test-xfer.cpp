@@ -514,6 +514,93 @@ TEST(XferResume, AcceptResumeCb)
     CHECK(xfer_send.ack == 0);
 }
 
+/*
+ * Test functions:
+ *   xfer_add_to_infolist
+ */
+
+TEST(Xfer, AddToInfolist)
+{
+    struct t_infolist *infolist;
+
+    LONGS_EQUAL(0, xfer_add_to_infolist (NULL, NULL));
+    infolist = infolist_new (NULL);
+    CHECK(infolist);
+    LONGS_EQUAL(0, xfer_add_to_infolist (infolist, NULL));
+    LONGS_EQUAL(0, xfer_add_to_infolist (NULL, &xfer_send));
+    POINTERS_EQUAL(NULL, infolist->items);
+
+    xfer_send.protocol = XFER_PROTOCOL_DCC;
+    xfer_send.status = XFER_STATUS_ACTIVE;
+    xfer_send.remote_nick = (char *)"bob";
+    xfer_send.local_nick = (char *)"alice";
+    xfer_send.filename = (char *)"file.txt";
+    xfer_send.size = 5000000000ULL;
+    xfer_send.local_address_str = (char *)"192.168.1.2";
+    xfer_send.remote_address_str = (char *)"192.168.1.3";
+    xfer_send.token = (char *)"42";
+    xfer_send.blocksize = 65536;
+    xfer_send.start_transfer.tv_sec = 1700000000;
+    xfer_send.start_transfer.tv_usec = 123456;
+    xfer_send.sock = -1;
+    xfer_send.file = -1;
+    xfer_send.local_filename = (char *)"/tmp/file.txt";
+    xfer_send.pos = 4000000000ULL;
+    xfer_send.ack = 3000000000ULL;
+    xfer_send.start_resume = 1000;
+    xfer_send.last_check_time.tv_sec = 1700000010;
+    xfer_send.last_check_time.tv_usec = 654321;
+    xfer_send.last_check_pos = 2000000000ULL;
+    xfer_send.bytes_per_sec = 1048576;
+    xfer_send.eta = 3600;
+    xfer_send.hash_target = (char *)"abcdef01";
+    xfer_send.hash_status = XFER_HASH_STATUS_MATCH;
+
+    LONGS_EQUAL(1, xfer_add_to_infolist (infolist, &xfer_send));
+    CHECK(infolist_next (infolist));
+    STRCMP_EQUAL("irc", infolist_string (infolist, "plugin_name"));
+    STRCMP_EQUAL("oftc", infolist_string (infolist, "plugin_id"));
+    LONGS_EQUAL(XFER_TYPE_FILE_SEND_PASSIVE,
+                infolist_integer (infolist, "type"));
+    STRCMP_EQUAL("file_send_passive",
+                 infolist_string (infolist, "type_string"));
+    LONGS_EQUAL(XFER_PROTOCOL_DCC, infolist_integer (infolist, "protocol"));
+    STRCMP_EQUAL("dcc", infolist_string (infolist, "protocol_string"));
+    STRCMP_EQUAL("bob", infolist_string (infolist, "remote_nick"));
+    STRCMP_EQUAL("alice", infolist_string (infolist, "local_nick"));
+    POINTERS_EQUAL(NULL, infolist_string (infolist, "charset_modifier"));
+    STRCMP_EQUAL("file.txt", infolist_string (infolist, "filename"));
+    STRCMP_EQUAL("5000000000", infolist_string (infolist, "size"));
+    POINTERS_EQUAL(NULL, infolist_string (infolist, "proxy"));
+    STRCMP_EQUAL("192.168.1.2", infolist_string (infolist, "local_address"));
+    STRCMP_EQUAL("192.168.1.3", infolist_string (infolist, "remote_address"));
+    LONGS_EQUAL(1234, infolist_integer (infolist, "port"));
+    STRCMP_EQUAL("42", infolist_string (infolist, "token"));
+    LONGS_EQUAL(XFER_STATUS_ACTIVE, infolist_integer (infolist, "status"));
+    STRCMP_EQUAL("active", infolist_string (infolist, "status_string"));
+    LONGS_EQUAL(65536, infolist_integer (infolist, "blocksize"));
+    LONGS_EQUAL(1700000000, infolist_time (infolist, "start_transfer"));
+    LONGS_EQUAL(123456, infolist_integer (infolist, "start_transfer_usec"));
+    LONGS_EQUAL(-1, infolist_integer (infolist, "sock"));
+    LONGS_EQUAL(-1, infolist_integer (infolist, "file"));
+    STRCMP_EQUAL("/tmp/file.txt", infolist_string (infolist, "local_filename"));
+    STRCMP_EQUAL("4000000000", infolist_string (infolist, "pos"));
+    STRCMP_EQUAL("3000000000", infolist_string (infolist, "ack"));
+    STRCMP_EQUAL("1000", infolist_string (infolist, "start_resume"));
+    LONGS_EQUAL(1700000010, infolist_time (infolist, "last_check_time"));
+    LONGS_EQUAL(654321, infolist_integer (infolist, "last_check_time_usec"));
+    STRCMP_EQUAL("2000000000", infolist_string (infolist, "last_check_pos"));
+    STRCMP_EQUAL("1048576", infolist_string (infolist, "bytes_per_sec"));
+    STRCMP_EQUAL("3600", infolist_string (infolist, "eta"));
+    STRCMP_EQUAL("abcdef01", infolist_string (infolist, "hash_target"));
+    LONGS_EQUAL(XFER_HASH_STATUS_MATCH,
+                infolist_integer (infolist, "hash_status"));
+    STRCMP_EQUAL("CRC OK", infolist_string (infolist, "hash_status_string"));
+    CHECK(!infolist_next (infolist));
+
+    infolist_free (infolist);
+}
+
 TEST_GROUP(XferAdd)
 {
     struct t_xfer *saved_xfer_list;
