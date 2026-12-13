@@ -362,6 +362,194 @@ TEST(GuiWindow, GetContextAtXy)
 
 /*
  * Test functions:
+ *   gui_window_get_context_at_xy (lines displayed in chat area)
+ */
+
+#define WEE_GET_CONTEXT(__x, __y)                                       \
+    gui_window_get_context_at_xy (gui_current_window,                   \
+                                  gui_current_window->win_chat_x + __x, \
+                                  gui_current_window->win_chat_y + __y, \
+                                  &chat, &ptr_line, &line_x, &word,     \
+                                  &focused_line,                        \
+                                  &focused_line_beginning,              \
+                                  &focused_line_end, &beginning, &end);
+
+#define WEE_FREE_CONTEXT                                                \
+    free (word);                                                        \
+    free (focused_line);                                                \
+    free (focused_line_beginning);                                      \
+    free (focused_line_end);                                            \
+    free (beginning);                                                   \
+    free (end);
+
+TEST(GuiWindow, GetContextAtXyChat)
+{
+    struct t_gui_buffer *old_buffer, *buffer, *buffer2, *buffer_free;
+    struct t_gui_line *line1, *line2, *ptr_line;
+    struct t_gui_window_coords *coords;
+    char *word, *focused_line, *focused_line_beginning, *focused_line_end;
+    char *beginning, *end, *ptr_data;
+    int chat, line_x, data_x, coords_size;
+
+    old_buffer = gui_current_window->buffer;
+    config_file_option_set (config_look_day_change, "off", 1);
+    config_file_option_set (config_look_read_marker, "none", 1);
+
+    buffer = gui_buffer_new_user ("test_ctx", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+    gui_buffer_set (buffer, "input_multiline", "1");
+    buffer2 = gui_buffer_new_user ("test_ctx2", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer2);
+    gui_chat_printf_date_tags (buffer, 1700000000, NULL,
+                               "nick\tfirst line\nsecond line");
+    gui_chat_printf_date_tags (buffer2, 1700000001, NULL,
+                               "alice\thello world");
+    gui_buffer_merge (buffer2, buffer);
+    gui_window_switch_to_buffer (gui_current_window, buffer, 1);
+    gui_line_compute_buffer_max_length (buffer, buffer->mixed_lines);
+    line1 = buffer->mixed_lines->first_line;
+    line2 = buffer->mixed_lines->last_line;
+
+    /*
+     * Rows displayed:
+     *   0: time, buffer "test_ctx", prefix "nick", message "first line"
+     *   1: "second line" (aligned on message)
+     *   2: time, buffer "test_ctx2", prefix "alice", message "hello world"
+     */
+    gui_chat_draw (buffer, 1);
+    coords = gui_current_window->coords;
+    POINTERS_EQUAL(line1, coords[0].line);
+    POINTERS_EQUAL(line1, coords[1].line);
+    POINTERS_EQUAL(line2, coords[2].line);
+    data_x = coords[0].data_x;
+    LONGS_EQUAL(data_x, coords[1].data_x);
+    LONGS_EQUAL(data_x, coords[2].data_x);
+
+    /* Time. */
+    WEE_GET_CONTEXT(coords[0].time_x1, 0);
+    LONGS_EQUAL(1, chat);
+    POINTERS_EQUAL(line1, ptr_line);
+    LONGS_EQUAL(coords[0].time_x1, line_x);
+    CHECK(word);
+    LONGS_EQUAL(8, strlen (word));
+    LONGS_EQUAL(':', word[2]);
+    POINTERS_EQUAL(NULL, focused_line);
+    POINTERS_EQUAL(NULL, beginning);
+    POINTERS_EQUAL(NULL, end);
+    WEE_FREE_CONTEXT;
+
+    /* Space after time: no word. */
+    WEE_GET_CONTEXT(coords[0].time_x2 + 1, 0);
+    LONGS_EQUAL(1, chat);
+    POINTERS_EQUAL(line1, ptr_line);
+    POINTERS_EQUAL(NULL, word);
+
+    /* Buffer names. */
+    WEE_GET_CONTEXT(coords[0].buffer_x1, 0);
+    STRCMP_EQUAL("test_ctx", word);
+    WEE_FREE_CONTEXT;
+    WEE_GET_CONTEXT(coords[2].buffer_x2, 2);
+    POINTERS_EQUAL(line2, ptr_line);
+    STRCMP_EQUAL("test_ctx2", word);
+    WEE_FREE_CONTEXT;
+
+    /* Prefixes. */
+    WEE_GET_CONTEXT(coords[0].prefix_x2, 0);
+    STRCMP_EQUAL("nick", word);
+    WEE_FREE_CONTEXT;
+    WEE_GET_CONTEXT(coords[2].prefix_x1, 2);
+    STRCMP_EQUAL("alice", word);
+    WEE_FREE_CONTEXT;
+
+    /* Word "line" in first line of message. */
+    WEE_GET_CONTEXT(data_x + 7, 0);
+    LONGS_EQUAL(data_x + 7, line_x);
+    STRCMP_EQUAL("line", word);
+    STRCMP_EQUAL("first line", focused_line);
+    STRCMP_EQUAL("first l", focused_line_beginning);
+    STRCMP_EQUAL("ine", focused_line_end);
+    STRCMP_EQUAL("first l", beginning);
+    STRCMP_EQUAL("ine\nsecond line", end);
+    WEE_FREE_CONTEXT;
+
+    /* Space between words: no word. */
+    WEE_GET_CONTEXT(data_x + 5, 0);
+    POINTERS_EQUAL(NULL, word);
+    STRCMP_EQUAL("first line", focused_line);
+    STRCMP_EQUAL("first", focused_line_beginning);
+    STRCMP_EQUAL(" line", focused_line_end);
+    WEE_FREE_CONTEXT;
+
+    /* Word "line" in second line of message. */
+    WEE_GET_CONTEXT(data_x + 8, 1);
+    POINTERS_EQUAL(line1, ptr_line);
+    STRCMP_EQUAL("line", word);
+    STRCMP_EQUAL("second line", focused_line);
+    STRCMP_EQUAL("second l", focused_line_beginning);
+    STRCMP_EQUAL("ine", focused_line_end);
+    STRCMP_EQUAL("first line\nsecond l", beginning);
+    STRCMP_EQUAL("ine", end);
+    WEE_FREE_CONTEXT;
+
+    /* After end of message: no word, no text. */
+    WEE_GET_CONTEXT(data_x + 15, 2);
+    POINTERS_EQUAL(line2, ptr_line);
+    POINTERS_EQUAL(NULL, word);
+    POINTERS_EQUAL(NULL, focused_line);
+    POINTERS_EQUAL(NULL, beginning);
+    POINTERS_EQUAL(NULL, end);
+
+    /* Row without data. */
+    ptr_data = coords[2].data;
+    coords[2].data = NULL;
+    WEE_GET_CONTEXT(data_x, 2);
+    LONGS_EQUAL(1, chat);
+    POINTERS_EQUAL(line2, ptr_line);
+    POINTERS_EQUAL(NULL, word);
+    POINTERS_EQUAL(NULL, end);
+    coords[2].data = ptr_data;
+
+    /* Row after the end of coordinates. */
+    coords_size = gui_current_window->coords_size;
+    gui_current_window->coords_size = 2;
+    WEE_GET_CONTEXT(data_x, 2);
+    LONGS_EQUAL(1, chat);
+    LONGS_EQUAL(data_x, line_x);
+    POINTERS_EQUAL(NULL, ptr_line);
+    gui_current_window->coords_size = coords_size;
+
+    gui_buffer_unmerge (buffer2, -1);
+    gui_buffer_close (buffer2);
+
+    /* Buffer with free content and horizontal scroll. */
+    buffer_free = gui_buffer_new_user ("test_ctx_free", GUI_BUFFER_TYPE_FREE);
+    CHECK(buffer_free);
+    gui_window_switch_to_buffer (gui_current_window, buffer_free, 1);
+    gui_chat_printf_y (buffer_free, 0, "hello world");
+    gui_chat_draw (buffer_free, 1);
+    WEE_GET_CONTEXT(0, 0);
+    LONGS_EQUAL(0, line_x);
+    STRCMP_EQUAL("hello", word);
+    STRCMP_EQUAL("hello world", end);
+    WEE_FREE_CONTEXT;
+    gui_current_window->scroll->start_col = 7;
+    WEE_GET_CONTEXT(0, 0);
+    LONGS_EQUAL(7, line_x);
+    STRCMP_EQUAL("world", word);
+    STRCMP_EQUAL("hello w", beginning);
+    STRCMP_EQUAL("orld", end);
+    WEE_FREE_CONTEXT;
+    gui_current_window->scroll->start_col = 0;
+
+    gui_window_switch_to_buffer (gui_current_window, old_buffer, 1);
+    gui_buffer_close (buffer_free);
+    gui_buffer_close (buffer);
+    config_file_option_reset (config_look_day_change, 1);
+    config_file_option_reset (config_look_read_marker, 1);
+}
+
+/*
+ * Test functions:
  *   gui_window_zoom
  */
 
