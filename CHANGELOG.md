@@ -366,6 +366,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - ruby: fix errors when a script loads another script during its initialization
 - ruby: fix crash when an exception has no backtrace, display the class name of exception instead of its singleton class
 - ruby: clear exception after an error, so that it is not set as cause of the next exception and not displayed again when the plugin is unloaded
+- script: fix install of scripts left from a previous failed install
 - script: fix display of missing info in detail of script
 - script: fix crash on script buffer when option script.look.columns is long
 - scripts: display an error if the directories of scripts can not be created

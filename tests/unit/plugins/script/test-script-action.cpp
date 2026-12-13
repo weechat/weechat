@@ -49,6 +49,7 @@ extern int script_action_install_url_cb (const void *pointer, void *data,
                                          const char *url,
                                          struct t_hashtable *options,
                                          struct t_hashtable *output);
+extern void script_action_reset_install_order (void);
 extern struct t_script_repo *script_action_get_next_script_to_install (void);
 extern void script_action_run_install (int quiet);
 extern void script_action_run_remove (const char *name, int quiet);
@@ -569,6 +570,32 @@ TEST(ScriptAction, GetNextScriptToInstall)
     LONGS_EQUAL(0, ptr_go->install_order);
     LONGS_EQUAL(0, ptr_buffers->install_order);
     LONGS_EQUAL(0, ptr_autosort->install_order);
+}
+
+/*
+ * Test functions:
+ *   script_action_reset_install_order
+ */
+
+TEST(ScriptAction, ResetInstallOrder)
+{
+    struct t_script_repo *ptr_script;
+
+    /* No scripts: nothing done. */
+    script_action_reset_install_order ();
+
+    read_repo ();
+    for (ptr_script = scripts_repo; ptr_script;
+         ptr_script = ptr_script->next_script)
+    {
+        ptr_script->install_order = 2;
+    }
+    script_action_reset_install_order ();
+    for (ptr_script = scripts_repo; ptr_script;
+         ptr_script = ptr_script->next_script)
+    {
+        LONGS_EQUAL(0, ptr_script->install_order);
+    }
 }
 
 /*
@@ -1191,7 +1218,11 @@ TEST(ScriptAction, RunAll)
     RECORD_CHECK_MSG_REGEX("core.weechat",
                            "download of scripts is disabled");
     LONGS_EQUAL(1, ptr_buffers->install_order);
-    ptr_buffers->install_order = 0;
+
+    /* Install order of previous install is reset. */
+    script_action_add (gui_buffers, "-q install go.py");
+    LONGS_EQUAL(1, script_action_run_all ());
+    LONGS_EQUAL(0, ptr_buffers->install_order);
 
     /* Install/remove. */
     record_start ();
@@ -1217,9 +1248,11 @@ TEST(ScriptAction, RunAll)
 
     /* Upgrade. */
     record_start ();
+    ptr_buffers->install_order = 1;
     script_action_add (gui_buffers, "upgrade");
     LONGS_EQUAL(1, script_action_run_all ());
     RECORD_CHECK_MSG_REGEX("core.weechat", "all scripts are up-to-date");
+    LONGS_EQUAL(0, ptr_buffers->install_order);
     record_start ();
     ptr_autosort->status |= SCRIPT_STATUS_NEW_VERSION;
     script_action_add (gui_buffers, "upgrade");
