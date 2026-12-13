@@ -296,6 +296,17 @@ TEST(PluginScript, RemoveFile)
     CHECK(!file_exists ("python/autoload/go.py"));
     RECORD_CHECK_NO_MSG();
 
+    /* Error: directory with the name of script. */
+    record_start ();
+    filename = get_path ("python/dir.py");
+    dir_mkdir_parents (filename, 0700);
+    LONGS_EQUAL(0, plugin_script_remove_file (plugin, "dir.py", 1, 1));
+    snprintf (str_regex, sizeof (str_regex),
+              "^python: failed to remove script: %s \\(", filename);
+    RECORD_CHECK_MSG_REGEX("core.weechat", str_regex);
+    rmdir (filename);
+    free (filename);
+
     /* Empty file: ignored. */
     write_file ("python/go.py", "");
     LONGS_EQUAL(0, plugin_script_remove_file (plugin, "go.py", 1, 0));
