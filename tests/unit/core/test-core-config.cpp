@@ -18,6 +18,7 @@ extern "C"
 #include "src/core/weechat.h"
 #include "src/core/core-config.h"
 #include "src/core/core-config-file.h"
+#include "src/core/core-hashtable.h"
 #include "src/core/core-string.h"
 #include "src/gui/gui-bar.h"
 #include "src/gui/gui-bar-item-custom.h"
@@ -46,6 +47,11 @@ extern int config_weechat_filter_read_cb (const void *pointer, void *data,
                                           struct t_config_section *section,
                                           const char *option_name,
                                           const char *value);
+extern struct t_hashtable *config_weechat_update_cb (const void *pointer,
+                                                     void *data,
+                                                     struct t_config_file *config_file,
+                                                     int version_read,
+                                                     struct t_hashtable *data_read);
 }
 
 #define READ_BAR(__option, __value)                                     \
@@ -72,6 +78,21 @@ extern int config_weechat_filter_read_cb (const void *pointer, void *data,
                 config_weechat_filter_read_cb (                         \
                     NULL, NULL, weechat_config_file,                    \
                     weechat_config_section_filter, __option, __value));
+
+#define WEE_UPDATE(__version, __section, __option, __value)       \
+    hashtable_set (data_read, "config", "weechat");                 \
+    hashtable_set (data_read, "section", __section);                \
+    hashtable_set (data_read, "option", __option);                  \
+    hashtable_set (data_read, "value", __value);                    \
+    ptr_data = config_weechat_update_cb (NULL, NULL, NULL,          \
+                                         __version, data_read);
+
+#define WEE_CHECK_UPDATE(__option, __value)                             \
+    POINTERS_EQUAL(data_read, ptr_data);                                \
+    STRCMP_EQUAL(__option,                                              \
+                 (const char *)hashtable_get (data_read, "option"));    \
+    STRCMP_EQUAL(__value,                                               \
+                 (const char *)hashtable_get (data_read, "value"));
 
 TEST_GROUP(CoreConfig)
 {
@@ -380,4 +401,170 @@ TEST(CoreConfig, FilterReadCb)
     STRCMP_EQUAL("*", ptr_filter->buffer_name);
     STRCMP_EQUAL("irc_quit", ptr_filter->tags);
     STRCMP_EQUAL("*", ptr_filter->regex);
+}
+
+/*
+ * Test functions:
+ *   config_weechat_update_cb
+ */
+
+TEST(CoreConfig, UpdateCb)
+{
+    struct t_hashtable *data_read, *ptr_data;
+    const char *sections[] = { "key", "key_search", "key_cursor",
+                               "key_mouse", NULL };
+    const char *hotlist_sort[][2] = {
+        { "group_time_asc", "-priority,time,time_usec" },
+        { "group_time_desc", "-priority,-time,-time_usec" },
+        { "group_number_asc", "-priority,buffer.number" },
+        { "group_number_desc", "-priority,-buffer.number" },
+        { "number_asc", "buffer.number" },
+        { NULL, NULL },
+    };
+    int i;
+
+    data_read = hashtable_new (32,
+                               WEECHAT_HASHTABLE_STRING,
+                               WEECHAT_HASHTABLE_STRING,
+                               NULL, NULL);
+    CHECK(data_read);
+
+    /* Config file up-to-date: nothing is changed. */
+    WEE_UPDATE(WEECHAT_CONFIG_VERSION, "key", "meta2-1;3D", "/buffer -1");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(WEECHAT_CONFIG_VERSION + 1, "key", "meta2-1;3D", "/buffer -1");
+    POINTERS_EQUAL(NULL, ptr_data);
+
+    /* Version 1: legacy keys removed, in all key sections. */
+    for (i = 0; sections[i]; i++)
+    {
+        WEE_UPDATE(1, sections[i], "meta2-200~", "/input paste_start");
+        WEE_CHECK_UPDATE("", "/input paste_start");
+        WEE_UPDATE(1, sections[i], "meta2-201~", "/input paste_stop");
+        WEE_CHECK_UPDATE("", "/input paste_stop");
+    }
+    WEE_UPDATE(1, "key", "meta2-G", "/window page_down");
+    WEE_CHECK_UPDATE("", "/window page_down");
+    WEE_UPDATE(1, "key", "meta2-I", "/window page_up");
+    WEE_CHECK_UPDATE("", "/window page_up");
+
+    /* Version 1: keys meta2-G and meta2-I bound to another command. */
+    WEE_UPDATE(1, "key", "meta2-G", "/test");
+    WEE_CHECK_UPDATE("meta-[G", "/test");
+    WEE_UPDATE(1, "key", "meta2-I", NULL);
+    POINTERS_EQUAL(data_read, ptr_data);
+    STRCMP_EQUAL("meta-[I", (const char *)hashtable_get (data_read, "option"));
+
+    /* Version 1: legacy keys converted, in all key sections. */
+    for (i = 0; sections[i]; i++)
+    {
+        WEE_UPDATE(1, sections[i], "meta2-1;3D", "/buffer -1");
+        WEE_CHECK_UPDATE("meta-left", "/buffer -1");
+    }
+    WEE_UPDATE(1, "key", "ctrl-A", "/input move_beginning_of_line");
+    WEE_CHECK_UPDATE("ctrl-a", "/input move_beginning_of_line");
+
+    /* Version 1: key with same name in legacy and new format. */
+    WEE_UPDATE(1, "key", "ctrl-a", "/input move_beginning_of_line");
+    POINTERS_EQUAL(NULL, ptr_data);
+    STRCMP_EQUAL("ctrl-a", (const char *)hashtable_get (data_read, "option"));
+
+    /* Version 1: backspace bound to default command or to another one. */
+    WEE_UPDATE(1, "key", "ctrl-H", "/input delete_previous_char");
+    WEE_CHECK_UPDATE("backspace", "/input delete_previous_char");
+    WEE_UPDATE(1, "key", "ctrl-?", "/input delete_previous_char");
+    WEE_CHECK_UPDATE("backspace", "/input delete_previous_char");
+    WEE_UPDATE(1, "key", "ctrl-H", "/input delete_previous_word");
+    WEE_CHECK_UPDATE("ctrl-h", "/input delete_previous_word");
+    WEE_UPDATE(1, "key", "ctrl-?", "/test");
+    POINTERS_EQUAL(NULL, ptr_data);
+    STRCMP_EQUAL("ctrl-?", (const char *)hashtable_get (data_read, "option"));
+    WEE_UPDATE(1, "key_search", "ctrl-H", "/test");
+    WEE_CHECK_UPDATE("backspace", "/test");
+
+    /* Version 1: command of key "return" is forced to "/input return". */
+    WEE_UPDATE(1, "key", "ctrl-M", "/input return");
+    WEE_CHECK_UPDATE("return", "/input return");
+    WEE_UPDATE(1, "key", "ctrl-M", "/test");
+    WEE_CHECK_UPDATE("return", "/input return");
+    WEE_UPDATE(1, "key_search", "ctrl-M", "/test");
+    WEE_CHECK_UPDATE("return", "/test");
+
+    /* Version 1: legacy commands converted. */
+    WEE_UPDATE(1, "key", "meta-j", "/input jump_smart");
+    WEE_CHECK_UPDATE("meta-j", "/buffer jump smart");
+    WEE_UPDATE(1, "key", "meta-/", "/input jump_last_buffer_displayed");
+    WEE_CHECK_UPDATE("meta-/", "/buffer jump last_displayed");
+    WEE_UPDATE(1, "key_mouse", "@chat:button1",
+               "/window ${_window_number};/input jump_last_buffer");
+    WEE_CHECK_UPDATE("@chat:button1", "/window ${_window_number};/buffer +");
+    WEE_UPDATE(1, "key", "meta2-1;5A", "/input zoom_merged_buffer");
+    WEE_CHECK_UPDATE("ctrl-up", "/buffer zoom");
+    WEE_UPDATE(1, "key", "meta-x", "/input switch_active_buffer_previous");
+    WEE_CHECK_UPDATE("meta-x", "/buffer switch -previous");
+
+    /* Version 1: keys in other sections are not changed. */
+    WEE_UPDATE(1, "look", "meta2-200~", "/input jump_smart");
+    POINTERS_EQUAL(NULL, ptr_data);
+    STRCMP_EQUAL("meta2-200~",
+                 (const char *)hashtable_get (data_read, "option"));
+    STRCMP_EQUAL("/input jump_smart",
+                 (const char *)hashtable_get (data_read, "value"));
+
+    /* Version 2: keys are not changed any more. */
+    WEE_UPDATE(2, "key", "meta2-1;3D", "/input jump_smart");
+    POINTERS_EQUAL(NULL, ptr_data);
+    STRCMP_EQUAL("meta2-1;3D",
+                 (const char *)hashtable_get (data_read, "option"));
+    STRCMP_EQUAL("/input jump_smart",
+                 (const char *)hashtable_get (data_read, "value"));
+
+    /* Version 2: hotlist sort converted. */
+    for (i = 0; hotlist_sort[i][0]; i++)
+    {
+        WEE_UPDATE(2, "look", "hotlist_sort", hotlist_sort[i][0]);
+        WEE_CHECK_UPDATE("hotlist_sort", hotlist_sort[i][1]);
+    }
+    WEE_UPDATE(1, "look", "hotlist_sort", "group_time_asc");
+    WEE_CHECK_UPDATE("hotlist_sort", "-priority,time,time_usec");
+
+    /* Version 2: hotlist sort already in new format, or other option. */
+    WEE_UPDATE(2, "look", "hotlist_sort", "-priority,buffer.number");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(2, "look", "hotlist_sort", NULL);
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(2, "look", "buffer_time_format", "group_time_asc");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(2, "color", "hotlist_sort", "group_time_asc");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(3, "look", "hotlist_sort", "group_time_asc");
+    POINTERS_EQUAL(NULL, ptr_data);
+
+    /* Version 3: proxy option "ipv6" converted. */
+    WEE_UPDATE(3, "proxy", "myproxy.ipv6", "on");
+    WEE_CHECK_UPDATE("myproxy.ipv6", "auto");
+    WEE_UPDATE(3, "proxy", "myproxy.ipv6", "off");
+    WEE_CHECK_UPDATE("myproxy.ipv6", "disable");
+    WEE_UPDATE(1, "proxy", "myproxy.ipv6", "off");
+    WEE_CHECK_UPDATE("myproxy.ipv6", "disable");
+
+    /* Version 3: other proxy options or sections are not changed. */
+    WEE_UPDATE(3, "proxy", "myproxy.address", "off");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(3, "proxy", "ipv6", "off");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(3, "proxy", "myproxy.ipv6", NULL);
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(3, "network", "myproxy.ipv6", "off");
+    POINTERS_EQUAL(NULL, ptr_data);
+
+    /* Missing section or option. */
+    hashtable_remove_all (data_read);
+    POINTERS_EQUAL(NULL,
+                   config_weechat_update_cb (NULL, NULL, NULL, 1, data_read));
+    hashtable_set (data_read, "section", "key");
+    POINTERS_EQUAL(NULL,
+                   config_weechat_update_cb (NULL, NULL, NULL, 1, data_read));
+
+    hashtable_free (data_read);
 }
