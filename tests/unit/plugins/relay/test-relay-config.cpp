@@ -19,6 +19,7 @@ extern "C"
 #include <unistd.h>
 #include "src/core/weechat.h"
 #include "src/core/core-config-file.h"
+#include "src/core/core-hashtable.h"
 #include "src/core/core-string.h"
 #include "src/plugins/plugin.h"
 #include "src/plugins/relay/relay.h"
@@ -32,6 +33,11 @@ extern int relay_config_remote_read_cb (const void *pointer, void *data,
                                         const char *option_name,
                                         const char *value);
 extern void relay_config_use_temp_remotes (void);
+extern struct t_hashtable *relay_config_update_cb (const void *pointer,
+                                                   void *data,
+                                                   struct t_config_file *config_file,
+                                                   int version_read,
+                                                   struct t_hashtable *data_read);
 extern int relay_config_check_port_cb (const void *pointer, void *data,
                                        struct t_config_option *option,
                                        const char *value);
@@ -57,6 +63,21 @@ extern int relay_config_check_irc_backlog_tags (
                                              relay_config_file, NULL,   \
                                              __option, __value));
 
+#define WEE_UPDATE(__version, __section, __option, __value)       \
+    hashtable_set (data_read, "config", "relay");                   \
+    hashtable_set (data_read, "section", __section);                \
+    hashtable_set (data_read, "option", __option);                  \
+    hashtable_set (data_read, "value", __value);                    \
+    ptr_data = relay_config_update_cb (NULL, NULL, NULL,            \
+                                       __version, data_read);
+
+#define WEE_CHECK_UPDATE(__option, __value)                             \
+    POINTERS_EQUAL(data_read, ptr_data);                                \
+    STRCMP_EQUAL(__option,                                              \
+                 (const char *)hashtable_get (data_read, "option"));    \
+    STRCMP_EQUAL(__value,                                               \
+                 (const char *)hashtable_get (data_read, "value"));
+
 TEST_GROUP(RelayConfig)
 {
     void setup ()
@@ -79,6 +100,84 @@ TEST_GROUP(RelayConfig)
         config_file_option_reset (relay_config_look_auto_open_buffer, 1);
     }
 };
+
+/*
+ * Test functions:
+ *   relay_config_update_cb
+ */
+
+TEST(RelayConfig, UpdateCb)
+{
+    struct t_hashtable *data_read, *ptr_data;
+
+    data_read = hashtable_new (32,
+                               WEECHAT_HASHTABLE_STRING,
+                               WEECHAT_HASHTABLE_STRING,
+                               NULL, NULL);
+    CHECK(data_read);
+
+    /* Config file up-to-date: nothing is changed. */
+    WEE_UPDATE(RELAY_CONFIG_VERSION, "network", "ssl_cert_key", "%h/relay.pem");
+    POINTERS_EQUAL(NULL, ptr_data);
+    STRCMP_EQUAL("ssl_cert_key",
+                 (const char *)hashtable_get (data_read, "option"));
+
+    /* Version 1: network options "ssl*" renamed to "tls*". */
+    WEE_UPDATE(1, "network", "ssl_cert_key", "%h/relay.pem");
+    WEE_CHECK_UPDATE("tls_cert_key", "%h/relay.pem");
+    WEE_UPDATE(1, "network", "ssl_priorities", "NORMAL");
+    WEE_CHECK_UPDATE("tls_priorities", "NORMAL");
+    WEE_UPDATE(1, "network", "bind_address", "");
+    POINTERS_EQUAL(NULL, ptr_data);
+    STRCMP_EQUAL("bind_address",
+                 (const char *)hashtable_get (data_read, "option"));
+
+    /* Version 1: protocol "ssl" renamed to "tls" in ports. */
+    WEE_UPDATE(1, "port", "ssl.weechat", "9000");
+    WEE_CHECK_UPDATE("tls.weechat", "9000");
+    WEE_UPDATE(1, "port", "ipv4.ssl.irc.libera", "9001");
+    WEE_CHECK_UPDATE("ipv4.tls.irc.libera", "9001");
+    WEE_UPDATE(1, "port", "ipv6.ipv4.ssl.weechat", "9002");
+    WEE_CHECK_UPDATE("ipv6.ipv4.tls.weechat", "9002");
+    WEE_UPDATE(1, "port", "ssl.ipv6.weechat", "9003");
+    WEE_CHECK_UPDATE("tls.ipv6.weechat", "9003");
+
+    /* Version 1: protocol "ssl" renamed to "tls" in paths. */
+    WEE_UPDATE(1, "path", "unix.ssl.weechat", "%h/relay.sock");
+    WEE_CHECK_UPDATE("unix.tls.weechat", "%h/relay.sock");
+
+    /* Version 1: ports/paths without "ssl" are not changed. */
+    WEE_UPDATE(1, "port", "weechat", "9000");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(1, "port", "ipv4.ipv6.irc.libera", "9001");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(1, "path", "unix.weechat", "%h/relay.sock");
+    POINTERS_EQUAL(NULL, ptr_data);
+
+    /* Version 1: "ssl" not as protocol is not changed. */
+    WEE_UPDATE(1, "port", "irc.ssl.libera", "9000");
+    POINTERS_EQUAL(NULL, ptr_data);
+    STRCMP_EQUAL("irc.ssl.libera",
+                 (const char *)hashtable_get (data_read, "option"));
+    WEE_UPDATE(1, "port", "sslweechat", "9000");
+    POINTERS_EQUAL(NULL, ptr_data);
+
+    /* Version 1: other sections are not changed. */
+    WEE_UPDATE(1, "look", "ssl_test", "on");
+    POINTERS_EQUAL(NULL, ptr_data);
+    WEE_UPDATE(1, "remote", "ssl.weechat", "on");
+    POINTERS_EQUAL(NULL, ptr_data);
+
+    /* Missing section or option. */
+    hashtable_remove_all (data_read);
+    POINTERS_EQUAL(NULL,
+                   relay_config_update_cb (NULL, NULL, NULL, 1, data_read));
+    hashtable_set (data_read, "section", "port");
+    POINTERS_EQUAL(NULL,
+                   relay_config_update_cb (NULL, NULL, NULL, 1, data_read));
+
+    hashtable_free (data_read);
+}
 
 /*
  * Test functions:
