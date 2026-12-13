@@ -971,6 +971,8 @@ WeeChat "core" は以下のディレクトリに配置されています:
 // TRANSLATION MISSING
 |             test-xfer-chat.cpp                  | Tests: DCC chat.
 // TRANSLATION MISSING
+|             test-xfer-command.cpp               | Tests: xfer commands.
+// TRANSLATION MISSING
 |             test-xfer-dcc.cpp                   | Tests: DCC file transfer.
 // TRANSLATION MISSING
 |             test-xfer-file.cpp                  | Tests: file functions.

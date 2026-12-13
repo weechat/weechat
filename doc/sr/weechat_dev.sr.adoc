@@ -786,6 +786,8 @@ WeeChat „језгро” се налази у следећим директо�
 |             test-xfer.cpp                       | Тестови: xfer функције.
 |             test-xfer-chat.cpp                  | Тестови: DCC чет.
 // TRANSLATION MISSING
+|             test-xfer-command.cpp               | Tests: xfer commands.
+// TRANSLATION MISSING
 |             test-xfer-dcc.cpp                   | Tests: DCC file transfer.
 |             test-xfer-file.cpp                  | Тестови: фајл функције.
 |             test-xfer-network.cpp               | Тестови: мрежне функције.
