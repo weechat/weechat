@@ -23,6 +23,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - relay: fix HTTP request and websocket handshake received with an end of line `\r\n` split in two parts
 - relay: fix address of WeeChat in messages sent to IRC clients restored after `/upgrade`
 - relay: fix relay name of clients restored after `/upgrade`
+- relay/api: fix websocket upgrade received after other requests on the same connection or split in multiple parts ([#2390](https://github.com/weechat/weechat/issues/2390))
 - script: fix crash in sort of scripts by author when author is missing
 - script: fix install of scripts left from a previous failed install
 - script: fix display of missing info in detail of script

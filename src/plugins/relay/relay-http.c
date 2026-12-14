@@ -964,6 +964,35 @@ relay_http_process_websocket (struct t_relay_client *client)
 }
 
 /*
+ * Check if an HTTP request is a websocket upgrade for "api" protocol: method
+ * "GET", path "/api" and header "Upgrade" with value "websocket".
+ *
+ * Returns:
+ *   1: request is a websocket upgrade
+ *   0: request is not a websocket upgrade
+ */
+
+int
+relay_http_is_api_websocket_upgrade (struct t_relay_http_request *request)
+{
+    const char *ptr_upgrade;
+
+    if (!request || !request->method || !request->path || !request->headers)
+        return 0;
+
+    if ((strcmp (request->method, "GET") != 0)
+        || (strcmp (request->path, "/api") != 0))
+    {
+        return 0;
+    }
+
+    ptr_upgrade = weechat_hashtable_get (request->headers, "upgrade");
+
+    return (ptr_upgrade
+            && (weechat_strcasecmp (ptr_upgrade, "websocket") == 0)) ? 1 : 0;
+}
+
+/*
  * Process HTTP request.
  */
 
@@ -976,6 +1005,18 @@ relay_http_process_request (struct t_relay_client *client)
                                 RELAY_RAW_FLAG_RECV,
                                 *(client->http_req->raw),
                                 strlen (*(client->http_req->raw)) + 1);
+    }
+
+    /*
+     * websocket upgrade with "api" protocol not detected in the first data
+     * received from the client: received after other requests on the same
+     * connection, or first request received in multiple parts
+     */
+    if ((client->protocol == RELAY_PROTOCOL_API)
+        && (client->websocket == RELAY_CLIENT_WEBSOCKET_NOT_USED)
+        && relay_http_is_api_websocket_upgrade (client->http_req))
+    {
+        client->websocket = RELAY_CLIENT_WEBSOCKET_INITIALIZING;
     }
 
     /* if websocket is initializing */
