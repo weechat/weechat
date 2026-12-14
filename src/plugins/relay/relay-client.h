@@ -111,6 +111,7 @@ struct t_relay_client
     enum t_relay_client_data_type send_data_type; /* type sent to client    */
     char *partial_ws_frame;            /* part. binary websocket frame recv */
     int partial_ws_frame_size;         /* size of partial websocket frame   */
+    int partial_ws_frame_size_alloc;   /* allocated size for partial frame  */
     char *partial_message;             /* partial text message received     */
     int partial_message_length;        /* length of partial text message    */
     void *protocol_data;               /* data depending on protocol used   */

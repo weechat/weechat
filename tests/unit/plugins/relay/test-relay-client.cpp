@@ -1063,6 +1063,67 @@ TEST(RelayClientWithSocket, RecvBufferWebsocketInvalidFrame)
 
 /*
  * Test functions:
+ *   relay_client_recv_buffer (big websocket frame received in many parts)
+ */
+
+TEST(RelayClientWithSocket, RecvBufferWebsocketBigFrame)
+{
+    unsigned char header[14];
+    static char payload[256 * 1024];
+    char *ptr_partial_ws_frame;
+    int i, length, num_changes;
+
+    client->websocket = RELAY_CLIENT_WEBSOCKET_READY;
+    client->bytes_recv = 1;
+
+    /* Payload with only empty lines (no command is executed). */
+    length = sizeof (payload);
+    memset (payload, '\n', length);
+
+    /* Header of a masked text frame (mask is 0) with a 64-bit length. */
+    header[0] = 0x81;
+    header[1] = 0x80 | 127;
+    for (i = 0; i < 8; i++)
+    {
+        header[2 + i] = ((unsigned long long)length >> ((7 - i) * 8)) & 0xFF;
+    }
+    memset (header + 10, 0, 4);
+    relay_client_recv_buffer (client, (char *)header, sizeof (header));
+    CHECK(client->partial_ws_frame);
+    LONGS_EQUAL(sizeof (header), client->partial_ws_frame_size);
+
+    /*
+     * Payload received in parts of 4096 bytes: the partial frame is not
+     * allocated again (and copied) each time a part is received.
+     */
+    num_changes = 0;
+    ptr_partial_ws_frame = client->partial_ws_frame;
+    for (i = 0; i < length - 4096; i += 4096)
+    {
+        relay_client_recv_buffer (client, payload + i, 4096);
+        CHECK(client->partial_ws_frame);
+        LONGS_EQUAL((int)sizeof (header) + i + 4096,
+                    client->partial_ws_frame_size);
+        CHECK(client->partial_ws_frame_size_alloc
+              <= (int)sizeof (header) + length);
+        if (client->partial_ws_frame != ptr_partial_ws_frame)
+        {
+            num_changes++;
+            ptr_partial_ws_frame = client->partial_ws_frame;
+        }
+    }
+    CHECK(num_changes <= 16);
+
+    /* End of payload: frame is decoded, partial frame is freed. */
+    relay_client_recv_buffer (client, payload + i, length - i);
+    POINTERS_EQUAL(NULL, client->partial_ws_frame);
+    LONGS_EQUAL(0, client->partial_ws_frame_size);
+    LONGS_EQUAL(0, client->partial_ws_frame_size_alloc);
+    LONGS_EQUAL(RELAY_STATUS_AUTHENTICATING, client->status);
+}
+
+/*
+ * Test functions:
  *   relay_client_send
  *   relay_client_send_data
  *   relay_client_send_outqueue

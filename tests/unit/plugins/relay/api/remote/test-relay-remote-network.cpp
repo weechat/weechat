@@ -191,6 +191,7 @@ TEST(RelayRemoteNetwork, CloseConnection)
     remote->partial_ws_frame = (char *)malloc (3);
     memcpy (remote->partial_ws_frame, "abc", 3);
     remote->partial_ws_frame_size = 3;
+    remote->partial_ws_frame_size_alloc = 3;
 
     relay_remote_network_close_connection (remote);
     LONGS_EQUAL(-1, remote->sock);
@@ -199,6 +200,7 @@ TEST(RelayRemoteNetwork, CloseConnection)
     LONGS_EQUAL(0, remote->synced);
     POINTERS_EQUAL(NULL, remote->partial_ws_frame);
     LONGS_EQUAL(0, remote->partial_ws_frame_size);
+    LONGS_EQUAL(0, remote->partial_ws_frame_size_alloc);
 
     /* The other end of the socket sees the connection closed. */
     LONGS_EQUAL(0, recv (sv[1], sv, 1, 0));

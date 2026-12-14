@@ -531,8 +531,7 @@ relay_client_recv_buffer (struct t_relay_client *client,
                           const char *buffer, int buffer_size)
 {
     struct t_relay_websocket_frame *frames;
-    char *buffer2;
-    int rc, i, buffer2_size, num_frames;
+    int rc, i, num_frames;
 
     /*
      * If we are receiving the first message from client, check if it looks
@@ -564,37 +563,18 @@ relay_client_recv_buffer (struct t_relay_client *client,
             goto end;
 
         /* Websocket used, decode message. */
-        buffer2 = NULL;
-        buffer2_size = 0;
-        if (client->partial_ws_frame)
-        {
-            buffer2_size = buffer_size + client->partial_ws_frame_size;
-            buffer2 = malloc (buffer2_size);
-            if (!buffer2)
-            {
-                weechat_printf_date_tags (
-                    NULL, 0, "relay_client",
-                    _("%s%s: not enough memory for received message"),
-                    weechat_prefix ("error"), RELAY_PLUGIN_NAME);
-                return;
-            }
-            memcpy (buffer2, client->partial_ws_frame,
-                    client->partial_ws_frame_size);
-            memcpy (buffer2 + client->partial_ws_frame_size,
-                    buffer, buffer_size);
-        }
         frames = NULL;
         num_frames = 0;
         rc = relay_websocket_decode_frame (
-            (buffer2) ? (unsigned char *)buffer2 : (unsigned char *)buffer,
-            (buffer2) ? (unsigned long long)buffer2_size : (unsigned long long)buffer_size,
+            (const unsigned char *)buffer,
+            (unsigned long long)buffer_size,
             1,  /* expect_masked_frame */
             client->ws_deflate,
             &frames,
             &num_frames,
             &client->partial_ws_frame,
-            &client->partial_ws_frame_size);
-        free (buffer2);
+            &client->partial_ws_frame_size,
+            &client->partial_ws_frame_size_alloc);
         if (!rc)
         {
             /* Fatal error when decoding frame: close connection. */
@@ -1387,6 +1367,7 @@ relay_client_new (int sock, const char *address, struct t_relay_server *server)
         }
         new_client->partial_ws_frame = NULL;
         new_client->partial_ws_frame_size = 0;
+        new_client->partial_ws_frame_size_alloc = 0;
         new_client->partial_message = NULL;
         new_client->partial_message_length = 0;
 
@@ -1661,12 +1642,14 @@ relay_client_new_with_infolist (struct t_infolist *infolist)
             {
                 memcpy (new_client->partial_ws_frame, ptr_ws_frame, ws_frame_size);
                 new_client->partial_ws_frame_size = ws_frame_size;
+                new_client->partial_ws_frame_size_alloc = ws_frame_size;
             }
         }
         else
         {
             new_client->partial_ws_frame = NULL;
             new_client->partial_ws_frame_size = 0;
+            new_client->partial_ws_frame_size_alloc = 0;
         }
         str = weechat_infolist_string (infolist, "partial_message");
         new_client->partial_message = (str) ? strdup (str) : NULL;
@@ -2177,9 +2160,10 @@ relay_client_print_log (void)
         weechat_log_printf ("  send_data_type. . . . . . : %d (%s)",
                             ptr_client->send_data_type,
                             relay_client_data_type_string[ptr_client->send_data_type]);
-        weechat_log_printf ("  partial_ws_frame. . . . . : %p (%d bytes)",
+        weechat_log_printf ("  partial_ws_frame. . . . . : %p (%d bytes, %d allocated)",
                             ptr_client->partial_ws_frame,
-                            ptr_client->partial_ws_frame_size);
+                            ptr_client->partial_ws_frame_size,
+                            ptr_client->partial_ws_frame_size_alloc);
         weechat_log_printf ("  partial_message . . . . . : '%s'", ptr_client->partial_message);
         weechat_log_printf ("  partial_message_length. . : %d", ptr_client->partial_message_length);
         weechat_log_printf ("  protocol_data . . . . . . : %p", ptr_client->protocol_data);

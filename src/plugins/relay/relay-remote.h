@@ -53,6 +53,7 @@ struct t_relay_remote
                                        /* 2 = pending and another needed    */
     char *partial_ws_frame;            /* part. binary websocket frame recv */
     int partial_ws_frame_size;         /* size of partial websocket frame   */
+    int partial_ws_frame_size_alloc;   /* allocated size for partial frame  */
     int reconnect_delay;               /* current reconnect delay (growing) */
     time_t reconnect_start;            /* this time + delay = reconn. time  */
     struct t_relay_remote *prev_remote;/* link to previous remote           */
