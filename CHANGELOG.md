@@ -358,6 +358,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - relay: ignore option relay.network.allowed_ips for relays on UNIX domain sockets (clients were rejected if the regular expression did not match an empty string)
 - relay/irc: add support of extra date/time specifiers like "%@" (UTC date) in option relay.irc.backlog_time_format
 - relay/irc: remove message tags not negotiated by the client in redirected messages ([#2359](https://github.com/weechat/weechat/issues/2359))
+- relay/api: fix websocket upgrade received after other requests on the same connection or split in multiple parts ([#2390](https://github.com/weechat/weechat/issues/2390))
 - relay/api: merge buffers of remotes like they are on the remote ([#2159](https://github.com/weechat/weechat/issues/2159))
 - relay/api: do not send event "buffer_closed" with buffer id -1 when a buffer of a remote is closed
 - relay/api: allow header "x-weechat-totp" in CORS preflight response, so that browsers can send the TOTP in HTTP requests

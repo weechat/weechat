@@ -42,6 +42,7 @@ extern void relay_http_add_to_body (struct t_relay_http_request *request,
                                     char **partial_message);
 extern int relay_http_get_auth_status (struct t_relay_client *client);
 extern void relay_http_process_websocket (struct t_relay_client *client);
+extern int relay_http_is_api_websocket_upgrade (struct t_relay_http_request *request);
 extern void relay_http_process_request (struct t_relay_client *client);
 extern char *relay_http_compress (struct t_relay_http_request *request,
                                   const char *data, int data_size,
@@ -1216,6 +1217,48 @@ TEST(RelayHttpWithClient, CheckAuth)
 
 /*
  * Test functions:
+ *   relay_http_is_api_websocket_upgrade
+ */
+
+TEST(RelayHttp, IsApiWebsocketUpgrade)
+{
+    struct t_relay_http_request *request;
+
+    LONGS_EQUAL(0, relay_http_is_api_websocket_upgrade (NULL));
+
+    request = relay_http_request_alloc ();
+    CHECK(request);
+
+    /* No method/path. */
+    LONGS_EQUAL(0, relay_http_is_api_websocket_upgrade (request));
+
+    /* No header "Upgrade". */
+    relay_http_parse_method_path (request, "GET /api HTTP/1.1");
+    LONGS_EQUAL(0, relay_http_is_api_websocket_upgrade (request));
+
+    /* Header "Upgrade" with another value. */
+    hashtable_set (request->headers, "upgrade", "h2c");
+    LONGS_EQUAL(0, relay_http_is_api_websocket_upgrade (request));
+
+    /* Websocket upgrade (value of header is case-insensitive). */
+    hashtable_set (request->headers, "upgrade", "WebSocket");
+    LONGS_EQUAL(1, relay_http_is_api_websocket_upgrade (request));
+
+    /* Other method. */
+    relay_http_parse_method_path (request, "POST /api HTTP/1.1");
+    LONGS_EQUAL(0, relay_http_is_api_websocket_upgrade (request));
+
+    /* Other paths. */
+    relay_http_parse_method_path (request, "GET /api/version HTTP/1.1");
+    LONGS_EQUAL(0, relay_http_is_api_websocket_upgrade (request));
+    relay_http_parse_method_path (request, "GET /weechat HTTP/1.1");
+    LONGS_EQUAL(0, relay_http_is_api_websocket_upgrade (request));
+
+    relay_http_request_free (request);
+}
+
+/*
+ * Test functions:
  *   relay_http_process_websocket
  */
 
@@ -1305,6 +1348,40 @@ TEST(RelayHttpWithClient, ProcessRequest)
     relay_http_parse_method_path (client->http_req, "GET /api/unknown");
     relay_http_process_request (client);
     STRNCMP_EQUAL("HTTP/1.1 404 Not Found\r\n", *test_http_sent, 24);
+
+    /* Protocol "api", "GET /api" without header "Upgrade": not found. */
+    new_client (RELAY_PROTOCOL_API);
+    relay_http_parse_method_path (client->http_req, "GET /api HTTP/1.1");
+    relay_http_process_request (client);
+    STRNCMP_EQUAL("HTTP/1.1 404 Not Found\r\n", *test_http_sent, 24);
+    LONGS_EQUAL(RELAY_CLIENT_WEBSOCKET_NOT_USED, client->websocket);
+
+    /*
+     * Protocol "api", websocket upgrade not detected in the first data
+     * received: handshake processed.
+     */
+    new_client (RELAY_PROTOCOL_API);
+    relay_http_parse_method_path (client->http_req, "GET /api HTTP/1.1");
+    hashtable_set (client->http_req->headers, "upgrade", "websocket");
+    hashtable_set (client->http_req->headers, "sec-websocket-key",
+                   "dGhlIHNhbXBsZSBub25jZQ==");
+    hashtable_set (client->http_req->headers, "authorization",
+                   "Basic cGxhaW46c2VjcmV0");  /* "plain:secret" */
+    relay_http_process_request (client);
+    STRNCMP_EQUAL("HTTP/1.1 101 Switching Protocols\r\n", *test_http_sent,
+                  34);
+    LONGS_EQUAL(RELAY_CLIENT_WEBSOCKET_READY, client->websocket);
+    LONGS_EQUAL(RELAY_STATUS_CONNECTED, client->status);
+
+    /* Protocol "weechat": websocket upgrade detected only in first data. */
+    new_client (RELAY_PROTOCOL_WEECHAT);
+    relay_http_parse_method_path (client->http_req, "GET /api HTTP/1.1");
+    hashtable_set (client->http_req->headers, "upgrade", "websocket");
+    hashtable_set (client->http_req->headers, "sec-websocket-key",
+                   "dGhlIHNhbXBsZSBub25jZQ==");
+    relay_http_process_request (client);
+    STRCMP_EQUAL("", *test_http_sent);
+    LONGS_EQUAL(RELAY_CLIENT_WEBSOCKET_NOT_USED, client->websocket);
 }
 
 /*
@@ -1523,6 +1600,51 @@ TEST(RelayHttpWithClient, RecvManyLines)
      * data after each line takes hundreds of milliseconds.
      */
     CHECK(cpu_time < 0.1);
+}
+
+/*
+ * Test functions:
+ *   relay_http_recv (websocket upgrade not in first data received)
+ */
+
+TEST(RelayHttpWithClient, RecvWebsocketUpgradeNotFirst)
+{
+    const char *handshake_request =
+        "POST /api/handshake HTTP/1.1\r\n"
+        "Content-Type: application/json\r\n"
+        "Content-Length: 2\r\n"
+        "\r\n"
+        "{}";
+    const char *upgrade =
+        "GET /api HTTP/1.1\r\n"
+        "Authorization: Basic cGxhaW46c2VjcmV0\r\n"
+        "Upgrade: websocket\r\n"
+        "Connection: Upgrade\r\n"
+        "Sec-WebSocket-Version: 13\r\n"
+        "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+        "\r\n";
+
+    /* Websocket upgrade after another request on the same connection. */
+    relay_client_recv_buffer (client, handshake_request,
+                              strlen (handshake_request));
+    STRNCMP_EQUAL("HTTP/1.1 200 OK\r\n", *test_http_sent, 17);
+    LONGS_EQUAL(RELAY_CLIENT_WEBSOCKET_NOT_USED, client->websocket);
+    clear_sent ();
+    relay_client_recv_buffer (client, upgrade, strlen (upgrade));
+    STRNCMP_EQUAL("HTTP/1.1 101 Switching Protocols\r\n", *test_http_sent,
+                  34);
+    LONGS_EQUAL(RELAY_CLIENT_WEBSOCKET_READY, client->websocket);
+    LONGS_EQUAL(RELAY_STATUS_CONNECTED, client->status);
+
+    /* Websocket upgrade with first data ending in the request line. */
+    new_client (RELAY_PROTOCOL_API);
+    relay_client_recv_buffer (client, "GET ", 4);
+    LONGS_EQUAL(RELAY_CLIENT_WEBSOCKET_NOT_USED, client->websocket);
+    relay_client_recv_buffer (client, upgrade + 4, strlen (upgrade) - 4);
+    STRNCMP_EQUAL("HTTP/1.1 101 Switching Protocols\r\n", *test_http_sent,
+                  34);
+    LONGS_EQUAL(RELAY_CLIENT_WEBSOCKET_READY, client->websocket);
+    LONGS_EQUAL(RELAY_STATUS_CONNECTED, client->status);
 }
 
 /*
