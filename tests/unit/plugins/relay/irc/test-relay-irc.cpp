@@ -915,7 +915,8 @@ TEST(RelayIrcWithClient, RemoveTagsNotNegotiated)
 TEST(RelayIrcWithClient, HsignalIrcRedirCb)
 {
     struct t_hashtable *hashtable;
-    char signal[128];
+    char signal[128], long_signal[1024];
+    int length;
 
     hashtable = hashtable_new (32, WEECHAT_HASHTABLE_STRING,
                                WEECHAT_HASHTABLE_STRING, NULL, NULL);
@@ -942,6 +943,17 @@ TEST(RelayIrcWithClient, HsignalIrcRedirCb)
     LONGS_EQUAL(2, arraylist_size (sent_messages_client));
     CHECK_SENT_CLIENT(":server 311 alice bob user host * :Bob");
     CHECK_SENT_CLIENT(":server 318 alice bob :End of /WHOIS list.");
+
+    /* Pattern longer than 127 chars: messages sent to client. */
+    arraylist_clear (sent_messages_client);
+    length = snprintf (long_signal, sizeof (long_signal),
+                       "irc_redirection_relay_%d_", ptr_relay_client->id);
+    memset (long_signal + length, 'a', 512);
+    long_signal[length + 512] = '\0';
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_irc_hsignal_irc_redir_cb (ptr_relay_client, NULL,
+                                                long_signal, hashtable));
+    LONGS_EQUAL(2, arraylist_size (sent_messages_client));
 
     /* Capability "server-time" negotiated: tag "time" kept. */
     arraylist_clear (sent_messages_client);

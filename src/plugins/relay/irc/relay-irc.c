@@ -747,7 +747,7 @@ relay_irc_hsignal_irc_redir_cb (const void *pointer, void *data,
                         RELAY_COLOR_CHAT);
     }
 
-    rc = sscanf (signal, "irc_redirection_relay_%d_%s",
+    rc = sscanf (signal, "irc_redirection_relay_%d_%127s",
                  &client_id, pattern);
     if (rc != 2)
         return WEECHAT_RC_OK;

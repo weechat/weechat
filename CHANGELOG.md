@@ -356,6 +356,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - relay: fix issue with year ≥ 2038 in reconnection to remotes after `/upgrade`
 - relay: fix memory leak when relay clients are restored after `/upgrade`
 - relay: ignore option relay.network.allowed_ips for relays on UNIX domain sockets (clients were rejected if the regular expression did not match an empty string)
+- relay/irc: fix stack buffer overflow when the hsignal of an IRC redirection has a pattern longer than 127 chars
 - relay/irc: add support of extra date/time specifiers like "%@" (UTC date) in option relay.irc.backlog_time_format
 - relay/irc: remove message tags not negotiated by the client in redirected messages ([#2359](https://github.com/weechat/weechat/issues/2359))
 - relay/api: fix websocket upgrade received after other requests on the same connection or split in multiple parts ([#2390](https://github.com/weechat/weechat/issues/2390))
