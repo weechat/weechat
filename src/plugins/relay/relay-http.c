@@ -33,6 +33,9 @@
 
 /*
  * Reinitialize the HTTP request status.
+ *
+ * Note: the flag "skip_lf" is kept, because the '\n' to skip can be received
+ * after the end of the request.
  */
 
 void
@@ -100,6 +103,7 @@ relay_http_request_alloc (void)
         NULL, NULL);
     new_request->ws_deflate = relay_websocket_deflate_alloc ();
     new_request->headers_length = 0;
+    new_request->skip_lf = 0;
     new_request->content_length = 0;
     new_request->body_size = 0;
     new_request->body = NULL;
@@ -1003,6 +1007,30 @@ relay_http_partial_message_remove_start (struct t_relay_client *client,
 }
 
 /*
+ * Skip a '\n' at the beginning of data received from a client, if the
+ * previous data ended with the '\r' of a line of method or headers (end of
+ * line "\r\n" received in two parts).
+ *
+ * The flag "skip_lf" is reset, whether a '\n' is skipped or not.
+ */
+
+void
+relay_http_skip_lf (struct t_relay_http_request *request,
+                    const char **data, int *size)
+{
+    if (!request || !request->skip_lf)
+        return;
+
+    request->skip_lf = 0;
+
+    if ((*size > 0) && ((*data)[0] == '\n'))
+    {
+        (*data)++;
+        (*size)--;
+    }
+}
+
+/*
  * Read HTTP data from a client.
  */
 
@@ -1012,6 +1040,10 @@ relay_http_recv (struct t_relay_client *client, const char *data, int size)
     const void *null_char;
     char *new_partial, *pos;
     int length, ws_deflate_allowed, offset_start, offset_search;
+
+    relay_http_skip_lf (client->http_req, &data, &size);
+    if (size <= 0)
+        return;
 
     null_char = memchr (data, 0, size);
 
@@ -1102,6 +1134,8 @@ relay_http_recv (struct t_relay_client *client, const char *data, int size)
             pos++;
             if (pos[0] == '\n')
                 pos++;
+            else if (!pos[0])
+                client->http_req->skip_lf = 1;
             offset_start = pos - client->partial_message;
             if (offset_start >= client->partial_message_length)
             {
@@ -1785,6 +1819,7 @@ relay_http_print_log_request (struct t_relay_http_request *request)
                                                       "keys_values"));
     relay_websocket_deflate_print_log (request->ws_deflate, "  ");
     weechat_log_printf ("    headers_length. . . . . : %d", request->headers_length);
+    weechat_log_printf ("    skip_lf . . . . . . . . : %d", request->skip_lf);
     weechat_log_printf ("    content_length. . . . . : %d", request->content_length);
     weechat_log_printf ("    body_size . . . . . . . : %d", request->body_size);
     weechat_log_printf ("    body. . . . . . . . . . : '%s'", request->body);

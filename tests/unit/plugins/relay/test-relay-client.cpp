@@ -29,6 +29,7 @@ extern "C"
 #include "src/plugins/relay/relay.h"
 #include "src/plugins/relay/relay-client.h"
 #include "src/plugins/relay/relay-config.h"
+#include "src/plugins/relay/relay-http.h"
 #include "src/plugins/relay/relay-network.h"
 #include "src/plugins/relay/relay-raw.h"
 #include "src/plugins/relay/relay-server.h"
@@ -933,6 +934,42 @@ TEST(RelayClientWithSocket, RecvBufferWebsocketDetection)
 
 /*
  * Test functions:
+ *   relay_client_recv_buffer (end of websocket handshake "\r\n" received in
+ *                             two parts)
+ */
+
+TEST(RelayClientWithSocket, RecvBufferWebsocketHandshakeSplit)
+{
+    const char *handshake =
+        "GET /weechat HTTP/1.1\r\n"
+        "Upgrade: websocket\r\n"
+        "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+        "\r";
+    unsigned char frame[256];
+    char buffer[4096];
+    int size;
+
+    /* Handshake ending with '\r': websocket is ready, '\n' expected. */
+    relay_client_recv_buffer (client, handshake, strlen (handshake));
+    LONGS_EQUAL(RELAY_CLIENT_WEBSOCKET_READY, client->websocket);
+    LONGS_EQUAL(1, client->http_req->skip_lf);
+    size = peer_recv (buffer, sizeof (buffer) - 1);
+    CHECK(size > 0);
+    buffer[size] = '\0';
+    STRNCMP_EQUAL("HTTP/1.1 101 Switching Protocols\r\n", buffer, 34);
+
+    /* '\n' then a ping frame: '\n' skipped, answer with a pong frame. */
+    frame[0] = '\n';
+    size = ws_frame (frame + 1, 0x9, "abc");
+    relay_client_recv_buffer (client, (char *)frame, size + 1);
+    LONGS_EQUAL(0, client->http_req->skip_lf);
+    CHECK(!RELAY_STATUS_HAS_ENDED(client->status));
+    LONGS_EQUAL(5, peer_recv (buffer, sizeof (buffer)));
+    MEMCMP_EQUAL("\x8a\x03" "abc", buffer, 5);
+}
+
+/*
+ * Test functions:
  *   relay_client_recv_buffer (websocket frames)
  *   relay_client_read_websocket_frames
  */
@@ -981,6 +1018,24 @@ TEST(RelayClientWithSocket, RecvBufferWebsocketFrames)
     relay_client_recv_buffer (client, (char *)frame2, size + size2);
     LONGS_EQUAL(6, peer_recv (buffer, sizeof (buffer)));
     MEMCMP_EQUAL("\x8a\x01" "1" "\x8a\x01" "2", buffer, 6);
+
+    /*
+     * '\n' of the end of websocket handshake ("\r\n" received in two
+     * parts): skipped, then the frame is decoded.
+     */
+    client->http_req->skip_lf = 1;
+    relay_client_recv_buffer (client, "\n", 1);
+    LONGS_EQUAL(0, client->http_req->skip_lf);
+    POINTERS_EQUAL(NULL, client->partial_ws_frame);
+    CHECK(!RELAY_STATUS_HAS_ENDED(client->status));
+    size = ws_frame (frame2, 0x9, "3");
+    memmove (frame2 + 1, frame2, size);
+    frame2[0] = '\n';
+    client->http_req->skip_lf = 1;
+    relay_client_recv_buffer (client, (char *)frame2, size + 1);
+    LONGS_EQUAL(0, client->http_req->skip_lf);
+    LONGS_EQUAL(3, peer_recv (buffer, sizeof (buffer)));
+    MEMCMP_EQUAL("\x8a\x01" "3", buffer, 3);
 
     /* Close frame: answer with a close frame, frames after are ignored. */
     size = ws_frame (frame2, 0x8, "bye");

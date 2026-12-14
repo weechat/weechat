@@ -101,6 +101,7 @@ TEST(RelayHttp, RequestAllocReinitFree)
     POINTERS_EQUAL(NULL, request->ws_deflate->strm_deflate);
     POINTERS_EQUAL(NULL, request->ws_deflate->strm_inflate);
     LONGS_EQUAL(0, request->headers_length);
+    LONGS_EQUAL(0, request->skip_lf);
     LONGS_EQUAL(0, request->content_length);
     LONGS_EQUAL(0, request->body_size);
     STRCMP_EQUAL(NULL, request->body);
@@ -116,12 +117,17 @@ TEST(RelayHttp, RequestAllocReinitFree)
     hashtable_set (request->accept_encoding, "gzip", "");
     request->ws_deflate->enabled = 1;
     request->headers_length = 50;
+    request->skip_lf = 1;
     request->content_length = 100;
     request->body_size = 16;
     request->body = (char *)malloc (16);
     memset (request->body, 0, 16);
 
     relay_http_request_reinit (request);
+
+    /* Flag "skip_lf" is kept. */
+    LONGS_EQUAL(1, request->skip_lf);
+    request->skip_lf = 0;
 
     LONGS_EQUAL(RELAY_HTTP_METHOD, request->status);
     CHECK(request->raw);
@@ -1402,6 +1408,47 @@ TEST(RelayHttpWithClient, Recv)
     POINTERS_EQUAL(NULL, client->partial_message);
     LONGS_EQUAL(0, client->partial_message_length);
 
+    /* End of lines "\r\n" received in two parts: '\n' skipped. */
+    new_client (RELAY_PROTOCOL_API);
+    relay_http_recv (client, "GET /api/version HTTP/1.1\r", 26);
+    LONGS_EQUAL(1, client->http_req->skip_lf);
+    LONGS_EQUAL(RELAY_HTTP_HEADERS, client->http_req->status);
+    relay_http_recv (client, "\nAuthorization: Basic cGxhaW46c2VjcmV0\r", 39);
+    LONGS_EQUAL(1, client->http_req->skip_lf);
+    STRCMP_EQUAL("Basic cGxhaW46c2VjcmV0",
+                 (const char *)hashtable_get (client->http_req->headers,
+                                              "authorization"));
+    relay_http_recv (client, "\n\r", 2);
+    STRNCMP_EQUAL("HTTP/1.1 200 OK\r\n", *test_http_sent, 17);
+    LONGS_EQUAL(RELAY_HTTP_METHOD, client->http_req->status);
+    LONGS_EQUAL(1, client->http_req->skip_lf);
+    POINTERS_EQUAL(NULL, client->partial_message);
+    relay_http_recv (client, "\n", 1);
+    LONGS_EQUAL(0, client->http_req->skip_lf);
+    POINTERS_EQUAL(NULL, client->partial_message);
+    LONGS_EQUAL(0, client->partial_message_length);
+
+    /* Body after end of headers "\r\n" received in two parts. */
+    clear_sent ();
+    relay_http_recv (client,
+                     "POST /api/unknown HTTP/1.1\r\n"
+                     "Authorization: Basic cGxhaW46c2VjcmV0\r\n"
+                     "Content-Length: 5\r\n"
+                     "\r",
+                     87);
+    LONGS_EQUAL(RELAY_HTTP_BODY, client->http_req->status);
+    LONGS_EQUAL(1, client->http_req->skip_lf);
+    relay_http_recv (client, "\nbody", 5);
+    LONGS_EQUAL(RELAY_HTTP_BODY, client->http_req->status);
+    LONGS_EQUAL(4, client->http_req->body_size);
+    MEMCMP_EQUAL("body", client->http_req->body, 4);
+    STRCMP_EQUAL("", *test_http_sent);
+    relay_http_recv (client, "!", 1);
+    STRNCMP_EQUAL("HTTP/1.1 404 Not Found\r\n", *test_http_sent, 24);
+    LONGS_EQUAL(RELAY_HTTP_METHOD, client->http_req->status);
+    LONGS_EQUAL(0, client->http_req->skip_lf);
+    POINTERS_EQUAL(NULL, client->partial_message);
+
     /* NUL char in request: request processed immediately. */
     new_client (RELAY_PROTOCOL_API);
     relay_http_recv (client, "GET /api/unknown HTTP/1.1\r\n\0", 28);
@@ -1476,6 +1523,58 @@ TEST(RelayHttpWithClient, RecvManyLines)
      * data after each line takes hundreds of milliseconds.
      */
     CHECK(cpu_time < 0.1);
+}
+
+/*
+ * Test functions:
+ *   relay_http_skip_lf
+ */
+
+TEST(RelayHttp, SkipLf)
+{
+    struct t_relay_http_request *request;
+    const char *data;
+    int size;
+
+    request = relay_http_request_alloc ();
+    CHECK(request);
+
+    /* No request: nothing done. */
+    data = "\nabc";
+    size = 4;
+    relay_http_skip_lf (NULL, &data, &size);
+    STRCMP_EQUAL("\nabc", data);
+    LONGS_EQUAL(4, size);
+
+    /* Flag not set: '\n' not skipped. */
+    relay_http_skip_lf (request, &data, &size);
+    STRCMP_EQUAL("\nabc", data);
+    LONGS_EQUAL(4, size);
+
+    /* Flag set: '\n' skipped, flag reset. */
+    request->skip_lf = 1;
+    relay_http_skip_lf (request, &data, &size);
+    STRCMP_EQUAL("abc", data);
+    LONGS_EQUAL(3, size);
+    LONGS_EQUAL(0, request->skip_lf);
+
+    /* Flag set, no '\n': nothing skipped, flag reset. */
+    request->skip_lf = 1;
+    relay_http_skip_lf (request, &data, &size);
+    STRCMP_EQUAL("abc", data);
+    LONGS_EQUAL(3, size);
+    LONGS_EQUAL(0, request->skip_lf);
+
+    /* Flag set, empty data: nothing skipped, flag reset. */
+    request->skip_lf = 1;
+    data = "";
+    size = 0;
+    relay_http_skip_lf (request, &data, &size);
+    STRCMP_EQUAL("", data);
+    LONGS_EQUAL(0, size);
+    LONGS_EQUAL(0, request->skip_lf);
+
+    relay_http_request_free (request);
 }
 
 /*
