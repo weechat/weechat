@@ -311,6 +311,80 @@ TEST(RelayClient, RecvTextLimitIgnoreData)
 
 /*
  * Test functions:
+ *   relay_client_recv_text (length of partial message)
+ */
+
+TEST(RelayClient, RecvTextPartialMessageLength)
+{
+    CHECK(server);
+    CHECK(client);
+
+    LONGS_EQUAL(0, client->partial_message_length);
+
+    relay_client_recv_text (client, "unknown1");
+    STRCMP_EQUAL("unknown1", client->partial_message);
+    LONGS_EQUAL(8, client->partial_message_length);
+
+    relay_client_recv_text (client, " arg");
+    STRCMP_EQUAL("unknown1 arg", client->partial_message);
+    LONGS_EQUAL(12, client->partial_message_length);
+
+    relay_client_recv_text (client, "\nunknown2 arg\npartial");
+    STRCMP_EQUAL("partial", client->partial_message);
+    LONGS_EQUAL(7, client->partial_message_length);
+
+    relay_client_recv_text (client, "");
+    STRCMP_EQUAL("partial", client->partial_message);
+    LONGS_EQUAL(7, client->partial_message_length);
+
+    relay_client_recv_text (client, " end\n");
+    POINTERS_EQUAL(NULL, client->partial_message);
+    LONGS_EQUAL(0, client->partial_message_length);
+}
+
+/*
+ * Test functions:
+ *   relay_client_recv_text (data received when the partial message is full)
+ *
+ * Check that the partial message is not scanned again on each call: once the
+ * limit is reached, receiving many small chunks of data must be fast.
+ */
+
+TEST(RelayClient, RecvTextLimitManyChunks)
+{
+    size_t chunk_size;
+    clock_t start;
+    double cpu_time;
+    int i;
+
+    CHECK(server);
+    CHECK(client);
+
+    chunk_size = RELAY_CLIENT_PARTIAL_MESSAGE_MAX_LENGTH;
+    WEE_NEW_CHUNK(chunk_size);
+
+    relay_client_recv_text (client, chunk);
+    CHECK(client->partial_message);
+
+    start = clock ();
+    for (i = 0; i < 8192; i++)
+    {
+        relay_client_recv_text (client, "a");
+    }
+    cpu_time = (double)(clock () - start) / CLOCKS_PER_SEC;
+
+    LONGS_EQUAL(RELAY_CLIENT_PARTIAL_MESSAGE_MAX_LENGTH,
+                strlen (client->partial_message));
+
+    /*
+     * Ignoring the data takes a few microseconds, scanning the partial
+     * message on each call takes about one second.
+     */
+    CHECK(cpu_time < 0.1);
+}
+
+/*
+ * Test functions:
  *   relay_client_outqueue_add
  *   relay_client_outqueue_free_all
  */
@@ -1224,6 +1298,7 @@ TEST(RelayClientWithSocket, Infolist)
     LONGS_EQUAL(client->recv_data_type, client2->recv_data_type);
     LONGS_EQUAL(client->send_data_type, client2->send_data_type);
     STRCMP_EQUAL("partial", client2->partial_message);
+    LONGS_EQUAL(7, client2->partial_message_length);
     LONGS_EQUAL(3, client2->partial_ws_frame_size);
     MEMCMP_EQUAL("abc", client2->partial_ws_frame, 3);
     CHECK(client2->protocol_data);

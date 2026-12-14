@@ -13,6 +13,7 @@
 extern "C"
 {
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 #include <time.h>
@@ -1319,19 +1320,57 @@ TEST(RelayHttpWithClient, Recv)
         "Upgrade: websocket\r\n"
         "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
         "\r\n";
+    const char *handshake_data =
+        "GET /weechat HTTP/1.1\r\n"
+        "Upgrade: websocket\r\n"
+        "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+        "\r\n"
+        "data";
+    const char *method_path = "GET /api/unknown_with_a_long_path HTTP/1.1";
+    const char *request_body =
+        "POST /api/unknown HTTP/1.1\r\n"
+        "Authorization: Basic cGxhaW46c2VjcmV0\r\n"
+        "Content-Length: 10\r\n"
+        "\r\n"
+        "body";
     const char *str;
+    char one_char[2];
+    int i;
 
     /* Request received in multiple parts. */
     relay_http_recv (client, "GET /api/vers", 13);
     STRCMP_EQUAL("", *test_http_sent);
+    STRCMP_EQUAL("GET /api/vers", client->partial_message);
+    LONGS_EQUAL(13, client->partial_message_length);
     relay_http_recv (client, "ion HTTP/1.1\r\nAuthor", 20);
     STRCMP_EQUAL("", *test_http_sent);
+    STRCMP_EQUAL("Author", client->partial_message);
+    LONGS_EQUAL(6, client->partial_message_length);
     relay_http_recv (client, "ization: Basic cGxhaW46c2VjcmV0\r\n", 33);
     STRCMP_EQUAL("", *test_http_sent);
     relay_http_recv (client, "\r\n", 2);
     STRNCMP_EQUAL("HTTP/1.1 200 OK\r\n", *test_http_sent, 17);
     STRCMP_CONTAINS("\"weechat_version\":", *test_http_sent);
     POINTERS_EQUAL(NULL, client->partial_message);
+    LONGS_EQUAL(0, client->partial_message_length);
+    LONGS_EQUAL(RELAY_HTTP_METHOD, client->http_req->status);
+
+    /* Method received in many parts, then end of request at once. */
+    clear_sent ();
+    for (i = 0; method_path[i]; i++)
+    {
+        snprintf (one_char, sizeof (one_char), "%c", method_path[i]);
+        relay_http_recv (client, one_char, 1);
+        STRNCMP_EQUAL(method_path, client->partial_message, i + 1);
+        LONGS_EQUAL(i + 1, client->partial_message_length);
+        LONGS_EQUAL(RELAY_HTTP_METHOD, client->http_req->status);
+    }
+    STRCMP_EQUAL("", *test_http_sent);
+    relay_http_recv (client,
+                     "\r\nAuthorization: Basic cGxhaW46c2VjcmV0\r\n\r\n", 43);
+    STRNCMP_EQUAL("HTTP/1.1 404 Not Found\r\n", *test_http_sent, 24);
+    POINTERS_EQUAL(NULL, client->partial_message);
+    LONGS_EQUAL(0, client->partial_message_length);
     LONGS_EQUAL(RELAY_HTTP_METHOD, client->http_req->status);
 
     /* Two requests received at once (protocol "api"): both processed. */
@@ -1341,6 +1380,27 @@ TEST(RelayHttpWithClient, Recv)
     CHECK(str);
     CHECK(strstr (str + 1, "HTTP/1.1 404 Not Found\r\n"));
     POINTERS_EQUAL(NULL, client->partial_message);
+
+    /* Request with body received in two parts, then a partial request. */
+    clear_sent ();
+    relay_http_recv (client, request_body, strlen (request_body));
+    STRCMP_EQUAL("", *test_http_sent);
+    LONGS_EQUAL(RELAY_HTTP_BODY, client->http_req->status);
+    STRCMP_EQUAL("body", client->http_req->body);
+    LONGS_EQUAL(4, client->http_req->body_size);
+    POINTERS_EQUAL(NULL, client->partial_message);
+    LONGS_EQUAL(0, client->partial_message_length);
+    relay_http_recv (client, "123456GET /api/unk", 18);
+    STRNCMP_EQUAL("HTTP/1.1 404 Not Found\r\n", *test_http_sent, 24);
+    LONGS_EQUAL(RELAY_HTTP_METHOD, client->http_req->status);
+    STRCMP_EQUAL("GET /api/unk", client->partial_message);
+    LONGS_EQUAL(12, client->partial_message_length);
+    relay_http_recv (client, "nown HTTP/1.1\r\n", 15);
+    STRCMP_EQUAL("GET", client->http_req->method);
+    STRCMP_EQUAL("/api/unknown", client->http_req->path);
+    LONGS_EQUAL(RELAY_HTTP_HEADERS, client->http_req->status);
+    POINTERS_EQUAL(NULL, client->partial_message);
+    LONGS_EQUAL(0, client->partial_message_length);
 
     /* NUL char in request: request processed immediately. */
     new_client (RELAY_PROTOCOL_API);
@@ -1355,6 +1415,67 @@ TEST(RelayHttpWithClient, Recv)
     STRNCMP_EQUAL("HTTP/1.1 101 Switching Protocols\r\n", *test_http_sent,
                   34);
     LONGS_EQUAL(RELAY_CLIENT_WEBSOCKET_READY, client->websocket);
+    POINTERS_EQUAL(NULL, client->partial_message);
+    LONGS_EQUAL(0, client->partial_message_length);
+
+    /*
+     * Websocket handshake followed by other data: length of partial message
+     * is consistent.
+     */
+    new_client (RELAY_PROTOCOL_WEECHAT);
+    client->websocket = RELAY_CLIENT_WEBSOCKET_INITIALIZING;
+    relay_http_recv (client, handshake_data, strlen (handshake_data));
+    LONGS_EQUAL(RELAY_CLIENT_WEBSOCKET_READY, client->websocket);
+    LONGS_EQUAL((client->partial_message) ?
+                strlen (client->partial_message) : 0,
+                client->partial_message_length);
+}
+
+/*
+ * Test functions:
+ *   relay_http_recv (many lines received at once)
+ *
+ * Check that the data after each line of method or headers is not copied
+ * again for each line: receiving many short lines followed by a lot of data
+ * must be fast.
+ */
+
+TEST(RelayHttpWithClient, RecvManyLines)
+{
+    char *data;
+    int num_lines, data_size;
+    clock_t start;
+    double cpu_time;
+
+    /* 16384 empty lines (invalid method), then 1 MB without end-of-line. */
+    num_lines = 16384;
+    data_size = num_lines + (1024 * 1024);
+    data = (char *)malloc (data_size + 1);
+    CHECK(data);
+    memset (data, '\r', num_lines);
+    memset (data + num_lines, 'a', data_size - num_lines);
+    data[data_size] = '\0';
+
+    start = clock ();
+    relay_http_recv (client, data, data_size);
+    cpu_time = (double)(clock () - start) / CLOCKS_PER_SEC;
+
+    free (data);
+
+    STRCMP_EQUAL("", *test_http_sent);
+    LONGS_EQUAL(RELAY_HTTP_METHOD, client->http_req->status);
+    LONGS_EQUAL(num_lines, client->http_req->headers_length);
+    CHECK(client->partial_message);
+    LONGS_EQUAL(data_size - num_lines, client->partial_message_length);
+    LONGS_EQUAL(data_size - num_lines,
+                strspn (client->partial_message, "a"));
+    LONGS_EQUAL(data_size - num_lines, strlen (client->partial_message));
+
+    /*
+     * Parsing the lines takes about one millisecond, copying the remaining
+     * data after each line takes hundreds of milliseconds.
+     */
+    CHECK(cpu_time < 0.1);
 }
 
 /*
@@ -1400,6 +1521,7 @@ TEST(RelayHttp, RecvLimit)
     }
     CHECK(client->partial_message);
     length1 = strlen (client->partial_message);
+    LONGS_EQUAL(length1, client->partial_message_length);
 
     /* The partial message must be bounded (not ~16 MB). */
     CHECK(length1 <= RELAY_HTTP_PARTIAL_MESSAGE_MAX_LENGTH + (size_t)chunk_size);
@@ -1411,6 +1533,7 @@ TEST(RelayHttp, RecvLimit)
     }
     length2 = strlen (client->partial_message);
     LONGS_EQUAL(length1, length2);
+    LONGS_EQUAL(length2, client->partial_message_length);
 
     free (chunk);
     relay_client_free (client);
