@@ -1605,7 +1605,7 @@ relay_irc_recv (struct t_relay_client *client, const char *data)
     char str_param[128], *str_args, *version, str_command[128], **params;
     char *password, *irc_is_channel, *info, *str_cmd_lower;
     char modifier_data[128], *new_data, *ctcp_type, *ctcp_params, *nick_modes;
-    int i, num_params, redirect_msg;
+    int i, num_params, redirect_msg, server_found, server_connected;
 
     new_data = NULL;
     hash_parsed = NULL;
@@ -1749,35 +1749,58 @@ relay_irc_recv (struct t_relay_client *client, const char *data)
                 goto end;
             }
 
-            /* check if connection to server is OK */
+            /* check if server exists and if connection to server is OK */
+            server_found = 0;
+            server_connected = 0;
             infolist_server = weechat_infolist_get ("irc_server", NULL,
                                                     client->protocol_args);
             if (infolist_server)
             {
-                if (weechat_infolist_next (infolist_server))
+                /*
+                 * the infolist "irc_server" accepts a mask: the server name
+                 * must be exactly the one received in command PASS
+                 */
+                if (weechat_infolist_next (infolist_server)
+                    && (weechat_strcmp (
+                            weechat_infolist_string (infolist_server, "name"),
+                            client->protocol_args) == 0))
                 {
-                    if (!weechat_infolist_integer (infolist_server,
-                                                   "is_connected"))
-                    {
-                        relay_irc_sendf (client,
-                                         ":%s ERROR :WeeChat: no "
-                                         "connection to server \"%s\"",
-                                         RELAY_IRC_DATA(client, address),
-                                         client->protocol_args);
-                        relay_irc_sendf (client,
-                                         ":%s ERROR :Closing Link",
-                                         RELAY_IRC_DATA(client, address));
-                        relay_client_set_status (client,
-                                                 RELAY_STATUS_DISCONNECTED);
-                        weechat_infolist_free (infolist_server);
-                        goto end;
-                    }
-                    if (num_params > 0)
-                    {
-                        RELAY_IRC_DATA(client, user_received) = 1;
-                    }
+                    server_found = 1;
+                    server_connected = weechat_infolist_integer (
+                        infolist_server, "is_connected");
                 }
                 weechat_infolist_free (infolist_server);
+            }
+            if (!server_found)
+            {
+                relay_irc_sendf (client,
+                                 ":%s ERROR :WeeChat: unknown server \"%s\"",
+                                 RELAY_IRC_DATA(client, address),
+                                 client->protocol_args);
+                relay_irc_sendf (client,
+                                 ":%s ERROR :Closing Link",
+                                 RELAY_IRC_DATA(client, address));
+                relay_client_set_status (client,
+                                         RELAY_STATUS_DISCONNECTED);
+                goto end;
+            }
+            if (!server_connected)
+            {
+                relay_irc_sendf (client,
+                                 ":%s ERROR :WeeChat: no "
+                                 "connection to server \"%s\"",
+                                 RELAY_IRC_DATA(client, address),
+                                 client->protocol_args);
+                relay_irc_sendf (client,
+                                 ":%s ERROR :Closing Link",
+                                 RELAY_IRC_DATA(client, address));
+                relay_client_set_status (client,
+                                         RELAY_STATUS_DISCONNECTED);
+                goto end;
+            }
+            if (num_params > 0)
+            {
+                RELAY_IRC_DATA(client, user_received) = 1;
             }
         }
         if (RELAY_IRC_DATA(client, nick)
