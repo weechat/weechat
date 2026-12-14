@@ -503,7 +503,7 @@ TEST(OtrCommand, StartDisabledByPolicy)
 
 /*
  * Test functions:
- *   otr_command_resolve (invalid nick)
+ *   otr_command_resolve (invalid nick, not connected)
  */
 
 TEST(OtrCommand, ResolveInvalidNick)
@@ -541,6 +541,25 @@ TEST(OtrCommand, ResolveInvalidNick)
                    otrl_context_find (otr_us, "bob\tx", "alice@test_otr_resolve",
                                       OTR_PROTOCOL, OTRL_INSTAG_MASTER, 0,
                                       NULL, NULL, NULL));
+
+    /* Own nick that can not be used with OTR. */
+    irc_server_set_nick (server, "alice\tx");
+    snprintf (peer_ref.nick, sizeof (peer_ref.nick), "bob");
+    ptr_last_line = gui_buffers->own_lines->last_line;
+    LONGS_EQUAL(0, otr_command_resolve (&peer_ref, &account, &peer));
+    POINTERS_EQUAL(NULL, account);
+    POINTERS_EQUAL(NULL, peer);
+    LONGS_EQUAL(1, core_line_displayed (ptr_last_line,
+                                        "OTR can not be used with your nick"));
+    LONGS_EQUAL(0, core_line_displayed (ptr_last_line, "not connected"));
+
+    /* Not connected to the server. */
+    snprintf (peer_ref.server, sizeof (peer_ref.server), "unknown_server");
+    ptr_last_line = gui_buffers->own_lines->last_line;
+    LONGS_EQUAL(0, otr_command_resolve (&peer_ref, &account, &peer));
+    LONGS_EQUAL(1, core_line_displayed (ptr_last_line,
+                                        "not connected to server "
+                                        "\"unknown_server\""));
 
     run_cmd_quiet ("/mute /disconnect test_otr_resolve");
     run_cmd_quiet ("/mute /server del test_otr_resolve");

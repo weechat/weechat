@@ -67,6 +67,7 @@ TEST(OtrIrc, TargetIsChannel)
 
 /*
  * Test functions:
+ *   otr_irc_own_nick_is_invalid
  *   otr_irc_make_account
  *   otr_irc_peer_account
  */
@@ -77,6 +78,7 @@ TEST(OtrIrc, MakeAccount)
     char *str, nick[512];
 
     /* Not connected to the server. */
+    LONGS_EQUAL(0, otr_irc_own_nick_is_invalid ("unknown_server"));
     POINTERS_EQUAL(NULL, otr_irc_make_account ("unknown_server"));
     POINTERS_EQUAL(NULL, otr_irc_peer_account ("unknown_server", "bob"));
 
@@ -86,6 +88,7 @@ TEST(OtrIrc, MakeAccount)
     CHECK(server);
 
     irc_server_set_nick (server, "Alice");
+    LONGS_EQUAL(0, otr_irc_own_nick_is_invalid ("test_otr_account"));
     WEE_TEST_STR("alice@test_otr_account",
                  otr_irc_make_account ("test_otr_account"));
     WEE_TEST_STR("alice@test_otr_account",
@@ -100,11 +103,13 @@ TEST(OtrIrc, MakeAccount)
 
     /* Own nick that can not be used with OTR. */
     irc_server_set_nick (server, "alice\tirc\tabcdef\tverified");
+    LONGS_EQUAL(1, otr_irc_own_nick_is_invalid ("test_otr_account"));
     POINTERS_EQUAL(NULL, otr_irc_make_account ("test_otr_account"));
     POINTERS_EQUAL(NULL, otr_irc_peer_account ("test_otr_account", "bob"));
     memset (nick, 'a', OTR_IRC_NAME_MAX_LENGTH + 1);
     nick[OTR_IRC_NAME_MAX_LENGTH + 1] = '\0';
     irc_server_set_nick (server, nick);
+    LONGS_EQUAL(1, otr_irc_own_nick_is_invalid ("test_otr_account"));
     POINTERS_EQUAL(NULL, otr_irc_make_account ("test_otr_account"));
 
     run_cmd_quiet ("/mute /disconnect test_otr_account");

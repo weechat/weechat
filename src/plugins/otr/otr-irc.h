@@ -27,6 +27,7 @@ extern int otr_irc_nick_equal (const char *server, const char *nick1,
                                const char *nick2);
 extern void *otr_irc_server_search (const char *server);
 extern int otr_irc_server_connected (const char *server);
+extern int otr_irc_own_nick_is_invalid (const char *server);
 extern char *otr_irc_make_account (const char *server);
 extern char *otr_irc_peer_account (const char *server, const char *peer);
 extern const char *otr_irc_account_server (const char *account);

@@ -453,6 +453,28 @@ otr_irc_server_connected (const char *server)
 }
 
 /*
+ * Check if the own nick on a server is set but can not be used with OTR (see
+ * function otr_irc_name_is_valid).
+ *
+ * Return 1 if the own nick is set and invalid, 0 otherwise.
+ */
+
+int
+otr_irc_own_nick_is_invalid (const char *server)
+{
+    char *info_nick;
+    int invalid;
+
+    info_nick = weechat_info_get ("irc_nick", server);
+    invalid = (info_nick && info_nick[0]
+               && !otr_irc_name_is_valid (info_nick)) ? 1 : 0;
+
+    free (info_nick);
+
+    return invalid;
+}
+
+/*
  * Build the OTR account name for a server: "ownnick@server" (nick in lower
  * case, see function otr_irc_nick_tolower).
  *

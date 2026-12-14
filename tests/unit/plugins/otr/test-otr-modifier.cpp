@@ -667,6 +667,28 @@ TEST(OtrModifier, OutCbInvalidNick)
     run_cmd_quiet ("/mute /unset "
                    "otr.policy.srv_otr_out_nick.alice.require_encryption");
 
+    /* OTR not used: message sent unchanged, even with an invalid own nick. */
+    irc_server_set_nick (server, "alice\tx");
+    POINTERS_EQUAL(NULL,
+                   otr_modifier_out_cb (NULL, NULL, "irc_out_privmsg",
+                                        "srv_otr_out_nick",
+                                        "PRIVMSG bob :hello"));
+
+    /* Own nick that can not be used with OTR: message not sent. */
+    config_file_option_set_with_string ("otr.policy_default.send_tag", "on");
+    count = count_lines ("OTR can not be used with your nick; message not sent");
+    WEE_TEST_STR("",
+                 otr_modifier_out_cb (NULL, NULL, "irc_out_privmsg",
+                                      "srv_otr_out_nick", "PRIVMSG bob :hello"));
+    WEE_TEST_STR("",
+                 otr_modifier_out_cb (NULL, NULL, "irc_out_privmsg",
+                                      "srv_otr_out_nick",
+                                      "PRIVMSG bob\tx :hello"));
+    LONGS_EQUAL(count + 2,
+                count_lines ("OTR can not be used with your nick; "
+                             "message not sent"));
+    run_cmd_quiet ("/mute /unset otr.policy_default.send_tag");
+
     run_cmd_quiet ("/mute /disconnect srv_otr_out_nick");
     run_cmd_quiet ("/mute /server del srv_otr_out_nick");
 }

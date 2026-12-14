@@ -6,8 +6,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-14 21:06+0100\n"
-"PO-Revision-Date: 2026-12-14 21:10+0100\n"
+"POT-Creation-Date: 2026-12-14 21:11+0100\n"
+"PO-Revision-Date: 2026-12-14 21:30+0100\n"
 "Last-Translator: Sébastien Helleu <flashcode@flashtux.org>\n"
 "Language-Team: French <flashcode@flashtux.org>\n"
 "Language: fr\n"
@@ -15060,6 +15060,9 @@ msgstr "Message reçu destiné à une autre instance de votre client ; ignoré.
 msgid "OTR can not be used with this nick"
 msgstr "OTR ne peut pas être utilisé avec ce pseudo"
 
+msgid "OTR can not be used with your nick"
+msgstr "OTR ne peut pas être utilisé avec votre pseudo"
+
 #, c-format
 msgid "not connected to server \"%s\""
 msgstr "non connecté au serveur \"%s\""
@@ -15659,6 +15662,9 @@ msgid ""
 msgstr ""
 "le chiffrement OTR est requis mais ne peut pas être utilisé avec ce pseudo ; "
 "message non envoyé"
+
+msgid "OTR can not be used with your nick; message not sent"
+msgstr "OTR ne peut pas être utilisé avec votre pseudo ; message non envoyé"
 
 #, c-format
 msgid "not connected to server \"%s\"; message not sent"

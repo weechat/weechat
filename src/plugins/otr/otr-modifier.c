@@ -1204,8 +1204,17 @@ otr_modifier_out_cb (const void *pointer, void *data, const char *modifier,
     account = (peer) ? otr_irc_peer_account (ptr_server, peer) : NULL;
     if (!account || !peer)
     {
-        otr_buffer_error_core (
-            _("not connected to server \"%s\"; message not sent"), ptr_server);
+        if (otr_irc_own_nick_is_invalid (ptr_server))
+        {
+            otr_buffer_error_core (
+                _("OTR can not be used with your nick; message not sent"));
+        }
+        else
+        {
+            otr_buffer_error_core (
+                _("not connected to server \"%s\"; message not sent"),
+                ptr_server);
+        }
         result = strdup ("");
         goto end;
     }

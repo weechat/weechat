@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-14 21:06+0100\n"
+"POT-Creation-Date: 2026-12-14 21:11+0100\n"
 "PO-Revision-Date: 2026-12-13 00:15+0100\n"
 "Last-Translator: Nils Görs <weechatter@arcor.de>\n"
 "Language-Team: German <weechatter@arcor.de>\n"
@@ -15344,6 +15344,9 @@ msgstr ""
 msgid "OTR can not be used with this nick"
 msgstr ""
 
+msgid "OTR can not be used with your nick"
+msgstr ""
+
 #, c-format
 msgid "not connected to server \"%s\""
 msgstr "keine Verbindung zum Server \"%s\""
@@ -15948,6 +15951,9 @@ msgstr ""
 msgid ""
 "OTR encryption is required but can not be used with this nick; message not "
 "sent"
+msgstr ""
+
+msgid "OTR can not be used with your nick; message not sent"
 msgstr ""
 
 #, c-format
