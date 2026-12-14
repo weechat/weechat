@@ -8,10 +8,13 @@
 #ifndef WEECHAT_PLUGIN_OTR_IRC_H
 #define WEECHAT_PLUGIN_OTR_IRC_H
 
+#define OTR_IRC_NAME_MAX_LENGTH 127
+
 extern struct t_hashtable *otr_irc_nicks;
 
 extern struct t_gui_buffer *otr_irc_buffer (const char *server,
                                             const char *nick);
+extern int otr_irc_name_is_valid (const char *name);
 extern int otr_irc_is_nick (const char *server, const char *nick);
 extern int otr_irc_target_is_channel (const char *server, const char *target);
 extern char *otr_irc_nick_tolower (const char *server, const char *nick);

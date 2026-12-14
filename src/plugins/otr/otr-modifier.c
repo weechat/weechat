@@ -505,6 +505,9 @@ otr_modifier_in_cb (const void *pointer, void *data, const char *modifier,
         goto end;
     }
 
+    if (!otr_irc_name_is_valid (ptr_nick))
+        goto end;
+
     peer = otr_irc_nick_tolower (ptr_server, ptr_nick);
     if (!peer)
         goto end;

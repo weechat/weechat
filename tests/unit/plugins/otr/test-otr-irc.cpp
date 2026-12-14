@@ -73,9 +73,35 @@ TEST(OtrIrc, TargetIsChannel)
 
 TEST(OtrIrc, MakeAccount)
 {
+    struct t_irc_server *server;
+    char *str, nick[512];
+
     /* Not connected to the server. */
     POINTERS_EQUAL(NULL, otr_irc_make_account ("unknown_server"));
     POINTERS_EQUAL(NULL, otr_irc_peer_account ("unknown_server", "bob"));
+
+    run_cmd_quiet ("/mute /server add test_otr_account fake:127.0.0.1");
+    run_cmd_quiet ("/connect test_otr_account");
+    server = irc_server_search ("test_otr_account");
+    CHECK(server);
+
+    irc_server_set_nick (server, "Alice");
+    WEE_TEST_STR("alice@test_otr_account",
+                 otr_irc_make_account ("test_otr_account"));
+    WEE_TEST_STR("alice@test_otr_account",
+                 otr_irc_peer_account ("test_otr_account", "bob"));
+
+    /* Own nick that can not be used with OTR. */
+    irc_server_set_nick (server, "alice\tirc\tabcdef\tverified");
+    POINTERS_EQUAL(NULL, otr_irc_make_account ("test_otr_account"));
+    POINTERS_EQUAL(NULL, otr_irc_peer_account ("test_otr_account", "bob"));
+    memset (nick, 'a', OTR_IRC_NAME_MAX_LENGTH + 1);
+    nick[OTR_IRC_NAME_MAX_LENGTH + 1] = '\0';
+    irc_server_set_nick (server, nick);
+    POINTERS_EQUAL(NULL, otr_irc_make_account ("test_otr_account"));
+
+    run_cmd_quiet ("/mute /disconnect test_otr_account");
+    run_cmd_quiet ("/mute /server del test_otr_account");
 }
 
 /*
@@ -345,6 +371,34 @@ TEST(OtrIrc, PrivmsgMaxLength)
 
     run_cmd_quiet ("/mute /disconnect test_otr_max");
     run_cmd_quiet ("/mute /server del test_otr_max");
+}
+
+/*
+ * Test functions:
+ *   otr_irc_name_is_valid
+ */
+
+TEST(OtrIrc, NameIsValid)
+{
+    char name[512];
+
+    LONGS_EQUAL(0, otr_irc_name_is_valid (NULL));
+    LONGS_EQUAL(0, otr_irc_name_is_valid (""));
+    LONGS_EQUAL(0, otr_irc_name_is_valid ("bob\tcarol"));
+    LONGS_EQUAL(0, otr_irc_name_is_valid ("bob\rcarol"));
+    LONGS_EQUAL(0, otr_irc_name_is_valid ("bob\ncarol"));
+    LONGS_EQUAL(0, otr_irc_name_is_valid ("\x01" "bob"));
+    LONGS_EQUAL(0, otr_irc_name_is_valid ("bob\x1f"));
+    LONGS_EQUAL(1, otr_irc_name_is_valid ("bob"));
+    LONGS_EQUAL(1, otr_irc_name_is_valid ("bob carol"));
+    LONGS_EQUAL(1, otr_irc_name_is_valid ("noël"));
+    LONGS_EQUAL(1, otr_irc_name_is_valid ("[bob]~^"));
+
+    memset (name, 'a', OTR_IRC_NAME_MAX_LENGTH + 1);
+    name[OTR_IRC_NAME_MAX_LENGTH + 1] = '\0';
+    LONGS_EQUAL(0, otr_irc_name_is_valid (name));
+    name[OTR_IRC_NAME_MAX_LENGTH] = '\0';
+    LONGS_EQUAL(1, otr_irc_name_is_valid (name));
 }
 
 /*

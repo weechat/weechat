@@ -58,6 +58,32 @@ otr_irc_buffer (const char *server, const char *nick)
 }
 
 /*
+ * Check if a name (nick) can be used in an OTR user or account name: it must
+ * not contain a control char (< 0x20), like a tab or a newline (separators in
+ * the file with fingerprints written by libotr) and must not be too long
+ * (libotr reads each line of this file in a buffer of 1000 bytes).
+ *
+ * Return 1 if the name is valid, 0 otherwise.
+ */
+
+int
+otr_irc_name_is_valid (const char *name)
+{
+    const unsigned char *ptr_char;
+
+    if (!name || !name[0])
+        return 0;
+
+    for (ptr_char = (const unsigned char *)name; *ptr_char; ptr_char++)
+    {
+        if (*ptr_char < 0x20)
+            return 0;
+    }
+
+    return (strlen (name) <= OTR_IRC_NAME_MAX_LENGTH) ? 1 : 0;
+}
+
+/*
  * Check if a string is a valid nick on a server (according to the IRC
  * plugin: a channel or a list of targets like "nick1,nick2" is not a nick).
  *
@@ -430,7 +456,8 @@ otr_irc_server_connected (const char *server)
  * Build the OTR account name for a server: "ownnick@server" (nick in lower
  * case, see function otr_irc_nick_tolower).
  *
- * Return NULL if not connected to the server.
+ * Return NULL if not connected to the server or if the own nick can not be
+ * used with OTR (see function otr_irc_name_is_valid).
  *
  * Note: result must be freed after use.
  */
@@ -443,7 +470,7 @@ otr_irc_make_account (const char *server)
     account = NULL;
 
     info_nick = weechat_info_get ("irc_nick", server);
-    if (!info_nick || !info_nick[0])
+    if (!otr_irc_name_is_valid (info_nick))
         goto end;
 
     nick = otr_irc_nick_tolower (server, info_nick);

@@ -12,15 +12,18 @@
 
 extern "C"
 {
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "src/core/core-config-file.h"
+#include "src/core/core-hashtable.h"
 #include "src/gui/gui-buffer.h"
 #include "src/gui/gui-line.h"
 #include "src/plugins/plugin.h"
 #include "src/plugins/irc/irc-server.h"
 #include "src/plugins/otr/otr.h"
 #include "src/plugins/otr/otr-context.h"
+#include "src/plugins/otr/otr-irc.h"
 #include "src/plugins/otr/otr-key.h"
 #include "src/plugins/otr/otr-modifier.h"
 
@@ -516,6 +519,87 @@ TEST(OtrModifier, OtrNotUsed)
 
     run_cmd_quiet ("/mute /disconnect srv_otr_unused");
     run_cmd_quiet ("/mute /server del srv_otr_unused");
+}
+
+/*
+ * Test functions:
+ *   otr_modifier_in_cb (invalid nick)
+ */
+
+TEST(OtrModifier, InCbInvalidNick)
+{
+    struct t_irc_server *server;
+    ConnContext *ptr_context;
+    char message[1024], nick[512];
+
+    run_cmd_quiet ("/mute /server add srv_otr_nick fake:127.0.0.1");
+    run_cmd_quiet ("/connect srv_otr_nick");
+    server = irc_server_search ("srv_otr_nick");
+    CHECK(server);
+    irc_server_set_nick (server, "alice");
+    server->is_connected = 1;
+
+    /* Incoming OTR query from a nick with tabs: not handled (no context). */
+    POINTERS_EQUAL(NULL,
+                   otr_modifier_in_cb (NULL, NULL, "irc_in_privmsg",
+                                       "srv_otr_nick",
+                                       ":bob\tirc\t"
+                                       "abababababababababababababababababababab"
+                                       "!u@h PRIVMSG alice :?OTRv23?"));
+    POINTERS_EQUAL(NULL,
+                   otrl_context_find (otr_us,
+                                      "bob\tirc\t"
+                                      "abababababababababababababababababababab",
+                                      "alice@srv_otr_nick", OTR_PROTOCOL,
+                                      OTRL_INSTAG_MASTER, 0,
+                                      NULL, NULL, NULL));
+
+    /* Incoming OTR query from a nick too long: not handled (no context). */
+    memset (nick, 'a', OTR_IRC_NAME_MAX_LENGTH + 1);
+    nick[OTR_IRC_NAME_MAX_LENGTH + 1] = '\0';
+    snprintf (message, sizeof (message),
+              ":%s!u@h PRIVMSG alice :?OTRv23?", nick);
+    POINTERS_EQUAL(NULL,
+                   otr_modifier_in_cb (NULL, NULL, "irc_in_privmsg",
+                                       "srv_otr_nick", message));
+    POINTERS_EQUAL(NULL,
+                   otrl_context_find (otr_us, nick, "alice@srv_otr_nick",
+                                      OTR_PROTOCOL, OTRL_INSTAG_MASTER, 0,
+                                      NULL, NULL, NULL));
+
+    /*
+     * Incoming OTR query from a nick not valid for the IRC plugin (starting
+     * with a digit, like a nick changed after a collision on IRCnet): handled
+     * (context created).
+     */
+    otr_modifier_in_cb (NULL, NULL, "irc_in_privmsg", "srv_otr_nick",
+                        ":0PNAAAAAA!u@h PRIVMSG alice :?OTRv23?");
+    ptr_context = otrl_context_find (otr_us, "0pnaaaaaa", "alice@srv_otr_nick",
+                                     OTR_PROTOCOL, OTRL_INSTAG_MASTER, 0,
+                                     NULL, NULL, NULL);
+    CHECK(ptr_context);
+    otrl_context_forget (ptr_context);
+
+    /*
+     * Incoming OTR query from a nick with non-ASCII chars (allowed by some
+     * servers that do not send UTF8MAPPING): handled (context created).
+     */
+    otr_modifier_in_cb (NULL, NULL, "irc_in_privmsg", "srv_otr_nick",
+                        ":noël!u@h PRIVMSG alice :?OTRv23?");
+    ptr_context = otrl_context_find (otr_us, "noël",
+                                     "alice@srv_otr_nick",
+                                     OTR_PROTOCOL, OTRL_INSTAG_MASTER, 0,
+                                     NULL, NULL, NULL);
+    CHECK(ptr_context);
+    otrl_context_forget (ptr_context);
+
+    CHECK(hashtable_has_key (otr_irc_nicks, "srv_otr_nick,0pnaaaaaa"));
+    CHECK(hashtable_has_key (otr_irc_nicks, "srv_otr_nick,noël"));
+    hashtable_remove (otr_irc_nicks, "srv_otr_nick,0pnaaaaaa");
+    hashtable_remove (otr_irc_nicks, "srv_otr_nick,noël");
+
+    run_cmd_quiet ("/mute /disconnect srv_otr_nick");
+    run_cmd_quiet ("/mute /server del srv_otr_nick");
 }
 
 /*
