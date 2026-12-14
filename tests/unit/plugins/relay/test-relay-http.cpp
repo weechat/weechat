@@ -28,6 +28,7 @@
 extern "C"
 {
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 #include <time.h>
@@ -1036,6 +1037,144 @@ TEST(RelayHttp, Recv)
 
 /*
  * Test functions:
+ *   relay_http_recv (length of partial message)
+ */
+
+TEST(RelayHttp, RecvPartialMessageLength)
+{
+    struct t_relay_server *server;
+    struct t_relay_client *client;
+    const char *method_path = "GET /api/unknown_with_a_long_path HTTP/1.1";
+    char one_char[2];
+    int i;
+
+    /* disable auto-open of relay buffer (it would pollute other tests) */
+    config_file_option_set (relay_config_look_auto_open_buffer, "off", 1);
+
+    server = relay_server_new ("api", RELAY_PROTOCOL_API, NULL,
+                               9000,
+                               NULL,  /* path */
+                               1,  /* ipv4 */
+                               0,  /* ipv6 */
+                               0,  /* tls */
+                               0);  /* unix_socket */
+    CHECK(server);
+    client = relay_client_new (-1, "test", server);
+    CHECK(client);
+
+    /* request received in multiple parts */
+    relay_http_recv (client, "GET /api/vers", 13);
+    STRCMP_EQUAL("GET /api/vers", client->partial_message);
+    LONGS_EQUAL(13, client->partial_message_length);
+    LONGS_EQUAL(RELAY_HTTP_METHOD, client->http_req->status);
+    relay_http_recv (client, "ion HTTP/1.1\r\nAuthor", 20);
+    STRCMP_EQUAL("Author", client->partial_message);
+    LONGS_EQUAL(6, client->partial_message_length);
+    LONGS_EQUAL(RELAY_HTTP_HEADERS, client->http_req->status);
+    STRCMP_EQUAL("GET", client->http_req->method);
+    STRCMP_EQUAL("/api/version", client->http_req->path);
+    relay_http_recv (client, "ization: Basic cGxhaW46c2VjcmV0\r\n", 33);
+    POINTERS_EQUAL(NULL, client->partial_message);
+    LONGS_EQUAL(0, client->partial_message_length);
+    LONGS_EQUAL(RELAY_HTTP_HEADERS, client->http_req->status);
+
+    relay_client_free (client);
+
+    /* method received in many parts */
+    client = relay_client_new (-1, "test", server);
+    CHECK(client);
+    for (i = 0; method_path[i]; i++)
+    {
+        snprintf (one_char, sizeof (one_char), "%c", method_path[i]);
+        relay_http_recv (client, one_char, 1);
+        STRNCMP_EQUAL(method_path, client->partial_message, i + 1);
+        LONGS_EQUAL(i + 1, client->partial_message_length);
+        LONGS_EQUAL(RELAY_HTTP_METHOD, client->http_req->status);
+    }
+    relay_http_recv (client, "\r\n", 2);
+    STRCMP_EQUAL("GET", client->http_req->method);
+    STRCMP_EQUAL("/api/unknown_with_a_long_path", client->http_req->path);
+    LONGS_EQUAL(RELAY_HTTP_HEADERS, client->http_req->status);
+    POINTERS_EQUAL(NULL, client->partial_message);
+    LONGS_EQUAL(0, client->partial_message_length);
+
+    relay_client_free (client);
+    relay_server_free (server);
+
+    /* restore auto-open of relay buffer */
+    config_file_option_reset (relay_config_look_auto_open_buffer, 1);
+}
+
+/*
+ * Test functions:
+ *   relay_http_recv (many lines received at once)
+ *
+ * Check that the data after each line of method or headers is not copied
+ * again for each line: receiving many short lines followed by a lot of data
+ * must be fast.
+ */
+
+TEST(RelayHttp, RecvManyLines)
+{
+    struct t_relay_server *server;
+    struct t_relay_client *client;
+    char *data;
+    int num_lines, data_size;
+    clock_t start;
+    double cpu_time;
+
+    /* disable auto-open of relay buffer (it would pollute other tests) */
+    config_file_option_set (relay_config_look_auto_open_buffer, "off", 1);
+
+    server = relay_server_new ("api", RELAY_PROTOCOL_API, NULL,
+                               9000,
+                               NULL,  /* path */
+                               1,  /* ipv4 */
+                               0,  /* ipv6 */
+                               0,  /* tls */
+                               0);  /* unix_socket */
+    CHECK(server);
+    client = relay_client_new (-1, "test", server);
+    CHECK(client);
+
+    /* 16384 empty lines (invalid method), then 1 MB without end-of-line */
+    num_lines = 16384;
+    data_size = num_lines + (1024 * 1024);
+    data = (char *)malloc (data_size + 1);
+    CHECK(data);
+    memset (data, '\r', num_lines);
+    memset (data + num_lines, 'a', data_size - num_lines);
+    data[data_size] = '\0';
+
+    start = clock ();
+    relay_http_recv (client, data, data_size);
+    cpu_time = (double)(clock () - start) / CLOCKS_PER_SEC;
+
+    free (data);
+
+    LONGS_EQUAL(RELAY_HTTP_METHOD, client->http_req->status);
+    LONGS_EQUAL(num_lines, client->http_req->headers_length);
+    CHECK(client->partial_message);
+    LONGS_EQUAL(data_size - num_lines, client->partial_message_length);
+    LONGS_EQUAL(data_size - num_lines,
+                strspn (client->partial_message, "a"));
+    LONGS_EQUAL(data_size - num_lines, strlen (client->partial_message));
+
+    relay_client_free (client);
+    relay_server_free (server);
+
+    /* restore auto-open of relay buffer */
+    config_file_option_reset (relay_config_look_auto_open_buffer, 1);
+
+    /*
+     * parsing the lines takes about one millisecond, copying the remaining
+     * data after each line takes hundreds of milliseconds
+     */
+    CHECK(cpu_time < 0.1);
+}
+
+/*
+ * Test functions:
  *   relay_http_recv (partial message accumulated is bounded)
  *
  * Check that data received without any end-of-line does not grow the partial
@@ -1077,6 +1216,7 @@ TEST(RelayHttp, RecvLimit)
     }
     CHECK(client->partial_message);
     length1 = strlen (client->partial_message);
+    LONGS_EQUAL(length1, client->partial_message_length);
 
     /* the partial message must be bounded (not ~16 MB) */
     CHECK(length1 <= RELAY_HTTP_PARTIAL_MESSAGE_MAX_LENGTH + (size_t)chunk_size);
@@ -1088,6 +1228,7 @@ TEST(RelayHttp, RecvLimit)
     }
     length2 = strlen (client->partial_message);
     LONGS_EQUAL(length1, length2);
+    LONGS_EQUAL(length2, client->partial_message_length);
 
     free (chunk);
     relay_client_free (client);

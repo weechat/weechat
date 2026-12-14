@@ -29,6 +29,10 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - scripts: fix out-of-bounds read with option "-" in install and autoload of scripts
 - scripts: fix memory leak when a script file can not be removed
 
+### Security
+
+- relay: fix high CPU usage when a client sends a long partial message in many small chunks or an HTTP request with many lines
+
 ## [4.10.6] - 2026-12-13
 
 ### Changed

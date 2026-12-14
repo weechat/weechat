@@ -359,11 +359,13 @@ relay_client_recv_text_single_line (struct t_relay_client *client)
         tmp = strdup (pos + 1);
         free (client->partial_message);
         client->partial_message = tmp;
+        client->partial_message_length = (tmp) ? strlen (tmp) : 0;
     }
     else
     {
         free (client->partial_message);
         client->partial_message = NULL;
+        client->partial_message_length = 0;
     }
 }
 
@@ -406,11 +408,16 @@ relay_client_recv_text_multi_line (struct t_relay_client *client)
 
     free (client->partial_message);
     client->partial_message = NULL;
+    client->partial_message_length = 0;
 }
 
 /*
  * Read text data from a client: split data on '\n' and keep a partial
  * message if data does not end with '\n'.
+ *
+ * The length of the partial message is stored in the client, so that only
+ * the new data is scanned: with messages on a single line, the lines are
+ * processed only when the new data contains a '\n'.
  */
 
 void
@@ -420,7 +427,7 @@ relay_client_recv_text (struct t_relay_client *client, const char *data)
     size_t length_partial, length_data;
 
     length_partial = (client->partial_message) ?
-        strlen (client->partial_message) : 0;
+        (size_t)client->partial_message_length : 0;
     length_data = strlen (data);
 
     /*
@@ -440,15 +447,24 @@ relay_client_recv_text (struct t_relay_client *client, const char *data)
         if (!new_partial)
             return;
         client->partial_message = new_partial;
-        strcat (client->partial_message, data);
+        memcpy (client->partial_message + length_partial, data,
+                length_data + 1);
+        client->partial_message_length = length_partial + length_data;
     }
     else
+    {
         client->partial_message = strdup (data);
+        client->partial_message_length = (client->partial_message) ?
+            length_data : 0;
+    }
 
     if (client->partial_message)
     {
         if (client->recv_data_type == RELAY_CLIENT_DATA_TEXT_LINE)
-            relay_client_recv_text_single_line (client);
+        {
+            if (strchr (data, '\n'))
+                relay_client_recv_text_single_line (client);
+        }
         else if (client->recv_data_type == RELAY_CLIENT_DATA_TEXT_MULTILINE)
             relay_client_recv_text_multi_line (client);
     }
@@ -1389,6 +1405,7 @@ relay_client_new (int sock, const char *address, struct t_relay_server *server)
         new_client->partial_ws_frame = NULL;
         new_client->partial_ws_frame_size = 0;
         new_client->partial_message = NULL;
+        new_client->partial_message_length = 0;
 
         relay_client_set_desc (new_client);
 
@@ -1672,6 +1689,8 @@ relay_client_new_with_infolist (struct t_infolist *infolist)
         }
         str = weechat_infolist_string (infolist, "partial_message");
         new_client->partial_message = (str) ? strdup (str) : NULL;
+        new_client->partial_message_length = (new_client->partial_message) ?
+            strlen (new_client->partial_message) : 0;
 
         if (!new_client->desc)
             relay_client_set_desc (new_client);
@@ -2189,6 +2208,7 @@ relay_client_print_log (void)
                             ptr_client->partial_ws_frame,
                             ptr_client->partial_ws_frame_size);
         weechat_log_printf ("  partial_message . . . . . : '%s'", ptr_client->partial_message);
+        weechat_log_printf ("  partial_message_length. . : %d", ptr_client->partial_message_length);
         weechat_log_printf ("  protocol_data . . . . . . : %p", ptr_client->protocol_data);
         switch (ptr_client->protocol)
         {

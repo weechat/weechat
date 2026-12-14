@@ -989,6 +989,21 @@ relay_http_process_request (struct t_relay_client *client)
 }
 
 /*
+ * Remove the first bytes (already parsed) of the partial message received
+ * from a client.
+ */
+
+void
+relay_http_partial_message_remove_start (struct t_relay_client *client,
+                                         int length)
+{
+    memmove (client->partial_message,
+             client->partial_message + length,
+             client->partial_message_length - length + 1);
+    client->partial_message_length -= length;
+}
+
+/*
  * Read HTTP data from a client.
  */
 
@@ -997,9 +1012,16 @@ relay_http_recv (struct t_relay_client *client, const char *data, int size)
 {
     const void *null_char;
     char *new_partial, *pos;
-    int length, ws_deflate_allowed;
+    int length, ws_deflate_allowed, offset_start, offset_search;
 
     null_char = memchr (data, 0, size);
+
+    /*
+     * in method or headers, the partial message kept after a call does not
+     * contain any '\r': search the first '\r' in the new data only
+     */
+    offset_search = (client->partial_message) ?
+        client->partial_message_length : 0;
 
     if (client->partial_message)
     {
@@ -1009,27 +1031,38 @@ relay_http_recv (struct t_relay_client *client, const char *data, int size)
          * amount of data without any end-of-line and dribbling it, which would
          * consume all the memory)
          */
-        if (strlen (client->partial_message) >= RELAY_HTTP_PARTIAL_MESSAGE_MAX_LENGTH)
+        if (client->partial_message_length >= RELAY_HTTP_PARTIAL_MESSAGE_MAX_LENGTH)
             return;
+        length = strlen (data);
         new_partial = realloc (client->partial_message,
-                               strlen (client->partial_message) +
-                               strlen (data) + 1);
+                               client->partial_message_length + length + 1);
         if (!new_partial)
             return;
         client->partial_message = new_partial;
-        strcat (client->partial_message, data);
+        memcpy (client->partial_message + client->partial_message_length,
+                data, length + 1);
+        client->partial_message_length += length;
     }
     else
     {
         client->partial_message = strdup (data);
+        client->partial_message_length = (client->partial_message) ?
+            strlen (client->partial_message) : 0;
     }
+
+    /*
+     * lines of method and headers are parsed in the partial message, and
+     * the consumed lines are removed only once, before the body or at the
+     * end, so that the remaining data is not copied for each line
+     */
+    offset_start = 0;
 
     while (client->partial_message)
     {
         if ((client->http_req->status == RELAY_HTTP_METHOD)
             || (client->http_req->status == RELAY_HTTP_HEADERS))
         {
-            pos = strchr (client->partial_message, '\r');
+            pos = strchr (client->partial_message + offset_search, '\r');
             if (!pos)
                 break;
             /*
@@ -1038,11 +1071,13 @@ relay_http_recv (struct t_relay_client *client, const char *data, int size)
              * sending an unlimited number of header lines, which would
              * consume all the memory)
              */
-            client->http_req->headers_length += pos - client->partial_message + 1;
+            client->http_req->headers_length +=
+                pos - (client->partial_message + offset_start) + 1;
             if (client->http_req->headers_length > RELAY_HTTP_HEADERS_MAX_LENGTH)
             {
                 free (client->partial_message);
                 client->partial_message = NULL;
+                client->partial_message_length = 0;
                 relay_http_send (client, RELAY_HTTP_431_HEADERS_TOO_LARGE,
                                  NULL, NULL, 0);
                 relay_client_set_status (client, RELAY_STATUS_DISCONNECTED);
@@ -1051,42 +1086,46 @@ relay_http_recv (struct t_relay_client *client, const char *data, int size)
             pos[0] = '\0';
             if (client->http_req->status == RELAY_HTTP_METHOD)
             {
-                relay_http_parse_method_path (client->http_req,
-                                              client->partial_message);
+                relay_http_parse_method_path (
+                    client->http_req,
+                    client->partial_message + offset_start);
             }
             else
             {
                 ws_deflate_allowed = (client->protocol == RELAY_PROTOCOL_API) ?
                     1 : 0;
-                relay_http_parse_header (client->http_req,
-                                         client->partial_message,
-                                         ws_deflate_allowed);
+                relay_http_parse_header (
+                    client->http_req,
+                    client->partial_message + offset_start,
+                    ws_deflate_allowed);
             }
             pos[0] = '\r';
             pos++;
             if (pos[0] == '\n')
                 pos++;
-            length = strlen (pos);
-            if (length > 0)
-            {
-                new_partial = malloc (length + 1);
-                if (new_partial)
-                {
-                    memcpy (new_partial, pos, length + 1);
-                    free (client->partial_message);
-                    client->partial_message = new_partial;
-                }
-            }
-            else
+            offset_start = pos - client->partial_message;
+            if (offset_start >= client->partial_message_length)
             {
                 free (client->partial_message);
                 client->partial_message = NULL;
+                client->partial_message_length = 0;
+                offset_start = 0;
             }
         }
         else if (client->http_req->status == RELAY_HTTP_BODY)
         {
+            if (offset_start > 0)
+            {
+                relay_http_partial_message_remove_start (client, offset_start);
+                offset_start = 0;
+            }
             relay_http_add_to_body (client->http_req, &(client->partial_message));
+            client->partial_message_length = (client->partial_message) ?
+                strlen (client->partial_message) : 0;
         }
+
+        /* the status may have changed: search from start of data next time */
+        offset_search = offset_start;
 
         /*
          * process the request if it's ready to be processed (all parsed)
@@ -1108,6 +1147,9 @@ relay_http_recv (struct t_relay_client *client, const char *data, int size)
             break;
         }
     }
+
+    if (client->partial_message && (offset_start > 0))
+        relay_http_partial_message_remove_start (client, offset_start);
 }
 
 /*
