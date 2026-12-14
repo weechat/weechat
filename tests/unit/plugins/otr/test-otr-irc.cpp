@@ -91,6 +91,13 @@ TEST(OtrIrc, MakeAccount)
     WEE_TEST_STR("alice@test_otr_account",
                  otr_irc_peer_account ("test_otr_account", "bob"));
 
+    /* Peer that can not be used with OTR. */
+    POINTERS_EQUAL(NULL, otr_irc_peer_account ("test_otr_account", ""));
+    POINTERS_EQUAL(NULL, otr_irc_peer_account ("test_otr_account", "bob\tx"));
+    memset (nick, 'b', OTR_IRC_NAME_MAX_LENGTH + 1);
+    nick[OTR_IRC_NAME_MAX_LENGTH + 1] = '\0';
+    POINTERS_EQUAL(NULL, otr_irc_peer_account ("test_otr_account", nick));
+
     /* Own nick that can not be used with OTR. */
     irc_server_set_nick (server, "alice\tirc\tabcdef\tverified");
     POINTERS_EQUAL(NULL, otr_irc_make_account ("test_otr_account"));
@@ -117,6 +124,7 @@ TEST(OtrIrc, AccountServerNick)
     STRCMP_EQUAL("", otr_irc_account_server (""));
     STRCMP_EQUAL("", otr_irc_account_server ("alice"));
     STRCMP_EQUAL("libera", otr_irc_account_server ("alice@libera"));
+    STRCMP_EQUAL("libera", otr_irc_account_server ("al@ice@libera"));
 
     otr_irc_account_nick ("", nick, sizeof (nick));
     STRCMP_EQUAL("", nick);
@@ -126,6 +134,8 @@ TEST(OtrIrc, AccountServerNick)
     STRCMP_EQUAL("alice", nick);
     otr_irc_account_nick ("alice@libera", nick, 3);
     STRCMP_EQUAL("al", nick);
+    otr_irc_account_nick ("al@ice@libera", nick, sizeof (nick));
+    STRCMP_EQUAL("al@ice", nick);
 }
 
 /*

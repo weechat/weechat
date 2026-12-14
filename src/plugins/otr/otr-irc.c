@@ -493,8 +493,9 @@ end:
  * own nick), otherwise the account built with the current nick
  * ("ownnick@server").
  *
- * Return NULL if there is no active session and if not connected to the
- * server.
+ * Return NULL if the peer can not be used with OTR (see function
+ * otr_irc_name_is_valid) or if there is no active session and if not
+ * connected to the server.
  *
  * Note: result must be freed after use.
  */
@@ -503,6 +504,9 @@ char *
 otr_irc_peer_account (const char *server, const char *peer)
 {
     ConnContext *ptr_context;
+
+    if (!otr_irc_name_is_valid (peer))
+        return NULL;
 
     if (otr_us)
     {
@@ -537,7 +541,7 @@ otr_irc_account_server (const char *account)
 {
     const char *ptr_at;
 
-    ptr_at = strchr (account, '@');
+    ptr_at = strrchr (account, '@');
 
     return (ptr_at) ? ptr_at + 1 : "";
 }
@@ -553,7 +557,7 @@ otr_irc_account_nick (const char *account, char *nick, size_t size)
     const char *ptr_at;
     size_t length;
 
-    ptr_at = strchr (account, '@');
+    ptr_at = strrchr (account, '@');
     length = (ptr_at) ? (size_t)(ptr_at - account) : strlen (account);
     if (length >= size)
         length = size - 1;

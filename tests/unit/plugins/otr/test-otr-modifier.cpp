@@ -604,6 +604,75 @@ TEST(OtrModifier, InCbInvalidNick)
 
 /*
  * Test functions:
+ *   otr_modifier_out_cb (invalid nick)
+ */
+
+TEST(OtrModifier, OutCbInvalidNick)
+{
+    struct t_irc_server *server;
+    char *str, message[1024], nick[512];
+    int count;
+
+    run_cmd_quiet ("/mute /server add srv_otr_out_nick fake:127.0.0.1");
+    run_cmd_quiet ("/connect srv_otr_out_nick");
+    server = irc_server_search ("srv_otr_out_nick");
+    CHECK(server);
+    irc_server_set_nick (server, "alice");
+    server->is_connected = 1;
+
+    memset (nick, 'b', OTR_IRC_NAME_MAX_LENGTH + 1);
+    nick[OTR_IRC_NAME_MAX_LENGTH + 1] = '\0';
+    snprintf (message, sizeof (message), "PRIVMSG %s :hello", nick);
+
+    /* Encryption not required: message sent unchanged (no context). */
+    config_file_option_set_with_string ("otr.policy_default.send_tag", "on");
+    POINTERS_EQUAL(NULL,
+                   otr_modifier_out_cb (NULL, NULL, "irc_out_privmsg",
+                                        "srv_otr_out_nick",
+                                        "PRIVMSG bob\tx :hello"));
+    POINTERS_EQUAL(NULL,
+                   otrl_context_find (otr_us, "bob\tx", "alice@srv_otr_out_nick",
+                                      OTR_PROTOCOL, OTRL_INSTAG_MASTER, 0,
+                                      NULL, NULL, NULL));
+    POINTERS_EQUAL(NULL,
+                   otr_modifier_out_cb (NULL, NULL, "irc_out_privmsg",
+                                        "srv_otr_out_nick", message));
+    POINTERS_EQUAL(NULL,
+                   otrl_context_find (otr_us, nick, "alice@srv_otr_out_nick",
+                                      OTR_PROTOCOL, OTRL_INSTAG_MASTER, 0,
+                                      NULL, NULL, NULL));
+    run_cmd_quiet ("/mute /unset otr.policy_default.send_tag");
+
+    /* Encryption required: message not sent (no context). */
+    config_file_option_set_with_string (
+        "otr.policy.srv_otr_out_nick.alice.require_encryption", "on");
+    count = count_lines ("can not be used with this nick; message not sent");
+    WEE_TEST_STR("",
+                 otr_modifier_out_cb (NULL, NULL, "irc_out_privmsg",
+                                      "srv_otr_out_nick",
+                                      "PRIVMSG bob\tx :hello"));
+    LONGS_EQUAL(count + 1,
+                count_lines ("can not be used with this nick; message not sent"));
+    POINTERS_EQUAL(NULL,
+                   otrl_context_find (otr_us, "bob\tx", "alice@srv_otr_out_nick",
+                                      OTR_PROTOCOL, OTRL_INSTAG_MASTER, 0,
+                                      NULL, NULL, NULL));
+    WEE_TEST_STR("",
+                 otr_modifier_out_cb (NULL, NULL, "irc_out_privmsg",
+                                      "srv_otr_out_nick", message));
+    POINTERS_EQUAL(NULL,
+                   otrl_context_find (otr_us, nick, "alice@srv_otr_out_nick",
+                                      OTR_PROTOCOL, OTRL_INSTAG_MASTER, 0,
+                                      NULL, NULL, NULL));
+    run_cmd_quiet ("/mute /unset "
+                   "otr.policy.srv_otr_out_nick.alice.require_encryption");
+
+    run_cmd_quiet ("/mute /disconnect srv_otr_out_nick");
+    run_cmd_quiet ("/mute /server del srv_otr_out_nick");
+}
+
+/*
+ * Test functions:
  *   otr_modifier_in_cb
  */
 

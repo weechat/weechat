@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-12 13:47+0100\n"
+"POT-Creation-Date: 2026-12-14 21:06+0100\n"
 "PO-Revision-Date: 2026-11-05 11:07+0400\n"
 "Last-Translator: Ivan Pešić <ivan.pesic@gmail.com>\n"
 "Language-Team: Serbian <ivan.pesic@gmail.com>\n"
@@ -14610,6 +14610,9 @@ msgstr ""
 msgid "Received a message meant for another client instance of yours; ignored."
 msgstr ""
 
+msgid "OTR can not be used with this nick"
+msgstr ""
+
 #, fuzzy, c-format
 #| msgid "%s%s: not connected to server \"%s\"!"
 msgid "not connected to server \"%s\""
@@ -15143,6 +15146,11 @@ msgstr ""
 msgid ""
 "messages to several targets including a nick are not supported with OTR; "
 "message not sent"
+msgstr ""
+
+msgid ""
+"OTR encryption is required but can not be used with this nick; message not "
+"sent"
 msgstr ""
 
 #, fuzzy, c-format

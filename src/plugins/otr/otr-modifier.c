@@ -1180,6 +1180,27 @@ otr_modifier_out_cb (const void *pointer, void *data, const char *modifier,
         goto end;
 
     peer = otr_irc_nick_tolower (ptr_server, target);
+
+    /*
+     * Nick that can not be used with OTR: message sent unencrypted, except if
+     * encryption is required.
+     */
+    if (peer && !otr_irc_name_is_valid (peer))
+    {
+        account = otr_irc_make_account (ptr_server);
+        if (account)
+        {
+            if (otr_policy_for (account, peer, "require_encryption"))
+            {
+                otr_buffer_error_core (
+                    _("OTR encryption is required but can not be used with "
+                      "this nick; message not sent"));
+                result = strdup ("");
+            }
+            goto end;
+        }
+    }
+
     account = (peer) ? otr_irc_peer_account (ptr_server, peer) : NULL;
     if (!account || !peer)
     {

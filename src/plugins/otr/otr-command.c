@@ -174,7 +174,8 @@ otr_command_peer_args (struct t_gui_buffer *buffer, char **args, int num_args,
 
 /*
  * Get the account and the peer nick (in lower case) for a peer; an error is
- * displayed if not connected to the server.
+ * displayed if the nick can not be used with OTR or if not connected to the
+ * server.
  *
  * Return 1 if OK (*account and *peer must be freed after use), 0 if error.
  */
@@ -183,6 +184,14 @@ int
 otr_command_resolve (const struct t_otr_peer_ref *peer_ref, char **account,
                      char **peer)
 {
+    if (!otr_irc_name_is_valid (peer_ref->nick))
+    {
+        otr_buffer_error_core (_("OTR can not be used with this nick"));
+        *account = NULL;
+        *peer = NULL;
+        return 0;
+    }
+
     *peer = otr_irc_nick_tolower (peer_ref->server, peer_ref->nick);
     *account = (*peer) ? otr_irc_peer_account (peer_ref->server, *peer) : NULL;
     if (!*account || !*peer)

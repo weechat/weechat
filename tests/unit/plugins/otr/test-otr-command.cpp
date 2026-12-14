@@ -37,6 +37,8 @@ extern int otr_command_has_smp_secret (const char *string);
 extern char *otr_command_unquote (const char *string);
 extern int otr_command_smp_respond_args (int argc, char **argv,
                                          char **argv_eol, char **args);
+extern int otr_command_resolve (const struct t_otr_peer_ref *peer_ref,
+                                char **account, char **peer);
 extern int otr_command_start (const struct t_otr_peer_ref *peer_ref);
 extern int otr_command_log (struct t_gui_buffer *buffer, char **args,
                             int num_args);
@@ -497,6 +499,51 @@ TEST(OtrCommand, StartDisabledByPolicy)
     run_cmd_quiet ("/mute /unset otr.policy.test_otr_start_pol.*");
     run_cmd_quiet ("/mute /disconnect test_otr_start_pol");
     run_cmd_quiet ("/mute /server del test_otr_start_pol");
+}
+
+/*
+ * Test functions:
+ *   otr_command_resolve (invalid nick)
+ */
+
+TEST(OtrCommand, ResolveInvalidNick)
+{
+    struct t_irc_server *server;
+    struct t_otr_peer_ref peer_ref;
+    struct t_gui_line *ptr_last_line;
+    char *account, *peer;
+
+    run_cmd_quiet ("/mute /server add test_otr_resolve fake:127.0.0.1");
+    run_cmd_quiet ("/connect test_otr_resolve");
+    server = irc_server_search ("test_otr_resolve");
+    CHECK(server);
+    irc_server_set_nick (server, "alice");
+
+    snprintf (peer_ref.server, sizeof (peer_ref.server), "test_otr_resolve");
+
+    snprintf (peer_ref.nick, sizeof (peer_ref.nick), "bob");
+    LONGS_EQUAL(1, otr_command_resolve (&peer_ref, &account, &peer));
+    STRCMP_EQUAL("alice@test_otr_resolve", account);
+    STRCMP_EQUAL("bob", peer);
+    free (account);
+    free (peer);
+
+    snprintf (peer_ref.nick, sizeof (peer_ref.nick), "bob\tx");
+    account = (char *)"x";
+    peer = (char *)"x";
+    ptr_last_line = gui_buffers->own_lines->last_line;
+    LONGS_EQUAL(0, otr_command_resolve (&peer_ref, &account, &peer));
+    POINTERS_EQUAL(NULL, account);
+    POINTERS_EQUAL(NULL, peer);
+    LONGS_EQUAL(1, core_line_displayed (ptr_last_line,
+                                        "OTR can not be used with this nick"));
+    POINTERS_EQUAL(NULL,
+                   otrl_context_find (otr_us, "bob\tx", "alice@test_otr_resolve",
+                                      OTR_PROTOCOL, OTRL_INSTAG_MASTER, 0,
+                                      NULL, NULL, NULL));
+
+    run_cmd_quiet ("/mute /disconnect test_otr_resolve");
+    run_cmd_quiet ("/mute /server del test_otr_resolve");
 }
 
 /*
