@@ -1617,13 +1617,16 @@ TEST(RelayIrcWithClient, RecvRegistrationErrors)
     LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, user_received));
     LONGS_EQUAL(RELAY_STATUS_CONNECTING, ptr_relay_client->status);
 
-    /* Unknown server: USER is ignored. */
+    /* Unknown server: error and disconnection. */
     free (ptr_relay_client->protocol_args);
     ptr_relay_client->protocol_args = strdup ("unknown");
     CLIENT_RECV("USER alice 0 * :alice");
     LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, user_received));
-    CHECK_SENT_CLIENT(NULL);
-    LONGS_EQUAL(RELAY_STATUS_CONNECTING, ptr_relay_client->status);
+    CHECK_SENT_CLIENT(":weechat.relay.irc ERROR :WeeChat: unknown server "
+                      "\"unknown\"");
+    CHECK_SENT_CLIENT(":weechat.relay.irc ERROR :Closing Link");
+    LONGS_EQUAL(RELAY_STATUS_DISCONNECTED, ptr_relay_client->status);
+    relay_client_set_status (ptr_relay_client, RELAY_STATUS_CONNECTING);
 
     /* NICK + USER without password: authentication failed. */
     free (ptr_relay_client->protocol_args);
@@ -1656,6 +1659,66 @@ TEST(RelayIrcWithClient, RecvServerNotSpecified)
     CHECK_SENT_CLIENT(":weechat.relay.irc ERROR :Closing Link");
     LONGS_EQUAL(RELAY_STATUS_DISCONNECTED, ptr_relay_client->status);
     LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, connected));
+}
+
+/*
+ * Test functions:
+ *   relay_irc_recv (server mask instead of server name)
+ */
+
+TEST(RelayIrcWithClient, RecvServerMask)
+{
+    const char *masks[6] = { "*", "t*", "te*t", "", NULL, NULL };
+    char str_pass[256], str_error[512], long_mask[128 + 5];
+    int i;
+
+    /*
+     * Long mask: only "*" are kept in a signal mask built in a buffer of 128
+     * bytes.
+     */
+    memset (long_mask, '*', 127);
+    snprintf (long_mask + 127, sizeof (long_mask) - 127, "test");
+    masks[4] = long_mask;
+
+    for (i = 0; masks[i]; i++)
+    {
+        relay_client_set_status (ptr_relay_client, RELAY_STATUS_CONNECTING);
+
+        free (ptr_relay_client->protocol_args);
+        ptr_relay_client->protocol_args = NULL;
+        RELAY_IRC_DATA(ptr_relay_client, password_ok) = 0;
+
+        CLIENT_RECV("NICK alice");
+        snprintf (str_pass, sizeof (str_pass), "PASS :%s:secret", masks[i]);
+        test_client_recv (str_pass);
+        STRCMP_EQUAL(masks[i], ptr_relay_client->protocol_args);
+        LONGS_EQUAL(1, RELAY_IRC_DATA(ptr_relay_client, password_ok));
+        CLIENT_RECV("USER alice 0 * :alice");
+        LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, user_received));
+        LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, connected));
+        POINTERS_EQUAL(NULL,
+                       RELAY_IRC_DATA(ptr_relay_client, hook_signal_irc_in2));
+        POINTERS_EQUAL(NULL,
+                       RELAY_IRC_DATA(ptr_relay_client,
+                                      hook_signal_irc_outtags));
+        snprintf (str_error, sizeof (str_error),
+                  ":weechat.relay.irc ERROR :WeeChat: unknown server \"%s\"",
+                  masks[i]);
+        CHECK_SENT_CLIENT(str_error);
+        CHECK_SENT_CLIENT(":weechat.relay.irc ERROR :Closing Link");
+        LONGS_EQUAL(RELAY_STATUS_DISCONNECTED, ptr_relay_client->status);
+    }
+
+    /* Exact server name. */
+    relay_client_set_status (ptr_relay_client, RELAY_STATUS_CONNECTING);
+    free (ptr_relay_client->protocol_args);
+    ptr_relay_client->protocol_args = NULL;
+    RELAY_IRC_DATA(ptr_relay_client, password_ok) = 0;
+    CLIENT_RECV("PASS test:secret");
+    CLIENT_RECV("USER alice 0 * :alice");
+    LONGS_EQUAL(1, RELAY_IRC_DATA(ptr_relay_client, connected));
+    CHECK(RELAY_IRC_DATA(ptr_relay_client, hook_signal_irc_in2));
+    CHECK(RELAY_IRC_DATA(ptr_relay_client, hook_signal_irc_outtags));
 }
 
 /*
