@@ -45,6 +45,9 @@ extern "C"
 
 extern int relay_irc_command_relayed (const char *irc_command);
 extern int relay_irc_command_ignored (const char *irc_command);
+extern int relay_irc_hsignal_irc_redir_cb (const void *pointer, void *data,
+                                           const char *signal,
+                                           struct t_hashtable *hashtable);
 extern int relay_irc_search_server_capability (const char *capability);
 extern struct t_hashtable *relay_irc_message_parse (const char *message);
 extern void relay_irc_sendf (struct t_relay_client *client,
@@ -581,9 +584,49 @@ TEST(RelayIrc, SignalIrcDiscCb)
  *   relay_irc_hsignal_irc_redir_cb
  */
 
-TEST(RelayIrc, HsignalIrcRedirCb)
+TEST(RelayIrcWithClient, HsignalIrcRedirCb)
 {
-    /* TODO: write tests */
+    struct t_hashtable *hashtable;
+    char signal[128], long_signal[1024];
+    int length;
+
+    hashtable = hashtable_new (32, WEECHAT_HASHTABLE_STRING,
+                               WEECHAT_HASHTABLE_STRING, NULL, NULL);
+    hashtable_set (hashtable, "output",
+                   ":server 311 alice bob user host * :Bob\n"
+                   ":server 318 alice bob :End of /WHOIS list.");
+
+    /* invalid signal or unknown client: nothing sent */
+    arraylist_clear (sent_messages_client);
+    relay_irc_hsignal_irc_redir_cb (ptr_relay_client, NULL,
+                                    "irc_redirection_relay_xxx", hashtable);
+    relay_irc_hsignal_irc_redir_cb (ptr_relay_client, NULL,
+                                    "irc_redirection_relay_9999_whois",
+                                    hashtable);
+    CHECK_SENT_CLIENT(NULL);
+
+    /* messages sent to client */
+    snprintf (signal, sizeof (signal), "irc_redirection_relay_%d_whois",
+              ptr_relay_client->id);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_irc_hsignal_irc_redir_cb (ptr_relay_client, NULL,
+                                                signal, hashtable));
+    LONGS_EQUAL(2, arraylist_size (sent_messages_client));
+    CHECK_SENT_CLIENT(":server 311 alice bob user host * :Bob");
+    CHECK_SENT_CLIENT(":server 318 alice bob :End of /WHOIS list.");
+
+    /* pattern longer than 127 chars: messages sent to client */
+    arraylist_clear (sent_messages_client);
+    length = snprintf (long_signal, sizeof (long_signal),
+                       "irc_redirection_relay_%d_", ptr_relay_client->id);
+    memset (long_signal + length, 'a', 512);
+    long_signal[length + 512] = '\0';
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_irc_hsignal_irc_redir_cb (ptr_relay_client, NULL,
+                                                long_signal, hashtable));
+    LONGS_EQUAL(2, arraylist_size (sent_messages_client));
+
+    hashtable_free (hashtable);
 }
 
 /*
