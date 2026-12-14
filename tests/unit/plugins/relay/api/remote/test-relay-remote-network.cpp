@@ -27,6 +27,7 @@
 
 extern "C"
 {
+#include <stdlib.h>
 #include <string.h>
 #include <cjson/cJSON.h>
 #include "src/core/core-config-file.h"
@@ -39,6 +40,7 @@ extern "C"
 extern char *relay_remote_network_get_url_resource (struct t_relay_remote *remote,
                                                     const char *resource);
 extern char *relay_remote_network_get_handshake_request ();
+extern void relay_remote_network_close_connection (struct t_relay_remote *remote);
 }
 
 struct t_relay_remote *ptr_relay_remote = NULL;
@@ -104,7 +106,31 @@ TEST(RelayRemoteNetworkWithRemote, GetUrlResource)
 
 TEST(RelayRemoteNetwork, CloseConnection)
 {
-    /* TODO: write tests */
+    struct t_relay_remote *remote;
+
+    relay_remote_network_close_connection (NULL);
+
+    remote = relay_remote_new ("remoteclose", "http://localhost:9000",
+                               NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(remote);
+
+    remote->version_ok = 1;
+    remote->synced = 1;
+    remote->partial_ws_frame = (char *)malloc (3);
+    memcpy (remote->partial_ws_frame, "abc", 3);
+    remote->partial_ws_frame_size = 3;
+    remote->partial_ws_frame_size_alloc = 3;
+
+    relay_remote_network_close_connection (remote);
+    LONGS_EQUAL(-1, remote->sock);
+    POINTERS_EQUAL(NULL, remote->hook_fd);
+    LONGS_EQUAL(0, remote->version_ok);
+    LONGS_EQUAL(0, remote->synced);
+    POINTERS_EQUAL(NULL, remote->partial_ws_frame);
+    LONGS_EQUAL(0, remote->partial_ws_frame_size);
+    LONGS_EQUAL(0, remote->partial_ws_frame_size_alloc);
+
+    relay_remote_free (remote);
 }
 
 /*

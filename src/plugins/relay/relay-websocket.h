@@ -102,7 +102,8 @@ extern int relay_websocket_decode_frame (const unsigned char *buffer,
                                          struct t_relay_websocket_frame **frames,
                                          int *num_frames,
                                          char **partial_ws_frame,
-                                         int *partial_ws_frame_size);
+                                         int *partial_ws_frame_size,
+                                         int *partial_ws_frame_size_alloc);
 extern char *relay_websocket_encode_frame (struct t_relay_websocket_deflate *ws_deflate,
                                            int opcode,
                                            int mask_frame,

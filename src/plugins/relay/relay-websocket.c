@@ -22,6 +22,7 @@
 /* Websocket server functions for relay plugin (RFC 6455) */
 
 #include <stdlib.h>
+#include <limits.h>
 #include <unistd.h>
 #include <stdio.h>
 #include <string.h>
@@ -626,6 +627,14 @@ error:
  * frame is first decompressed if "permessage-deflate" websocket extension
  * is used).
  *
+ * If a partial frame was received before ("*partial_ws_frame" not NULL),
+ * the buffer is first added to this partial frame, which is then decoded.
+ * The size allocated for the partial frame ("*partial_ws_frame_size_alloc")
+ * is at least doubled when it is too small, so that a big frame received
+ * in many small parts is not entirely copied each time a part is received;
+ * when more data is needed, it is reduced to the size of the incomplete
+ * frame (or to the data kept if the frame header is incomplete).
+ *
  * Return an error if argument "expect_masked_frame" is 1 and a frame is not
  * masked.
  *
@@ -642,15 +651,17 @@ relay_websocket_decode_frame (const unsigned char *buffer,
                               struct t_relay_websocket_frame **frames,
                               int *num_frames,
                               char **partial_ws_frame,
-                              int *partial_ws_frame_size)
+                              int *partial_ws_frame_size,
+                              int *partial_ws_frame_size_alloc)
 {
     unsigned long long i, index_buffer, index_buffer_start_frame;
     unsigned long long length_frame_size, length_frame;
     unsigned char opcode;
     size_t size_decompressed;
-    char *payload_decompressed;
+    char *payload_decompressed, *new_partial_ws_frame;
     struct t_relay_websocket_frame *frames2, *ptr_frame;
-    int size, compressed, masked_frame, mask[4];
+    int size, size_frame, new_size, new_size_alloc, compressed, masked_frame;
+    int mask[4];
 
     if (!buffer || !frames || !num_frames)
         return 0;
@@ -658,13 +669,41 @@ relay_websocket_decode_frame (const unsigned char *buffer,
     *frames = NULL;
     *num_frames = 0;
 
+    /* add buffer to the partial frame received before (if any) */
+    if (*partial_ws_frame)
+    {
+        if (*partial_ws_frame_size + buffer_length > INT_MAX / 2)
+            return 0;
+        new_size = *partial_ws_frame_size + (int)buffer_length;
+        if (*partial_ws_frame_size_alloc < *partial_ws_frame_size)
+            *partial_ws_frame_size_alloc = *partial_ws_frame_size;
+        if (new_size > *partial_ws_frame_size_alloc)
+        {
+            new_size_alloc = *partial_ws_frame_size_alloc * 2;
+            if (new_size_alloc < new_size)
+                new_size_alloc = new_size;
+            new_partial_ws_frame = realloc (*partial_ws_frame, new_size_alloc);
+            if (!new_partial_ws_frame)
+                return 0;
+            *partial_ws_frame = new_partial_ws_frame;
+            *partial_ws_frame_size_alloc = new_size_alloc;
+        }
+        memcpy (*partial_ws_frame + *partial_ws_frame_size,
+                buffer, buffer_length);
+        *partial_ws_frame_size = new_size;
+        buffer = (unsigned char *)*partial_ws_frame;
+        buffer_length = *partial_ws_frame_size;
+    }
+
     index_buffer = 0;
     index_buffer_start_frame = 0;
+    size_frame = 0;
 
     /* loop to decode all frames in message */
     while (index_buffer < buffer_length)
     {
         index_buffer_start_frame = index_buffer;
+        size_frame = 0;
 
         if (index_buffer + 1 >= buffer_length)
             goto missing_data;
@@ -737,6 +776,9 @@ relay_websocket_decode_frame (const unsigned char *buffer,
         if ((length_frame > buffer_length)
             || (index_buffer + length_frame > buffer_length))
         {
+            /* size of the whole frame: header + payload */
+            size_frame = (int)(index_buffer - index_buffer_start_frame
+                               + length_frame);
             goto missing_data;
         }
 
@@ -825,18 +867,40 @@ relay_websocket_decode_frame (const unsigned char *buffer,
         free (*partial_ws_frame);
         *partial_ws_frame = NULL;
         *partial_ws_frame_size = 0;
+        *partial_ws_frame_size_alloc = 0;
     }
 
     return 1;
 
 missing_data:
+    size = buffer_length - index_buffer_start_frame;
     if (*partial_ws_frame)
     {
-        free (*partial_ws_frame);
-        *partial_ws_frame = NULL;
-        *partial_ws_frame_size = 0;
+        /* keep the partial frame, with only the data not yet decoded */
+        if (index_buffer_start_frame > 0)
+        {
+            memmove (*partial_ws_frame,
+                     *partial_ws_frame + index_buffer_start_frame,
+                     size);
+        }
+        *partial_ws_frame_size = size;
+        /*
+         * do not keep more memory than the incomplete frame needs (the size
+         * may have been doubled beyond the end of the frame, or the frame
+         * may follow a bigger frame decoded)
+         */
+        new_size_alloc = (size_frame > size) ? size_frame : size;
+        if (*partial_ws_frame_size_alloc > new_size_alloc)
+        {
+            new_partial_ws_frame = realloc (*partial_ws_frame, new_size_alloc);
+            if (new_partial_ws_frame)
+            {
+                *partial_ws_frame = new_partial_ws_frame;
+                *partial_ws_frame_size_alloc = new_size_alloc;
+            }
+        }
+        return 1;
     }
-    size = buffer_length - index_buffer_start_frame;
     if (size >= 0)
     {
         *partial_ws_frame = malloc (size);
@@ -844,6 +908,7 @@ missing_data:
             return 0;
         memcpy (*partial_ws_frame, buffer + index_buffer_start_frame, size);
         *partial_ws_frame_size = size;
+        *partial_ws_frame_size_alloc = size;
     }
     return 1;
 }

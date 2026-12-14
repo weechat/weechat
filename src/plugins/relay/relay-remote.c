@@ -361,6 +361,7 @@ relay_remote_alloc (const char *name)
     new_remote->synced = 0;
     new_remote->partial_ws_frame = NULL;
     new_remote->partial_ws_frame_size = 0;
+    new_remote->partial_ws_frame_size_alloc = 0;
     new_remote->reconnect_delay = 0;
     new_remote->reconnect_start = 0;
     new_remote->prev_remote = NULL;
@@ -1182,9 +1183,10 @@ relay_remote_print_log (void)
         weechat_log_printf ("  reconnect_delay . . . . : %d", ptr_remote->reconnect_delay);
         weechat_log_printf ("  reconnect_start . . . . : %d", ptr_remote->reconnect_start);
         weechat_log_printf ("  synced. . . . . . . . . : %d", ptr_remote->synced);
-        weechat_log_printf ("  partial_ws_frame. . . . : %p (%d bytes)",
+        weechat_log_printf ("  partial_ws_frame. . . . : %p (%d bytes, %d allocated)",
                             ptr_remote->partial_ws_frame,
-                            ptr_remote->partial_ws_frame_size);
+                            ptr_remote->partial_ws_frame_size,
+                            ptr_remote->partial_ws_frame_size_alloc);
         weechat_log_printf ("  prev_remote . . . . . . : %p", ptr_remote->prev_remote);
         weechat_log_printf ("  next_remote . . . . . . : %p", ptr_remote->next_remote);
     }

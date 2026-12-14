@@ -512,7 +512,7 @@ TEST(RelayWebsocket, DecodeFrame)
 {
     struct t_relay_websocket_frame *frames;
     char *partial_ws_frame;
-    int num_frames, partial_ws_frame_size;
+    int num_frames, partial_ws_frame_size, partial_ws_frame_size_alloc;
     /* small unmasked binary frame with payload "hello" */
     unsigned char frame_ok[7] = { 0x82, 0x05, 'h', 'e', 'l', 'l', 'o' };
     /* masked frame announcing a 1 GB payload (64-bit length field) */
@@ -539,10 +539,12 @@ TEST(RelayWebsocket, DecodeFrame)
     num_frames = 0;
     partial_ws_frame = NULL;
     partial_ws_frame_size = 0;
+    partial_ws_frame_size_alloc = 0;
     LONGS_EQUAL(1, relay_websocket_decode_frame (
                     frame_ok, sizeof (frame_ok), 0, NULL,
                     &frames, &num_frames, &partial_ws_frame,
-                    &partial_ws_frame_size));
+                    &partial_ws_frame_size,
+                    &partial_ws_frame_size_alloc));
     LONGS_EQUAL(1, num_frames);
     CHECK(frames);
     LONGS_EQUAL(5, frames[0].payload_size);
@@ -556,10 +558,12 @@ TEST(RelayWebsocket, DecodeFrame)
     num_frames = 0;
     partial_ws_frame = NULL;
     partial_ws_frame_size = 0;
+    partial_ws_frame_size_alloc = 0;
     LONGS_EQUAL(0, relay_websocket_decode_frame (
                     frame_too_big, sizeof (frame_too_big), 1, NULL,
                     &frames, &num_frames, &partial_ws_frame,
-                    &partial_ws_frame_size));
+                    &partial_ws_frame_size,
+                    &partial_ws_frame_size_alloc));
     free (frames);
     free (partial_ws_frame);
 
@@ -568,10 +572,12 @@ TEST(RelayWebsocket, DecodeFrame)
     num_frames = 0;
     partial_ws_frame = NULL;
     partial_ws_frame_size = 0;
+    partial_ws_frame_size_alloc = 0;
     LONGS_EQUAL(1, relay_websocket_decode_frame (
                     frame_ping, sizeof (frame_ping), 0, NULL,
                     &frames, &num_frames, &partial_ws_frame,
-                    &partial_ws_frame_size));
+                    &partial_ws_frame_size,
+                    &partial_ws_frame_size_alloc));
     LONGS_EQUAL(1, num_frames);
     CHECK(frames);
     LONGS_EQUAL(RELAY_MSG_PING, frames[0].opcode);
@@ -586,10 +592,12 @@ TEST(RelayWebsocket, DecodeFrame)
     num_frames = 0;
     partial_ws_frame = NULL;
     partial_ws_frame_size = 0;
+    partial_ws_frame_size_alloc = 0;
     LONGS_EQUAL(0, relay_websocket_decode_frame (
                     frame_ping_frag, sizeof (frame_ping_frag), 0, NULL,
                     &frames, &num_frames, &partial_ws_frame,
-                    &partial_ws_frame_size));
+                    &partial_ws_frame_size,
+                    &partial_ws_frame_size_alloc));
     free (frames);
     free (partial_ws_frame);
 
@@ -598,10 +606,12 @@ TEST(RelayWebsocket, DecodeFrame)
     num_frames = 0;
     partial_ws_frame = NULL;
     partial_ws_frame_size = 0;
+    partial_ws_frame_size_alloc = 0;
     LONGS_EQUAL(0, relay_websocket_decode_frame (
                     frame_ping_comp, sizeof (frame_ping_comp), 0, NULL,
                     &frames, &num_frames, &partial_ws_frame,
-                    &partial_ws_frame_size));
+                    &partial_ws_frame_size,
+                    &partial_ws_frame_size_alloc));
     free (frames);
     free (partial_ws_frame);
 
@@ -613,10 +623,12 @@ TEST(RelayWebsocket, DecodeFrame)
     num_frames = 0;
     partial_ws_frame = NULL;
     partial_ws_frame_size = 0;
+    partial_ws_frame_size_alloc = 0;
     LONGS_EQUAL(0, relay_websocket_decode_frame (
                     frame_ping_too_big, sizeof (frame_ping_too_big), 0, NULL,
                     &frames, &num_frames, &partial_ws_frame,
-                    &partial_ws_frame_size));
+                    &partial_ws_frame_size,
+                    &partial_ws_frame_size_alloc));
     free (frames);
     free (partial_ws_frame);
 
@@ -625,10 +637,12 @@ TEST(RelayWebsocket, DecodeFrame)
     num_frames = 0;
     partial_ws_frame = NULL;
     partial_ws_frame_size = 0;
+    partial_ws_frame_size_alloc = 0;
     LONGS_EQUAL(1, relay_websocket_decode_frame (
                     frame_close_max, sizeof (frame_close_max), 0, NULL,
                     &frames, &num_frames, &partial_ws_frame,
-                    &partial_ws_frame_size));
+                    &partial_ws_frame_size,
+                    &partial_ws_frame_size_alloc));
     LONGS_EQUAL(1, num_frames);
     CHECK(frames);
     LONGS_EQUAL(RELAY_MSG_CLOSE, frames[0].opcode);
@@ -642,10 +656,12 @@ TEST(RelayWebsocket, DecodeFrame)
     num_frames = 0;
     partial_ws_frame = NULL;
     partial_ws_frame_size = 0;
+    partial_ws_frame_size_alloc = 0;
     LONGS_EQUAL(1, relay_websocket_decode_frame (
                     frame_binary_126, sizeof (frame_binary_126), 0, NULL,
                     &frames, &num_frames, &partial_ws_frame,
-                    &partial_ws_frame_size));
+                    &partial_ws_frame_size,
+                    &partial_ws_frame_size_alloc));
     LONGS_EQUAL(1, num_frames);
     CHECK(frames);
     LONGS_EQUAL(RELAY_MSG_STANDARD, frames[0].opcode);
@@ -653,6 +669,175 @@ TEST(RelayWebsocket, DecodeFrame)
     free (frames[0].payload);
     free (frames);
     free (partial_ws_frame);
+}
+
+/*
+ * Test functions:
+ *   relay_websocket_decode_frame (frames received in many parts)
+ */
+
+TEST(RelayWebsocket, DecodeFramePartial)
+{
+    struct t_relay_websocket_frame *frames;
+    char *partial_ws_frame;
+    int i, num_frames, partial_ws_frame_size, partial_ws_frame_size_alloc;
+    int num_alloc_changes, size_alloc;
+    /* small unmasked binary frame with payload "hello" */
+    unsigned char frame_ok[7] = { 0x82, 0x05, 'h', 'e', 'l', 'l', 'o' };
+    /* unmasked binary frame with a payload of 1000 bytes */
+    unsigned char frame_binary_1000[4 + 1000] = { 0x82, 0x7E, 0x03, 0xE8 };
+    unsigned char buffer[4 + 10];
+    unsigned char buffer_end[1004 - 500 + 3];
+
+    for (i = 0; i < 1000; i++)
+    {
+        frame_binary_1000[4 + i] = 'a' + (i % 26);
+    }
+
+    frames = NULL;
+    num_frames = 0;
+    partial_ws_frame = NULL;
+    partial_ws_frame_size = 0;
+    partial_ws_frame_size_alloc = 0;
+
+    /* first part of the small frame: frame is incomplete */
+    LONGS_EQUAL(1, relay_websocket_decode_frame (
+                    frame_ok, 3, 0, NULL,
+                    &frames, &num_frames, &partial_ws_frame,
+                    &partial_ws_frame_size,
+                    &partial_ws_frame_size_alloc));
+    LONGS_EQUAL(0, num_frames);
+    POINTERS_EQUAL(NULL, frames);
+    CHECK(partial_ws_frame);
+    LONGS_EQUAL(3, partial_ws_frame_size);
+    LONGS_EQUAL(3, partial_ws_frame_size_alloc);
+    MEMCMP_EQUAL(frame_ok, partial_ws_frame, 3);
+
+    /*
+     * end of the small frame and beginning of the big frame: the small frame
+     * is decoded and the beginning of the big frame is kept
+     */
+    memcpy (buffer, frame_ok + 3, 4);
+    memcpy (buffer + 4, frame_binary_1000, 10);
+    LONGS_EQUAL(1, relay_websocket_decode_frame (
+                    buffer, sizeof (buffer), 0, NULL,
+                    &frames, &num_frames, &partial_ws_frame,
+                    &partial_ws_frame_size,
+                    &partial_ws_frame_size_alloc));
+    LONGS_EQUAL(1, num_frames);
+    CHECK(frames);
+    LONGS_EQUAL(5, frames[0].payload_size);
+    MEMCMP_EQUAL("hello", frames[0].payload, 5);
+    free (frames[0].payload);
+    free (frames);
+    CHECK(partial_ws_frame);
+    LONGS_EQUAL(10, partial_ws_frame_size);
+    CHECK(partial_ws_frame_size_alloc >= 10);
+    MEMCMP_EQUAL(frame_binary_1000, partial_ws_frame, 10);
+
+    /*
+     * rest of the big frame received in parts of 10 bytes: the size
+     * allocated for the partial frame grows exponentially, so it changes
+     * only a few times
+     */
+    num_alloc_changes = 0;
+    size_alloc = partial_ws_frame_size_alloc;
+    for (i = 10; i < (int)sizeof (frame_binary_1000) - 10; i += 10)
+    {
+        frames = NULL;
+        num_frames = 0;
+        LONGS_EQUAL(1, relay_websocket_decode_frame (
+                        frame_binary_1000 + i, 10, 0, NULL,
+                        &frames, &num_frames, &partial_ws_frame,
+                        &partial_ws_frame_size,
+                        &partial_ws_frame_size_alloc));
+        LONGS_EQUAL(0, num_frames);
+        CHECK(partial_ws_frame);
+        LONGS_EQUAL(i + 10, partial_ws_frame_size);
+        CHECK(partial_ws_frame_size_alloc >= partial_ws_frame_size);
+        CHECK(partial_ws_frame_size_alloc <= (int)sizeof (frame_binary_1000));
+        if (partial_ws_frame_size_alloc != size_alloc)
+        {
+            num_alloc_changes++;
+            size_alloc = partial_ws_frame_size_alloc;
+        }
+    }
+    CHECK(num_alloc_changes <= 8);
+    MEMCMP_EQUAL(frame_binary_1000, partial_ws_frame, partial_ws_frame_size);
+
+    /* end of the big frame: frame is decoded, partial frame is freed */
+    frames = NULL;
+    num_frames = 0;
+    LONGS_EQUAL(1, relay_websocket_decode_frame (
+                    frame_binary_1000 + i, sizeof (frame_binary_1000) - i,
+                    0, NULL,
+                    &frames, &num_frames, &partial_ws_frame,
+                    &partial_ws_frame_size,
+                    &partial_ws_frame_size_alloc));
+    LONGS_EQUAL(1, num_frames);
+    CHECK(frames);
+    LONGS_EQUAL(1000, frames[0].payload_size);
+    MEMCMP_EQUAL(frame_binary_1000 + 4, frames[0].payload, 1000);
+    free (frames[0].payload);
+    free (frames);
+    POINTERS_EQUAL(NULL, partial_ws_frame);
+    LONGS_EQUAL(0, partial_ws_frame_size);
+    LONGS_EQUAL(0, partial_ws_frame_size_alloc);
+
+    /* big frame received in two parts: first part */
+    frames = NULL;
+    num_frames = 0;
+    LONGS_EQUAL(1, relay_websocket_decode_frame (
+                    frame_binary_1000, 500, 0, NULL,
+                    &frames, &num_frames, &partial_ws_frame,
+                    &partial_ws_frame_size,
+                    &partial_ws_frame_size_alloc));
+    LONGS_EQUAL(0, num_frames);
+    CHECK(partial_ws_frame);
+    LONGS_EQUAL(500, partial_ws_frame_size);
+
+    /*
+     * end of the big frame and beginning of the small frame: the big frame
+     * is decoded, and the allocated size is reduced to the size of the
+     * small frame
+     */
+    memcpy (buffer_end, frame_binary_1000 + 500,
+            sizeof (frame_binary_1000) - 500);
+    memcpy (buffer_end + sizeof (frame_binary_1000) - 500, frame_ok, 3);
+    frames = NULL;
+    num_frames = 0;
+    LONGS_EQUAL(1, relay_websocket_decode_frame (
+                    buffer_end, sizeof (buffer_end), 0, NULL,
+                    &frames, &num_frames, &partial_ws_frame,
+                    &partial_ws_frame_size,
+                    &partial_ws_frame_size_alloc));
+    LONGS_EQUAL(1, num_frames);
+    CHECK(frames);
+    LONGS_EQUAL(1000, frames[0].payload_size);
+    MEMCMP_EQUAL(frame_binary_1000 + 4, frames[0].payload, 1000);
+    free (frames[0].payload);
+    free (frames);
+    CHECK(partial_ws_frame);
+    LONGS_EQUAL(3, partial_ws_frame_size);
+    LONGS_EQUAL((int)sizeof (frame_ok), partial_ws_frame_size_alloc);
+    MEMCMP_EQUAL(frame_ok, partial_ws_frame, 3);
+
+    /* end of the small frame: frame is decoded, partial frame is freed */
+    frames = NULL;
+    num_frames = 0;
+    LONGS_EQUAL(1, relay_websocket_decode_frame (
+                    frame_ok + 3, sizeof (frame_ok) - 3, 0, NULL,
+                    &frames, &num_frames, &partial_ws_frame,
+                    &partial_ws_frame_size,
+                    &partial_ws_frame_size_alloc));
+    LONGS_EQUAL(1, num_frames);
+    CHECK(frames);
+    MEMCMP_EQUAL("hello", frames[0].payload, 5);
+    free (frames[0].payload);
+    free (frames);
+    POINTERS_EQUAL(NULL, partial_ws_frame);
+    LONGS_EQUAL(0, partial_ws_frame_size);
+    LONGS_EQUAL(0, partial_ws_frame_size_alloc);
 }
 
 /*
