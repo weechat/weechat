@@ -19,6 +19,7 @@ extern "C"
 #include "src/plugins/relay/relay.h"
 #include "src/plugins/relay/relay-client.h"
 #include "src/plugins/relay/relay-config.h"
+#include "src/plugins/relay/relay-http.h"
 #include "src/plugins/relay/relay-server.h"
 #include "src/plugins/weechat-plugin.h"
 
@@ -245,6 +246,37 @@ TEST(RelayClient, RecvTextLimitManyChunks)
      * message on each call takes about one second
      */
     CHECK(cpu_time < 0.1);
+}
+
+/*
+ * Test functions:
+ *   relay_client_recv_buffer (end of websocket handshake "\r\n" received in
+ *                             two parts)
+ */
+
+TEST(RelayClient, RecvBufferWebsocketSkipLf)
+{
+    CHECK(server);
+    CHECK(client);
+
+    client->websocket = RELAY_CLIENT_WEBSOCKET_READY;
+    client->bytes_recv = 1;
+
+    /* '\n' alone: skipped, not decoded as the start of a websocket frame */
+    client->http_req->skip_lf = 1;
+    relay_client_recv_buffer (client, "\n", 1);
+    LONGS_EQUAL(0, client->http_req->skip_lf);
+    POINTERS_EQUAL(NULL, client->partial_ws_frame);
+    LONGS_EQUAL(0, client->partial_ws_frame_size);
+    CHECK(!RELAY_STATUS_HAS_ENDED(client->status));
+
+    /* '\n' then start of a frame: '\n' skipped, partial frame kept */
+    client->http_req->skip_lf = 1;
+    relay_client_recv_buffer (client, "\n\x81", 2);
+    LONGS_EQUAL(0, client->http_req->skip_lf);
+    LONGS_EQUAL(1, client->partial_ws_frame_size);
+    MEMCMP_EQUAL("\x81", client->partial_ws_frame, 1);
+    CHECK(!RELAY_STATUS_HAS_ENDED(client->status));
 }
 
 /*

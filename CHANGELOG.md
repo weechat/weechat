@@ -20,6 +20,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - api: fix crash in function hashtable_get_string with properties "keys_sorted" and "keys_values_sorted" when keys are not strings
 - api: fix value of variable "items_count" in infolist "bar_window"
 - logger: fix memory leak when displaying backlog
+- relay: fix HTTP request and websocket handshake received with an end of line `\r\n` split in two parts
 - relay: fix address of WeeChat in messages sent to IRC clients restored after `/upgrade`
 - relay: fix relay name of clients restored after `/upgrade`
 - script: fix crash in sort of scripts by author when author is missing

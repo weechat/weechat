@@ -582,6 +582,14 @@ relay_client_recv_buffer (struct t_relay_client *client,
 
     if (client->websocket == RELAY_CLIENT_WEBSOCKET_READY)
     {
+        /*
+         * skip the '\n' of the end of the websocket handshake ("\r\n"
+         * received in two parts), which is not part of a websocket frame
+         */
+        relay_http_skip_lf (client->http_req, &buffer, &buffer_size);
+        if (buffer_size <= 0)
+            goto end;
+
         /* websocket used, decode message */
         buffer2 = NULL;
         buffer2_size = 0;
@@ -656,6 +664,8 @@ relay_client_recv_buffer (struct t_relay_client *client,
             relay_client_recv_text (client, buffer);
         }
     }
+
+end:
     relay_buffer_refresh (NULL);
 }
 
