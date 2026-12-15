@@ -139,7 +139,8 @@ weechat_ruby_hashtable_map_cb (void *data,
 
     hash = (VALUE *)data;
 
-    rb_hash_aset (hash[0], rb_str_new2 (key), rb_str_new2 (value));
+    rb_hash_aset (hash[0], rb_str_new2 (key),
+                  (value) ? rb_str_new2 (value) : Qnil);
 }
 
 /*
