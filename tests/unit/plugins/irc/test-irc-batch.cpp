@@ -27,6 +27,7 @@
 
 extern "C"
 {
+#include <stdio.h>
 #include <string.h>
 #include "src/core/core-hashtable.h"
 #include "src/plugins/weechat-plugin.h"
@@ -119,6 +120,8 @@ TEST(IrcBatch, StartBatch)
     struct t_irc_server *server;
     struct t_irc_batch *batch, *batch2;
     struct t_hashtable *tags;
+    char str_ref[32];
+    int i;
 
     server = irc_server_alloc ("server");
     CHECK(server);
@@ -192,6 +195,22 @@ TEST(IrcBatch, StartBatch)
     STRCMP_EQUAL("ref1", batch2->parent_ref);
     POINTERS_EQUAL(NULL, batch2->parent_batch);
     irc_batch_free (server, batch2);
+
+    POINTERS_EQUAL(NULL, server->batches);
+
+    /* max number of open batches */
+    for (i = 0; i < IRC_BATCH_MAX_BATCHES; i++)
+    {
+        snprintf (str_ref, sizeof (str_ref), "ref%d", i);
+        CHECK(irc_batch_start_batch (server, str_ref, NULL, "type",
+                                     NULL, NULL));
+    }
+    POINTERS_EQUAL(NULL, irc_batch_start_batch (server, "ref_max", NULL,
+                                                "type", NULL, NULL));
+    irc_batch_free (server, server->batches);
+    CHECK(irc_batch_start_batch (server, "ref_max", NULL, "type",
+                                 NULL, NULL));
+    irc_batch_free_all (server);
 
     POINTERS_EQUAL(NULL, server->batches);
 

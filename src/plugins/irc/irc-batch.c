@@ -106,7 +106,8 @@ irc_batch_add_to_list (struct t_irc_server *server, struct t_irc_batch *batch)
 /*
  * Start a batch.
  *
- * Return pointer to new batch, NULL if error.
+ * Return pointer to new batch, NULL if error (including when the reference
+ * already exists or when the max number of open batches is reached).
  */
 
 struct t_irc_batch *
@@ -115,6 +116,7 @@ irc_batch_start_batch (struct t_irc_server *server, const char *reference,
                        const char *parameters, struct t_hashtable *tags)
 {
     struct t_irc_batch *ptr_batch;
+    int num_batches;
 
     if (!server || !reference || !type)
         return NULL;
@@ -122,6 +124,16 @@ irc_batch_start_batch (struct t_irc_server *server, const char *reference,
     /* check if reference already exists */
     ptr_batch = irc_batch_search (server, reference);
     if (ptr_batch)
+        return NULL;
+
+    /* check the max number of open batches */
+    num_batches = 0;
+    for (ptr_batch = server->batches; ptr_batch;
+         ptr_batch = ptr_batch->next_batch)
+    {
+        num_batches++;
+    }
+    if (num_batches >= IRC_BATCH_MAX_BATCHES)
         return NULL;
 
     ptr_batch = malloc (sizeof (*ptr_batch));
