@@ -1089,6 +1089,7 @@ test_relay_http_fake_send (void *client, const char *data, int data_size)
         string_dyn_concat (test_relay_http_sent, data, data_size);
 }
 
+#ifdef HAVE_CJSON
 /*
  * Test functions:
  *   relay_http_recv (websocket upgrade not in first data received)
@@ -1183,6 +1184,7 @@ TEST(RelayHttp, RecvWebsocketUpgradeNotFirst)
     /* restore auto-open of relay buffer */
     config_file_option_reset (relay_config_look_auto_open_buffer, 1);
 }
+#endif /* HAVE_CJSON */
 
 /*
  * Test functions:
@@ -1194,6 +1196,7 @@ TEST(RelayHttp, Recv)
     /* TODO: write tests */
 }
 
+#ifdef HAVE_CJSON
 /*
  * Test functions:
  *   relay_http_recv (length of partial message)
@@ -1263,7 +1266,9 @@ TEST(RelayHttp, RecvPartialMessageLength)
     /* restore auto-open of relay buffer */
     config_file_option_reset (relay_config_look_auto_open_buffer, 1);
 }
+#endif /* HAVE_CJSON */
 
+#ifdef HAVE_CJSON
 /*
  * Test functions:
  *   relay_http_recv (many lines received at once)
@@ -1331,7 +1336,9 @@ TEST(RelayHttp, RecvManyLines)
      */
     CHECK(cpu_time < 0.1);
 }
+#endif /* HAVE_CJSON */
 
+#ifdef HAVE_CJSON
 /*
  * Test functions:
  *   relay_http_recv (end of line "\r\n" received in two parts)
@@ -1394,6 +1401,7 @@ TEST(RelayHttp, RecvSplitEndOfLine)
     /* restore auto-open of relay buffer */
     config_file_option_reset (relay_config_look_auto_open_buffer, 1);
 }
+#endif /* HAVE_CJSON */
 
 /*
  * Test functions:
