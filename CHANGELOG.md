@@ -25,6 +25,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - guile: fix conversion of alist with pairs like `(("key" . "value"))` to hashtable in API functions and callbacks ([#1490](https://github.com/weechat/weechat/issues/1490))
 - logger: fix memory leak when displaying backlog
 - lua: fix crash when a table with keys which are not strings is converted to a hashtable
+- python: fix error when a dict with keys or values which are not strings is converted to a hashtable
 - relay: fix HTTP request and websocket handshake received with an end of line `\r\n` split in two parts
 - relay: fix address of WeeChat in messages sent to IRC clients restored after `/upgrade`
 - relay: fix relay name of clients restored after `/upgrade`

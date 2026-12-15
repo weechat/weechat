@@ -967,3 +967,24 @@ TEST(Scripts, LuaHashtableKeys)
     free (path_dir);
 }
 #endif /* HAVE_LUA */
+
+/*
+ * Tests conversion of a python dict with keys and values which are not
+ * strings to a hashtable.
+ */
+
+#ifdef HAVE_PYTHON
+TEST(Scripts, PythonHashtableTypes)
+{
+    char *value;
+
+    value = hook_info_get (
+        NULL, "python_eval",
+        "print(weechat.string_eval_expression("
+        "'${a}/${b}/${c}', {}, "
+        "{1: 'number', 'a': 'va', 'b': 2, 'c': None, (1, 2): 'tuple'}, "
+        "{}), end='')");
+    STRCMP_EQUAL("va//", value);
+    free (value);
+}
+#endif /* HAVE_PYTHON */

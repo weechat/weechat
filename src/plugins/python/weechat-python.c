@@ -135,6 +135,9 @@ char *python_action_autoload_list = NULL;
 /*
  * Convert a python unicode to a C UTF-8 string.
  *
+ * Return NULL if the object is not a unicode string or if it can not be
+ * converted (the python error is cleared).
+ *
  * Note: result must be freed after use.
  */
 
@@ -152,6 +155,10 @@ weechat_python_unicode_to_string (PyObject *obj)
         if (PyBytes_AsString (utf8string))
             str = strdup (PyBytes_AsString (utf8string));
         Py_XDECREF(utf8string);
+    }
+    else
+    {
+        PyErr_Clear ();
     }
 
     return str;
