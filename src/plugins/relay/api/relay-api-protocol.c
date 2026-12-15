@@ -1653,8 +1653,8 @@ RELAY_API_PROTOCOL_CALLBACK(sync)
     struct t_relay_json *json_body, *json_sync, *json_nicks, *json_input;
     struct t_relay_json *json_typing;
     struct t_relay_json *json_notify_only, *json_filtered_lines, *json_colors;
-    struct t_relay_json *json_options;
-    int i, size;
+    struct t_relay_json *json_options, *json_option;
+    int count;
 
     if (client->websocket != RELAY_CLIENT_WEBSOCKET_READY)
     {
@@ -1710,13 +1710,15 @@ RELAY_API_PROTOCOL_CALLBACK(sync)
         json_options = relay_json_object_get (json_body, "options");
         if (relay_json_is_array (json_options))
         {
-            size = relay_json_array_size (json_options);
-            for (i = 0; i < size; i++)
+            /* Read only the first items, the others are ignored. */
+            count = 0;
+            RELAY_JSON_FOREACH(json_option, json_options)
             {
+                if (count >= RELAY_API_SYNC_MAX_OPTIONS)
+                    break;
                 relay_api_add_sync_option (
-                    client,
-                    relay_json_get_string (
-                        relay_json_array_get (json_options, i)));
+                    client, relay_json_get_string (json_option));
+                count++;
             }
         }
     }

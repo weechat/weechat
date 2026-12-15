@@ -1046,7 +1046,8 @@ paths:
                     Options to synchronize (wildcard `*` is allowed): events
                     `option_changed` (name and value) and `option_removed`
                     (name) are sent when a matching option is added, changed
-                    or removed; ignored if `notify_only` is enabled
+                    or removed; at most 256 items are read, the next ones are
+                    ignored; ignored if `notify_only` is enabled
                   example:
                     - weechat.look.day_change*
                     - weechat.look.highlight

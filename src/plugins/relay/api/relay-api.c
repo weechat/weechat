@@ -166,6 +166,7 @@ relay_api_unhook_config_options (struct t_relay_client *client)
 void
 relay_api_hook_signals (struct t_relay_client *client)
 {
+    char *option;
     int i;
 
     if (!RELAY_API_DATA(client, hook_signal_buffer))
@@ -272,11 +273,22 @@ relay_api_hook_signals (struct t_relay_client *client)
             {
                 for (i = 0; i < RELAY_API_DATA(client, num_sync_options); i++)
                 {
-                    RELAY_API_DATA(client, hook_config_options)[i] =
-                        weechat_hook_config (
-                            RELAY_API_DATA(client, sync_options)[i],
-                            &relay_api_protocol_config_option_cb,
-                            client, NULL);
+                    /*
+                     * Hook with the default priority, so that a priority
+                     * in the option name ("priority|name") received from
+                     * the client is not used (the name is used as-is).
+                     */
+                    if (weechat_asprintf (
+                            &option, "1000|%s",
+                            RELAY_API_DATA(client, sync_options)[i]) >= 0)
+                    {
+                        RELAY_API_DATA(client, hook_config_options)[i] =
+                            weechat_hook_config (
+                                option,
+                                &relay_api_protocol_config_option_cb,
+                                client, NULL);
+                        free (option);
+                    }
                 }
             }
         }

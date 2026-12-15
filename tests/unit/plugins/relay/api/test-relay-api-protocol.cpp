@@ -24,6 +24,7 @@ extern "C"
 #include "src/core/core-string.h"
 #include "src/core/core-util.h"
 #include "src/core/core-version.h"
+#include "src/core/hook/hook-config.h"
 #include "src/core/weechat.h"
 #include "src/gui/gui-buffer.h"
 #include "src/gui/gui-nicklist.h"
@@ -1771,6 +1772,10 @@ TEST(RelayApiProtocolWithClient, CbSync)
 
 TEST(RelayApiProtocolWithClient, CbSyncWebsocket)
 {
+    char **request, str_option[64];
+    struct t_relay_json *json, *json_obj;
+    int i;
+
     test_client_recv_http_raw (
         "GET /api HTTP/1.1\r\n"
         "Authorization: Basic cGxhaW46c2VjcmV0\r\n"
@@ -1908,6 +1913,27 @@ TEST(RelayApiProtocolWithClient, CbSyncWebsocket)
     LONGS_EQUAL(1, RELAY_API_DATA(ptr_relay_client, num_sync_options));
     CHECK(RELAY_API_DATA(ptr_relay_client, hook_config_options));
     CHECK(RELAY_API_DATA(ptr_relay_client, hook_config_options)[0]);
+    LONGS_EQUAL(1000,
+                RELAY_API_DATA(ptr_relay_client, hook_config_options)[0]->priority);
+    STRCMP_EQUAL(
+        "weechat.look.*",
+        HOOK_CONFIG(RELAY_API_DATA(ptr_relay_client, hook_config_options)[0],
+                    option));
+
+    /* Priority in option name is not used (name is used as-is). */
+    test_client_recv_text ("{\"request\": \"POST /api/sync\", "
+                           "\"body\": {\"options\": [\"5000|weechat.look.*\"]}}");
+    WEE_CHECK_TEXT(204, "No Content", "POST /api/sync",
+                   "{\"options\":[\"5000|weechat.look.*\"]}", "null");
+    LONGS_EQUAL(1, RELAY_API_DATA(ptr_relay_client, num_sync_options));
+    CHECK(RELAY_API_DATA(ptr_relay_client, hook_config_options));
+    CHECK(RELAY_API_DATA(ptr_relay_client, hook_config_options)[0]);
+    LONGS_EQUAL(1000,
+                RELAY_API_DATA(ptr_relay_client, hook_config_options)[0]->priority);
+    STRCMP_EQUAL(
+        "5000|weechat.look.*",
+        HOOK_CONFIG(RELAY_API_DATA(ptr_relay_client, hook_config_options)[0],
+                    option));
 
     /* Options are not hooked when sync is disabled. */
     test_client_recv_text ("{\"request\": \"POST /api/sync\", "
@@ -1915,6 +1941,42 @@ TEST(RelayApiProtocolWithClient, CbSyncWebsocket)
     WEE_CHECK_TEXT(204, "No Content", "POST /api/sync",
                    "{\"sync\":false,\"options\":[\"weechat.look.*\"]}", "null");
     LONGS_EQUAL(1, RELAY_API_DATA(ptr_relay_client, num_sync_options));
+    POINTERS_EQUAL(NULL, RELAY_API_DATA(ptr_relay_client, hook_config_options));
+
+    /* Options: only the first items are read. */
+    request = string_dyn_alloc (256);
+    CHECK(request);
+    string_dyn_concat (request,
+                       "{\"request\": \"POST /api/sync\", "
+                       "\"body\": {\"sync\": false, \"options\": [",
+                       -1);
+    for (i = 0; i < RELAY_API_SYNC_MAX_OPTIONS + 10; i++)
+    {
+        snprintf (str_option, sizeof (str_option),
+                  "%s\"test.option.%d\"", (i > 0) ? ", " : "", i);
+        string_dyn_concat (request, str_option, -1);
+    }
+    string_dyn_concat (request, "]}}", -1);
+    test_client_recv_text (*request);
+    string_dyn_free (request, 1);
+    json = relay_json_parse (data_sent[0]);
+    CHECK(json);
+    WEE_CHECK_OBJ_NUM(204, json, "code");
+    relay_json_free (json);
+    LONGS_EQUAL(RELAY_API_SYNC_MAX_OPTIONS,
+                RELAY_API_DATA(ptr_relay_client, num_sync_options));
+    STRCMP_EQUAL("test.option.0",
+                 RELAY_API_DATA(ptr_relay_client, sync_options)[0]);
+    snprintf (str_option, sizeof (str_option),
+              "test.option.%d", RELAY_API_SYNC_MAX_OPTIONS - 1);
+    STRCMP_EQUAL(
+        str_option,
+        RELAY_API_DATA(ptr_relay_client,
+                       sync_options)[RELAY_API_SYNC_MAX_OPTIONS - 1]);
+    POINTERS_EQUAL(
+        NULL,
+        RELAY_API_DATA(ptr_relay_client,
+                       sync_options)[RELAY_API_SYNC_MAX_OPTIONS]);
     POINTERS_EQUAL(NULL, RELAY_API_DATA(ptr_relay_client, hook_config_options));
 
     /* Options are reset when not given. */

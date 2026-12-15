@@ -1952,7 +1952,8 @@ Paramètres du corps :
   `weechat.look.day_change_message_1date` et
   `weechat.look.day_change_message_2dates` ; le nom `*` seul correspond à
   toutes les options, ce qui n'est pas recommandé car cela peut générer beaucoup
-  de trafic ; seuls le nom et la valeur de l'option sont envoyés : pour
+  de trafic ; au plus 256 éléments sont lus, les suivants sont ignorés ;
+  seuls le nom et la valeur de l'option sont envoyés : pour
   une option inconnue du client (par exemple une nouvelle option créée avec
   `/set`), les autres champs (type, valeur par défaut, description, etc.)
   peuvent être récupérés avec la ressource <<resource_options,options>>

@@ -1914,10 +1914,11 @@ Body parameters:
   wildcard `*` is allowed in names, for example `weechat.look.day_change*`
   matches `weechat.look.day_change`, `weechat.look.day_change_message_1date`
   and `weechat.look.day_change_message_2dates`; the name `*` alone matches all
-  options, which is not recommended as it can cause a lot of traffic; only the
-  option name and value are sent: for an option unknown by the client (for
-  example a new option created with `/set`), the other fields (type, default
-  value, description, etc.) can be retrieved with the resource
+  options, which is not recommended as it can cause a lot of traffic; at most
+  256 items are read, the next ones are ignored; only the option name and
+  value are sent: for an option unknown by the client (for example a new
+  option created with `/set`), the other fields (type, default value,
+  description, etc.) can be retrieved with the resource
   <<resource_options,options>> (used only if `sync` is `true` and
   `notify_only` is `false`)
 

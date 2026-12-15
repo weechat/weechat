@@ -29,6 +29,9 @@ enum t_relay_status;
 
 #define RELAY_API_HTTP_0_EVENT 0, "Event"
 
+/* max number of items read in "options" of resource "sync" */
+#define RELAY_API_SYNC_MAX_OPTIONS 256
+
 enum t_relay_api_colors
 {
     RELAY_API_COLORS_ANSI = 0,         /* convert colors to ANSI colors     */
