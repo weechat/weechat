@@ -268,6 +268,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - fifo: fix commands lost when lines ending with `\n` and `\r\n` are received together
 - fset: fix value of variable "string_values" in infolist "fset_option"
 - fset: fix max length of field "parent_name", used to align options in fset buffer
+- guile: fix script name displayed in error when another script with the same name is already registered
 - guile: fix memory leaks in API functions when the conversion of a string fails
 - guile: fix conversion of alist with pairs like `(("key" . "value"))` to hashtable in API functions and callbacks ([#1490](https://github.com/weechat/weechat/issues/1490))
 - guile: fix crash when a script loads another script during its initialization
