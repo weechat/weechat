@@ -19,6 +19,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - core: fix focus on the empty line after the last nick in bar item "buffer_nicklist"
 - api: fix crash in function hashtable_get_string with properties "keys_sorted" and "keys_values_sorted" when keys are not strings
 - api: fix value of variable "items_count" in infolist "bar_window"
+- guile: fix memory leaks in API functions when the conversion of a string fails
 - guile: fix conversion of alist with pairs like `(("key" . "value"))` to hashtable in API functions and callbacks ([#1490](https://github.com/weechat/weechat/issues/1490))
 - logger: fix memory leak when displaying backlog
 - relay: fix HTTP request and websocket handshake received with an end of line `\r\n` split in two parts

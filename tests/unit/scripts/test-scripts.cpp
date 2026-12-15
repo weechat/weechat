@@ -563,6 +563,14 @@ TEST(Scripts, GuileConversionError)
         "      (set-port-conversion-strategy! #f 'error))\n"
         "  (if (string=? modifier_data \"default\")\n"
         "      (set-port-conversion-strategy! #f default_strategy))\n"
+        "  (if (string=? modifier_data \"api_info1\")\n"
+        "      (weechat:info_get \"version\" string))\n"
+        "  (if (string=? modifier_data \"api_info2\")\n"
+        "      (weechat:info_get string \"version\"))\n"
+        "  (if (string=? modifier_data \"api\")\n"
+        "      (weechat:string_eval_expression \"x\" '()\n"
+        "                                      (list (cons \"a\" string))\n"
+        "                                      '()))\n"
         "  (string-append string \"!\"))\n"
         "(weechat:hook_modifier \"test_guile_conv\" \"conv_cb\" \"\")\n"
         "(define (conv_ht_cb data info_name hashtable)\n"
@@ -616,6 +624,45 @@ TEST(Scripts, GuileConversionError)
     free (str);
     free (str2);
     free (str3);
+    CHECK(record_search_msg_regex ("core.weechat",
+                                   "^guile: error in function \"conv_cb\"$"));
+
+    /*
+     * string with a char > U+10FFFF given to an API function, before or
+     * after a valid string (the order of conversion of arguments depends
+     * on the C compiler), and in a hashtable
+     */
+    str = hook_modifier_exec (NULL, "test_guile_conv", "api_info1", "abc");
+    STRCMP_EQUAL("abc!", str);
+    free (str);
+    record_start ();
+    str = hook_modifier_exec (NULL, "test_guile_conv", "api_info1",
+                              "a\xf4\x90\x80\x80" "b");
+    record_stop ();
+    STRCMP_EQUAL("a\xf4\x90\x80\x80" "b", str);
+    free (str);
+    CHECK(record_search_msg_regex ("core.weechat",
+                                   "^guile: error in function \"conv_cb\"$"));
+    str = hook_modifier_exec (NULL, "test_guile_conv", "api_info2", "abc");
+    STRCMP_EQUAL("abc!", str);
+    free (str);
+    record_start ();
+    str = hook_modifier_exec (NULL, "test_guile_conv", "api_info2",
+                              "a\xf4\x90\x80\x80" "b");
+    record_stop ();
+    STRCMP_EQUAL("a\xf4\x90\x80\x80" "b", str);
+    free (str);
+    CHECK(record_search_msg_regex ("core.weechat",
+                                   "^guile: error in function \"conv_cb\"$"));
+    str = hook_modifier_exec (NULL, "test_guile_conv", "api", "abc");
+    STRCMP_EQUAL("abc!", str);
+    free (str);
+    record_start ();
+    str = hook_modifier_exec (NULL, "test_guile_conv", "api",
+                              "a\xf4\x90\x80\x80" "b");
+    record_stop ();
+    STRCMP_EQUAL("a\xf4\x90\x80\x80" "b", str);
+    free (str);
     CHECK(record_search_msg_regex ("core.weechat",
                                    "^guile: error in function \"conv_cb\"$"));
 

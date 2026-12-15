@@ -43,6 +43,7 @@ extern const char *guile_current_script_filename;
 extern SCM guile_port;
 
 extern SCM weechat_guile_hashtable_to_alist (struct t_hashtable *hashtable);
+extern void weechat_guile_hashtable_free_cb (void *hashtable);
 extern struct t_hashtable *weechat_guile_alist_to_hashtable (SCM dict,
                                                              int size,
                                                              const char *type_keys,
