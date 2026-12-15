@@ -390,7 +390,10 @@ weechat_php_hashtable_to_array_cb (void *data,
     /* make C compiler happy */
     (void) hashtable;
 
-    add_assoc_string ((zval*)data, key, (char*)value);
+    if (value)
+        add_assoc_string ((zval*)data, key, (char*)value);
+    else
+        add_assoc_null ((zval*)data, key);
 }
 
 /*
@@ -408,6 +411,10 @@ weechat_php_hashtable_to_array (struct t_hashtable *hashtable, zval *arr)
 
 /*
  * Convert a PHP array to a WeeChat hashtable.
+ *
+ * Items with a key which is not a string are ignored; a null value is
+ * converted to NULL and items with a value which is neither a string nor null
+ * are ignored.
  *
  * Note: hashtable must be freed after use.
  */
@@ -428,6 +435,15 @@ weechat_php_array_to_hashtable (zval *arr,
         return NULL;
 
     ZEND_HASH_FOREACH_STR_KEY_VAL(Z_ARRVAL_P(arr), key, val) {
+        if (!key)
+            continue;
+        if (Z_TYPE_P(val) == IS_NULL)
+        {
+            weechat_hashtable_set (hashtable, ZSTR_VAL(key), NULL);
+            continue;
+        }
+        if (Z_TYPE_P(val) != IS_STRING)
+            continue;
         if (strcmp (type_values, WEECHAT_HASHTABLE_STRING) == 0)
         {
             weechat_hashtable_set (hashtable,

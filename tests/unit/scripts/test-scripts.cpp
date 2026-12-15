@@ -120,6 +120,37 @@ test_scripts_wait_unload (const char *language, const char *name, int timeout)
     }
 }
 
+/*
+ * Callback for info_hashtable "test_null_value": return a hashtable with a
+ * NULL value.
+ */
+
+struct t_hashtable *
+test_scripts_info_hashtable_null_value_cb (const void *pointer, void *data,
+                                           const char *info_name,
+                                           struct t_hashtable *hashtable)
+{
+    struct t_hashtable *result;
+
+    /* make C++ compiler happy */
+    (void) pointer;
+    (void) data;
+    (void) info_name;
+    (void) hashtable;
+
+    result = hashtable_new (8,
+                            WEECHAT_HASHTABLE_STRING,
+                            WEECHAT_HASHTABLE_STRING,
+                            NULL, NULL);
+    if (result)
+    {
+        hashtable_set (result, "key1", "value1");
+        hashtable_set (result, "key2", NULL);
+    }
+
+    return result;
+}
+
 TEST_GROUP(Scripts)
 {
     /*
@@ -737,3 +768,57 @@ TEST(Scripts, GuileRegisterSameName)
     free (path_dir);
 }
 #endif /* HAVE_GUILE */
+
+/*
+ * Tests conversion of a hashtable with a NULL value to a PHP array, and
+ * conversion of a PHP array with a null value, an integer key and an integer
+ * value to a hashtable.
+ */
+
+#ifdef HAVE_PHP
+TEST(Scripts, PhpHashtableNullValue)
+{
+    const char *code =
+        "<?php\n"
+        "weechat_register('test_php_null', 'me', '0.1', 'GPL3', '', '', '');\n"
+        "function info_cb($data, $info_name, $arguments) {\n"
+        "  $h = weechat_info_get_hashtable('test_null_value', array());\n"
+        "  $s = $h['key1'] . ',' . (array_key_exists('key2', $h) ? "
+        "var_export($h['key2'], true) : 'missing');\n"
+        "  $h[] = 'int_key';\n"
+        "  $h['int_value'] = 42;\n"
+        "  return $s . ';' . weechat_string_eval_expression("
+        "'${key1}/${key2}/${int_value}', array(), $h, array());\n"
+        "}\n"
+        "weechat_hook_info('test_php_null', '', '', 'info_cb', '');\n";
+    struct t_hook *hook;
+    char *path_dir, path[PATH_MAX], str_command[PATH_MAX + 128], *value;
+
+    hook = hook_info_hashtable (NULL, "test_null_value", "", "", "",
+                                &test_scripts_info_hashtable_null_value_cb,
+                                NULL, NULL);
+    CHECK(hook);
+
+    path_dir = string_eval_path_home ("${weechat_data_dir}/test_php_null",
+                                      NULL, NULL, NULL);
+    CHECK(path_dir);
+    dir_rmtree (path_dir);
+    LONGS_EQUAL(1, dir_mkdir_parents (path_dir, 0755));
+    snprintf (path, sizeof (path), "%s/test_php_null.php", path_dir);
+    LONGS_EQUAL(1, test_scripts_write_file (path, code));
+    snprintf (str_command, sizeof (str_command), "/php load %s", path);
+    run_cmd_quiet (str_command);
+    LONGS_EQUAL(1, test_scripts_is_loaded ("php", "test_php_null"));
+
+    value = hook_info_get (NULL, "test_php_null", NULL);
+    unhook (hook);
+    STRCMP_EQUAL("value1,NULL;value1//", value);
+    free (value);
+
+    run_cmd_quiet ("/php unload test_php_null");
+    LONGS_EQUAL(0, test_scripts_is_loaded ("php", "test_php_null"));
+
+    dir_rmtree (path_dir);
+    free (path_dir);
+}
+#endif /* HAVE_PHP */
