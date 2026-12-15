@@ -389,6 +389,19 @@ TEST(XferResume, SearchResume)
         NULL,
         xfer_search_resume ("irc", "libera", XFER_TYPE_FILE_RECV_ACTIVE, 5678,
                             NULL));
+    xfer_recv_active.start_resume = 1000;
+
+    /* xfer must not be already connecting (DCC ACCEPT already received) */
+    xfer_recv_active.hook_fd = (struct t_hook *)0x1;
+    POINTERS_EQUAL(
+        NULL,
+        xfer_search_resume ("irc", "libera", XFER_TYPE_FILE_RECV_ACTIVE, 5678,
+                            NULL));
+    xfer_recv_active.hook_fd = NULL;
+    POINTERS_EQUAL(
+        &xfer_recv_active,
+        xfer_search_resume ("irc", "libera", XFER_TYPE_FILE_RECV_ACTIVE, 5678,
+                            NULL));
 }
 
 /*
@@ -836,6 +849,7 @@ TEST(XferAdd, AcceptFileRecvPassiveResumePortRange)
     struct t_xfer *ptr_xfer;
     struct t_infolist *infolist;
     struct t_infolist_item *item;
+    struct t_hook *hook_fd;
     char str_range[64], *local_filename;
     int port, sock;
 
@@ -902,6 +916,31 @@ TEST(XferAdd, AcceptFileRecvPassiveResumePortRange)
     LONGS_EQUAL(port, ptr_xfer->port);
     CHECK(ptr_xfer->hook_fd);
     CHECK(ptr_xfer->hook_timer);
+    LONGS_EQUAL(1, count_signals);
+
+    /* same DCC ACCEPT received again: ignored */
+    hook_fd = ptr_xfer->hook_fd;
+    infolist = infolist_new (NULL);
+    item = infolist_new_item (infolist);
+    infolist_new_var_string (item, "plugin_name", "irc");
+    infolist_new_var_string (item, "plugin_id", "libera");
+    infolist_new_var_string (item, "filename", "resume_passive.txt");
+    infolist_new_var_integer (item, "port", port);
+    infolist_new_var_string (item, "start_resume", "10");
+    infolist_new_var_string (item, "token", "44");
+    record_start ();
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                xfer_start_resume_cb (NULL, NULL, "xfer_start_resume",
+                                      WEECHAT_HOOK_SIGNAL_POINTER, infolist));
+    infolist_free (infolist);
+    CHECK(record_search_msg_regex ("core.weechat",
+                                   "unable to resume file "
+                                   "\"resume_passive.txt\" "
+                                   ".*xfer not found or not ready for "
+                                   "transfer"));
+    LONGS_EQUAL(XFER_STATUS_CONNECTING, ptr_xfer->status);
+    LONGS_EQUAL(sock, ptr_xfer->sock);
+    POINTERS_EQUAL(hook_fd, ptr_xfer->hook_fd);
     LONGS_EQUAL(1, count_signals);
 }
 
