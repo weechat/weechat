@@ -287,6 +287,10 @@ xfer_search (const char *plugin_name, const char *plugin_id,
 /*
  * Search for a xfer waiting for a resume acknowledgement.
  *
+ * A xfer with a fd hooked has already received the acknowledgement (DCC
+ * ACCEPT) and is not returned, so that a duplicate acknowledgement does not
+ * start the connection again.
+ *
  * Return pointer to xfer found, NULL if not found.
  */
 
@@ -310,7 +314,8 @@ xfer_search_resume (const char *plugin_name, const char *plugin_id,
                 || (ptr_xfer->token && token
                     && (strcmp (ptr_xfer->token, token) == 0)))
             && (ptr_xfer->start_resume > 0)
-            && (ptr_xfer->start_resume < ptr_xfer->size))
+            && (ptr_xfer->start_resume < ptr_xfer->size)
+            && !ptr_xfer->hook_fd)
         {
             return ptr_xfer;
         }
