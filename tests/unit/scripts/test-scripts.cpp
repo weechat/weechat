@@ -849,3 +849,68 @@ TEST(Scripts, GuileHashtableNullValue)
     free (value);
 }
 #endif /* HAVE_GUILE */
+
+/*
+ * Tests conversion of a hashtable with a NULL value to a ruby hash, in API
+ * function info_get_hashtable and in argument of a callback.
+ */
+
+#ifdef HAVE_RUBY
+TEST(Scripts, RubyHashtableNullValue)
+{
+    const char *code =
+        "def weechat_init\n"
+        "  Weechat.register('test_rb_null', 'me', '0.1', 'GPL3', '', '', '')\n"
+        "  Weechat.hook_hsignal('test_ruby_null', 'hsignal_cb', '')\n"
+        "  return Weechat::WEECHAT_RC_OK\n"
+        "end\n"
+        "def hsignal_cb(data, signal, hashtable)\n"
+        "  Weechat.print('', \"test_rb_null: #{hashtable['key1']},\" \\\n"
+        "                \"#{hashtable['key2'].inspect}\")\n"
+        "  return Weechat::WEECHAT_RC_OK\n"
+        "end\n";
+    struct t_hook *hook;
+    struct t_hashtable *hashtable;
+    char *path_dir, path[PATH_MAX], str_command[PATH_MAX + 128], *value;
+
+    hook = hook_info_hashtable (NULL, "test_null_value", "", "", "",
+                                &test_scripts_info_hashtable_null_value_cb,
+                                NULL, NULL);
+    CHECK(hook);
+    value = hook_info_get (
+        NULL, "ruby_eval",
+        "h = Weechat.info_get_hashtable('test_null_value', {}); "
+        "print \"#{h['key1']},#{h.key?('key2')},#{h['key2'].inspect}\"");
+    unhook (hook);
+    STRCMP_EQUAL("value1,true,nil", value);
+    free (value);
+
+    path_dir = string_eval_path_home ("${weechat_data_dir}/test_ruby_null",
+                                      NULL, NULL, NULL);
+    CHECK(path_dir);
+    dir_rmtree (path_dir);
+    LONGS_EQUAL(1, dir_mkdir_parents (path_dir, 0755));
+    snprintf (path, sizeof (path), "%s/test_rb_null.rb", path_dir);
+    LONGS_EQUAL(1, test_scripts_write_file (path, code));
+    snprintf (str_command, sizeof (str_command), "/ruby load %s", path);
+    run_cmd_quiet (str_command);
+    LONGS_EQUAL(1, test_scripts_is_loaded ("ruby", "test_rb_null"));
+
+    hashtable = hashtable_new (8, WEECHAT_HASHTABLE_STRING,
+                               WEECHAT_HASHTABLE_STRING, NULL, NULL);
+    CHECK(hashtable);
+    hashtable_set (hashtable, "key1", "value1");
+    hashtable_set (hashtable, "key2", NULL);
+    record_start ();
+    hook_hsignal_send ("test_ruby_null", hashtable);
+    record_stop ();
+    hashtable_free (hashtable);
+    RECORD_CHECK_MSG("core.weechat", "", "test_rb_null: value1,nil", NULL);
+
+    run_cmd_quiet ("/ruby unload test_rb_null");
+    LONGS_EQUAL(0, test_scripts_is_loaded ("ruby", "test_rb_null"));
+
+    dir_rmtree (path_dir);
+    free (path_dir);
+}
+#endif /* HAVE_RUBY */
