@@ -1406,3 +1406,56 @@ TEST(Scripts, RubyHashtableNullValue)
     free (path_dir);
 }
 #endif /* HAVE_RUBY */
+
+/*
+ * Tests conversion of a lua table with keys which are not strings to a
+ * hashtable, in argument of API function string_eval_expression and in the
+ * return value of a callback.
+ */
+
+#ifdef HAVE_LUA
+TEST(Scripts, LuaHashtableKeys)
+{
+    const char *code =
+        "weechat.register('test_lua_keys', 'me', '0.1', 'GPL3', '', '', '')\n"
+        "weechat.hook_info_hashtable('test_lua_keys', '', '', '', "
+        "'info_cb', '')\n"
+        "function info_cb(data, info_name, hashtable)\n"
+        "  return {[true]='bool', [1]='number', a='va', [{}]='table'}\n"
+        "end\n";
+    struct t_hashtable *hashtable;
+    char *path_dir, path[PATH_MAX], str_command[PATH_MAX + 128], *value;
+
+    value = hook_info_get (
+        NULL, "lua_eval",
+        "io.write(weechat.string_eval_expression("
+        "'${a}/${b}', {}, "
+        "{[true]='bool', [1]='number', a='va', [{}]='table', b='vb'}, "
+        "{}))");
+    STRCMP_EQUAL("va/vb", value);
+    free (value);
+
+    path_dir = string_eval_path_home ("${weechat_data_dir}/test_lua_keys",
+                                      NULL, NULL, NULL);
+    CHECK(path_dir);
+    dir_rmtree (path_dir);
+    LONGS_EQUAL(1, dir_mkdir_parents (path_dir, 0755));
+    snprintf (path, sizeof (path), "%s/test_lua_keys.lua", path_dir);
+    LONGS_EQUAL(1, test_scripts_write_file (path, code));
+    snprintf (str_command, sizeof (str_command), "/lua load %s", path);
+    run_cmd_quiet (str_command);
+    LONGS_EQUAL(1, test_scripts_is_loaded ("lua", "test_lua_keys"));
+
+    hashtable = hook_info_get_hashtable (NULL, "test_lua_keys", NULL);
+    CHECK(hashtable);
+    LONGS_EQUAL(1, hashtable->items_count);
+    STRCMP_EQUAL("va", (const char *)hashtable_get (hashtable, "a"));
+    hashtable_free (hashtable);
+
+    run_cmd_quiet ("/lua unload test_lua_keys");
+    LONGS_EQUAL(0, test_scripts_is_loaded ("lua", "test_lua_keys"));
+
+    dir_rmtree (path_dir);
+    free (path_dir);
+}
+#endif /* HAVE_LUA */

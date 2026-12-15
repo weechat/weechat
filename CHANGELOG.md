@@ -329,6 +329,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - logger: fix exit of the child process compressing a rotated log file
 - logger: display an error if the directory of a log file can not be created
 - logger: add support of extra date/time specifiers like "%@" (UTC date) in options logger.file.mask, logger.file.path and logger.mask.* ([#2361](https://github.com/weechat/weechat/issues/2361))
+- lua: fix crash when a table with keys which are not strings is converted to a hashtable
 - lua: fix crash when a script loads another script during its initialization
 - perl: fix crash when a script loads another script during its initialization ([#923](https://github.com/weechat/weechat/issues/923))
 - perl: fix memory leak in functions info_get_hashtable, hdata_hashtable and in callbacks receiving hashtables ([#878](https://github.com/weechat/weechat/issues/878))
