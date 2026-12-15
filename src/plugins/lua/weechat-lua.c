@@ -139,6 +139,8 @@ weechat_lua_pushhashtable (lua_State *interpreter, struct t_hashtable *hashtable
 /*
  * Convert a lua hash (on stack) to a WeeChat hashtable.
  *
+ * Items with a key which is not a string are ignored.
+ *
  * Note: hashtable must be freed after use.
  */
 
@@ -156,6 +158,16 @@ weechat_lua_tohashtable (lua_State *interpreter, int index, int size,
     lua_pushnil (interpreter);
     while (lua_next (interpreter, index - 1) != 0)
     {
+        /*
+         * ignore keys which are not strings: lua_tostring would return NULL
+         * (for example with a boolean), or would convert a number in place,
+         * which breaks the iteration with lua_next
+         */
+        if (lua_type (interpreter, -2) != LUA_TSTRING)
+        {
+            lua_pop (interpreter, 1);
+            continue;
+        }
         if (strcmp (type_values, WEECHAT_HASHTABLE_STRING) == 0)
         {
             weechat_hashtable_set (hashtable,
