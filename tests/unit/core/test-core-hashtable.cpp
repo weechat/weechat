@@ -32,6 +32,9 @@ extern "C"
 #include "src/core/core-infolist.h"
 #include "src/core/core-list.h"
 #include "src/plugins/plugin.h"
+
+extern const char *hashtable_to_string (enum t_hashtable_type type,
+                                        const void *value);
 }
 
 #define HASHTABLE_TEST_KEY           "test"
@@ -981,6 +984,48 @@ TEST(CoreHashtable, MapString)
 
 /*
  * Test functions:
+ *   hashtable_to_string
+ */
+
+TEST(CoreHashtable, ToString)
+{
+    int value_int;
+    time_t value_time;
+    long long value_longlong;
+    const char *value_str = "abc";
+    char result[64];
+
+    value_int = -123;
+    STRCMP_EQUAL("-123", hashtable_to_string (HASHTABLE_INTEGER, &value_int));
+    POINTERS_EQUAL(NULL, hashtable_to_string (HASHTABLE_INTEGER, NULL));
+
+    POINTERS_EQUAL(value_str,
+                   hashtable_to_string (HASHTABLE_STRING, value_str));
+    POINTERS_EQUAL(NULL, hashtable_to_string (HASHTABLE_STRING, NULL));
+
+    STRCMP_EQUAL("0x123abc",
+                 hashtable_to_string (HASHTABLE_POINTER, (void *)0x123abc));
+    STRCMP_EQUAL("0x0", hashtable_to_string (HASHTABLE_POINTER, NULL));
+
+    snprintf (result, sizeof (result), "0x%lx", (unsigned long)value_str);
+    STRCMP_EQUAL(result, hashtable_to_string (HASHTABLE_BUFFER, value_str));
+    STRCMP_EQUAL("0x0", hashtable_to_string (HASHTABLE_BUFFER, NULL));
+
+    value_time = 1624693124;
+    STRCMP_EQUAL("1624693124",
+                 hashtable_to_string (HASHTABLE_TIME, &value_time));
+    POINTERS_EQUAL(NULL, hashtable_to_string (HASHTABLE_TIME, NULL));
+
+    value_longlong = -1234567890123LL;
+    STRCMP_EQUAL("-1234567890123",
+                 hashtable_to_string (HASHTABLE_LONGLONG, &value_longlong));
+    POINTERS_EQUAL(NULL, hashtable_to_string (HASHTABLE_LONGLONG, NULL));
+
+    POINTERS_EQUAL(NULL, hashtable_to_string (HASHTABLE_NUM_TYPES, value_str));
+}
+
+/*
+ * Test functions:
  *   hashtable_map
  *   hashtable_dup
  */
@@ -1162,6 +1207,7 @@ TEST(CoreHashtable, Infolist)
     struct t_hashtable *hashtable;
     struct t_infolist *infolist;
     struct t_infolist_item *infolist_item;
+    int value_int;
 
     hashtable = get_weechat_hashtable ();
 
@@ -1189,6 +1235,35 @@ TEST(CoreHashtable, Infolist)
     STRCMP_EQUAL("item5", infolist_string (infolist, "test_value_00004"));
     STRCMP_EQUAL("client", infolist_string (infolist, "test_name_00005"));
     STRCMP_EQUAL("last item", infolist_string (infolist, "test_value_00005"));
+
+    infolist_free (infolist);
+    hashtable_free (hashtable);
+
+    /* hashtable with integer values, including a NULL value */
+    hashtable = hashtable_new (8,
+                               WEECHAT_HASHTABLE_STRING,
+                               WEECHAT_HASHTABLE_INTEGER,
+                               NULL, NULL);
+    CHECK(hashtable);
+    value_int = 123;
+    hashtable_set (hashtable, "key1", &value_int);
+    hashtable_set (hashtable, "key2", NULL);
+
+    infolist = infolist_new (NULL);
+    infolist_item = infolist_new_item (infolist);
+
+    LONGS_EQUAL(1, hashtable_add_to_infolist (hashtable, infolist_item, "test"));
+
+    infolist_reset_item_cursor (infolist);
+    infolist_next (infolist);
+
+    STRCMP_EQUAL("key1", infolist_string (infolist, "test_name_00000"));
+    LONGS_EQUAL(123, infolist_integer (infolist, "test_value_00000"));
+    STRCMP_EQUAL("key2", infolist_string (infolist, "test_name_00001"));
+    POINTERS_EQUAL(NULL, infolist_string (infolist, "test_value_00001"));
+
+    infolist_free (infolist);
+    hashtable_free (hashtable);
 }
 
 /*
@@ -1198,5 +1273,27 @@ TEST(CoreHashtable, Infolist)
 
 TEST(CoreHashtable, PrintLog)
 {
-    /* TODO: write tests */
+    struct t_hashtable *hashtable;
+    enum t_hashtable_type types[] = {
+        HASHTABLE_INTEGER, HASHTABLE_STRING, HASHTABLE_TIME,
+        HASHTABLE_LONGLONG,
+    };
+    const char *type_names[] = {
+        WEECHAT_HASHTABLE_INTEGER, WEECHAT_HASHTABLE_STRING,
+        WEECHAT_HASHTABLE_TIME, WEECHAT_HASHTABLE_LONGLONG,
+    };
+    int i;
+
+    /* NULL keys and values must not be dereferenced */
+    for (i = 0; i < (int)(sizeof (types) / sizeof (types[0])); i++)
+    {
+        hashtable = hashtable_new (8, type_names[i], type_names[i],
+                                   NULL, NULL);
+        CHECK(hashtable);
+        LONGS_EQUAL(types[i], hashtable->type_keys);
+        CHECK(hashtable_set (hashtable, NULL, NULL));
+        LONGS_EQUAL(1, hashtable->items_count);
+        hashtable_print_log (hashtable, "test");
+        hashtable_free (hashtable);
+    }
 }

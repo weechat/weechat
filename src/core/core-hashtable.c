@@ -675,12 +675,22 @@ hashtable_has_key (struct t_hashtable *hashtable, const void *key)
  * Return pointer to a static buffer (for type string, return pointer to
  * string itself), which must be used immediately, it is overwritten by
  * subsequent calls to this function.
+ *
+ * Return NULL if the value is NULL with type integer, string, time or
+ * long long, or if the type is invalid.
  */
 
 const char *
 hashtable_to_string (enum t_hashtable_type type, const void *value)
 {
     static char str_value[128];
+
+    if (!value
+        && ((type == HASHTABLE_INTEGER) || (type == HASHTABLE_TIME)
+            || (type == HASHTABLE_LONGLONG)))
+    {
+        return NULL;
+    }
 
     switch (type)
     {
@@ -1240,6 +1250,17 @@ hashtable_add_to_infolist (struct t_hashtable *hashtable,
             return 0;
         snprintf (option_name, sizeof (option_name),
                   "%s_value_%05d", prefix, item_number);
+        if (!ptr_item->value
+            && ((hashtable->type_values == HASHTABLE_INTEGER)
+                || (hashtable->type_values == HASHTABLE_TIME)
+                || (hashtable->type_values == HASHTABLE_LONGLONG)))
+        {
+            if (!infolist_new_var_string (infolist_item, option_name, NULL))
+                return 0;
+            item_number++;
+            ptr_item = ptr_item->next_created_item;
+            continue;
+        }
         switch (hashtable->type_values)
         {
             case HASHTABLE_INTEGER:
@@ -1530,10 +1551,16 @@ hashtable_print_log (struct t_hashtable *hashtable, const char *name)
             switch (hashtable->type_keys)
             {
                 case HASHTABLE_INTEGER:
-                    log_printf ("      key (integer). . . : %d", *((int *)ptr_item->key));
+                    if (ptr_item->key)
+                        log_printf ("      key (integer). . . : %d", *((int *)ptr_item->key));
+                    else
+                        log_printf ("      key (integer). . . : (null)");
                     break;
                 case HASHTABLE_STRING:
-                    log_printf ("      key (string) . . . : '%s'", (char *)ptr_item->key);
+                    if (ptr_item->key)
+                        log_printf ("      key (string) . . . : '%s'", (char *)ptr_item->key);
+                    else
+                        log_printf ("      key (string) . . . : (null)");
                     break;
                 case HASHTABLE_POINTER:
                     log_printf ("      key (pointer). . . : %p", ptr_item->key);
@@ -1542,10 +1569,16 @@ hashtable_print_log (struct t_hashtable *hashtable, const char *name)
                     log_printf ("      key (buffer) . . . : %p", ptr_item->key);
                     break;
                 case HASHTABLE_TIME:
-                    log_printf ("      key (time) . . . . : %lld", (long long)(*((time_t *)ptr_item->key)));
+                    if (ptr_item->key)
+                        log_printf ("      key (time) . . . . : %lld", (long long)(*((time_t *)ptr_item->key)));
+                    else
+                        log_printf ("      key (time) . . . . : (null)");
                     break;
                 case HASHTABLE_LONGLONG:
-                    log_printf ("      key (long long). . : %lld", *((long long *)ptr_item->key));
+                    if (ptr_item->key)
+                        log_printf ("      key (long long). . : %lld", *((long long *)ptr_item->key));
+                    else
+                        log_printf ("      key (long long). . : (null)");
                     break;
                 case HASHTABLE_NUM_TYPES:
                     break;
@@ -1554,10 +1587,16 @@ hashtable_print_log (struct t_hashtable *hashtable, const char *name)
             switch (hashtable->type_values)
             {
                 case HASHTABLE_INTEGER:
-                    log_printf ("      value (integer). . : %d", *((int *)ptr_item->value));
+                    if (ptr_item->value)
+                        log_printf ("      value (integer). . : %d", *((int *)ptr_item->value));
+                    else
+                        log_printf ("      value (integer). . : (null)");
                     break;
                 case HASHTABLE_STRING:
-                    log_printf ("      value (string) . . : '%s'", (char *)ptr_item->value);
+                    if (ptr_item->value)
+                        log_printf ("      value (string) . . : '%s'", (char *)ptr_item->value);
+                    else
+                        log_printf ("      value (string) . . : (null)");
                     break;
                 case HASHTABLE_POINTER:
                     log_printf ("      value (pointer). . : %p", ptr_item->value);
@@ -1566,10 +1605,16 @@ hashtable_print_log (struct t_hashtable *hashtable, const char *name)
                     log_printf ("      value (buffer) . . : %p", ptr_item->value);
                     break;
                 case HASHTABLE_TIME:
-                    log_printf ("      value (time) . . . : %lld", (long long)(*((time_t *)ptr_item->value)));
+                    if (ptr_item->value)
+                        log_printf ("      value (time) . . . : %lld", (long long)(*((time_t *)ptr_item->value)));
+                    else
+                        log_printf ("      value (time) . . . : (null)");
                     break;
                 case HASHTABLE_LONGLONG:
-                    log_printf ("      value (long long). : %lld", *((long long *)ptr_item->value));
+                    if (ptr_item->value)
+                        log_printf ("      value (long long). : %lld", *((long long *)ptr_item->value));
+                    else
+                        log_printf ("      value (long long). : (null)");
                     break;
                 case HASHTABLE_NUM_TYPES:
                     break;
