@@ -15,6 +15,20 @@ For a list of all changes in each version, please see [CHANGELOG.md](CHANGELOG.m
 
 ## Unreleased
 
+### IRC TLS fingerprint
+
+When the IRC server option `tls_fingerprint` is set, the certificate of the server must now
+match it, even if the server option `tls_verify` is off: a fingerprint that does not match or
+is invalid now stops the connection with an error (it was only displayed when `tls_verify`
+is off).
+
+If the connection fails after upgrade, check that the fingerprint is up to date (for example
+if the server has renewed its certificate), and fix it, for example:
+
+```text
+/set irc.server.example.tls_fingerprint 0c06e399d3c3597511dc8550848bfd2a502f0ce19883b728b73f6b7e8604243b
+```
+
 ### Relay
 
 In the "weechat" protocol, a pointer received in the path of command `hdata` must now be found

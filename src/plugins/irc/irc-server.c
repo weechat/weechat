@@ -5194,9 +5194,18 @@ irc_server_gnutls_callback (const void *pointer, void *data,
     cert_list = NULL;
     cert_list_len = 0;
     fingerprint_eval = NULL;
+    fingerprint_match = 1;
 
     if (action == WEECHAT_HOOK_CONNECT_GNUTLS_CB_VERIFY_CERT)
     {
+        /*
+         * get fingerprint option in server: if set, the certificate must
+         * match it, whatever the value of option "tls_verify"
+         */
+        ptr_fingerprint = IRC_SERVER_OPTION_STRING(server,
+                                                   IRC_SERVER_OPTION_TLS_FINGERPRINT);
+        fingerprint_match = (ptr_fingerprint && ptr_fingerprint[0]) ? 0 : 1;
+
         /* initialize the certificate structure */
         if (gnutls_x509_crt_init (&cert_temp) != GNUTLS_E_SUCCESS)
         {
@@ -5211,9 +5220,7 @@ irc_server_gnutls_callback (const void *pointer, void *data,
         /* flag to do the "deinit" (at the end of function) */
         cert_temp_init = 1;
 
-        /* get fingerprint option in server */
-        ptr_fingerprint = IRC_SERVER_OPTION_STRING(server,
-                                                   IRC_SERVER_OPTION_TLS_FINGERPRINT);
+        /* evaluate fingerprint option in server */
         fingerprint_eval = irc_server_eval_fingerprint (server);
         if (!fingerprint_eval)
         {
@@ -5221,8 +5228,6 @@ irc_server_gnutls_callback (const void *pointer, void *data,
             goto end;
         }
 
-        /* set match options */
-        fingerprint_match = (ptr_fingerprint && ptr_fingerprint[0]) ? 0 : 1;
         hostname_match = 0;
 
         /* get the peer's raw certificate (chain) as sent by the peer */
@@ -5343,6 +5348,18 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                     weechat_prefix ("error"), server->current_address);
                 rc = -1;
             }
+        }
+        else if (ptr_fingerprint && ptr_fingerprint[0])
+        {
+            /* no certificate received: the fingerprint can not match */
+            weechat_printf_date_tags (
+                server->buffer, 0, "tls",
+                _("%sgnutls: certificate fingerprint does NOT match "
+                  "(check value of option "
+                  "irc.server.%s.tls_fingerprint)"),
+                weechat_prefix ("error"), server->name);
+            rc = -1;
+            goto end;
         }
 
         /* verify the peer’s certificate */
@@ -5512,10 +5529,15 @@ irc_server_gnutls_callback (const void *pointer, void *data,
     }
 
 end:
-    /* an error should stop the handshake unless the user doesn't care */
-    if ((rc == -1)
-        && (IRC_SERVER_OPTION_BOOLEAN(server, IRC_SERVER_OPTION_TLS_VERIFY) == 0))
+    if (!fingerprint_match)
     {
+        /* fingerprint is set and does not match: always stop the handshake */
+        rc = -1;
+    }
+    else if ((rc == -1)
+             && (IRC_SERVER_OPTION_BOOLEAN(server, IRC_SERVER_OPTION_TLS_VERIFY) == 0))
+    {
+        /* an error should stop the handshake unless the user doesn't care */
         rc = 0;
     }
 

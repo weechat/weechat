@@ -24,12 +24,15 @@
 #include "CppUTest/TestHarness.h"
 
 #include "tests.h"
+#include "tests-record.h"
 
 extern "C"
 {
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 #include <gnutls/gnutls.h>
 #include <gnutls/x509.h>
@@ -71,6 +74,447 @@ extern int irc_server_gnutls_callback (const void *pointer, void *data,
     "nSvJm2xpJyxjrYx6n9SHj959rbWlvwIgG1SYsjdSsZqTnyz3FIkdl9B7hR8ulkJa\n" \
     "XlUUmOWG29E=\n"                                                     \
     "-----END CERTIFICATE-----\n"
+
+/* SHA-256 fingerprint of the certificate above */
+#define IRC_TEST_CERT_SHA256                                            \
+    "214a2b3083b38dae6c305647958a6d7bca79b9819fb4b19d048f683ee32436ef"
+#define IRC_TEST_CERT_SHA512                                            \
+    "dee9a796f2a78031834ea060186bb242c3da42776235c8982e7f792c5a1c7c05"  \
+    "b2ddaac1af607b1b27c4d4a97467a547d79f8d523082982ff3f9b5588318f89f"
+
+/* pre-shared key used for TLS connections in memory (no certificate) */
+#define IRC_TEST_TLS_PSK "0123456789abcdef0123456789abcdef"
+#define IRC_TEST_TLS_PSK_SIZE 32
+
+/* in-memory pipe, for one direction of a TLS connection */
+struct t_test_irc_tls_pipe
+{
+    unsigned char data[65536];         /* data sent, not yet received       */
+    size_t size;                       /* size of data                      */
+};
+
+/* endpoint (client or server) of a TLS connection in memory */
+struct t_test_irc_tls_endpoint
+{
+    gnutls_session_t session;          /* GnuTLS session                    */
+    struct t_test_irc_tls_pipe *read_pipe;  /* pipe to read data from       */
+    struct t_test_irc_tls_pipe *write_pipe; /* pipe to write data to        */
+};
+
+/* TLS connection in memory, between a client and a server */
+struct t_test_irc_tls
+{
+    struct t_test_irc_tls_pipe pipe_client_to_server;
+    struct t_test_irc_tls_pipe pipe_server_to_client;
+    struct t_test_irc_tls_endpoint client;
+    struct t_test_irc_tls_endpoint server;
+    gnutls_psk_client_credentials_t client_cred;
+    gnutls_psk_server_credentials_t server_cred;
+    gnutls_certificate_credentials_t client_cert_cred;
+    gnutls_certificate_credentials_t server_cert_cred;
+    gnutls_x509_privkey_t key;         /* key of server certificate         */
+    gnutls_x509_crt_t cert;            /* server certificate (self-signed)  */
+};
+
+/*
+ * Push data to the in-memory pipe of a TLS test endpoint (transport function
+ * for GnuTLS).
+ */
+
+ssize_t
+test_irc_server_tls_push (gnutls_transport_ptr_t ptr, const void *data,
+                          size_t size)
+{
+    struct t_test_irc_tls_endpoint *ptr_endpoint;
+    struct t_test_irc_tls_pipe *ptr_pipe;
+
+    ptr_endpoint = (struct t_test_irc_tls_endpoint *)ptr;
+    ptr_pipe = ptr_endpoint->write_pipe;
+
+    if (size > sizeof (ptr_pipe->data) - ptr_pipe->size)
+    {
+        gnutls_transport_set_errno (ptr_endpoint->session, ENOBUFS);
+        return -1;
+    }
+
+    memcpy (ptr_pipe->data + ptr_pipe->size, data, size);
+    ptr_pipe->size += size;
+
+    return (ssize_t)size;
+}
+
+/*
+ * Pull data from the in-memory pipe of a TLS test endpoint (transport
+ * function for GnuTLS).
+ */
+
+ssize_t
+test_irc_server_tls_pull (gnutls_transport_ptr_t ptr, void *data, size_t size)
+{
+    struct t_test_irc_tls_endpoint *ptr_endpoint;
+    struct t_test_irc_tls_pipe *ptr_pipe;
+
+    ptr_endpoint = (struct t_test_irc_tls_endpoint *)ptr;
+    ptr_pipe = ptr_endpoint->read_pipe;
+
+    if (ptr_pipe->size == 0)
+    {
+        gnutls_transport_set_errno (ptr_endpoint->session, EAGAIN);
+        return -1;
+    }
+
+    if (size > ptr_pipe->size)
+        size = ptr_pipe->size;
+    memcpy (data, ptr_pipe->data, size);
+    memmove (ptr_pipe->data, ptr_pipe->data + size, ptr_pipe->size - size);
+    ptr_pipe->size -= size;
+
+    return (ssize_t)size;
+}
+
+/*
+ * Check if data is available in the in-memory pipe of a TLS test endpoint
+ * (transport function for GnuTLS, never waits).
+ */
+
+int
+test_irc_server_tls_pull_timeout (gnutls_transport_ptr_t ptr,
+                                  unsigned int ms)
+{
+    struct t_test_irc_tls_endpoint *ptr_endpoint;
+
+    (void) ms;
+
+    ptr_endpoint = (struct t_test_irc_tls_endpoint *)ptr;
+
+    return (ptr_endpoint->read_pipe->size > 0) ? 1 : 0;
+}
+
+/*
+ * Give the pre-shared key of a user to the TLS test server (callback for
+ * GnuTLS).
+ */
+
+int
+test_irc_server_tls_psk_cb (gnutls_session_t session, const char *username,
+                            gnutls_datum_t *key)
+{
+    (void) session;
+    (void) username;
+
+    key->data = (unsigned char *)gnutls_malloc (IRC_TEST_TLS_PSK_SIZE);
+    if (!key->data)
+        return -1;
+    memcpy (key->data, IRC_TEST_TLS_PSK, IRC_TEST_TLS_PSK_SIZE);
+    key->size = IRC_TEST_TLS_PSK_SIZE;
+
+    return 0;
+}
+
+/*
+ * Initialize an endpoint (client or server) of a TLS test connection.
+ *
+ * Return 1 if OK, 0 if error.
+ */
+
+int
+test_irc_server_tls_init_endpoint (struct t_test_irc_tls_endpoint *endpoint,
+                                   unsigned int flags,
+                                   const char *priority,
+                                   struct t_test_irc_tls_pipe *read_pipe,
+                                   struct t_test_irc_tls_pipe *write_pipe)
+{
+    endpoint->read_pipe = read_pipe;
+    endpoint->write_pipe = write_pipe;
+
+    if (gnutls_init (&endpoint->session,
+                     flags | GNUTLS_NONBLOCK) != GNUTLS_E_SUCCESS)
+    {
+        endpoint->session = NULL;
+        return 0;
+    }
+    if (gnutls_priority_set_direct (endpoint->session, priority,
+                                    NULL) != GNUTLS_E_SUCCESS)
+    {
+        return 0;
+    }
+    gnutls_transport_set_ptr (endpoint->session, endpoint);
+    gnutls_transport_set_push_function (endpoint->session,
+                                        &test_irc_server_tls_push);
+    gnutls_transport_set_pull_function (endpoint->session,
+                                        &test_irc_server_tls_pull);
+    gnutls_transport_set_pull_timeout_function (
+        endpoint->session, &test_irc_server_tls_pull_timeout);
+
+    return 1;
+}
+
+/*
+ * Free a TLS test connection.
+ */
+
+void
+test_irc_server_tls_free (struct t_test_irc_tls *tls)
+{
+    if (!tls)
+        return;
+
+    if (tls->client.session)
+        gnutls_deinit (tls->client.session);
+    if (tls->server.session)
+        gnutls_deinit (tls->server.session);
+    if (tls->client_cred)
+        gnutls_psk_free_client_credentials (tls->client_cred);
+    if (tls->server_cred)
+        gnutls_psk_free_server_credentials (tls->server_cred);
+    if (tls->client_cert_cred)
+        gnutls_certificate_free_credentials (tls->client_cert_cred);
+    if (tls->server_cert_cred)
+        gnutls_certificate_free_credentials (tls->server_cert_cred);
+    if (tls->cert)
+        gnutls_x509_crt_deinit (tls->cert);
+    if (tls->key)
+        gnutls_x509_privkey_deinit (tls->key);
+    free (tls);
+}
+
+/*
+ * Perform the handshake of a TLS connection in memory.
+ *
+ * Return 1 if OK, 0 if error.
+ */
+
+int
+test_irc_server_tls_handshake (struct t_test_irc_tls *tls)
+{
+    int i, rc, client_done, server_done;
+
+    /* a few round trips are enough, limit to 50 steps */
+    client_done = 0;
+    server_done = 0;
+    for (i = 0; (i < 50) && (!client_done || !server_done); i++)
+    {
+        if (!client_done)
+        {
+            rc = gnutls_handshake (tls->client.session);
+            if (rc == GNUTLS_E_SUCCESS)
+                client_done = 1;
+            else if (gnutls_error_is_fatal (rc))
+                return 0;
+        }
+        if (!server_done)
+        {
+            rc = gnutls_handshake (tls->server.session);
+            if (rc == GNUTLS_E_SUCCESS)
+                server_done = 1;
+            else if (gnutls_error_is_fatal (rc))
+                return 0;
+        }
+    }
+
+    return (client_done && server_done) ? 1 : 0;
+}
+
+/*
+ * Create a TLS connection between a client and a server in memory (without
+ * network), authenticated with a pre-shared key (without certificate), and
+ * perform the handshake.
+ *
+ * The priority string must enable a PSK key exchange, for example "+PSK" or
+ * "+ECDHE-PSK"; with TLS 1.3, the key is used with SHA-256, so cipher
+ * "AES-256-GCM" (SHA-384) can not be used.
+ *
+ * Tests use only algorithms allowed in FIPS mode (no X25519 or
+ * CHACHA20-POLY1305), so that they pass with strict system crypto policies.
+ *
+ * Return the TLS connection (to free with test_irc_server_tls_free), NULL if
+ * error.
+ */
+
+struct t_test_irc_tls *
+test_irc_server_tls_new (const char *priority)
+{
+    struct t_test_irc_tls *tls;
+    gnutls_datum_t key;
+
+    tls = (struct t_test_irc_tls *)calloc (1, sizeof (*tls));
+    if (!tls)
+        return NULL;
+
+    key.data = (unsigned char *)IRC_TEST_TLS_PSK;
+    key.size = IRC_TEST_TLS_PSK_SIZE;
+
+    if ((gnutls_psk_allocate_client_credentials (
+             &tls->client_cred) != GNUTLS_E_SUCCESS)
+        || (gnutls_psk_set_client_credentials (
+                tls->client_cred, "weechat", &key,
+                GNUTLS_PSK_KEY_RAW) != GNUTLS_E_SUCCESS)
+        || (gnutls_psk_allocate_server_credentials (
+                &tls->server_cred) != GNUTLS_E_SUCCESS))
+    {
+        goto error;
+    }
+    gnutls_psk_set_server_credentials_function (tls->server_cred,
+                                                &test_irc_server_tls_psk_cb);
+
+    if (!test_irc_server_tls_init_endpoint (&tls->client, GNUTLS_CLIENT,
+                                            priority,
+                                            &tls->pipe_server_to_client,
+                                            &tls->pipe_client_to_server)
+        || !test_irc_server_tls_init_endpoint (&tls->server, GNUTLS_SERVER,
+                                               priority,
+                                               &tls->pipe_client_to_server,
+                                               &tls->pipe_server_to_client))
+    {
+        goto error;
+    }
+    if ((gnutls_credentials_set (tls->client.session, GNUTLS_CRD_PSK,
+                                 tls->client_cred) != GNUTLS_E_SUCCESS)
+        || (gnutls_credentials_set (tls->server.session, GNUTLS_CRD_PSK,
+                                    tls->server_cred) != GNUTLS_E_SUCCESS))
+    {
+        goto error;
+    }
+
+    if (!test_irc_server_tls_handshake (tls))
+        goto error;
+
+    return tls;
+
+error:
+    test_irc_server_tls_free (tls);
+    return NULL;
+}
+
+/*
+ * Create a TLS connection between a client and a server in memory (without
+ * network), authenticated with a self-signed certificate of the server
+ * (ECDSA key on curve SECP256R1, generated by this function), and perform
+ * the handshake.
+ *
+ * The client does not verify the certificate during the handshake.
+ *
+ * Return the TLS connection (to free with test_irc_server_tls_free), NULL if
+ * error.
+ */
+
+struct t_test_irc_tls *
+test_irc_server_tls_new_cert (const char *priority)
+{
+    struct t_test_irc_tls *tls;
+    unsigned char serial[1] = { 1 };
+    time_t now;
+
+    tls = (struct t_test_irc_tls *)calloc (1, sizeof (*tls));
+    if (!tls)
+        return NULL;
+
+    /* generate a key and a self-signed certificate valid for one hour */
+    if (gnutls_x509_privkey_init (&tls->key) != GNUTLS_E_SUCCESS)
+    {
+        tls->key = NULL;
+        goto error;
+    }
+    if (gnutls_x509_privkey_generate (
+            tls->key, GNUTLS_PK_ECDSA,
+            GNUTLS_CURVE_TO_BITS(GNUTLS_ECC_CURVE_SECP256R1),
+            0) != GNUTLS_E_SUCCESS)
+    {
+        goto error;
+    }
+    if (gnutls_x509_crt_init (&tls->cert) != GNUTLS_E_SUCCESS)
+    {
+        tls->cert = NULL;
+        goto error;
+    }
+    now = time (NULL);
+    if ((gnutls_x509_crt_set_version (tls->cert, 3) != GNUTLS_E_SUCCESS)
+        || (gnutls_x509_crt_set_serial (tls->cert, serial,
+                                        sizeof (serial)) != GNUTLS_E_SUCCESS)
+        || (gnutls_x509_crt_set_activation_time (
+                tls->cert, now - 3600) != GNUTLS_E_SUCCESS)
+        || (gnutls_x509_crt_set_expiration_time (
+                tls->cert, now + 3600) != GNUTLS_E_SUCCESS)
+        || (gnutls_x509_crt_set_dn (tls->cert, "CN=weechat.test",
+                                    NULL) != GNUTLS_E_SUCCESS)
+        || (gnutls_x509_crt_set_key (tls->cert,
+                                     tls->key) != GNUTLS_E_SUCCESS)
+        || (gnutls_x509_crt_sign2 (tls->cert, tls->cert, tls->key,
+                                   GNUTLS_DIG_SHA256, 0) != GNUTLS_E_SUCCESS))
+    {
+        goto error;
+    }
+
+    if ((gnutls_certificate_allocate_credentials (
+             &tls->client_cert_cred) != GNUTLS_E_SUCCESS)
+        || (gnutls_certificate_allocate_credentials (
+                &tls->server_cert_cred) != GNUTLS_E_SUCCESS)
+        || (gnutls_certificate_set_x509_key (tls->server_cert_cred,
+                                             &tls->cert, 1,
+                                             tls->key) != GNUTLS_E_SUCCESS))
+    {
+        goto error;
+    }
+
+    if (!test_irc_server_tls_init_endpoint (&tls->client, GNUTLS_CLIENT,
+                                            priority,
+                                            &tls->pipe_server_to_client,
+                                            &tls->pipe_client_to_server)
+        || !test_irc_server_tls_init_endpoint (&tls->server, GNUTLS_SERVER,
+                                               priority,
+                                               &tls->pipe_client_to_server,
+                                               &tls->pipe_server_to_client))
+    {
+        goto error;
+    }
+    if ((gnutls_credentials_set (tls->client.session, GNUTLS_CRD_CERTIFICATE,
+                                 tls->client_cert_cred) != GNUTLS_E_SUCCESS)
+        || (gnutls_credentials_set (tls->server.session,
+                                    GNUTLS_CRD_CERTIFICATE,
+                                    tls->server_cert_cred) != GNUTLS_E_SUCCESS))
+    {
+        goto error;
+    }
+
+    if (!test_irc_server_tls_handshake (tls))
+        goto error;
+
+    return tls;
+
+error:
+    test_irc_server_tls_free (tls);
+    return NULL;
+}
+
+/*
+ * Get the SHA-256 fingerprint of the server certificate of a TLS connection
+ * created with test_irc_server_tls_new_cert, as hexadecimal string
+ * (64 chars + final '\0').
+ *
+ * Return 1 if OK, 0 if error.
+ */
+
+int
+test_irc_server_tls_cert_fingerprint (struct t_test_irc_tls *tls,
+                                      char *fingerprint)
+{
+    unsigned char hash[32];
+    size_t size, i;
+
+    size = sizeof (hash);
+    if ((gnutls_x509_crt_get_fingerprint (tls->cert, GNUTLS_DIG_SHA256, hash,
+                                          &size) != GNUTLS_E_SUCCESS)
+        || (size != sizeof (hash)))
+    {
+        return 0;
+    }
+    for (i = 0; i < size; i++)
+    {
+        snprintf (fingerprint + (i * 2), 3, "%02x", hash[i]);
+    }
+
+    return 1;
+}
 
 TEST_GROUP(IrcServer)
 {
@@ -1685,8 +2129,9 @@ TEST(IrcServer, CheckCertificateFingerprint)
 TEST(IrcServer, GnutlsCallback)
 {
     struct t_irc_server *server;
+    struct t_test_irc_tls *tls;
     gnutls_retr2_st answer;
-    char *path;
+    char *path, fingerprint[65], fingerprints[256];
     FILE *file;
 
     memset (&answer, 0, sizeof (answer));
@@ -1772,6 +2217,130 @@ TEST(IrcServer, GnutlsCallback)
                     WEECHAT_HOOK_CONNECT_GNUTLS_CB_SET_CERT));
     CHECK(server->tls_cert);
     CHECK(server->tls_cert_key);
+
+    /*
+     * verify certificate: invalid fingerprint is an error, even with TLS
+     * verification disabled
+     */
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_VERIFY],
+                            "off", 1);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_FINGERPRINT],
+                            "abcd", 1);
+    LONGS_EQUAL(-1,
+                irc_server_gnutls_callback (
+                    server, NULL, NULL, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_VERIFY_CERT));
+
+    /* verify certificate: TLS session without certificate (PSK) */
+    tls = test_irc_server_tls_new (
+        "NORMAL:-VERS-ALL:+VERS-TLS1.3:-KX-ALL:+ECDHE-PSK:"
+        "-CIPHER-ALL:+AES-128-GCM:-GROUP-ALL:+GROUP-SECP256R1");
+    CHECK(tls);
+
+    /* no fingerprint, TLS verification enabled: error */
+    config_file_option_reset (server->options[IRC_SERVER_OPTION_TLS_FINGERPRINT],
+                              1);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_VERIFY],
+                            "on", 1);
+    LONGS_EQUAL(-1,
+                irc_server_gnutls_callback (
+                    server, NULL, tls->client.session, NULL, 0, NULL, 0,
+                    &answer, WEECHAT_HOOK_CONNECT_GNUTLS_CB_VERIFY_CERT));
+
+    /* no fingerprint, TLS verification disabled: OK */
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_VERIFY],
+                            "off", 1);
+    LONGS_EQUAL(0,
+                irc_server_gnutls_callback (
+                    server, NULL, tls->client.session, NULL, 0, NULL, 0,
+                    &answer, WEECHAT_HOOK_CONNECT_GNUTLS_CB_VERIFY_CERT));
+
+    /*
+     * fingerprint set, TLS verification disabled: error (no certificate
+     * matching the fingerprint)
+     */
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_FINGERPRINT],
+                            IRC_TEST_CERT_SHA256, 1);
+    record_start ();
+    LONGS_EQUAL(-1,
+                irc_server_gnutls_callback (
+                    server, NULL, tls->client.session, NULL, 0, NULL, 0,
+                    &answer, WEECHAT_HOOK_CONNECT_GNUTLS_CB_VERIFY_CERT));
+    record_stop ();
+    RECORD_CHECK_MSG("core.weechat", "=!=",
+                     "gnutls: certificate fingerprint does NOT match "
+                     "(check value of option "
+                     "irc.server.server1.tls_fingerprint)",
+                     NULL);
+
+    test_irc_server_tls_free (tls);
+
+    /* verify certificate: TLS session with a self-signed certificate */
+    tls = test_irc_server_tls_new_cert (
+        "NORMAL:-VERS-ALL:+VERS-TLS1.3:"
+        "-CIPHER-ALL:+AES-128-GCM:-GROUP-ALL:+GROUP-SECP256R1");
+    CHECK(tls);
+    CHECK(test_irc_server_tls_cert_fingerprint (tls, fingerprint));
+    snprintf (fingerprints, sizeof (fingerprints),
+              "%s,%s", IRC_TEST_CERT_SHA256, fingerprint);
+    free (server->current_address);
+    server->current_address = strdup ("weechat.test");
+
+    /* no fingerprint, TLS verification enabled: error (not trusted) */
+    config_file_option_reset (server->options[IRC_SERVER_OPTION_TLS_FINGERPRINT],
+                              1);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_VERIFY],
+                            "on", 1);
+    LONGS_EQUAL(-1,
+                irc_server_gnutls_callback (
+                    server, NULL, tls->client.session, NULL, 0, NULL, 0,
+                    &answer, WEECHAT_HOOK_CONNECT_GNUTLS_CB_VERIFY_CERT));
+
+    /* no fingerprint, TLS verification disabled: OK */
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_VERIFY],
+                            "off", 1);
+    LONGS_EQUAL(0,
+                irc_server_gnutls_callback (
+                    server, NULL, tls->client.session, NULL, 0, NULL, 0,
+                    &answer, WEECHAT_HOOK_CONNECT_GNUTLS_CB_VERIFY_CERT));
+
+    /* fingerprint of another certificate, TLS verification disabled: error */
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_FINGERPRINT],
+                            IRC_TEST_CERT_SHA256, 1);
+    record_start ();
+    LONGS_EQUAL(-1,
+                irc_server_gnutls_callback (
+                    server, NULL, tls->client.session, NULL, 0, NULL, 0,
+                    &answer, WEECHAT_HOOK_CONNECT_GNUTLS_CB_VERIFY_CERT));
+    record_stop ();
+    RECORD_CHECK_MSG("core.weechat", "=!=",
+                     "gnutls: certificate fingerprint does NOT match "
+                     "(check value of option "
+                     "irc.server.server1.tls_fingerprint)",
+                     NULL);
+
+    /*
+     * fingerprint of the certificate, TLS verification enabled: OK (the
+     * self-signed certificate is not verified)
+     */
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_VERIFY],
+                            "on", 1);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_FINGERPRINT],
+                            fingerprint, 1);
+    LONGS_EQUAL(0,
+                irc_server_gnutls_callback (
+                    server, NULL, tls->client.session, NULL, 0, NULL, 0,
+                    &answer, WEECHAT_HOOK_CONNECT_GNUTLS_CB_VERIFY_CERT));
+
+    /* many fingerprints, including the one of the certificate: OK */
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_FINGERPRINT],
+                            fingerprints, 1);
+    LONGS_EQUAL(0,
+                irc_server_gnutls_callback (
+                    server, NULL, tls->client.session, NULL, 0, NULL, 0,
+                    &answer, WEECHAT_HOOK_CONNECT_GNUTLS_CB_VERIFY_CERT));
+
+    test_irc_server_tls_free (tls);
 
     unlink (path);
     free (path);

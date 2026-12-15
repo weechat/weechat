@@ -42,6 +42,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 ### Security
 
 - guile: fix crash when the conversion of a string fails in a callback
+- irc: stop TLS handshake when the certificate does not match server option tls_fingerprint, even if tls_verify is off
 - irc: limit the number of open batches to 1000 per server
 - irc: fix high CPU usage when many batches are pending
 - irc: fix high CPU usage when the server restarts a SCRAM SASL authentication many times
