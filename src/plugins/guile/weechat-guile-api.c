@@ -200,7 +200,8 @@ weechat_guile_api_register (SCM name, SCM author, SCM version, SCM license,
                         weechat_gettext ("%s%s: unable to register script "
                                          "\"%s\" (another script already "
                                          "exists with this name)"),
-                        weechat_prefix ("error"), GUILE_PLUGIN_NAME, name);
+                        weechat_prefix ("error"), GUILE_PLUGIN_NAME,
+                        API_SCM_TO_STRING(name));
         API_RETURN_ERROR;
     }
 

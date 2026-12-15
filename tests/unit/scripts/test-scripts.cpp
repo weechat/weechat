@@ -694,4 +694,46 @@ TEST(Scripts, GuileConversionError)
     dir_rmtree (path_dir);
     free (path_dir);
 }
+
+/*
+ * Tests registration of a guile script with the name of a script already
+ * loaded: an error is displayed with the script name.
+ */
+
+TEST(Scripts, GuileRegisterSameName)
+{
+    const char *code =
+        "(weechat:register \"test_reg\" \"me\" \"0.1\" \"GPL3\" "
+        "\"\" \"\" \"\")\n";
+    char *path_dir, path[PATH_MAX], str_command[PATH_MAX + 128];
+
+    path_dir = string_eval_path_home ("${weechat_data_dir}/test_guile_reg",
+                                      NULL, NULL, NULL);
+    CHECK(path_dir);
+    dir_rmtree (path_dir);
+    LONGS_EQUAL(1, dir_mkdir_parents (path_dir, 0755));
+
+    snprintf (path, sizeof (path), "%s/test_reg1.scm", path_dir);
+    LONGS_EQUAL(1, test_scripts_write_file (path, code));
+    snprintf (str_command, sizeof (str_command), "/guile load %s", path);
+    run_cmd_quiet (str_command);
+    LONGS_EQUAL(1, test_scripts_is_loaded ("guile", "test_reg"));
+
+    snprintf (path, sizeof (path), "%s/test_reg2.scm", path_dir);
+    LONGS_EQUAL(1, test_scripts_write_file (path, code));
+    snprintf (str_command, sizeof (str_command), "/guile load %s", path);
+    record_start ();
+    run_cmd_quiet (str_command);
+    record_stop ();
+    CHECK(record_search_msg_regex (
+              "core.weechat",
+              "^guile: unable to register script \"test_reg\" "
+              "\\(another script already exists with this name\\)$"));
+
+    run_cmd_quiet ("/guile unload test_reg");
+    LONGS_EQUAL(0, test_scripts_is_loaded ("guile", "test_reg"));
+
+    dir_rmtree (path_dir);
+    free (path_dir);
+}
 #endif /* HAVE_GUILE */
