@@ -1365,10 +1365,13 @@ TEST(IrcCommandWithServer, Auth)
 
     /* SASL supported by the server: request capability. */
     hashtable_set (server->cap_ls, "sasl", NULL);
+    LONGS_EQUAL(IRC_SERVER_CAP_REQ_SASL_NONE, server->cap_req_sasl);
     CMD_SRV("/auth user1 secret with spaces");
     CHECK_SENT("CAP REQ sasl");
     STRCMP_EQUAL("user1", server->sasl_temp_username);
     STRCMP_EQUAL("secret with spaces", server->sasl_temp_password);
+    LONGS_EQUAL(IRC_SERVER_CAP_REQ_SASL_PENDING, server->cap_req_sasl);
+    server->cap_req_sasl = IRC_SERVER_CAP_REQ_SASL_NONE;
 
     /* SASL capability enabled: authenticate. */
     hashtable_set (server->cap_list, "sasl", NULL);
@@ -1385,11 +1388,13 @@ TEST(IrcCommandWithServer, Auth)
                             "secret3", 1);
     config_file_option_set (server->options[IRC_SERVER_OPTION_SASL_MECHANISM],
                             "scram-sha-256", 1);
+    server->sasl_scram_client_first = strdup ("n=user3,r=nonce");
     CMD_SRV("/auth");
     CHECK_SENT("AUTHENTICATE SCRAM-SHA-256");
     POINTERS_EQUAL(NULL, server->sasl_temp_username);
     POINTERS_EQUAL(NULL, server->sasl_temp_password);
-    LONGS_EQUAL(IRC_SASL_SCRAM_STATUS_PENDING, server->sasl_scram_status);
+    POINTERS_EQUAL(NULL, server->sasl_scram_client_first);
+    LONGS_EQUAL(IRC_SASL_SCRAM_STATUS_REQUESTED, server->sasl_scram_status);
     server->sasl_scram_status = IRC_SASL_SCRAM_STATUS_NONE;
     config_file_option_reset (server->options[IRC_SERVER_OPTION_SASL_USERNAME],
                               1);
@@ -1490,8 +1495,13 @@ TEST(IrcCommandWithServer, Cap)
     CHECK_SENT("CAP LS :999");
     CMD_SRV("/cap list");
     CHECK_SENT("CAP LIST");
+    CMD_SRV("/cap req -sasl -away-notify");
+    CHECK_SENT("CAP REQ :-sasl -away-notify");
+    LONGS_EQUAL(IRC_SERVER_CAP_REQ_SASL_NONE, server->cap_req_sasl);
     CMD_SRV("/cap req sasl -away-notify");
     CHECK_SENT("CAP REQ :sasl -away-notify");
+    LONGS_EQUAL(IRC_SERVER_CAP_REQ_SASL_PENDING, server->cap_req_sasl);
+    server->cap_req_sasl = IRC_SERVER_CAP_REQ_SASL_NONE;
     CMD_SRV("/cap end");
     CHECK_SENT("CAP END");
 }

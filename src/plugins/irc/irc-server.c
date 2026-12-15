@@ -602,6 +602,51 @@ irc_server_sasl_enabled (struct t_irc_server *server)
 }
 
 /*
+ * Check if capability "sasl" is in a list of capabilities separated by spaces
+ * (as sent in "CAP REQ" or received in "CAP NAK").
+ *
+ * Return:
+ *   1: capability "sasl" is in the list
+ *   0: capability "sasl" is not in the list
+ */
+
+int
+irc_server_cap_list_has_sasl (const char *caps)
+{
+    char **list_caps;
+    int i, num_caps, rc;
+
+    if (!caps)
+        return 0;
+
+    list_caps = weechat_string_split (
+        caps,
+        " ",
+        NULL,
+        WEECHAT_STRING_SPLIT_STRIP_LEFT
+        | WEECHAT_STRING_SPLIT_STRIP_RIGHT
+        | WEECHAT_STRING_SPLIT_COLLAPSE_SEPS,
+        0,
+        &num_caps);
+    if (!list_caps)
+        return 0;
+
+    rc = 0;
+    for (i = 0; i < num_caps; i++)
+    {
+        if (strcmp (list_caps[i], "sasl") == 0)
+        {
+            rc = 1;
+            break;
+        }
+    }
+
+    weechat_string_free_split (list_caps);
+
+    return rc;
+}
+
+/*
  * Get name of server without port (ends before first '/' if found).
  *
  * Note: result must be freed after use.
@@ -2109,6 +2154,7 @@ irc_server_alloc (const char *name)
                                                   WEECHAT_HASHTABLE_STRING,
                                                   NULL,
                                                   NULL);
+    new_server->cap_req_sasl = IRC_SERVER_CAP_REQ_SASL_NONE;
     new_server->multiline_max_bytes = IRC_SERVER_MULTILINE_DEFAULT_MAX_BYTES;
     new_server->multiline_max_lines = IRC_SERVER_MULTILINE_DEFAULT_MAX_LINES;
     new_server->isupport = NULL;
@@ -4693,6 +4739,7 @@ irc_server_close_connection (struct t_irc_server *server)
     server->authentication_method = IRC_SERVER_AUTH_METHOD_NONE;
     server->sasl_mechanism_used = -1;
     server->sasl_scram_status = IRC_SASL_SCRAM_STATUS_NONE;
+    server->cap_req_sasl = IRC_SERVER_CAP_REQ_SASL_NONE;
     server->is_connected = 0;
     server->tls_connected = 0;
 
@@ -7012,6 +7059,7 @@ irc_server_hdata_server_cb (const void *pointer, void *data,
         WEECHAT_HDATA_VAR(struct t_irc_server, cap_ls, HASHTABLE, 0, NULL, NULL);
         WEECHAT_HDATA_VAR(struct t_irc_server, checking_cap_list, INTEGER, 0, NULL, NULL);
         WEECHAT_HDATA_VAR(struct t_irc_server, cap_list, HASHTABLE, 0, NULL, NULL);
+        WEECHAT_HDATA_VAR(struct t_irc_server, cap_req_sasl, INTEGER, 0, NULL, NULL);
         WEECHAT_HDATA_VAR(struct t_irc_server, multiline_max_bytes, INTEGER, 0, NULL, NULL);
         WEECHAT_HDATA_VAR(struct t_irc_server, multiline_max_lines, INTEGER, 0, NULL, NULL);
         WEECHAT_HDATA_VAR(struct t_irc_server, isupport, STRING, 0, NULL, NULL);
@@ -7799,6 +7847,7 @@ irc_server_print_log (void)
         weechat_log_printf ("  cap_list. . . . . . . . . : %p (hashtable: '%s')",
                             ptr_server->cap_list,
                             weechat_hashtable_get_string (ptr_server->cap_list, "keys_values"));
+        weechat_log_printf ("  cap_req_sasl. . . . . . . : %d", ptr_server->cap_req_sasl);
         weechat_log_printf ("  multiline_max_bytes . . . : %d", ptr_server->multiline_max_bytes);
         weechat_log_printf ("  multiline_max_lines . . . : %d", ptr_server->multiline_max_lines);
         weechat_log_printf ("  isupport. . . . . . . . . : '%s'", ptr_server->isupport);

@@ -172,6 +172,14 @@ enum t_irc_server_auth_method
     IRC_SERVER_AUTH_METHOD_OTHER,
 };
 
+/* Request of capability "sasl" (on current connection) */
+enum t_irc_server_cap_req_sasl
+{
+    IRC_SERVER_CAP_REQ_SASL_NONE = 0,      /* "sasl" not requested           */
+    IRC_SERVER_CAP_REQ_SASL_PENDING,       /* "CAP REQ" sent, no ACK/NAK yet */
+    IRC_SERVER_CAP_REQ_SASL_DONE,          /* ACK or NAK received            */
+};
+
 /* Output queue of messages to server (for sending slowly to server) */
 
 struct t_irc_outqueue
@@ -242,6 +250,7 @@ struct t_irc_server
     struct t_hashtable *cap_ls;     /* list of supported capabilities        */
     int checking_cap_list;          /* 1 if checking enabled capabilities    */
     struct t_hashtable *cap_list;   /* list of enabled capabilities          */
+    int cap_req_sasl;               /* request of capability "sasl"          */
     int multiline_max_bytes;        /* max bytes for multiline batch         */
     int multiline_max_lines;        /* max lines for multiline batch         */
     char *isupport;                 /* copy of message 005 (ISUPPORT)        */
@@ -359,6 +368,7 @@ extern void irc_server_sasl_get_creds (struct t_irc_server *server,
                                        char **password,
                                        char **key);
 extern int irc_server_sasl_enabled (struct t_irc_server *server);
+extern int irc_server_cap_list_has_sasl (const char *caps);
 extern char *irc_server_get_name_without_port (const char *name);
 extern char *irc_server_get_short_description (struct t_irc_server *server);
 extern int irc_server_set_addresses (struct t_irc_server *server,

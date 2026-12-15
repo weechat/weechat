@@ -40,6 +40,7 @@ enum t_irc_sasl_scram_status
     IRC_SASL_SCRAM_STATUS_NONE = 0,    /* no SCRAM authentication          */
     IRC_SASL_SCRAM_STATUS_PENDING,     /* server not authenticated yet     */
     IRC_SASL_SCRAM_STATUS_VERIFIED,    /* server signature verified        */
+    IRC_SASL_SCRAM_STATUS_REQUESTED,   /* AUTHENTICATE sent, no exchange   */
 };
 
 extern char *irc_sasl_mechanism_string[];

@@ -88,6 +88,7 @@ TEST(IrcSasl, MechanismScram)
     struct t_irc_server *server;
     char *str, str_decoded[1024], *error, nonce_client[256], msg[1024];
     char msg_base64[2048], server_final_base64[2048];
+    char *client_first, *salted_pwd, *auth_message;
     char server_key[512 / 8], server_signature[512 / 8];
     char server_signature_base64[((512 / 8) * 4) + 1];
     int server_key_size, server_signature_size;
@@ -97,7 +98,19 @@ TEST(IrcSasl, MechanismScram)
 
     server = irc_server_alloc ("my_ircd");
 
+    /* Exchange not started by the client: "+" is refused. */
+    LONGS_EQUAL(IRC_SASL_SCRAM_STATUS_NONE, server->sasl_scram_status);
+    error = NULL;
+    POINTERS_EQUAL(NULL, irc_sasl_mechanism_scram (server, "sha256", "+",
+                                                   "user1", "secret",
+                                                   &error));
+    STRCMP_EQUAL("protocol error", error);
+    free (error);
+    POINTERS_EQUAL(NULL, server->sasl_scram_client_first);
+    LONGS_EQUAL(IRC_SASL_SCRAM_STATUS_NONE, server->sasl_scram_status);
+
     /* Decoded returned value is like: "n,,n=user,r=rOprNGfwEbeRWgbNEkqO". */
+    server->sasl_scram_status = IRC_SASL_SCRAM_STATUS_REQUESTED;
     error = NULL;
     str = irc_sasl_mechanism_scram (server, "sha256", "+",
                                     "user1", "secret", &error);
@@ -108,6 +121,17 @@ TEST(IrcSasl, MechanismScram)
     snprintf (nonce_client, sizeof (nonce_client), "%.*s",
               (int)sizeof (nonce_client) - 1, str_decoded + 13);
     free (str);
+
+    /* Exchange already started: "+" is refused. */
+    client_first = server->sasl_scram_client_first;
+    CHECK(client_first);
+    error = NULL;
+    POINTERS_EQUAL(NULL, irc_sasl_mechanism_scram (server, "sha256", "+",
+                                                   "user1", "secret",
+                                                   &error));
+    STRCMP_EQUAL("protocol error", error);
+    free (error);
+    POINTERS_EQUAL(client_first, server->sasl_scram_client_first);
 
     /* Server-first message with an invalid server nonce. */
     snprintf (msg, sizeof (msg), "r=invalid,s=c2FsdA==,i=4096");
@@ -197,6 +221,19 @@ TEST(IrcSasl, MechanismScram)
     LONGS_EQUAL(256 / 8, server->sasl_scram_salted_pwd_size);
     CHECK(server->sasl_scram_auth_message);
 
+    /* Server-first message received again in the same exchange. */
+    salted_pwd = server->sasl_scram_salted_pwd;
+    auth_message = server->sasl_scram_auth_message;
+    error = NULL;
+    POINTERS_EQUAL(NULL, irc_sasl_mechanism_scram (server, "sha256",
+                                                   msg_base64, "user1",
+                                                   "secret", &error));
+    STRCMP_EQUAL("protocol error", error);
+    free (error);
+    POINTERS_EQUAL(salted_pwd, server->sasl_scram_salted_pwd);
+    LONGS_EQUAL(256 / 8, server->sasl_scram_salted_pwd_size);
+    POINTERS_EQUAL(auth_message, server->sasl_scram_auth_message);
+
     /* Server-final message with an invalid server signature. */
     LONGS_EQUAL(IRC_SASL_SCRAM_STATUS_PENDING, server->sasl_scram_status);
     snprintf (msg, sizeof (msg),
@@ -242,9 +279,24 @@ TEST(IrcSasl, MechanismScram)
     STRCMP_EQUAL("invalid-proof", error);
     free (error);
 
-    /* New exchange: data of previous exchange is discarded. */
-    CHECK(server->sasl_scram_salted_pwd);
-    CHECK(server->sasl_scram_auth_message);
+    /* Exchange completed: "+" is refused. */
+    client_first = server->sasl_scram_client_first;
+    salted_pwd = server->sasl_scram_salted_pwd;
+    auth_message = server->sasl_scram_auth_message;
+    error = NULL;
+    POINTERS_EQUAL(NULL, irc_sasl_mechanism_scram (server, "sha256", "+",
+                                                   "user1", "secret",
+                                                   &error));
+    STRCMP_EQUAL("protocol error", error);
+    free (error);
+    POINTERS_EQUAL(client_first, server->sasl_scram_client_first);
+    POINTERS_EQUAL(salted_pwd, server->sasl_scram_salted_pwd);
+    POINTERS_EQUAL(auth_message, server->sasl_scram_auth_message);
+    LONGS_EQUAL(IRC_SASL_SCRAM_STATUS_VERIFIED, server->sasl_scram_status);
+
+    /* New exchange started by the client ("AUTHENTICATE <mechanism>"). */
+    irc_server_free_sasl_scram_data (server);
+    server->sasl_scram_status = IRC_SASL_SCRAM_STATUS_REQUESTED;
     error = NULL;
     str = irc_sasl_mechanism_scram (server, "sha256", "+",
                                     "user1", "secret", &error);
@@ -265,6 +317,20 @@ TEST(IrcSasl, MechanismScram)
                                                    &error));
     STRCMP_EQUAL("protocol error", error);
     free (error);
+    LONGS_EQUAL(IRC_SASL_SCRAM_STATUS_PENDING, server->sasl_scram_status);
+
+    /*
+     * SCRAM data freed without a new authentication started by the client
+     * (for example on "900"): "+" is refused.
+     */
+    irc_server_free_sasl_scram_data (server);
+    error = NULL;
+    POINTERS_EQUAL(NULL, irc_sasl_mechanism_scram (server, "sha256", "+",
+                                                   "user1", "secret",
+                                                   &error));
+    STRCMP_EQUAL("protocol error", error);
+    free (error);
+    POINTERS_EQUAL(NULL, server->sasl_scram_client_first);
     LONGS_EQUAL(IRC_SASL_SCRAM_STATUS_PENDING, server->sasl_scram_status);
 
     irc_server_free (server);
@@ -295,6 +361,7 @@ TEST(IrcSasl, MechanismScramErrors)
     server = irc_server_alloc ("my_ircd");
 
     /* Characters "=" and "," are escaped in username. */
+    server->sasl_scram_status = IRC_SASL_SCRAM_STATUS_REQUESTED;
     error = NULL;
     str = irc_sasl_mechanism_scram (server, "sha256", "+",
                                     "user=a,b", "secret", &error);
@@ -304,6 +371,8 @@ TEST(IrcSasl, MechanismScramErrors)
     free (str);
 
     /* Start a new exchange. */
+    irc_server_free_sasl_scram_data (server);
+    server->sasl_scram_status = IRC_SASL_SCRAM_STATUS_REQUESTED;
     error = NULL;
     str = irc_sasl_mechanism_scram (server, "sha256", "+",
                                     "user1", "secret", &error);

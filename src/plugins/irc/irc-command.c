@@ -1094,9 +1094,10 @@ IRC_COMMAND_CALLBACK(auth)
                                   str_msg_auth_upper);
                 free (str_msg_auth_upper);
             }
+            irc_server_free_sasl_scram_data (ptr_server);
             ptr_server->sasl_scram_status =
                 (irc_sasl_mechanism_is_scram (sasl_mechanism)) ?
-                IRC_SASL_SCRAM_STATUS_PENDING : IRC_SASL_SCRAM_STATUS_NONE;
+                IRC_SASL_SCRAM_STATUS_REQUESTED : IRC_SASL_SCRAM_STATUS_NONE;
         }
     }
     else
@@ -1116,6 +1117,7 @@ IRC_COMMAND_CALLBACK(auth)
             }
             irc_server_sendf (ptr_server, IRC_SERVER_SEND_OUTQ_PRIO_HIGH, NULL,
                               "CAP REQ sasl");
+            ptr_server->cap_req_sasl = IRC_SERVER_CAP_REQ_SASL_PENDING;
         }
         else
         {
@@ -1680,6 +1682,11 @@ IRC_COMMAND_CALLBACK(cap)
                               cap_cmd,
                               (argv_eol[2]) ? " :" : "",
                               (argv_eol[2]) ? argv_eol[2] : "");
+            if ((strcmp (cap_cmd, "REQ") == 0)
+                && irc_server_cap_list_has_sasl (argv_eol[2]))
+            {
+                ptr_server->cap_req_sasl = IRC_SERVER_CAP_REQ_SASL_PENDING;
+            }
         }
 
         free (cap_cmd);
