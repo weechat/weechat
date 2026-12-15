@@ -435,6 +435,13 @@ With WeeChat ≥ 1.6, if the hdata path is invalid or if a NULL pointer is found
 an empty hdata is returned (see example in <<object_hdata,hdata object>>). +
 With older versions, nothing was returned.
 
+[NOTE]
+With WeeChat ≥ 5.0.0, a pointer in path must be found in one of the lists of
+the hdata (for example "gui_buffers" for a buffer), otherwise an empty hdata
+is returned; a pointer to a hdata without list (for example "line_data" or
+"nick") is always refused: use a path from a list or a buffer instead, for
+example "buffer:0x1234abcd/own_lines/last_line(-10)/data".
+
 Examples:
 
 * Request "number" and "full_name" of all buffers:

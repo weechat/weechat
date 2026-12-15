@@ -981,6 +981,8 @@ TEST(RelayWeechatProtocolWithClient, CbHandshake)
 
 TEST(RelayWeechatProtocolWithClient, CbHdata)
 {
+    char str_command[256];
+
     /* Too few arguments: nothing sent. */
     recv (client, "hdata");
     LONGS_EQUAL(0, test_msgs_count);
@@ -1011,6 +1013,34 @@ TEST(RelayWeechatProtocolWithClient, CbHdata)
     LONGS_EQUAL(1, test_msgs_count);
     CHECK_PREFIX("(h) hda:buffer/lines[lines_count:int]{0x?/0x?|lines_count=",
                  msg (0, 1));
+
+    /* Pointer to a buffer (found in list "gui_buffers"). */
+    snprintf (str_command, sizeof (str_command),
+              "(h) hdata buffer:%p number,full_name", gui_buffers);
+    recv (client, str_command);
+    LONGS_EQUAL(1, test_msgs_count);
+    STRCMP_EQUAL("(h) hda:buffer[number:int,full_name:str]"
+                 "{0x?|number=1,full_name=\"core.weechat\"}",
+                 msg (0, 1).c_str ());
+
+    /* Pointer not found in any list of hdata: empty hdata. */
+    snprintf (str_command, sizeof (str_command),
+              "(h) hdata buffer:%p number", gui_buffers->own_lines);
+    recv (client, str_command);
+    LONGS_EQUAL(1, test_msgs_count);
+    STRCMP_EQUAL("(h) hda:null[null]", msg (0, 1).c_str ());
+
+    /* Hdata without list: pointer can not be checked, empty hdata. */
+    CHECK(gui_buffers->own_lines->first_line);
+    snprintf (str_command, sizeof (str_command),
+              "(h) hdata line_data:%p message",
+              gui_buffers->own_lines->first_line->data);
+    recv (client, str_command);
+    LONGS_EQUAL(1, test_msgs_count);
+    STRCMP_EQUAL("(h) hda:null[null]", msg (0, 1).c_str ());
+    recv (client, "(h) hdata line_data:0x4141414141 message");
+    LONGS_EQUAL(1, test_msgs_count);
+    STRCMP_EQUAL("(h) hda:null[null]", msg (0, 1).c_str ());
 }
 
 /*

@@ -385,6 +385,14 @@ init password_hash=pbkdf2+sha256:85b1ee00695a5b254e14f4885538df0da4b73207f5aae4:
 У програму WeeChat верзије ≥ 1.6, у случају да је hdata путања неисправна или ако се наиђе на NULL показивач, враћа се празан hdata (погледајте пример у <<object_hdata,hdata објекат>>). +
 У старијим верзијама, не враћа се ништа.
 
+// TRANSLATION MISSING
+[NOTE]
+With WeeChat ≥ 5.0.0, a pointer in path must be found in one of the lists of
+the hdata (for example "gui_buffers" for a buffer), otherwise an empty hdata
+is returned; a pointer to a hdata without list (for example "line_data" or
+"nick") is always refused: use a path from a list or a buffer instead, for
+example "buffer:0x1234abcd/own_lines/last_line(-10)/data".
+
 Примери:
 
 * Захтев за „number” и „full_name” свих бафера:

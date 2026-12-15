@@ -176,6 +176,12 @@ a large number (a remote must run the same WeeChat version as the server).
 In the "weechat" protocol, the type of the line identifier sent in messages `_buffer_line_added`
 and `_buffer_line_data_changed` changed from `int` to `lon`.
 
+In the "weechat" protocol, a pointer received in the path of command `hdata` must now be found
+in one of the lists of the hdata, otherwise an empty hdata is returned: a pointer to a hdata
+without list (for example `line_data:0x1234abcd` or `nick:0x1234abcd`) is always refused.
+Clients must use a path starting from a list or a buffer, for example
+`buffer:0x1234abcd/own_lines/last_line(-10)/data`.
+
 In the "api" protocol, JSON is now parsed strictly, as specified in RFC 8259:
 
 - keys of JSON objects are case-sensitive (they were case-insensitive): for example a request

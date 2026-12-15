@@ -449,6 +449,13 @@ NULL est trouvé, un hdata vide est retourné (voir l'exemple dans
 <<object_hdata,l'objet hdata>>). +
 Avec des versions plus anciennes, rien n'était retourné.
 
+[NOTE]
+Avec WeeChat ≥ 5.0.0, un pointeur dans le chemin doit être trouvé dans une des
+listes du hdata (par exemple "gui_buffers" pour un tampon), sinon un hdata vide
+est retourné ; un pointeur vers un hdata sans liste (par exemple "line_data"
+ou "nick") est toujours refusé : utilisez plutôt un chemin depuis une liste
+ou un tampon, par exemple "buffer:0x1234abcd/own_lines/last_line(-10)/data".
+
 Exemples :
 
 * Demander "number" et "full_name" de tous les tampons :

@@ -453,6 +453,14 @@ hdata が返されます (<<object_hdata,hdata オブジェクト>>の例を参�
 1.6 よりも古いバージョンでは、何も返されません。
 
 // TRANSLATION MISSING
+[NOTE]
+With WeeChat ≥ 5.0.0, a pointer in path must be found in one of the lists of
+the hdata (for example "gui_buffers" for a buffer), otherwise an empty hdata
+is returned; a pointer to a hdata without list (for example "line_data" or
+"nick") is always refused: use a path from a list or a buffer instead, for
+example "buffer:0x1234abcd/own_lines/last_line(-10)/data".
+
+// TRANSLATION MISSING
 Examples:
 
 * Request "number" and "full_name" of all buffers:
