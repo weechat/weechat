@@ -442,6 +442,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - irc: fix heap buffer overflow in nick prefixes when the server sends an empty PREFIX in message 005 and the connection is lost before message 001 ([GHSA-xj8h-x2w9-m8m6](https://github.com/weechat/weechat/security/advisories/GHSA-xj8h-x2w9-m8m6))
 - irc: fix crash on invalid SASL challenge received with mechanism "ecdsa-nist256p-challenge" ([#2350](https://github.com/weechat/weechat/issues/2350))
 - php: fix crash when a hashtable with a NULL value is converted to a PHP array
+- relay/api: limit the number of requests in a JSON array to 100
 - relay/api: refuse number of hash iterations lower than 1 or greater than 1000000 received from the remote relay, to prevent blocking WeeChat for a long time
 - relay: refuse a pointer not found in the lists of hdata in command "hdata" of "weechat" protocol, to prevent read of invalid memory
 - relay: fix high CPU usage when a client or a remote sends a big websocket frame in many small chunks

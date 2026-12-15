@@ -2057,6 +2057,9 @@ Multiple requests can be sent at once using an array of objects, each object
 being a separate request. +
 Requests are executed in the order received (see example below).
 
+An array can contain at most 100 requests: with more requests, an error 400 is
+returned and no request is executed.
+
 Responses to client are made with a JSON object containing these fields:
 
 * `code` (integer): HTTP response code (example: `200`)

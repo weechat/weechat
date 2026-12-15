@@ -1863,9 +1863,23 @@ relay_api_protocol_recv_json (struct t_relay_client *client, const char *json)
 
     if (relay_json_is_array (json_obj))
     {
-        RELAY_JSON_FOREACH(json_request, json_obj)
+        if (relay_json_array_size (json_obj) > RELAY_API_MAX_REQUESTS)
         {
-            relay_api_protocol_recv_json_request (client, json_request);
+            relay_http_request_reinit (client->http_req);
+            relay_api_msg_send_error_json (
+                client,
+                RELAY_HTTP_400_BAD_REQUEST,
+                NULL,
+                RELAY_HTTP_ERROR_BAD_REQUEST ": too many requests "
+                "(max: %d)",
+                RELAY_API_MAX_REQUESTS);
+        }
+        else
+        {
+            RELAY_JSON_FOREACH(json_request, json_obj)
+            {
+                relay_api_protocol_recv_json_request (client, json_request);
+            }
         }
     }
     else

@@ -217,6 +217,13 @@ TEST_GROUP(RelayApiProtocolWithClient)
 
         (void) client;
 
+        /* Only the first messages sent are saved. */
+        if (data_sent_index >= (int)(sizeof (data_sent) / sizeof (data_sent[0])))
+        {
+            data_sent_index++;
+            return;
+        }
+
         data_sent[data_sent_index] = (char *)malloc (data_size + 1);
         memcpy (data_sent[data_sent_index], data, data_size);
         data_sent[data_sent_index][data_size] = '\0';
@@ -2797,6 +2804,9 @@ TEST(RelayApiProtocolWithClient, ConfigOptionCb)
 
 TEST(RelayApiProtocolWithClient, RecvJson)
 {
+    char **request;
+    int i;
+
     test_client_recv_http_raw (
         "GET /api HTTP/1.1\r\n"
         "Authorization: Basic cGxhaW46c2VjcmV0\r\n"
@@ -2881,6 +2891,23 @@ TEST(RelayApiProtocolWithClient, RecvJson)
                  "\"body\":{\"data\":\"p2\"}"
                  "}",
                  data_sent[1]);
+
+    /* Error: too many requests */
+    request = string_dyn_alloc (256);
+    CHECK(request);
+    string_dyn_concat (request, "[", -1);
+    for (i = 0; i < RELAY_API_MAX_REQUESTS + 1; i++)
+    {
+        string_dyn_concat (request, (i > 0) ? ", " : "", -1);
+        string_dyn_concat (request, "{\"request\": \"POST /api/ping\"}", -1);
+    }
+    string_dyn_concat (request, "]", -1);
+    test_client_recv_text (*request);
+    string_dyn_free (request, 1);
+    LONGS_EQUAL(1, data_sent_index);
+    WEE_CHECK_TEXT(400, "Bad Request", "", "null",
+                   "{\"error\":\"Bad request: too many requests "
+                   "(max: 100)\"}");
 }
 
 /*

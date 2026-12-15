@@ -29,6 +29,9 @@ enum t_relay_status;
 
 #define RELAY_API_HTTP_0_EVENT 0, "Event"
 
+/* max number of requests in a JSON array (websocket) */
+#define RELAY_API_MAX_REQUESTS 100
+
 /* max number of items read in "options" of resource "sync" */
 #define RELAY_API_SYNC_MAX_OPTIONS 256
 
