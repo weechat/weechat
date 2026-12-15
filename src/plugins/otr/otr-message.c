@@ -139,15 +139,18 @@ otr_message_html_escape (const char *string)
 /*
  * Add a Unicode code point encoded in UTF-8 to a dynamic string (code point 0
  * and invalid code points are ignored).
+ *
+ * Return the number of bytes added to the string (0 if the code point is
+ * ignored or in case of error).
  */
 
-void
+int
 otr_message_utf8_append (char **string, unsigned long code_point)
 {
     char utf_char[5];
 
     if (code_point == 0)
-        return;
+        return 0;
 
     if (code_point < 0x80)
     {
@@ -177,10 +180,13 @@ otr_message_utf8_append (char **string, unsigned long code_point)
     }
     else
     {
-        return;
+        return 0;
     }
 
-    weechat_string_dyn_concat (string, utf_char, -1);
+    if (!weechat_string_dyn_concat (string, utf_char, -1))
+        return 0;
+
+    return (int)strlen (utf_char);
 }
 
 /*
@@ -198,9 +204,9 @@ otr_message_html_filter (const char *html)
     char quote;
     const char *ptr_html, *ptr_tag_end, *ptr_semicolon, *ptr_href;
     const char *ptr_tag_name, *ptr_tag;
-    size_t link_start, link_length, entity_length;
+    size_t link_start, link_length, entity_length, length_result;
     unsigned long code_point;
-    int closing, i;
+    int closing, i, no_tag_end;
 
     result = weechat_string_dyn_alloc (256);
     if (!result)
@@ -208,27 +214,45 @@ otr_message_html_filter (const char *html)
 
     link[0] = '\0';
     link_start = 0;
+    length_result = 0;
+    no_tag_end = 0;
     ptr_html = html;
 
     while (ptr_html[0])
     {
         ptr_tag_end = NULL;
-        if ((ptr_html[0] == '<')
+        if (!no_tag_end
+            && (ptr_html[0] == '<')
             && (isalpha ((unsigned char)ptr_html[1]) || (ptr_html[1] == '/')
                 || (ptr_html[1] == '!')))
         {
+            /*
+             * Once there is no '>' left in the string, there is none for any
+             * following '<' either: remember it so each '<' does not scan the
+             * whole rest of the string again.
+             */
             ptr_tag_end = strchr (ptr_html, '>');
+            if (!ptr_tag_end)
+                no_tag_end = 1;
         }
         ptr_semicolon = NULL;
         if (!ptr_tag_end && (ptr_html[0] == '&'))
         {
-            ptr_semicolon = strchr (ptr_html, ';');
-            if (ptr_semicolon
-                && (((ptr_semicolon - ptr_html) > 10)
-                    || ((ptr_semicolon - ptr_html) <= 1)))
+            /*
+             * An entity we decode has its ';' at most 10 bytes after the '&':
+             * limit the search to that window so each '&' does not scan the
+             * whole rest of the string.
+             */
+            for (i = 1; (i <= 10) && ptr_html[i]; i++)
             {
-                ptr_semicolon = NULL;
+                if (ptr_html[i] == ';')
+                {
+                    ptr_semicolon = ptr_html + i;
+                    break;
+                }
             }
+            if (ptr_semicolon && ((ptr_semicolon - ptr_html) <= 1))
+                ptr_semicolon = NULL;
         }
 
         if (ptr_tag_end)
@@ -250,7 +274,8 @@ otr_message_html_filter (const char *html)
 
             if (!closing && (strcmp (tag_name, "br") == 0))
             {
-                weechat_string_dyn_concat (result, "\n", -1);
+                if (weechat_string_dyn_concat (result, "\n", -1))
+                    length_result++;
             }
             else if (!closing && (strcmp (tag_name, "a") == 0))
             {
@@ -292,8 +317,9 @@ otr_message_html_filter (const char *html)
                         link[link_length] = '\0';
                         if (link_length > 0)
                         {
-                            weechat_string_dyn_concat (result, "[", -1);
-                            link_start = strlen (*result);
+                            if (weechat_string_dyn_concat (result, "[", -1))
+                                length_result++;
+                            link_start = length_result;
                         }
                     }
                     free (tag);
@@ -302,16 +328,20 @@ otr_message_html_filter (const char *html)
             else if (closing && (strcmp (tag_name, "a") == 0) && link[0])
             {
                 link_length = strlen (link);
-                if ((strlen (*result) - link_start == link_length)
+                if ((length_result - link_start == link_length)
                     && (memcmp (*result + link_start, link, link_length) == 0))
                 {
-                    weechat_string_dyn_concat (result, "]", -1);
+                    if (weechat_string_dyn_concat (result, "]", -1))
+                        length_result++;
                 }
                 else
                 {
-                    weechat_string_dyn_concat (result, "](", -1);
-                    weechat_string_dyn_concat (result, link, -1);
-                    weechat_string_dyn_concat (result, ")", -1);
+                    if (weechat_string_dyn_concat (result, "](", -1))
+                        length_result += 2;
+                    if (weechat_string_dyn_concat (result, link, -1))
+                        length_result += link_length;
+                    if (weechat_string_dyn_concat (result, ")", -1))
+                        length_result++;
                 }
                 link[0] = '\0';
             }
@@ -330,48 +360,62 @@ otr_message_html_filter (const char *html)
                     strtoul (entity + 1, &ptr_end, 10);
                 if (!ptr_end[0] && (entity_length > 1) && (code_point > 0))
                 {
-                    otr_message_utf8_append (result, code_point);
+                    length_result += otr_message_utf8_append (result,
+                                                              code_point);
                 }
                 else
                 {
-                    weechat_string_dyn_concat (
-                        result, ptr_html, ptr_semicolon - ptr_html + 1);
+                    if (weechat_string_dyn_concat (
+                            result, ptr_html, ptr_semicolon - ptr_html + 1))
+                    {
+                        length_result += ptr_semicolon - ptr_html + 1;
+                    }
                 }
             }
             else if (strcmp (entity, "amp") == 0)
             {
-                weechat_string_dyn_concat (result, "&", -1);
+                if (weechat_string_dyn_concat (result, "&", -1))
+                    length_result++;
             }
             else if (strcmp (entity, "lt") == 0)
             {
-                weechat_string_dyn_concat (result, "<", -1);
+                if (weechat_string_dyn_concat (result, "<", -1))
+                    length_result++;
             }
             else if (strcmp (entity, "gt") == 0)
             {
-                weechat_string_dyn_concat (result, ">", -1);
+                if (weechat_string_dyn_concat (result, ">", -1))
+                    length_result++;
             }
             else if (strcmp (entity, "quot") == 0)
             {
-                weechat_string_dyn_concat (result, "\"", -1);
+                if (weechat_string_dyn_concat (result, "\"", -1))
+                    length_result++;
             }
             else if (strcmp (entity, "apos") == 0)
             {
-                weechat_string_dyn_concat (result, "'", -1);
+                if (weechat_string_dyn_concat (result, "'", -1))
+                    length_result++;
             }
             else if (strcmp (entity, "nbsp") == 0)
             {
-                weechat_string_dyn_concat (result, " ", -1);
+                if (weechat_string_dyn_concat (result, " ", -1))
+                    length_result++;
             }
             else
             {
-                weechat_string_dyn_concat (
-                    result, ptr_html, ptr_semicolon - ptr_html + 1);
+                if (weechat_string_dyn_concat (
+                        result, ptr_html, ptr_semicolon - ptr_html + 1))
+                {
+                    length_result += ptr_semicolon - ptr_html + 1;
+                }
             }
             ptr_html = ptr_semicolon + 1;
         }
         else
         {
-            weechat_string_dyn_concat (result, ptr_html, 1);
+            if (weechat_string_dyn_concat (result, ptr_html, 1))
+                length_result++;
             ptr_html++;
         }
     }

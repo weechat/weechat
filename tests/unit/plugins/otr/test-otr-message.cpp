@@ -13,11 +13,12 @@
 extern "C"
 {
 #include <stdlib.h>
+#include <string.h>
 #include "src/core/core-string.h"
 #include "src/plugins/otr/otr-message.h"
 
 extern const char *otr_message_action_text (const char *message, int *length);
-extern void otr_message_utf8_append (char **string, unsigned long code_point);
+extern int otr_message_utf8_append (char **string, unsigned long code_point);
 }
 
 TEST_GROUP(OtrMessage)
@@ -135,17 +136,17 @@ TEST(OtrMessage, Utf8Append)
     string = string_dyn_alloc (64);
     CHECK(string);
 
-    otr_message_utf8_append (string, 0);
+    LONGS_EQUAL(0, otr_message_utf8_append (string, 0));
     STRCMP_EQUAL("", *string);
-    otr_message_utf8_append (string, 0x41);
+    LONGS_EQUAL(1, otr_message_utf8_append (string, 0x41));
     STRCMP_EQUAL("A", *string);
-    otr_message_utf8_append (string, 0xE9);
+    LONGS_EQUAL(2, otr_message_utf8_append (string, 0xE9));
     STRCMP_EQUAL("Aé", *string);
-    otr_message_utf8_append (string, 0x20AC);
+    LONGS_EQUAL(3, otr_message_utf8_append (string, 0x20AC));
     STRCMP_EQUAL("Aé€", *string);
-    otr_message_utf8_append (string, 0x1F600);
+    LONGS_EQUAL(4, otr_message_utf8_append (string, 0x1F600));
     STRCMP_EQUAL("Aé€😀", *string);
-    otr_message_utf8_append (string, 0x110000);
+    LONGS_EQUAL(0, otr_message_utf8_append (string, 0x110000));
     STRCMP_EQUAL("Aé€😀", *string);
 
     string_dyn_free (string, 1);
@@ -179,6 +180,64 @@ TEST(OtrMessage, HtmlFilter)
     WEE_TEST_STR("&unknown;", otr_message_html_filter ("&unknown;"));
     WEE_TEST_STR("&;", otr_message_html_filter ("&;"));
     WEE_TEST_STR("&#0;", otr_message_html_filter ("&#0;"));
+    WEE_TEST_STR("&;amp;", otr_message_html_filter ("&;amp;"));
+    WEE_TEST_STR("é", otr_message_html_filter ("&#00000233;"));
+    WEE_TEST_STR("&#000000233;", otr_message_html_filter ("&#000000233;"));
+}
+
+/*
+ * Test function:
+ *   otr_message_html_filter (large input)
+ */
+
+TEST(OtrMessage, HtmlFilterLargeInput)
+{
+    char *html, *str, *expected;
+    size_t i, count;
+
+    count = 10000;
+
+    /* Many "&" without ";". */
+    html = (char *)malloc (count + 1);
+    CHECK(html);
+    memset (html, '&', count);
+    html[count] = '\0';
+    str = otr_message_html_filter (html);
+    STRCMP_EQUAL(html, str);
+    free (str);
+    free (html);
+
+    /* Many "<a" without ">". */
+    html = (char *)malloc ((count * 2) + 1);
+    CHECK(html);
+    for (i = 0; i < count; i++)
+    {
+        html[i * 2] = '<';
+        html[(i * 2) + 1] = 'a';
+    }
+    html[count * 2] = '\0';
+    str = otr_message_html_filter (html);
+    STRCMP_EQUAL(html, str);
+    free (str);
+    free (html);
+
+    /* Many links. */
+    html = (char *)malloc ((count * 17) + 1);
+    CHECK(html);
+    expected = (char *)malloc ((count * 6) + 1);
+    CHECK(expected);
+    for (i = 0; i < count; i++)
+    {
+        memcpy (html + (i * 17), "<a href=\"u\">t</a>", 17);
+        memcpy (expected + (i * 6), "[t](u)", 6);
+    }
+    html[count * 17] = '\0';
+    expected[count * 6] = '\0';
+    str = otr_message_html_filter (html);
+    STRCMP_EQUAL(expected, str);
+    free (str);
+    free (html);
+    free (expected);
 }
 
 /*
