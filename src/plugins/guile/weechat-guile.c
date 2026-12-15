@@ -88,6 +88,16 @@ struct t_guile_function
     size_t nargs;                      /* length of arguments               */
 };
 
+struct t_guile_exec
+{
+    struct t_plugin_script *script;    /* script                            */
+    int ret_type;                      /* type of return value              */
+    const char *function;              /* function to call                  */
+    char *format;                      /* format of arguments               */
+    void **argv;                       /* arguments                         */
+    void *ret_value;                   /* return value of function          */
+};
+
 /*
  * string used to execute action "install":
  * when signal "guile_script_install" is received, name of string
@@ -283,11 +293,26 @@ weechat_guile_hashtable_to_alist (struct t_hashtable *hashtable)
 }
 
 /*
+ * Free a hashtable (called by guile when an error is thrown during the
+ * conversion of an alist to a hashtable).
+ */
+
+void
+weechat_guile_hashtable_free_cb (void *hashtable)
+{
+    weechat_hashtable_free ((struct t_hashtable *)hashtable);
+}
+
+/*
  * Convert a guile alist to a WeeChat hashtable.
  *
  * Each item of the alist can be a pair ("key" . "value") or a list with two
  * elements ("key" "value"); items that are not pairs or with a key or value
  * which is not a string are ignored.
+ *
+ * If the conversion of a string throws an error (for example if it contains
+ * an invalid char), the hashtable and strings are freed before the error is
+ * propagated.
  *
  * Note: hashtable must be freed after use.
  */
@@ -305,6 +330,10 @@ weechat_guile_alist_to_hashtable (SCM alist, int size, const char *type_keys,
     if (!hashtable)
         return NULL;
 
+    /* free the hashtable if an error is thrown in the loop */
+    scm_dynwind_begin (0);
+    scm_dynwind_unwind_handler (&weechat_guile_hashtable_free_cb, hashtable, 0);
+
     for (; scm_is_pair (alist); alist = scm_cdr (alist))
     {
         item = scm_car (alist);
@@ -316,54 +345,59 @@ weechat_guile_alist_to_hashtable (SCM alist, int size, const char *type_keys,
             value = scm_car (value);
         if (!scm_is_string (key) || !scm_is_string (value))
             continue;
+        /* strings are freed at the end of the iteration, even on error */
+        scm_dynwind_begin (0);
+        str = scm_to_locale_string (key);
+        scm_dynwind_free (str);
+        str2 = scm_to_locale_string (value);
+        scm_dynwind_free (str2);
         if (strcmp (type_values, WEECHAT_HASHTABLE_STRING) == 0)
         {
-            str = scm_to_locale_string (key);
-            str2 = scm_to_locale_string (value);
             weechat_hashtable_set (hashtable, str, str2);
-            free (str);
-            free (str2);
         }
         else if (strcmp (type_values, WEECHAT_HASHTABLE_POINTER) == 0)
         {
-            str = scm_to_locale_string (key);
-            str2 = scm_to_locale_string (value);
             weechat_hashtable_set (hashtable, str,
                                    plugin_script_str2ptr (weechat_guile_plugin,
                                                           NULL, NULL, str2));
-            free (str);
-            free (str2);
         }
+        scm_dynwind_end ();
     }
+
+    scm_dynwind_end ();
 
     return hashtable;
 }
 
 /*
- * Execute a guile function.
+ * Convert arguments, call a guile function and convert its return value.
+ *
+ * This function is called with an internal catch (see weechat_guile_exec),
+ * because the conversion of a string can throw an error, for example if it
+ * is not valid UTF-8.
  */
 
-void *
-weechat_guile_exec (struct t_plugin_script *script,
-                    int ret_type, const char *function,
-                    char *format, void **argv)
+SCM
+weechat_guile_exec_body (void *data)
 {
-    struct t_plugin_script *old_guile_current_script;
-    SCM rc, old_current_module;
+    struct t_guile_exec *exec;
+    struct t_plugin_script *script;
+    int ret_type;
+    const char *function;
+    char *format;
+    void **argv;
+    SCM rc;
     void *argv2[17], *ret_value, *ret_temp;
-    int i, argc, *ret_int;
+    int i, argc, *ret_int, value_int;
+
+    exec = (struct t_guile_exec *)data;
+    script = exec->script;
+    ret_type = exec->ret_type;
+    function = exec->function;
+    format = exec->format;
+    argv = exec->argv;
 
     ret_value = NULL;
-
-    old_guile_current_script = guile_current_script;
-    old_current_module = NULL;
-    if (script->interpreter)
-    {
-        old_current_module = scm_current_module ();
-        scm_set_current_module ((SCM)(script->interpreter));
-    }
-    guile_current_script = script;
-    script->running++;
 
     if (argv && argv[0])
     {
@@ -420,9 +454,10 @@ weechat_guile_exec (struct t_plugin_script *script,
     }
     else if ((ret_type == WEECHAT_SCRIPT_EXEC_INT) && (scm_is_integer (rc)))
     {
+        value_int = scm_to_int (rc);
         ret_int = malloc (sizeof (*ret_int));
         if (ret_int)
-            *ret_int = scm_to_int (rc);
+            *ret_int = value_int;
         ret_value = ret_int;
     }
     else if (ret_type == WEECHAT_SCRIPT_EXEC_HASHTABLE)
@@ -444,7 +479,44 @@ weechat_guile_exec (struct t_plugin_script *script,
         }
     }
 
-    if ((ret_type != WEECHAT_SCRIPT_EXEC_IGNORE) && !ret_value)
+    exec->ret_value = ret_value;
+
+    return SCM_UNSPECIFIED;
+}
+
+/*
+ * Execute a guile function.
+ */
+
+void *
+weechat_guile_exec (struct t_plugin_script *script,
+                    int ret_type, const char *function,
+                    char *format, void **argv)
+{
+    struct t_plugin_script *old_guile_current_script;
+    struct t_guile_exec exec;
+    SCM old_current_module;
+
+    old_guile_current_script = guile_current_script;
+    old_current_module = NULL;
+    if (script->interpreter)
+    {
+        old_current_module = scm_current_module ();
+        scm_set_current_module ((SCM)(script->interpreter));
+    }
+    guile_current_script = script;
+    script->running++;
+
+    exec.script = script;
+    exec.ret_type = ret_type;
+    exec.function = function;
+    exec.format = format;
+    exec.argv = argv;
+    exec.ret_value = NULL;
+
+    weechat_guile_catch (weechat_guile_exec_body, &exec);
+
+    if ((ret_type != WEECHAT_SCRIPT_EXEC_IGNORE) && !exec.ret_value)
     {
         weechat_printf (NULL,
                         weechat_gettext ("%s%s: error in function \"%s\""),
@@ -457,7 +529,7 @@ weechat_guile_exec (struct t_plugin_script *script,
     guile_current_script = old_guile_current_script;
     script->running--;
 
-    return ret_value;
+    return exec.ret_value;
 }
 
 /*

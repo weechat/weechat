@@ -35,6 +35,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Security
 
+- guile: fix crash when the conversion of a string fails in a callback
 - relay: refuse a pointer not found in the lists of hdata in command "hdata" of "weechat" protocol, to prevent read of invalid memory
 - relay: fix high CPU usage when a client or a remote sends a big websocket frame in many small chunks
 - relay: fix high CPU usage when a client sends a long partial message in many small chunks or an HTTP request with many lines

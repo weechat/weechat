@@ -32,10 +32,12 @@ extern "C"
 #define HAVE_CONFIG_H
 #endif
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/time.h>
 #include "src/core/weechat.h"
 #include "src/core/core-dir.h"
+#include "src/core/core-hashtable.h"
 #include "src/core/core-hdata.h"
 #include "src/core/core-string.h"
 #include "src/core/core-hook.h"
@@ -542,3 +544,107 @@ TEST(Scripts, UnloadRunning)
     dir_rmtree (path_dir);
     free (path_dir);
 }
+
+/*
+ * Tests errors in conversion of strings in arguments and return value of a
+ * guile callback: the error is displayed and the callback returns NULL
+ * (WeeChat must not exit).
+ */
+
+#ifdef HAVE_GUILE
+TEST(Scripts, GuileConversionError)
+{
+    const char *code =
+        "(weechat:register \"test_conv\" \"me\" \"0.1\" \"GPL3\" "
+        "\"\" \"\" \"\")\n"
+        "(define default_strategy (port-conversion-strategy #f))\n"
+        "(define (conv_cb data modifier modifier_data string)\n"
+        "  (if (string=? modifier_data \"error\")\n"
+        "      (set-port-conversion-strategy! #f 'error))\n"
+        "  (if (string=? modifier_data \"default\")\n"
+        "      (set-port-conversion-strategy! #f default_strategy))\n"
+        "  (string-append string \"!\"))\n"
+        "(weechat:hook_modifier \"test_guile_conv\" \"conv_cb\" \"\")\n"
+        "(define (conv_ht_cb data info_name hashtable)\n"
+        "  (list (cons \"key1\" \"value1\")\n"
+        "        (cons \"key2\" (cdr (assoc \"key\" hashtable)))))\n"
+        "(weechat:hook_info_hashtable \"test_guile_conv_ht\" \"\" \"\" \"\" "
+        "\"conv_ht_cb\" \"\")\n";
+    char *path_dir, path[PATH_MAX], str_command[PATH_MAX + 128];
+    char *str, *str2, *str3;
+    struct t_hashtable *hashtable, *result;
+
+    path_dir = string_eval_path_home ("${weechat_data_dir}/test_guile_conv",
+                                      NULL, NULL, NULL);
+    CHECK(path_dir);
+    dir_rmtree (path_dir);
+    LONGS_EQUAL(1, dir_mkdir_parents (path_dir, 0755));
+
+    snprintf (path, sizeof (path), "%s/test_conv.scm", path_dir);
+    LONGS_EQUAL(1, test_scripts_write_file (path, code));
+    snprintf (str_command, sizeof (str_command), "/guile load %s", path);
+    run_cmd_quiet (str_command);
+    LONGS_EQUAL(1, test_scripts_is_loaded ("guile", "test_conv"));
+
+    str = hook_modifier_exec (NULL, "test_guile_conv", "", "abc");
+    STRCMP_EQUAL("abc!", str);
+    free (str);
+
+    /* return value with a char > U+10FFFF: error in conversion */
+    record_start ();
+    str = hook_modifier_exec (NULL, "test_guile_conv", "",
+                              "a\xf4\x90\x80\x80" "b");
+    record_stop ();
+    STRCMP_EQUAL("a\xf4\x90\x80\x80" "b", str);
+    free (str);
+    CHECK(record_search_msg_regex ("core.weechat",
+                                   "^guile: error in function \"conv_cb\"$"));
+
+    /*
+     * argument with invalid UTF-8 and strategy 'error: error in conversion;
+     * the default strategy is restored before any check, so that a failure
+     * here does not affect the other tests
+     */
+    str = hook_modifier_exec (NULL, "test_guile_conv", "error", "abc");
+    record_start ();
+    str2 = hook_modifier_exec (NULL, "test_guile_conv", "", "a\xff" "b");
+    record_stop ();
+    str3 = hook_modifier_exec (NULL, "test_guile_conv", "default", "abc");
+    STRCMP_EQUAL("abc!", str);
+    STRCMP_EQUAL("a\xff" "b", str2);
+    STRCMP_EQUAL("abc!", str3);
+    free (str);
+    free (str2);
+    free (str3);
+    CHECK(record_search_msg_regex ("core.weechat",
+                                   "^guile: error in function \"conv_cb\"$"));
+
+    /* hashtable returned with a char > U+10FFFF: error in conversion */
+    hashtable = hashtable_new (8, WEECHAT_HASHTABLE_STRING,
+                               WEECHAT_HASHTABLE_STRING, NULL, NULL);
+    CHECK(hashtable);
+    hashtable_set (hashtable, "key", "abc");
+    result = hook_info_get_hashtable (NULL, "test_guile_conv_ht", hashtable);
+    CHECK(result);
+    STRCMP_EQUAL("value1",
+                 (const char *)hashtable_get (result, "key1"));
+    STRCMP_EQUAL("abc",
+                 (const char *)hashtable_get (result, "key2"));
+    hashtable_free (result);
+    record_start ();
+    hashtable_set (hashtable, "key", "a\xf4\x90\x80\x80" "b");
+    result = hook_info_get_hashtable (NULL, "test_guile_conv_ht", hashtable);
+    record_stop ();
+    POINTERS_EQUAL(NULL, result);
+    CHECK(record_search_msg_regex ("core.weechat",
+                                   "^guile: error in function \"conv_ht_cb\"$"));
+    hashtable_free (hashtable);
+
+    /* the script is not running any more and can be unloaded right now */
+    run_cmd_quiet ("/guile unload test_conv");
+    LONGS_EQUAL(0, test_scripts_is_loaded ("guile", "test_conv"));
+
+    dir_rmtree (path_dir);
+    free (path_dir);
+}
+#endif /* HAVE_GUILE */
