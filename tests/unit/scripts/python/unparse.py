@@ -1016,7 +1016,7 @@ class UnparseGuile(UnparsePython):
         self.add(
             "'(",
             self.make_list(
-                [["(", key, " ", value, ")"] for key, value in zip(node.keys, node.values)], sep=" ",
+                [["(", key, " . ", value, ")"] for key, value in zip(node.keys, node.values)], sep=" ",
             ),
             ")",
         )
