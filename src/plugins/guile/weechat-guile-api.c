@@ -20,13 +20,9 @@
 #include "weechat-guile.h"
 
 
-/* Max strings created by an API function */
-#define GUILE_MAX_STRINGS 64
-
 #define API_INIT_FUNC(__init, __name, __ret)                            \
     char *guile_function_name = __name;                                 \
-    char *guile_strings[GUILE_MAX_STRINGS];                             \
-    int guile_num_strings = 0;                                          \
+    scm_dynwind_begin (0);                                              \
     if (__init                                                          \
         && (!guile_current_script || !guile_current_script->name))      \
     {                                                                   \
@@ -46,63 +42,68 @@
     plugin_script_str2ptr (weechat_guile_plugin,                        \
                            GUILE_CURRENT_SCRIPT_NAME,                   \
                            guile_function_name, __string)
+/*
+ * Note: macros API_SCM_TO_STRING and API_FREE_ON_EXIT use the variable
+ * "guile_function_name", so that they compile only in API functions, after
+ * API_INIT_FUNC, which opens the dynwind context.
+ */
 #define API_SCM_TO_STRING(__str)                                        \
-    weechat_guile_api_scm_to_string (__str,                             \
-                                     guile_strings, &guile_num_strings)
-#define API_FREE_STRINGS                                                \
-    if (guile_num_strings > 0)                                          \
-    {                                                                   \
-        weechat_guile_api_free_strings (guile_strings,                  \
-                                        &guile_num_strings);            \
-    }
+    ((void) guile_function_name,                                        \
+     weechat_guile_api_scm_to_string (__str))
+#define API_FREE_ON_EXIT(__hashtable)                                   \
+    ((void) guile_function_name,                                        \
+     weechat_guile_api_hashtable_free_on_exit (__hashtable))
+/* End the dynwind context: free strings and hashtables of API function. */
+#define API_END_FUNC                                                    \
+    scm_dynwind_end ()
 #define API_RETURN_OK                                                   \
     {                                                                   \
-        API_FREE_STRINGS;                                               \
+        API_END_FUNC;                                               \
         return scm_from_int (1);                                        \
     }
 #define API_RETURN_ERROR                                                \
     {                                                                   \
-        API_FREE_STRINGS;                                               \
+        API_END_FUNC;                                               \
         return scm_from_int (0);                                        \
     }
 #define API_RETURN_EMPTY                                                \
     {                                                                   \
-        API_FREE_STRINGS;                                               \
+        API_END_FUNC;                                               \
         return scm_from_locale_string ("");                             \
     }
 #define API_RETURN_STRING(__string)                                     \
     {                                                                   \
         return_value = scm_from_locale_string (                         \
             (__string) ? __string : "");                                \
-        API_FREE_STRINGS;                                               \
+        API_END_FUNC;                                               \
         return return_value;                                            \
     }
 #define API_RETURN_STRING_FREE(__string)                                \
     {                                                                   \
+        scm_dynwind_free (__string);                                    \
         return_value = scm_from_locale_string (                         \
             (__string) ? __string : "");                                \
-        free (__string);                                                \
-        API_FREE_STRINGS;                                               \
+        API_END_FUNC;                                               \
         return return_value;                                            \
     }
 #define API_RETURN_INT(__int)                                           \
     {                                                                   \
-        API_FREE_STRINGS;                                               \
+        API_END_FUNC;                                               \
         return scm_from_int (__int);                                    \
     }
 #define API_RETURN_LONG(__long)                                         \
     {                                                                   \
-        API_FREE_STRINGS;                                               \
+        API_END_FUNC;                                               \
         return scm_from_long (__long);                                  \
     }
 #define API_RETURN_LONGLONG(__long)                                     \
     {                                                                   \
-        API_FREE_STRINGS;                                               \
+        API_END_FUNC;                                               \
         return scm_from_long_long (__long);                             \
     }
 #define API_RETURN_OTHER(__scm)                                         \
     {                                                                   \
-        API_FREE_STRINGS;                                               \
+        API_END_FUNC;                                               \
         return __scm;                                                   \
     }
 
@@ -115,46 +116,39 @@
 /*
  * Convert a guile string into a C string.
  *
- * The result is stored in an array, and will be freed later by a call to
- * weechat_guile_free_strings().
+ * The result is freed when the API function returns (with one of the macros
+ * API_RETURN_xxx), or if an error is thrown by guile, for example in the
+ * conversion of another string.
  */
 
 char *
-weechat_guile_api_scm_to_string (SCM str,
-                                 char *guile_strings[], int *guile_num_strings)
+weechat_guile_api_scm_to_string (SCM str)
 {
+    char *string;
+
     if (scm_is_null (str))
         return NULL;
 
-    /*
-     * If array is full, just return string without using length
-     * (this should never happen, the array should be large enough for any API
-     * function!).
-     */
-    if (*guile_num_strings + 1 >= GUILE_MAX_STRINGS)
-        return (char *)scm_i_string_chars (str);
+    string = scm_to_locale_string (str);
+    scm_dynwind_free (string);
 
-    guile_strings[*guile_num_strings] = scm_to_locale_string (str);
-    (*guile_num_strings)++;
-
-    return guile_strings[*guile_num_strings - 1];
+    return string;
 }
 
 /*
- * Free all allocated strings in "guile_strings".
+ * Free a hashtable when the API function returns (with one of the macros
+ * API_RETURN_xxx), or if an error is thrown by guile, for example in the
+ * conversion of a string.
  */
 
 void
-weechat_guile_api_free_strings (char *guile_strings[], int *guile_num_strings)
+weechat_guile_api_hashtable_free_on_exit (struct t_hashtable *hashtable)
 {
-    int i;
+    if (!hashtable)
+        return;
 
-    for (i = 0; i < *guile_num_strings; i++)
-    {
-        free (guile_strings[i]);
-    }
-
-    *guile_num_strings = 0;
+    scm_dynwind_unwind_handler (&weechat_guile_hashtable_free_cb, hashtable,
+                                SCM_F_WIND_EXPLICITLY);
 }
 
 /*
@@ -528,22 +522,21 @@ weechat_guile_api_string_eval_expression (SCM expr, SCM pointers,
                                                    WEECHAT_SCRIPT_HASHTABLE_DEFAULT_SIZE,
                                                    WEECHAT_HASHTABLE_STRING,
                                                    WEECHAT_HASHTABLE_POINTER);
+    API_FREE_ON_EXIT(c_pointers);
     c_extra_vars = weechat_guile_alist_to_hashtable (extra_vars,
                                                      WEECHAT_SCRIPT_HASHTABLE_DEFAULT_SIZE,
                                                      WEECHAT_HASHTABLE_STRING,
                                                      WEECHAT_HASHTABLE_STRING);
+    API_FREE_ON_EXIT(c_extra_vars);
     c_options = weechat_guile_alist_to_hashtable (options,
                                                   WEECHAT_SCRIPT_HASHTABLE_DEFAULT_SIZE,
                                                   WEECHAT_HASHTABLE_STRING,
                                                   WEECHAT_HASHTABLE_STRING);
+    API_FREE_ON_EXIT(c_options);
 
     result = weechat_string_eval_expression (API_SCM_TO_STRING(expr),
                                              c_pointers, c_extra_vars,
                                              c_options);
-
-    weechat_hashtable_free (c_pointers);
-    weechat_hashtable_free (c_extra_vars);
-    weechat_hashtable_free (c_options);
 
     API_RETURN_STRING_FREE(result);
 }
@@ -566,24 +559,23 @@ weechat_guile_api_string_eval_path_home (SCM path, SCM pointers,
         WEECHAT_SCRIPT_HASHTABLE_DEFAULT_SIZE,
         WEECHAT_HASHTABLE_STRING,
         WEECHAT_HASHTABLE_POINTER);
+    API_FREE_ON_EXIT(c_pointers);
     c_extra_vars = weechat_guile_alist_to_hashtable (
         extra_vars,
         WEECHAT_SCRIPT_HASHTABLE_DEFAULT_SIZE,
         WEECHAT_HASHTABLE_STRING,
         WEECHAT_HASHTABLE_STRING);
+    API_FREE_ON_EXIT(c_extra_vars);
     c_options = weechat_guile_alist_to_hashtable (
         options,
         WEECHAT_SCRIPT_HASHTABLE_DEFAULT_SIZE,
         WEECHAT_HASHTABLE_STRING,
         WEECHAT_HASHTABLE_STRING);
+    API_FREE_ON_EXIT(c_options);
 
     result = weechat_string_eval_path_home (API_SCM_TO_STRING(path),
                                             c_pointers, c_extra_vars,
                                             c_options);
-
-    weechat_hashtable_free (c_pointers);
-    weechat_hashtable_free (c_extra_vars);
-    weechat_hashtable_free (c_options);
 
     API_RETURN_STRING_FREE(result);
 }
@@ -2023,13 +2015,12 @@ weechat_guile_api_theme_register (SCM name, SCM overrides)
                                                     WEECHAT_SCRIPT_HASHTABLE_DEFAULT_SIZE,
                                                     WEECHAT_HASHTABLE_STRING,
                                                     WEECHAT_HASHTABLE_STRING);
+    API_FREE_ON_EXIT(c_overrides);
 
     result = API_PTR2STR(plugin_script_api_theme_register (
                              weechat_guile_plugin,
                              guile_current_script,
                              API_SCM_TO_STRING(name), c_overrides));
-
-    weechat_hashtable_free (c_overrides);
 
     API_RETURN_STRING(result);
 }
@@ -2048,10 +2039,9 @@ weechat_guile_api_key_bind (SCM context, SCM keys)
                                                WEECHAT_SCRIPT_HASHTABLE_DEFAULT_SIZE,
                                                WEECHAT_HASHTABLE_STRING,
                                                WEECHAT_HASHTABLE_STRING);
+    API_FREE_ON_EXIT(c_keys);
 
     num_keys = weechat_key_bind (API_SCM_TO_STRING(context), c_keys);
-
-    weechat_hashtable_free (c_keys);
 
     API_RETURN_INT(num_keys);
 }
@@ -2695,6 +2685,7 @@ weechat_guile_api_hook_process_hashtable (SCM command, SCM options, SCM timeout,
                                                   WEECHAT_SCRIPT_HASHTABLE_DEFAULT_SIZE,
                                                   WEECHAT_HASHTABLE_STRING,
                                                   WEECHAT_HASHTABLE_STRING);
+    API_FREE_ON_EXIT(c_options);
 
     result = API_PTR2STR(plugin_script_api_hook_process_hashtable (weechat_guile_plugin,
                                                                    guile_current_script,
@@ -2704,8 +2695,6 @@ weechat_guile_api_hook_process_hashtable (SCM command, SCM options, SCM timeout,
                                                                    &weechat_guile_api_hook_process_cb,
                                                                    API_SCM_TO_STRING(function),
                                                                    API_SCM_TO_STRING(data)));
-
-    weechat_hashtable_free (c_options);
 
     API_RETURN_STRING(result);
 }
@@ -2769,6 +2758,7 @@ weechat_guile_api_hook_url (SCM url, SCM options, SCM timeout,
                                                   WEECHAT_SCRIPT_HASHTABLE_DEFAULT_SIZE,
                                                   WEECHAT_HASHTABLE_STRING,
                                                   WEECHAT_HASHTABLE_STRING);
+    API_FREE_ON_EXIT(c_options);
 
     result = API_PTR2STR(plugin_script_api_hook_url (weechat_guile_plugin,
                                                      guile_current_script,
@@ -2778,8 +2768,6 @@ weechat_guile_api_hook_url (SCM url, SCM options, SCM timeout,
                                                      &weechat_guile_api_hook_url_cb,
                                                      API_SCM_TO_STRING(function),
                                                      API_SCM_TO_STRING(data)));
-
-    weechat_hashtable_free (c_options);
 
     API_RETURN_STRING(result);
 }
@@ -3199,10 +3187,9 @@ weechat_guile_api_hook_hsignal_send (SCM signal, SCM hashtable)
                                                     WEECHAT_SCRIPT_HASHTABLE_DEFAULT_SIZE,
                                                     WEECHAT_HASHTABLE_STRING,
                                                     WEECHAT_HASHTABLE_STRING);
+    API_FREE_ON_EXIT(c_hashtable);
 
     rc = weechat_hook_hsignal_send (API_SCM_TO_STRING(signal), c_hashtable);
-
-    weechat_hashtable_free (c_hashtable);
 
     API_RETURN_INT(rc);
 }
@@ -3712,6 +3699,7 @@ weechat_guile_api_buffer_new_props (SCM name, SCM properties,
                                                      WEECHAT_SCRIPT_HASHTABLE_DEFAULT_SIZE,
                                                      WEECHAT_HASHTABLE_STRING,
                                                      WEECHAT_HASHTABLE_STRING);
+    API_FREE_ON_EXIT(c_properties);
 
     result = API_PTR2STR(
         plugin_script_api_buffer_new_props (
@@ -3725,8 +3713,6 @@ weechat_guile_api_buffer_new_props (SCM name, SCM properties,
             &weechat_guile_api_buffer_close_cb,
             API_SCM_TO_STRING(function_close),
             API_SCM_TO_STRING(data_close)));
-
-    weechat_hashtable_free (c_properties);
 
     API_RETURN_STRING(result);
 }
@@ -4558,14 +4544,13 @@ weechat_guile_api_command_options (SCM buffer, SCM command, SCM options)
                                                   WEECHAT_SCRIPT_HASHTABLE_DEFAULT_SIZE,
                                                   WEECHAT_HASHTABLE_STRING,
                                                   WEECHAT_HASHTABLE_STRING);
+    API_FREE_ON_EXIT(c_options);
 
     rc = plugin_script_api_command_options (weechat_guile_plugin,
                                             guile_current_script,
                                             API_STR2PTR(API_SCM_TO_STRING(buffer)),
                                             API_SCM_TO_STRING(command),
                                             c_options);
-
-    weechat_hashtable_free (c_options);
 
     API_RETURN_INT(rc);
 }
@@ -4696,13 +4681,12 @@ weechat_guile_api_info_get_hashtable (SCM info_name, SCM hash)
                                                     WEECHAT_SCRIPT_HASHTABLE_DEFAULT_SIZE,
                                                     WEECHAT_HASHTABLE_STRING,
                                                     WEECHAT_HASHTABLE_STRING);
+    API_FREE_ON_EXIT(c_hashtable);
 
     result_hashtable = weechat_info_get_hashtable (API_SCM_TO_STRING(info_name),
                                                    c_hashtable);
+    API_FREE_ON_EXIT(result_hashtable);
     result_alist = weechat_guile_hashtable_to_alist (result_hashtable);
-
-    weechat_hashtable_free (c_hashtable);
-    weechat_hashtable_free (result_hashtable);
 
     API_RETURN_OTHER(result_alist);
 }
@@ -5205,14 +5189,17 @@ weechat_guile_api_hdata_search (SCM hdata, SCM pointer, SCM search,
                                                    WEECHAT_SCRIPT_HASHTABLE_DEFAULT_SIZE,
                                                    WEECHAT_HASHTABLE_STRING,
                                                    WEECHAT_HASHTABLE_POINTER);
+    API_FREE_ON_EXIT(c_pointers);
     c_extra_vars = weechat_guile_alist_to_hashtable (extra_vars,
                                                      WEECHAT_SCRIPT_HASHTABLE_DEFAULT_SIZE,
                                                      WEECHAT_HASHTABLE_STRING,
                                                      WEECHAT_HASHTABLE_STRING);
+    API_FREE_ON_EXIT(c_extra_vars);
     c_options = weechat_guile_alist_to_hashtable (options,
                                                   WEECHAT_SCRIPT_HASHTABLE_DEFAULT_SIZE,
                                                   WEECHAT_HASHTABLE_STRING,
                                                   WEECHAT_HASHTABLE_STRING);
+    API_FREE_ON_EXIT(c_options);
 
     result = API_PTR2STR(weechat_hdata_search (API_STR2PTR(API_SCM_TO_STRING(hdata)),
                                                API_STR2PTR(API_SCM_TO_STRING(pointer)),
@@ -5221,10 +5208,6 @@ weechat_guile_api_hdata_search (SCM hdata, SCM pointer, SCM search,
                                                c_extra_vars,
                                                c_options,
                                                scm_to_int (move)));
-
-    weechat_hashtable_free (c_pointers);
-    weechat_hashtable_free (c_extra_vars);
-    weechat_hashtable_free (c_options);
 
     API_RETURN_STRING(result);
 }
@@ -5402,12 +5385,11 @@ weechat_guile_api_hdata_update (SCM hdata, SCM pointer, SCM hashtable)
                                                     WEECHAT_SCRIPT_HASHTABLE_DEFAULT_SIZE,
                                                     WEECHAT_HASHTABLE_STRING,
                                                     WEECHAT_HASHTABLE_STRING);
+    API_FREE_ON_EXIT(c_hashtable);
 
     value = weechat_hdata_update (API_STR2PTR(API_SCM_TO_STRING(hdata)),
                                   API_STR2PTR(API_SCM_TO_STRING(pointer)),
                                   c_hashtable);
-
-    weechat_hashtable_free (c_hashtable);
 
     API_RETURN_INT(value);
 }

@@ -309,8 +309,8 @@ weechat_guile_hashtable_to_alist (struct t_hashtable *hashtable)
 }
 
 /*
- * Free a hashtable (called by guile when an error is thrown during the
- * conversion of an alist to a hashtable).
+ * Free a hashtable (callback of a guile unwind handler, called when an error
+ * is thrown or when the context is left).
  */
 
 void
