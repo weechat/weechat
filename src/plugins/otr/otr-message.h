@@ -8,6 +8,9 @@
 #ifndef WEECHAT_PLUGIN_OTR_MESSAGE_H
 #define WEECHAT_PLUGIN_OTR_MESSAGE_H
 
+/* Max number of IRC messages built with the lines of a message */
+#define OTR_MESSAGE_MAX_LINES 100
+
 extern int otr_message_is_ctcp (const char *message);
 extern int otr_message_is_action (const char *message);
 extern char *otr_message_plain_from_irc (const char *message);

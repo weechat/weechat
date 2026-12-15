@@ -248,7 +248,9 @@ TEST(OtrMessage, HtmlFilterLargeInput)
 
 TEST(OtrMessage, BuildInPrivmsgs)
 {
-    char *str;
+    char *str, *message;
+    const char *ptr_str, *ptr_last_line;
+    int i, decrypted, num_lines;
 
     /* Plain text, not decrypted. */
     WEE_TEST_STR("",
@@ -291,6 +293,36 @@ TEST(OtrMessage, BuildInPrivmsgs)
                  ":bob!u@h PRIVMSG alice :\x01" "ACTION l2\x01",
                  otr_message_build_in_privmsgs ("", "bob!u@h", "alice",
                                                 "l1\n/me l2", "", 1));
+
+    /* Max number of lines: the remaining lines are joined. */
+    message = (char *)malloc ((OTR_MESSAGE_MAX_LINES * 2) + 16);
+    CHECK(message);
+    for (i = 0; i < OTR_MESSAGE_MAX_LINES; i++)
+    {
+        memcpy (message + (i * 2), "a\n", 2);
+    }
+    strcpy (message + (OTR_MESSAGE_MAX_LINES * 2), "b\r\nc\n\n");
+    for (decrypted = 0; decrypted <= 1; decrypted++)
+    {
+        str = otr_message_build_in_privmsgs ("", "n", "t", message, "",
+                                             decrypted);
+        CHECK(str);
+        num_lines = 1;
+        ptr_last_line = str;
+        for (ptr_str = str; ptr_str[0]; ptr_str++)
+        {
+            if (ptr_str[0] == '\n')
+            {
+                num_lines++;
+                ptr_last_line = ptr_str + 1;
+            }
+        }
+        LONGS_EQUAL(OTR_MESSAGE_MAX_LINES, num_lines);
+        STRNCMP_EQUAL(":n PRIVMSG t :a\n:n PRIVMSG t :a\n", str, 32);
+        STRCMP_EQUAL(":n PRIVMSG t :a b c", ptr_last_line);
+        free (str);
+    }
+    free (message);
 }
 
 /*

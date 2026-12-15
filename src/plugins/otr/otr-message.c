@@ -427,7 +427,8 @@ otr_message_html_filter (const char *html)
  * Add one decrypted line as an IRC PRIVMSG to a dynamic string.
  *
  * CTCP markers that a peer could smuggle in are removed; only a well-formed
- * "/me" (or CTCP ACTION) becomes a CTCP ACTION.
+ * "/me" (or CTCP ACTION) becomes a CTCP ACTION; new lines (from lines joined
+ * by function otr_message_build_in_privmsgs) are replaced by spaces.
  */
 
 void
@@ -470,8 +471,12 @@ otr_message_add_decrypted_line (char **messages, const char *tags,
         weechat_string_dyn_concat (messages, "\x01" "ACTION ", -1);
     for (; ptr_line < ptr_end; ptr_line++)
     {
-        if ((ptr_line[0] != '\x01') && (ptr_line[0] != '\r')
-            && (ptr_line[0] != '\0'))
+        if (ptr_line[0] == '\n')
+        {
+            weechat_string_dyn_concat (messages, " ", -1);
+        }
+        else if ((ptr_line[0] != '\x01') && (ptr_line[0] != '\r')
+                 && (ptr_line[0] != '\0'))
         {
             weechat_string_dyn_concat (messages, ptr_line, 1);
         }
@@ -482,11 +487,13 @@ otr_message_add_decrypted_line (char **messages, const char *tags,
 
 /*
  * Build incoming IRC PRIVMSG messages (separated by "\n") with the lines of a
- * message: each line becomes its own PRIVMSG.
+ * message: each line becomes its own PRIVMSG, up to OTR_MESSAGE_MAX_LINES
+ * messages: the last message contains all the remaining lines, joined with
+ * spaces.
  *
  * If decrypted is 1, lines are added with function
- * otr_message_add_decrypted_line, otherwise they are added as-is after
- * line_prefix (followed by a space if line_prefix is not empty).
+ * otr_message_add_decrypted_line, otherwise they are added after line_prefix
+ * (followed by a space if line_prefix is not empty), with "\r" removed.
  *
  * Note: result must be freed after use.
  */
@@ -499,17 +506,35 @@ otr_message_build_in_privmsgs (const char *tags, const char *from,
     char **result;
     const char *ptr_message, *ptr_newline, *ptr_char;
     size_t length;
+    int num_lines;
 
     result = weechat_string_dyn_alloc (256);
     if (!result)
         return NULL;
 
+    num_lines = 0;
     ptr_message = message;
     while (ptr_message[0])
     {
-        ptr_newline = strchr (ptr_message, '\n');
-        length = (ptr_newline) ?
-            (size_t)(ptr_newline - ptr_message) : strlen (ptr_message);
+        num_lines++;
+        if (num_lines < OTR_MESSAGE_MAX_LINES)
+        {
+            ptr_newline = strchr (ptr_message, '\n');
+            length = (ptr_newline) ?
+                (size_t)(ptr_newline - ptr_message) : strlen (ptr_message);
+        }
+        else
+        {
+            /* Last message: join all the remaining lines. */
+            ptr_newline = NULL;
+            length = strlen (ptr_message);
+            while ((length > 0)
+                   && ((ptr_message[length - 1] == '\n')
+                       || (ptr_message[length - 1] == '\r')))
+            {
+                length--;
+            }
+        }
         if ((length > 0) && (ptr_message[length - 1] == '\r'))
             length--;
         if (decrypted)
@@ -537,7 +562,9 @@ otr_message_build_in_privmsgs (const char *tags, const char *from,
             for (ptr_char = ptr_message; ptr_char < ptr_message + length;
                  ptr_char++)
             {
-                if ((ptr_char[0] != '\r') && (ptr_char[0] != '\0'))
+                if (ptr_char[0] == '\n')
+                    weechat_string_dyn_concat (result, " ", -1);
+                else if ((ptr_char[0] != '\r') && (ptr_char[0] != '\0'))
                     weechat_string_dyn_concat (result, ptr_char, 1);
             }
         }
