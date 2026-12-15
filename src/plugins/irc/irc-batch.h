@@ -12,6 +12,9 @@
 struct t_hashtable;
 struct t_irc_server;
 
+/* Max number of open batches (per server) */
+#define IRC_BATCH_MAX_BATCHES 1000
+
 struct t_irc_batch
 {
     char *reference;                    /* batch reference                  */
