@@ -2892,6 +2892,11 @@ TEST(RelayApiProtocolWithClient, RecvJson)
                  "}",
                  data_sent[1]);
 
+    /* Error: invalid JSON after a request (previous request not returned) */
+    test_client_recv_text ("[");
+    WEE_CHECK_TEXT(400, "Bad Request", "", "null",
+                   "{\"error\":\"Bad request: invalid JSON\"}");
+
     /* Error: too many requests */
     request = string_dyn_alloc (256);
     CHECK(request);

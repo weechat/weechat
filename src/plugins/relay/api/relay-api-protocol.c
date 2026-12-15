@@ -1853,6 +1853,7 @@ relay_api_protocol_recv_json (struct t_relay_client *client, const char *json)
     json_obj = relay_json_parse (json);
     if (!json_obj)
     {
+        relay_http_request_reinit (client->http_req);
         relay_api_msg_send_error_json (
             client,
             RELAY_HTTP_400_BAD_REQUEST,
