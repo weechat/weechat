@@ -1938,6 +1938,53 @@ TEST(IrcProtocolWithServer, batch_with_batch_cap)
     RECV("@batch=ref1 :server BATCH +ref2 example2");
     CHECK_NO_MSG;
     CHECK(irc_batch_search (ptr_server, "ref2"));
+    POINTERS_EQUAL(irc_batch_search (ptr_server, "ref1"),
+                   irc_batch_search (ptr_server, "ref2")->parent_batch);
+    RECV("@batch=ref1 :bob!user_b@host_b PRIVMSG #test :test ref1");
+    CHECK_NO_MSG;
+    RECV("@batch=ref2 :bob!user_b@host_b PRIVMSG #test :test ref2");
+    CHECK_NO_MSG;
+    RECV(":server BATCH -ref2");
+    CHECK_NO_MSG;
+    CHECK(irc_batch_search (ptr_server, "ref2"));
+    RECV(":server BATCH -ref1");
+    CHECK_CHAN("bob", "test ref1",
+               "irc_privmsg,irc_tag_batch=ref1,irc_batch_type_example1,"
+               "notify_message,prefix_nick_248,nick_bob,"
+               "host_user_b@host_b,log1");
+    CHECK_CHAN("bob", "test ref2",
+               "irc_privmsg,irc_tag_batch=ref2,irc_batch_type_example2,"
+               "notify_message,prefix_nick_248,nick_bob,"
+               "host_user_b@host_b,log1");
+    POINTERS_EQUAL(NULL, irc_batch_search (ptr_server, "ref1"));
+    POINTERS_EQUAL(NULL, irc_batch_search (ptr_server, "ref2"));
+
+    /* Batch with itself as parent */
+    RECV("@batch=ref :server BATCH +ref example");
+    CHECK_NO_MSG;
+    ptr_batch = irc_batch_search (ptr_server, "ref");
+    CHECK(ptr_batch);
+    STRCMP_EQUAL("ref", ptr_batch->parent_ref);
+    POINTERS_EQUAL(NULL, ptr_batch->parent_batch);
+    RECV("@batch=ref :bob!user_b@host_b PRIVMSG #test :test ref");
+    CHECK_NO_MSG;
+    RECV(":server BATCH -ref");
+    CHECK_CHAN("bob", "test ref",
+               "irc_privmsg,irc_tag_batch=ref,irc_batch_type_example,"
+               "notify_message,prefix_nick_248,nick_bob,"
+               "host_user_b@host_b,log1");
+    POINTERS_EQUAL(NULL, irc_batch_search (ptr_server, "ref"));
+
+    /* Batches with each other as parent */
+    RECV("@batch=ref2 :server BATCH +ref1 example1");
+    CHECK_NO_MSG;
+    RECV("@batch=ref1 :server BATCH +ref2 example2");
+    CHECK_NO_MSG;
+    ptr_batch = irc_batch_search (ptr_server, "ref1");
+    CHECK(ptr_batch);
+    POINTERS_EQUAL(NULL, ptr_batch->parent_batch);
+    POINTERS_EQUAL(ptr_batch,
+                   irc_batch_search (ptr_server, "ref2")->parent_batch);
     RECV("@batch=ref1 :bob!user_b@host_b PRIVMSG #test :test ref1");
     CHECK_NO_MSG;
     RECV("@batch=ref2 :bob!user_b@host_b PRIVMSG #test :test ref2");

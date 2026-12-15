@@ -115,6 +115,7 @@ irc_batch_start_batch (struct t_irc_server *server, const char *reference,
 
     ptr_batch->reference = strdup (reference);
     ptr_batch->parent_ref = (parent_ref) ? strdup (parent_ref) : NULL;
+    ptr_batch->parent_batch = irc_batch_search (server, parent_ref);
     ptr_batch->type = strdup (type);
     ptr_batch->parameters = (parameters) ? strdup (parameters) : NULL;
     ptr_batch->tags = (tags) ? weechat_hashtable_dup (tags) : NULL;
@@ -168,6 +169,19 @@ irc_batch_add_message (struct t_irc_server *server, const char *reference,
 void
 irc_batch_free (struct t_irc_server *server, struct t_irc_batch *batch)
 {
+    struct t_irc_batch *ptr_batch;
+
+    /*
+     * Remove link to this batch in child batches (a child batch is always
+     * after its parent in list).
+     */
+    for (ptr_batch = batch->next_batch; ptr_batch;
+         ptr_batch = ptr_batch->next_batch)
+    {
+        if (ptr_batch->parent_batch == batch)
+            ptr_batch->parent_batch = NULL;
+    }
+
     free (batch->reference);
     free (batch->parent_ref);
     free (batch->type);
@@ -195,9 +209,9 @@ irc_batch_free (struct t_irc_server *server, struct t_irc_batch *batch)
 void
 irc_batch_free_all (struct t_irc_server *server)
 {
-    while (server->batches)
+    while (server->last_batch)
     {
-        irc_batch_free (server, server->batches);
+        irc_batch_free (server, server->last_batch);
     }
 }
 
@@ -300,7 +314,7 @@ irc_batch_process_messages (struct t_irc_server *server,
 void
 irc_batch_end_batch (struct t_irc_server *server, const char *reference)
 {
-    struct t_irc_batch *ptr_batch, *ptr_next_batch, *ptr_parent_batch;
+    struct t_irc_batch *ptr_batch, *ptr_next_batch;
     int num_processed;
 
     if (!server || !reference)
@@ -325,8 +339,8 @@ irc_batch_end_batch (struct t_irc_server *server, const char *reference)
         {
             if (!ptr_batch->end_received || ptr_batch->messages_processed)
                 continue;
-            ptr_parent_batch = irc_batch_search (server, ptr_batch->parent_ref);
-            if (!ptr_parent_batch || ptr_parent_batch->messages_processed)
+            if (!ptr_batch->parent_batch
+                || ptr_batch->parent_batch->messages_processed)
             {
                 /*
                  * The batched messages can free all batches (for example a
@@ -524,6 +538,7 @@ irc_batch_hdata_batch_cb (const void *pointer, void *data,
     {
         WEECHAT_HDATA_VAR(struct t_irc_batch, reference, STRING, 0, NULL, NULL);
         WEECHAT_HDATA_VAR(struct t_irc_batch, parent_ref, STRING, 0, NULL, NULL);
+        WEECHAT_HDATA_VAR(struct t_irc_batch, parent_batch, POINTER, 0, NULL, hdata_name);
         WEECHAT_HDATA_VAR(struct t_irc_batch, type, STRING, 0, NULL, NULL);
         WEECHAT_HDATA_VAR(struct t_irc_batch, parameters, STRING, 0, NULL, NULL);
         WEECHAT_HDATA_VAR(struct t_irc_batch, start_time, TIME, 0, NULL, NULL);
@@ -552,6 +567,7 @@ irc_batch_print_log (struct t_irc_server *server)
         weechat_log_printf ("  => batch (addr:%p):", ptr_batch);
         weechat_log_printf ("       reference . . . . . : '%s'", ptr_batch->reference);
         weechat_log_printf ("       parent_ref. . . . . : '%s'", ptr_batch->parent_ref);
+        weechat_log_printf ("       parent_batch. . . . : %p", ptr_batch->parent_batch);
         weechat_log_printf ("       type. . . . . . . . : '%s'", ptr_batch->type);
         weechat_log_printf ("       parameters. . . . . : '%s'", ptr_batch->parameters);
         weechat_log_printf ("       tags. . . . . . . . : %p (hashtable: '%s')",

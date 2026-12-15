@@ -102,7 +102,7 @@ TEST(IrcBatch, GenerateRandomRef)
 TEST(IrcBatch, StartBatch)
 {
     struct t_irc_server *server;
-    struct t_irc_batch *batch;
+    struct t_irc_batch *batch, *batch2;
     struct t_hashtable *tags;
 
     server = irc_server_alloc ("server");
@@ -123,6 +123,7 @@ TEST(IrcBatch, StartBatch)
     POINTERS_EQUAL(batch, server->batches);
     STRCMP_EQUAL("ref", batch->reference);
     STRCMP_EQUAL(NULL, batch->parent_ref);
+    POINTERS_EQUAL(NULL, batch->parent_batch);
     STRCMP_EQUAL("type", batch->type);
     STRCMP_EQUAL(NULL, batch->parameters);
     POINTERS_EQUAL(NULL, batch->tags);
@@ -140,6 +141,7 @@ TEST(IrcBatch, StartBatch)
     POINTERS_EQUAL(batch, server->batches);
     STRCMP_EQUAL("ref", batch->reference);
     STRCMP_EQUAL("parent_ref", batch->parent_ref);
+    POINTERS_EQUAL(NULL, batch->parent_batch);
     STRCMP_EQUAL("type", batch->type);
     STRCMP_EQUAL("params", batch->parameters);
     CHECK(batch->tags);
@@ -153,6 +155,28 @@ TEST(IrcBatch, StartBatch)
     LONGS_EQUAL(0, batch->end_received);
     LONGS_EQUAL(0, batch->messages_processed);
     irc_batch_free (server, batch);
+
+    POINTERS_EQUAL(NULL, server->batches);
+
+    /* Batch with itself as parent */
+    batch = irc_batch_start_batch (server, "ref", "ref", "type", NULL, NULL);
+    CHECK(batch);
+    STRCMP_EQUAL("ref", batch->parent_ref);
+    POINTERS_EQUAL(NULL, batch->parent_batch);
+    irc_batch_free (server, batch);
+
+    /* Nested batches */
+    batch = irc_batch_start_batch (server, "ref1", NULL, "type", NULL, NULL);
+    CHECK(batch);
+    batch2 = irc_batch_start_batch (server, "ref2", "ref1", "type", NULL, NULL);
+    CHECK(batch2);
+    STRCMP_EQUAL("ref1", batch2->parent_ref);
+    POINTERS_EQUAL(batch, batch2->parent_batch);
+    irc_batch_free (server, batch);
+    POINTERS_EQUAL(batch2, server->batches);
+    STRCMP_EQUAL("ref1", batch2->parent_ref);
+    POINTERS_EQUAL(NULL, batch2->parent_batch);
+    irc_batch_free (server, batch2);
 
     POINTERS_EQUAL(NULL, server->batches);
 

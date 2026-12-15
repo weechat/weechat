@@ -16,6 +16,8 @@ struct t_irc_batch
 {
     char *reference;                    /* batch reference                  */
     char *parent_ref;                   /* ref of parent batch (optional)   */
+    struct t_irc_batch *parent_batch;   /* parent batch (NULL if no parent  */
+                                        /* or if parent batch not found)    */
     char *type;                         /* type                             */
     char *parameters;                   /* parameters                       */
     struct t_hashtable *tags;           /* batch message tags               */
