@@ -174,6 +174,37 @@ test_scripts_wait_unload (const char *language, const char *name, int timeout)
     }
 }
 
+/*
+ * Callback for info_hashtable "test_null_value": return a hashtable with a
+ * NULL value.
+ */
+
+struct t_hashtable *
+test_scripts_info_hashtable_null_value_cb (const void *pointer, void *data,
+                                           const char *info_name,
+                                           struct t_hashtable *hashtable)
+{
+    struct t_hashtable *result;
+
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) info_name;
+    (void) hashtable;
+
+    result = hashtable_new (8,
+                            WEECHAT_HASHTABLE_STRING,
+                            WEECHAT_HASHTABLE_STRING,
+                            NULL, NULL);
+    if (result)
+    {
+        hashtable_set (result, "key1", "value1");
+        hashtable_set (result, "key2", NULL);
+    }
+
+    return result;
+}
+
 TEST_GROUP(Scripts)
 {
     /*
@@ -1242,3 +1273,44 @@ TEST(Scripts, GuileRegisterSameName)
     free (path_dir);
 }
 #endif /* HAVE_GUILE */
+
+/*
+ * Tests conversion of a hashtable with a NULL value to a PHP array.
+ */
+
+#ifdef HAVE_PHP
+TEST(Scripts, PhpHashtableNullValue)
+{
+    struct t_hook *hook;
+    char *value;
+
+    hook = hook_info_hashtable (NULL, "test_null_value", "", "", "",
+                                &test_scripts_info_hashtable_null_value_cb,
+                                NULL, NULL);
+    CHECK(hook);
+
+    value = hook_info_get (
+        NULL, "php_eval",
+        "$h = weechat_info_get_hashtable('test_null_value', array()); "
+        "echo $h['key1'] . ',' "
+        ". (array_key_exists('key2', $h) ? var_export($h['key2'], true) "
+        ": 'missing');");
+    STRCMP_EQUAL("value1,NULL", value);
+    free (value);
+
+    /*
+     * Array with a null value, an integer key and an integer value converted
+     * back to a hashtable: the null value is kept, other items are ignored.
+     */
+    value = hook_info_get (
+        NULL, "php_eval",
+        "$h = weechat_info_get_hashtable('test_null_value', array()); "
+        "$h[] = 'int_key'; "
+        "$h['int_value'] = 42; "
+        "echo weechat_string_eval_expression("
+        "'${key1}/${key2}/${int_value}', array(), $h, array());");
+    unhook (hook);
+    STRCMP_EQUAL("value1//", value);
+    free (value);
+}
+#endif /* HAVE_PHP */
