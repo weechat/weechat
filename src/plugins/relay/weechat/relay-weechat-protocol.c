@@ -482,7 +482,8 @@ RELAY_WEECHAT_PROTOCOL_CALLBACK(hdata)
     if (msg)
     {
         if (!relay_weechat_msg_add_hdata (msg, argv[0],
-                                          (argc > 1) ? argv_eol[1] : NULL))
+                                          (argc > 1) ? argv_eol[1] : NULL,
+                                          1))
         {
             relay_weechat_msg_add_type (msg, RELAY_WEECHAT_MSG_OBJ_HDATA);
             relay_weechat_msg_add_string (msg, NULL);  /* h-path */
@@ -884,7 +885,8 @@ relay_weechat_protocol_signal_buffer_cb (const void *pointer, void *data,
                 relay_weechat_msg_add_hdata (msg, cmd_hdata,
                                              "id,number,full_name,short_name,"
                                              "nicklist,title,local_variables,"
-                                             "prev_buffer,next_buffer");
+                                             "prev_buffer,next_buffer",
+                                             0);
                 relay_weechat_msg_send (ptr_client, msg);
                 relay_weechat_msg_free (msg);
             }
@@ -907,7 +909,8 @@ relay_weechat_protocol_signal_buffer_cb (const void *pointer, void *data,
                 snprintf (cmd_hdata, sizeof (cmd_hdata),
                           "buffer:0x%lx", (unsigned long)ptr_buffer);
                 relay_weechat_msg_add_hdata (msg, cmd_hdata,
-                                             "id,number,full_name,type");
+                                             "id,number,full_name,type",
+                                             0);
                 relay_weechat_msg_send (ptr_client, msg);
                 relay_weechat_msg_free (msg);
             }
@@ -931,7 +934,8 @@ relay_weechat_protocol_signal_buffer_cb (const void *pointer, void *data,
                           "buffer:0x%lx", (unsigned long)ptr_buffer);
                 relay_weechat_msg_add_hdata (msg, cmd_hdata,
                                              "id,number,full_name,"
-                                             "prev_buffer,next_buffer");
+                                             "prev_buffer,next_buffer",
+                                             0);
                 relay_weechat_msg_send (ptr_client, msg);
                 relay_weechat_msg_free (msg);
             }
@@ -956,7 +960,8 @@ relay_weechat_protocol_signal_buffer_cb (const void *pointer, void *data,
                           "buffer:0x%lx", (unsigned long)ptr_buffer);
                 relay_weechat_msg_add_hdata (msg, cmd_hdata,
                                              "id,number,full_name,"
-                                             "prev_buffer,next_buffer");
+                                             "prev_buffer,next_buffer",
+                                             0);
                 relay_weechat_msg_send (ptr_client, msg);
                 relay_weechat_msg_free (msg);
             }
@@ -981,7 +986,8 @@ relay_weechat_protocol_signal_buffer_cb (const void *pointer, void *data,
                           "buffer:0x%lx", (unsigned long)ptr_buffer);
                 relay_weechat_msg_add_hdata (msg, cmd_hdata,
                                              "id,number,full_name,"
-                                             "prev_buffer,next_buffer");
+                                             "prev_buffer,next_buffer",
+                                             0);
                 relay_weechat_msg_send (ptr_client, msg);
                 relay_weechat_msg_free (msg);
             }
@@ -1026,7 +1032,8 @@ relay_weechat_protocol_signal_buffer_cb (const void *pointer, void *data,
                           "buffer:0x%lx", (unsigned long)ptr_buffer);
                 relay_weechat_msg_add_hdata (msg, cmd_hdata,
                                              "id,number,full_name,short_name,"
-                                             "local_variables");
+                                             "local_variables",
+                                             0);
                 relay_weechat_msg_send (ptr_client, msg);
                 relay_weechat_msg_free (msg);
             }
@@ -1049,7 +1056,8 @@ relay_weechat_protocol_signal_buffer_cb (const void *pointer, void *data,
                 snprintf (cmd_hdata, sizeof (cmd_hdata),
                           "buffer:0x%lx", (unsigned long)ptr_buffer);
                 relay_weechat_msg_add_hdata (msg, cmd_hdata,
-                                             "id,number,full_name,title");
+                                             "id,number,full_name,title",
+                                             0);
                 relay_weechat_msg_send (ptr_client, msg);
                 relay_weechat_msg_free (msg);
             }
@@ -1072,7 +1080,8 @@ relay_weechat_protocol_signal_buffer_cb (const void *pointer, void *data,
                 snprintf (cmd_hdata, sizeof (cmd_hdata),
                           "buffer:0x%lx", (unsigned long)ptr_buffer);
                 relay_weechat_msg_add_hdata (msg, cmd_hdata,
-                                             "id,number,full_name,local_variables");
+                                             "id,number,full_name,local_variables",
+                                             0);
                 relay_weechat_msg_send (ptr_client, msg);
                 relay_weechat_msg_free (msg);
             }
@@ -1094,7 +1103,8 @@ relay_weechat_protocol_signal_buffer_cb (const void *pointer, void *data,
                 snprintf (cmd_hdata, sizeof (cmd_hdata),
                           "buffer:0x%lx", (unsigned long)ptr_buffer);
                 relay_weechat_msg_add_hdata (msg, cmd_hdata,
-                                             "id,number,full_name");
+                                             "id,number,full_name",
+                                             0);
                 relay_weechat_msg_send (ptr_client, msg);
                 relay_weechat_msg_free (msg);
             }
@@ -1129,7 +1139,8 @@ relay_weechat_protocol_signal_buffer_cb (const void *pointer, void *data,
                     msg, cmd_hdata,
                     "buffer,id,date,date_usec,date_printed,date_usec_printed,"
                     "displayed,notify_level,highlight,tags_array,"
-                    "prefix,message");
+                    "prefix,message",
+                    0);
                 relay_weechat_msg_send (ptr_client, msg);
                 relay_weechat_msg_free (msg);
             }
@@ -1160,7 +1171,8 @@ relay_weechat_protocol_signal_buffer_cb (const void *pointer, void *data,
                     msg, cmd_hdata,
                     "buffer,id,date,date_usec,date_printed,date_usec_printed,"
                     "displayed,notify_level,highlight,tags_array,"
-                    "prefix,message");
+                    "prefix,message",
+                    0);
                 relay_weechat_msg_send (ptr_client, msg);
                 relay_weechat_msg_free (msg);
             }
@@ -1183,7 +1195,8 @@ relay_weechat_protocol_signal_buffer_cb (const void *pointer, void *data,
                 snprintf (cmd_hdata, sizeof (cmd_hdata),
                           "buffer:0x%lx", (unsigned long)ptr_buffer);
                 relay_weechat_msg_add_hdata (msg, cmd_hdata,
-                                             "id,number,full_name");
+                                             "id,number,full_name",
+                                             0);
                 relay_weechat_msg_send (ptr_client, msg);
                 relay_weechat_msg_free (msg);
             }

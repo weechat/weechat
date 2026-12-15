@@ -565,6 +565,53 @@ relay_weechat_msg_add_hdata_path (struct t_relay_weechat_msg *msg,
 }
 
 /*
+ * Check if a pointer received from a client is in one of the lists of hdata.
+ *
+ * The pointer is searched in all lists of hdata (with or without flag
+ * "check_pointers"); if the hdata has no list, the pointer is considered
+ * invalid, because it can not be checked.
+ *
+ * Return:
+ *   1: pointer found in a list of hdata
+ *   0: pointer not found (or hdata without list)
+ */
+
+int
+relay_weechat_msg_hdata_check_pointer (struct t_hdata *hdata, void *pointer)
+{
+    char **lists;
+    void *ptr_list;
+    int i, num_lists, found;
+
+    if (!hdata || !pointer)
+        return 0;
+
+    lists = weechat_string_split (weechat_hdata_get_string (hdata, "list_keys"),
+                                  ",", NULL,
+                                  WEECHAT_STRING_SPLIT_STRIP_LEFT
+                                  | WEECHAT_STRING_SPLIT_STRIP_RIGHT
+                                  | WEECHAT_STRING_SPLIT_COLLAPSE_SEPS,
+                                  0, &num_lists);
+    if (!lists)
+        return 0;
+
+    found = 0;
+    for (i = 0; i < num_lists; i++)
+    {
+        ptr_list = weechat_hdata_get_list (hdata, lists[i]);
+        if (ptr_list && weechat_hdata_check_pointer (hdata, ptr_list, pointer))
+        {
+            found = 1;
+            break;
+        }
+    }
+
+    weechat_string_free_split (lists);
+
+    return found;
+}
+
+/*
  * Add a hdata to a message.
  *
  * Argument path has format:
@@ -574,6 +621,9 @@ relay_weechat_msg_add_hdata_path (struct t_relay_weechat_msg *msg,
  * Argument keys is optional: if not NULL, comma-separated list of keys to
  * return for hdata.
  *
+ * If check_pointer == 1 (pointer received from a client), the pointer must be
+ * found in a list of hdata_head.
+ *
  * Return:
  *   1: hdata added to message
  *   0: error (hdata NOT added to message)
@@ -581,7 +631,8 @@ relay_weechat_msg_add_hdata_path (struct t_relay_weechat_msg *msg,
 
 int
 relay_weechat_msg_add_hdata (struct t_relay_weechat_msg *msg,
-                             const char *path, const char *keys)
+                             const char *path, const char *keys,
+                             int check_pointer)
 {
     struct t_hdata *ptr_hdata_head, *ptr_hdata;
     char *hdata_head, **list_keys, *keys_types, **list_path;
@@ -590,6 +641,7 @@ relay_weechat_msg_add_hdata (struct t_relay_weechat_msg *msg,
     void *pointer, **path_pointers;
     unsigned long value;
     int rc, num_keys, num_path, i, type, pos_count, count, rc_sscanf;
+    int valid_pointer;
     uint32_t count32;
 
     rc = 0;
@@ -633,7 +685,17 @@ relay_weechat_msg_add_hdata (struct t_relay_weechat_msg *msg,
         if ((rc_sscanf != EOF) && (rc_sscanf != 0))
         {
             pointer = (void *)value;
-            if (!weechat_hdata_check_pointer (ptr_hdata_head, NULL, pointer))
+            if (check_pointer)
+            {
+                valid_pointer = relay_weechat_msg_hdata_check_pointer (
+                    ptr_hdata_head, pointer);
+            }
+            else
+            {
+                valid_pointer = weechat_hdata_check_pointer (ptr_hdata_head,
+                                                             NULL, pointer);
+            }
+            if (!valid_pointer)
             {
                 if (weechat_relay_plugin->debug >= 1)
                 {

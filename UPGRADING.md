@@ -13,6 +13,16 @@ When upgrading from version X to Y, please read and apply all instructions from 
 
 For a list of all changes in each version, please see [CHANGELOG.md](CHANGELOG.md).
 
+## Version 4.10.7
+
+### Relay
+
+In the "weechat" protocol, a pointer received in the path of command `hdata` must now be found
+in one of the lists of the hdata, otherwise an empty hdata is returned: a pointer to a hdata
+without list (for example `line_data:0x1234abcd` or `nick:0x1234abcd`) is always refused.
+Clients must use a path starting from a list or a buffer, for example
+`buffer:0x1234abcd/own_lines/last_line(-10)/data`.
+
 ## Version 4.10.0
 
 ### Command on mouse click in fset buffer

@@ -77,7 +77,8 @@ extern void relay_weechat_msg_add_time (struct t_relay_weechat_msg *msg,
 extern void relay_weechat_msg_add_hashtable (struct t_relay_weechat_msg *msg,
                                              struct t_hashtable *hashtable);
 extern int relay_weechat_msg_add_hdata (struct t_relay_weechat_msg *msg,
-                                        const char *path, const char *keys);
+                                        const char *path, const char *keys,
+                                        int check_pointer);
 extern void relay_weechat_msg_add_infolist (struct t_relay_weechat_msg *msg,
                                             const char *name,
                                             void *pointer,
