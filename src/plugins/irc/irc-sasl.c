@@ -166,8 +166,13 @@ irc_sasl_mechanism_scram (struct t_irc_server *server,
 
     if (strcmp (data_base64, "+") == 0)
     {
-        /* discard data of a previous exchange (if not completed) */
-        irc_server_free_sasl_scram_data (server);
+        /*
+         * start only one exchange per SASL authentication started by the
+         * client with "AUTHENTICATE <mechanism>": each exchange computes
+         * the salted password
+         */
+        if (server->sasl_scram_status != IRC_SASL_SCRAM_STATUS_REQUESTED)
+            goto proto_error;
         server->sasl_scram_status = IRC_SASL_SCRAM_STATUS_PENDING;
         /* send username and nonce with form: "n,,n=username,r=nonce" */
         gcry_create_nonce (nonce_client, sizeof (nonce_client));
@@ -307,6 +312,12 @@ irc_sasl_mechanism_scram (struct t_irc_server *server,
             {
                 goto proto_error;
             }
+            /*
+             * accept only one server-first message in the exchange: the
+             * salted password is computed only once
+             */
+            if (server->sasl_scram_salted_pwd)
+                goto proto_error;
             /*
              * The server nonce must start with the client nonce, followed by
              * the nonce part added by the server (RFC 5802).

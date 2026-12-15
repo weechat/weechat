@@ -42,6 +42,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 ### Security
 
 - guile: fix crash when the conversion of a string fails in a callback
+- irc: fix high CPU usage when the server restarts a SCRAM SASL authentication many times
 - php: fix crash when a hashtable with a NULL value is converted to a PHP array
 - relay: refuse a pointer not found in the lists of hdata in command "hdata" of "weechat" protocol, to prevent read of invalid memory
 - relay: fix high CPU usage when a client or a remote sends a big websocket frame in many small chunks

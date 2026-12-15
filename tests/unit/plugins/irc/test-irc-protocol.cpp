@@ -1924,6 +1924,162 @@ TEST(IrcProtocolWithServer, cap)
 
 /*
  * Test functions:
+ *   irc_protocol_cb_cap (request of capability "sasl")
+ *   irc_protocol_cap_sync
+ */
+
+TEST(IrcProtocolWithServer, cap_req_sasl)
+{
+    SRV_INIT;
+
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".sasl_username "
+                   "alice");
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".sasl_password "
+                   "secret");
+    LONGS_EQUAL(IRC_SERVER_CAP_REQ_SASL_NONE, ptr_server->cap_req_sasl);
+
+    /* "sasl" now available: requested */
+    RECV(":server CAP alice NEW :sasl");
+    CHECK_SENT("CAP REQ :sasl");
+    LONGS_EQUAL(1, arraylist_size (sent_messages));
+    LONGS_EQUAL(IRC_SERVER_CAP_REQ_SASL_PENDING, ptr_server->cap_req_sasl);
+
+    /* "sasl" enabled: SASL authentication */
+    RECV(":server CAP alice ACK :sasl");
+    CHECK_SENT("AUTHENTICATE PLAIN");
+    LONGS_EQUAL(IRC_SERVER_CAP_REQ_SASL_DONE, ptr_server->cap_req_sasl);
+
+    /* "sasl" removed then available again: not requested again */
+    RECV(":server CAP alice DEL :sasl");
+    RECV(":server CAP alice NEW :sasl");
+    CHECK_SENT("CAP END");
+    LONGS_EQUAL(1, arraylist_size (sent_messages));
+    RECV(":server CAP alice ACK :sasl");
+    CHECK_SENT(NULL);
+
+    /* "sasl" disabled then available again: not requested again */
+    RECV(":server CAP alice ACK :-sasl");
+    RECV(":server CAP alice NEW :sasl");
+    CHECK_SENT("CAP END");
+    LONGS_EQUAL(1, arraylist_size (sent_messages));
+    LONGS_EQUAL(IRC_SERVER_CAP_REQ_SASL_DONE, ptr_server->cap_req_sasl);
+
+    run_cmd_quiet ("/mute /unset irc.server." IRC_FAKE_SERVER
+                   ".sasl_username");
+    run_cmd_quiet ("/mute /unset irc.server." IRC_FAKE_SERVER
+                   ".sasl_password");
+}
+
+/*
+ * Test functions:
+ *   irc_protocol_cb_cap (request of capability "sasl", not connected)
+ *   irc_protocol_cap_sync
+ */
+
+TEST(IrcProtocolWithServer, cap_req_sasl_not_connected)
+{
+    LONGS_EQUAL(0, ptr_server->is_connected);
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".sasl_username "
+                   "alice");
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".sasl_password "
+                   "secret");
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".sasl_fail "
+                   "continue");
+
+    /* "sasl" supported by the server: requested */
+    RECV("CAP * LS :sasl");
+    CHECK_SENT("CAP REQ :sasl");
+    LONGS_EQUAL(1, arraylist_size (sent_messages));
+    LONGS_EQUAL(IRC_SERVER_CAP_REQ_SASL_PENDING, ptr_server->cap_req_sasl);
+
+    /* "CAP LS" received again before ACK: SASL is still to do */
+    RECV("CAP * LS :sasl");
+    CHECK_SENT(NULL);
+    LONGS_EQUAL(IRC_SERVER_CAP_REQ_SASL_PENDING, ptr_server->cap_req_sasl);
+
+    /* "sasl" enabled: SASL authentication */
+    RECV("CAP * ACK :sasl");
+    CHECK_SENT("AUTHENTICATE PLAIN");
+    LONGS_EQUAL(IRC_SERVER_CAP_REQ_SASL_DONE, ptr_server->cap_req_sasl);
+
+    /* "sasl" disabled then supported again: not requested again */
+    RECV("CAP * ACK :-sasl");
+    RECV("CAP * LS :sasl");
+    CHECK_SENT("CAP END");
+    LONGS_EQUAL(1, arraylist_size (sent_messages));
+    RECV("CAP * ACK :sasl");
+    CHECK_SENT(NULL);
+    LONGS_EQUAL(IRC_SERVER_CAP_REQ_SASL_DONE, ptr_server->cap_req_sasl);
+
+    run_cmd_quiet ("/mute /unset irc.server." IRC_FAKE_SERVER
+                   ".sasl_username");
+    run_cmd_quiet ("/mute /unset irc.server." IRC_FAKE_SERVER
+                   ".sasl_password");
+    run_cmd_quiet ("/mute /unset irc.server." IRC_FAKE_SERVER
+                   ".sasl_fail");
+}
+
+/*
+ * Test functions:
+ *   irc_protocol_cb_authenticate (SCRAM exchange started by the client)
+ *   irc_protocol_cb_900
+ */
+
+TEST(IrcProtocolWithServer, authenticate_scram)
+{
+    SRV_INIT;
+
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".sasl_username "
+                   "alice");
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".sasl_password "
+                   "secret");
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".sasl_mechanism "
+                   "scram-sha-1");
+
+    /* no authentication started by the client: "+" is refused */
+    LONGS_EQUAL(IRC_SASL_SCRAM_STATUS_NONE, ptr_server->sasl_scram_status);
+    RECV("AUTHENTICATE +");
+    CHECK_SRV("=!=", "irc: SASL error: protocol error", "");
+    CHECK_SENT("CAP END");
+    POINTERS_EQUAL(NULL, ptr_server->sasl_scram_client_first);
+
+    /* first message of client (random nonce) */
+    ptr_server->sasl_scram_status = IRC_SASL_SCRAM_STATUS_REQUESTED;
+    RECV("AUTHENTICATE +");
+    CHECK_NO_MSG;
+    LONGS_EQUAL(1, arraylist_size (sent_messages));
+    /* base64 of "n,,n=alice,r=" (followed by the nonce) */
+    STRNCMP_EQUAL("AUTHENTICATE biwsbj1hbGljZSxy",
+                  (const char *)arraylist_get (sent_messages, 0), 29);
+    LONGS_EQUAL(IRC_SASL_SCRAM_STATUS_PENDING, ptr_server->sasl_scram_status);
+
+    /* exchange already started: "+" is refused */
+    RECV("AUTHENTICATE +");
+    CHECK_SRV("=!=", "irc: SASL error: protocol error", "");
+    CHECK_SENT("CAP END");
+
+    /* SCRAM data freed by "900": exchange not restarted */
+    RECV(":server 900 alice alice!user@host alice :logged in");
+    CHECK_SRV("--", "logged in (alice!user@host)",
+              "irc_900,irc_numeric,nick_server,log3");
+    POINTERS_EQUAL(NULL, ptr_server->sasl_scram_client_first);
+    RECV("AUTHENTICATE +");
+    CHECK_SRV("=!=", "irc: SASL error: protocol error", "");
+    CHECK_SENT("CAP END");
+    POINTERS_EQUAL(NULL, ptr_server->sasl_scram_client_first);
+
+    irc_server_free_sasl_data (ptr_server);
+    ptr_server->sasl_scram_status = IRC_SASL_SCRAM_STATUS_NONE;
+    run_cmd_quiet ("/mute /unset irc.server." IRC_FAKE_SERVER
+                   ".sasl_username");
+    run_cmd_quiet ("/mute /unset irc.server." IRC_FAKE_SERVER
+                   ".sasl_password");
+    run_cmd_quiet ("/mute /unset irc.server." IRC_FAKE_SERVER
+                   ".sasl_mechanism");
+}
+
+/*
+ * Test functions:
  *   irc_protocol_cb_chghost
  */
 
@@ -7724,6 +7880,17 @@ TEST(IrcProtocolWithServer, 903_907_scram)
     ptr_server->authentication_method = IRC_SERVER_AUTH_METHOD_NONE;
     ptr_server->sasl_mechanism_used = IRC_SASL_MECHANISM_SCRAM_SHA_256;
     ptr_server->sasl_scram_status = IRC_SASL_SCRAM_STATUS_PENDING;
+    RECV(":server 903 alice ok");
+    CHECK_SRV("=!=", "irc: SASL error: server signature not verified", "");
+    CHECK_SRV("--", "ok", "irc_903,irc_numeric,nick_server,log3");
+    LONGS_EQUAL(IRC_SERVER_AUTH_METHOD_NONE,
+                ptr_server->authentication_method);
+    LONGS_EQUAL(-1, ptr_server->sasl_mechanism_used);
+    LONGS_EQUAL(IRC_SASL_SCRAM_STATUS_NONE, ptr_server->sasl_scram_status);
+
+    /* SCRAM: exchange not started: success is refused */
+    ptr_server->sasl_mechanism_used = IRC_SASL_MECHANISM_SCRAM_SHA_256;
+    ptr_server->sasl_scram_status = IRC_SASL_SCRAM_STATUS_REQUESTED;
     RECV(":server 903 alice ok");
     CHECK_SRV("=!=", "irc: SASL error: server signature not verified", "");
     CHECK_SRV("--", "ok", "irc_903,irc_numeric,nick_server,log3");

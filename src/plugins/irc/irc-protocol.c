@@ -846,6 +846,8 @@ irc_protocol_cap_sync_req (struct t_irc_server *server,
                 weechat_prefix ("network"), IRC_PLUGIN_NAME,
                 ptr_caps_req);
             irc_server_sendf (server, 0, NULL, "CAP REQ :%s", ptr_caps_req);
+            if (irc_server_cap_list_has_sasl (ptr_caps_req))
+                server->cap_req_sasl = IRC_SERVER_CAP_REQ_SASL_PENDING;
         }
     }
 
@@ -905,11 +907,28 @@ irc_protocol_cap_sync (struct t_irc_server *server, int sasl, int cap_new_receiv
         {
             for (i = 0; i < num_caps_server; i++)
             {
+                /*
+                 * capability "sasl" still supported, already requested and
+                 * no ACK/NAK received yet: the authentication is still to do
+                 */
+                if (sasl
+                    && (server->cap_req_sasl == IRC_SERVER_CAP_REQ_SASL_PENDING)
+                    && (strcmp (caps_server[i], "sasl") == 0))
+                {
+                    sasl_to_do = 1;
+                }
+                /*
+                 * capability "sasl" is requested automatically only once
+                 * per connection (then only with /auth or /cap req)
+                 */
                 if (!weechat_hashtable_has_key (server->cap_list,
                                                 caps_server[i])
                     && weechat_string_match_list (caps_server[i],
                                                   (const char **)list_caps_to_enable,
-                                                  0))
+                                                  0)
+                    && ((strcmp (caps_server[i], "sasl") != 0)
+                        || (server->cap_req_sasl
+                            == IRC_SERVER_CAP_REQ_SASL_NONE)))
                 {
                     if (sasl && strcmp (caps_server[i], "sasl") == 0)
                         sasl_to_do = 1;
@@ -1202,8 +1221,17 @@ IRC_PROTOCOL_CALLBACK(cap)
                                            caps_supported[j], NULL);
                     if (strcmp (caps_supported[j], "draft/multiline") == 0)
                         irc_server_set_buffer_input_multiline (ctxt->server, 1);
-                    if (strcmp (caps_supported[j], "sasl") == 0)
+                    /*
+                     * authenticate only if "sasl" was requested by the
+                     * client (with "CAP REQ")
+                     */
+                    if ((strcmp (caps_supported[j], "sasl") == 0)
+                        && (ctxt->server->cap_req_sasl
+                            == IRC_SERVER_CAP_REQ_SASL_PENDING))
+                    {
                         sasl_to_do = 1;
+                        ctxt->server->cap_req_sasl = IRC_SERVER_CAP_REQ_SASL_DONE;
+                    }
                 }
             }
             weechat_string_free_split (caps_supported);
@@ -1260,9 +1288,10 @@ IRC_PROTOCOL_CALLBACK(cap)
                     irc_server_sendf (ctxt->server, 0, NULL, str_msg_auth_upper);
                     free (str_msg_auth_upper);
                 }
+                irc_server_free_sasl_scram_data (ctxt->server);
                 ctxt->server->sasl_scram_status =
                     (irc_sasl_mechanism_is_scram (sasl_mechanism)) ?
-                    IRC_SASL_SCRAM_STATUS_PENDING : IRC_SASL_SCRAM_STATUS_NONE;
+                    IRC_SASL_SCRAM_STATUS_REQUESTED : IRC_SASL_SCRAM_STATUS_NONE;
                 weechat_unhook (ctxt->server->hook_timer_sasl);
                 timeout = IRC_SERVER_OPTION_INTEGER(
                     ctxt->server, IRC_SERVER_OPTION_SASL_TIMEOUT);
@@ -1288,6 +1317,11 @@ IRC_PROTOCOL_CALLBACK(cap)
             "irc_cap,log3",
             _("%s%s: client capability, refused: %s"),
             weechat_prefix ("error"), IRC_PLUGIN_NAME, str_params);
+        if ((ctxt->server->cap_req_sasl == IRC_SERVER_CAP_REQ_SASL_PENDING)
+            && irc_server_cap_list_has_sasl (str_params))
+        {
+            ctxt->server->cap_req_sasl = IRC_SERVER_CAP_REQ_SASL_DONE;
+        }
         free (str_params);
         if (!ctxt->server->is_connected)
             irc_server_sendf (ctxt->server, 0, NULL, "CAP END");
@@ -7881,7 +7915,8 @@ IRC_PROTOCOL_CALLBACK(sasl_end_ok)
      * as a failure; a "907" (already authenticated) received when connected
      * does not change the current authentication.
      */
-    if ((ctxt->server->sasl_scram_status == IRC_SASL_SCRAM_STATUS_PENDING)
+    if (((ctxt->server->sasl_scram_status == IRC_SASL_SCRAM_STATUS_REQUESTED)
+         || (ctxt->server->sasl_scram_status == IRC_SASL_SCRAM_STATUS_PENDING))
         && (!ctxt->server->is_connected || (strcmp (ctxt->command, "907") != 0)))
     {
         weechat_printf (ctxt->server->buffer,

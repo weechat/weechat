@@ -430,6 +430,25 @@ TEST(IrcServer, SaslEnabled)
 
 /*
  * Test functions:
+ *   irc_server_cap_list_has_sasl
+ */
+
+TEST(IrcServer, CapListHasSasl)
+{
+    LONGS_EQUAL(0, irc_server_cap_list_has_sasl (NULL));
+    LONGS_EQUAL(0, irc_server_cap_list_has_sasl (""));
+    LONGS_EQUAL(0, irc_server_cap_list_has_sasl ("multi-prefix"));
+    LONGS_EQUAL(0, irc_server_cap_list_has_sasl ("-sasl"));
+    LONGS_EQUAL(0, irc_server_cap_list_has_sasl ("sasl2 sasl=plain"));
+    LONGS_EQUAL(0, irc_server_cap_list_has_sasl ("multi-prefix,sasl"));
+    LONGS_EQUAL(1, irc_server_cap_list_has_sasl ("sasl"));
+    LONGS_EQUAL(1, irc_server_cap_list_has_sasl ("  sasl  "));
+    LONGS_EQUAL(1, irc_server_cap_list_has_sasl ("multi-prefix sasl"));
+    LONGS_EQUAL(1, irc_server_cap_list_has_sasl ("sasl -away-notify"));
+}
+
+/*
+ * Test functions:
  *   irc_server_get_name_without_port
  */
 
