@@ -268,7 +268,7 @@ weechat_guile_hashtable_map_cb (void *data,
     alist = (SCM *)data;
 
     pair = scm_cons (scm_from_locale_string (key),
-                     scm_from_locale_string (value));
+                     (value) ? scm_from_locale_string (value) : SCM_BOOL_F);
     list = scm_list_1 (pair);
 
     *alist = scm_append (scm_list_2 (*alist, list));
