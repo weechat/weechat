@@ -1314,3 +1314,30 @@ TEST(Scripts, PhpHashtableNullValue)
     free (value);
 }
 #endif /* HAVE_PHP */
+
+/*
+ * Tests conversion of a hashtable with a NULL value to a guile alist.
+ */
+
+#ifdef HAVE_GUILE
+TEST(Scripts, GuileHashtableNullValue)
+{
+    struct t_hook *hook;
+    char *value;
+
+    hook = hook_info_hashtable (NULL, "test_null_value", "", "", "",
+                                &test_scripts_info_hashtable_null_value_cb,
+                                NULL, NULL);
+    CHECK(hook);
+
+    value = hook_info_get (
+        NULL, "guile_eval",
+        "(let ((h (weechat:info_get_hashtable \"test_null_value\" '())))"
+        "  (display (assoc-ref h \"key1\"))"
+        "  (display \",\")"
+        "  (display (assoc \"key2\" h)))");
+    unhook (hook);
+    STRCMP_EQUAL("value1,(key2 . #f)", value);
+    free (value);
+}
+#endif /* HAVE_GUILE */
