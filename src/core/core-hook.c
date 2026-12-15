@@ -227,6 +227,9 @@ hook_search_type (const char *type)
  *
  * Hooks are sorted by priority, except commands which are sorted by command
  * name, and then priority.
+ *
+ * Return the hook before which the new hook must be added, NULL to add it at
+ * the end of list.
  */
 
 struct t_hook *
@@ -254,13 +257,21 @@ hook_find_pos (struct t_hook *hook)
     }
     else
     {
-        /* For other types, sort on priority. */
-        for (ptr_hook = weechat_hooks[hook->type]; ptr_hook;
-             ptr_hook = ptr_hook->next_hook)
+        /*
+         * For other types, sort on priority: the list is searched from the
+         * end, so that a hook with the lowest priority (most hooks have the
+         * default priority) is added immediately at the end of list;
+         * deleted hooks (pending removal) are kept sorted as well, so they
+         * are not skipped.
+         */
+        for (ptr_hook = last_weechat_hook[hook->type]; ptr_hook;
+             ptr_hook = ptr_hook->prev_hook)
         {
-            if (!ptr_hook->deleted && (hook->priority > ptr_hook->priority))
-                return ptr_hook;
+            if (ptr_hook->priority >= hook->priority)
+                return ptr_hook->next_hook;
         }
+        /* All hooks have a lower priority: add at the beginning. */
+        return weechat_hooks[hook->type];
     }
 
     /* Position not found, add at the end. */
@@ -429,8 +440,12 @@ hook_valid (struct t_hook *hook)
 
     for (type = 0; type < HOOK_NUM_TYPES; type++)
     {
-        for (ptr_hook = weechat_hooks[type]; ptr_hook;
-             ptr_hook = ptr_hook->next_hook)
+        /*
+         * Search from the end of list: recent hooks are often the ones
+         * checked, for example when hooks are removed and created again.
+         */
+        for (ptr_hook = last_weechat_hook[type]; ptr_hook;
+             ptr_hook = ptr_hook->prev_hook)
         {
             if (!ptr_hook->deleted && (ptr_hook == hook))
                 return 1;
