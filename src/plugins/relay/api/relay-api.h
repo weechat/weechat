@@ -44,6 +44,9 @@ enum t_relay_status;
 
 #define RELAY_API_HTTP_0_EVENT 0, "Event"
 
+/* max number of requests in a JSON array (websocket) */
+#define RELAY_API_MAX_REQUESTS 100
+
 enum t_relay_api_colors
 {
     RELAY_API_COLORS_ANSI = 0,         /* convert colors to ANSI colors     */

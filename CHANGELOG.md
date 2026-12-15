@@ -48,6 +48,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - irc: fix high CPU usage when many batches are pending
 - irc: fix high CPU usage when the server restarts a SCRAM SASL authentication many times
 - php: fix crash when a hashtable with a NULL value is converted to a PHP array
+- relay/api: limit the number of requests in a JSON array to 100
 - relay: refuse a pointer not found in the lists of hdata in command "hdata" of "weechat" protocol, to prevent read of invalid memory
 - relay: fix high CPU usage when a client or a remote sends a big websocket frame in many small chunks
 - relay: fix high CPU usage when a client sends a long partial message in many small chunks or an HTTP request with many lines

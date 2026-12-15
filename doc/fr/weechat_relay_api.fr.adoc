@@ -1560,6 +1560,9 @@ Plusieurs requêtes peuvent être envoyées simultanément avec un tableau d'obj
 chaque objet étant une requête séparée. +
 Les requêtes sont exécutées dans l'ordre reçu (voir l'exemple ci-dessous).
 
+Un tableau peut contenir au plus 100 requêtes : avec plus de requêtes, une
+erreur 400 est retournée et aucune requête n'est exécutée.
+
 Les réponses vers le client sont faites avec un objet JSON qui contient
 les champs suivants :
 

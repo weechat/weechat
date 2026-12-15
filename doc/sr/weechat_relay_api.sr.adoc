@@ -1544,6 +1544,10 @@ GUID `258EAFA5-E914-47DA-95CA-C5AB0DC85B11` (SHA-1 се кодира у base64).
 сваки објекат посебан захтев. +
 Захтеви се извршавају у редоследу у којем су примљени (погледајте пример испод).
 
+// TRANSLATION MISSING
+An array can contain at most 100 requests: with more requests, an error 400 is
+returned and no request is executed.
+
 Одговори клијенту се шаљу као JSON објекат који садржи следећа поља:
 
 * `code` (цео број): код HTTP одговора (пример: `200`)
