@@ -41,6 +41,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Security
 
+- core: fix high CPU usage when many hooks are created and removed in a callback
 - guile: fix crash when the conversion of a string fails in a callback
 - irc: stop TLS handshake when the certificate does not match server option tls_fingerprint, even if tls_verify is off
 - irc: limit the number of open batches to 1000 per server
