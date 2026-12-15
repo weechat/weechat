@@ -340,6 +340,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - php: force options display_errors to 0 and log_errors to 1, so that errors are displayed only once whatever the php.ini settings
 - php: fix function upgrade_new with an empty callback (write mode)
 - php: fix arguments of function hook_info_hashtable
+- python: fix error when a dict with keys or values which are not strings is converted to a hashtable
 - python: fix crash when a script loads another script during its initialization
 - python: do not call sys.excepthook and do not exit WeeChat on SystemExit when an error is displayed (for example when a script calls sys.exit)
 - python: add functions config_option_get_string and config_option_get_pointer in stub (weechat.pyi) and plugin API reference
