@@ -524,6 +524,11 @@ xfer_network_send_file_fork (struct t_xfer *xfer)
                                      1, 0, 0,
                                      &xfer_network_child_read_cb,
                                      xfer, NULL);
+    if (!xfer->hook_fd)
+    {
+        xfer_close (xfer, XFER_STATUS_FAILED);
+        xfer_buffer_refresh (WEECHAT_HOTLIST_MESSAGE);
+    }
 }
 
 /*
@@ -601,6 +606,11 @@ xfer_network_recv_file_fork (struct t_xfer *xfer)
                                      1, 0, 0,
                                      &xfer_network_child_read_cb,
                                      xfer, NULL);
+    if (!xfer->hook_fd)
+    {
+        xfer_close (xfer, XFER_STATUS_FAILED);
+        xfer_buffer_refresh (WEECHAT_HOTLIST_MESSAGE);
+    }
 }
 
 /*
@@ -1019,6 +1029,8 @@ xfer_network_connect (struct t_xfer *xfer)
                                          1, 0, 0,
                                          &xfer_network_fd_cb,
                                          xfer, NULL);
+        if (!xfer->hook_fd)
+            return 0;
 
         /* Add timeout. */
         xfer_network_add_timer (xfer);
