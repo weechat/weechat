@@ -945,6 +945,89 @@ TEST(XferAdd, AcceptFileRecvPassiveResumePortRange)
 }
 
 /*
+ * Callback for a fd hook which does nothing.
+ */
+
+int
+test_xfer_fd_cb (const void *pointer, void *data, int fd)
+{
+    /* make C++ compiler happy */
+    (void) pointer;
+    (void) data;
+    (void) fd;
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   xfer_network_accept (file received, passive, resumed, socket hook error)
+ *   xfer_start_resume_cb
+ */
+
+TEST(XferAdd, AcceptFileRecvPassiveResumeHookError)
+{
+    struct t_xfer *ptr_xfer;
+    struct t_infolist *infolist;
+    struct t_infolist_item *item;
+    struct t_hook *ptr_hook;
+    char str_range[64], *local_filename;
+    int port;
+
+    port = free_port ();
+    CHECK(port > 0);
+
+    snprintf (str_range, sizeof (str_range), "%d", port);
+    config_file_option_set (xfer_config_network_port_range, str_range, 1);
+
+    /* Partial file already received (temporary file, removed in teardown). */
+    local_filename = string_eval_path_home (
+        "${weechat_data_dir}/xfer/alice.resume_passive.txt", NULL, NULL, NULL);
+    string_asprintf (&temp_resume_filename, "%s.part", local_filename);
+    free (local_filename);
+    create_file (temp_resume_filename, "0123456789");
+
+    LONGS_EQUAL(WEECHAT_RC_OK_EAT,
+                add_xfer ("plugin_name", "irc", "plugin_id", "libera",
+                          "type_string", "file_recv_passive",
+                          "protocol_string", "dcc",
+                          "remote_nick", "alice", "local_nick", "bob",
+                          "filename", "resume_passive.txt", "size", "100",
+                          "remote_address", "127.0.0.1",
+                          "socket", str_sock_server (), "token", "44",
+                          NULL));
+    ptr_xfer = xfer_list;
+    xfer_network_accept (ptr_xfer);
+    LONGS_EQUAL(XFER_STATUS_CONNECTING, ptr_xfer->status);
+    CHECK(ptr_xfer->sock >= 0);
+    POINTERS_EQUAL(NULL, ptr_xfer->hook_fd);
+
+    /* socket already hooked: the xfer can not hook it */
+    ptr_hook = hook_fd (NULL, ptr_xfer->sock, 1, 0, 0,
+                        &test_xfer_fd_cb, NULL, NULL);
+    CHECK(ptr_hook);
+
+    /* DCC ACCEPT received: the xfer fails */
+    infolist = infolist_new (NULL);
+    item = infolist_new_item (infolist);
+    infolist_new_var_string (item, "plugin_name", "irc");
+    infolist_new_var_string (item, "plugin_id", "libera");
+    infolist_new_var_string (item, "filename", "resume_passive.txt");
+    infolist_new_var_integer (item, "port", port);
+    infolist_new_var_string (item, "start_resume", "10");
+    infolist_new_var_string (item, "token", "44");
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                xfer_start_resume_cb (NULL, NULL, "xfer_start_resume",
+                                      WEECHAT_HOOK_SIGNAL_POINTER, infolist));
+    infolist_free (infolist);
+    unhook (ptr_hook);
+    LONGS_EQUAL(XFER_STATUS_FAILED, ptr_xfer->status);
+    POINTERS_EQUAL(NULL, ptr_xfer->hook_fd);
+    POINTERS_EQUAL(NULL, ptr_xfer->hook_timer);
+    LONGS_EQUAL(0, count_signals);
+}
+
+/*
  * Test functions:
  *   xfer_network_accept (file received, passive, resumed, timeout)
  *   xfer_network_timer_cb
@@ -962,7 +1045,7 @@ TEST(XferAdd, AcceptFileRecvPassiveResumeTimeout)
     snprintf (str_range, sizeof (str_range), "%d", port);
     config_file_option_set (xfer_config_network_port_range, str_range, 1);
 
-    /* Partial file already received (temporary file, removed in teardown). */
+    /* partial file already received (temporary file, removed in teardown) */
     local_filename = string_eval_path_home (
         "${weechat_data_dir}/xfer/alice.resume_timeout.txt", NULL, NULL, NULL);
     string_asprintf (&temp_resume_filename, "%s.part", local_filename);
