@@ -1611,6 +1611,10 @@ relay_irc_recv (struct t_relay_client *client, const char *data)
     hash_parsed = NULL;
     params = NULL;
 
+    /* ignore message received after the client has been disconnected */
+    if (RELAY_STATUS_HAS_ENDED(client->status))
+        return;
+
     /*
      * Ignore oversized message before parsing it (protection against a client
      * sending a huge message with lot of parameters, which would block

@@ -21,6 +21,7 @@ extern "C"
 #include "src/plugins/relay/relay-config.h"
 #include "src/plugins/relay/relay-http.h"
 #include "src/plugins/relay/relay-server.h"
+#include "src/plugins/relay/relay-websocket.h"
 #include "src/plugins/weechat-plugin.h"
 
 extern void relay_client_recv_text (struct t_relay_client *client,
@@ -32,6 +33,10 @@ extern int relay_client_outqueue_add (struct t_relay_client *client,
                                      const char *raw_message[2],
                                      int raw_size[2]);
 extern void relay_client_outqueue_free_all (struct t_relay_client *client);
+extern void relay_client_read_websocket_frames (
+    struct t_relay_client *client,
+    struct t_relay_websocket_frame *frames,
+    int num_frames);
 }
 
 #define WEE_NEW_CHUNK(__size)                                           \
@@ -277,6 +282,59 @@ TEST(RelayClient, RecvBufferWebsocketSkipLf)
     LONGS_EQUAL(1, client->partial_ws_frame_size);
     MEMCMP_EQUAL("\x81", client->partial_ws_frame, 1);
     CHECK(!RELAY_STATUS_HAS_ENDED(client->status));
+}
+
+/*
+ * Test functions:
+ *   relay_client_read_websocket_frames (frames after disconnection)
+ */
+
+TEST(RelayClient, ReadWebsocketFramesAfterDisconnection)
+{
+    struct t_relay_websocket_frame frames[2];
+    char text[] = "init password=wrong\n", close_msg[] = "bye";
+
+    CHECK(server);
+    CHECK(client);
+
+    config_file_option_set (relay_config_network_password, "secret", 1);
+
+    client->websocket = RELAY_CLIENT_WEBSOCKET_READY;
+    client->bytes_recv = 1;
+
+    /* wrong password: authentication failed, close frame is ignored */
+    frames[0].opcode = RELAY_MSG_STANDARD;
+    frames[0].payload_size = strlen (text);
+    frames[0].payload = text;
+    frames[1].opcode = RELAY_MSG_CLOSE;
+    frames[1].payload_size = strlen (close_msg);
+    frames[1].payload = close_msg;
+    relay_client_read_websocket_frames (client, frames, 2);
+    LONGS_EQUAL(RELAY_STATUS_AUTH_FAILED, client->status);
+
+    config_file_option_reset (relay_config_network_password, 1);
+}
+
+/*
+ * Test functions:
+ *   relay_client_set_status
+ */
+
+TEST(RelayClient, SetStatusEnded)
+{
+    CHECK(server);
+    CHECK(client);
+
+    relay_client_set_status (client, RELAY_STATUS_AUTH_FAILED);
+    LONGS_EQUAL(RELAY_STATUS_AUTH_FAILED, client->status);
+
+    /* client ended: it can not be connected again */
+    relay_client_set_status (client, RELAY_STATUS_CONNECTED);
+    LONGS_EQUAL(RELAY_STATUS_AUTH_FAILED, client->status);
+    relay_client_set_status (client, RELAY_STATUS_CONNECTING);
+    LONGS_EQUAL(RELAY_STATUS_AUTH_FAILED, client->status);
+    relay_client_set_status (client, RELAY_STATUS_AUTHENTICATING);
+    LONGS_EQUAL(RELAY_STATUS_AUTH_FAILED, client->status);
 }
 
 /*

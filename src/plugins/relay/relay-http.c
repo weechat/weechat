@@ -1083,6 +1083,10 @@ relay_http_recv (struct t_relay_client *client, const char *data, int size)
     char *new_partial, *pos;
     int length, ws_deflate_allowed, offset_start, offset_search;
 
+    /* ignore data received after the client has been disconnected */
+    if (RELAY_STATUS_HAS_ENDED(client->status))
+        return;
+
     relay_http_skip_lf (client->http_req, &data, &size);
     if (size <= 0)
         return;
@@ -1132,6 +1136,10 @@ relay_http_recv (struct t_relay_client *client, const char *data, int size)
 
     while (client->partial_message)
     {
+        /* ignore requests received after the client has been disconnected */
+        if (RELAY_STATUS_HAS_ENDED(client->status))
+            break;
+
         if ((client->http_req->status == RELAY_HTTP_METHOD)
             || (client->http_req->status == RELAY_HTTP_HEADERS))
         {
