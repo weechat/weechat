@@ -1048,6 +1048,36 @@ TEST(RelayClientWithSocket, RecvBufferWebsocketFrames)
 
 /*
  * Test functions:
+ *   relay_client_recv_buffer (websocket frames after disconnection)
+ *   relay_client_read_websocket_frames
+ */
+
+TEST(RelayClientWithSocket, RecvBufferWebsocketFramesAfterDisconnection)
+{
+    unsigned char frame[512];
+    char buffer[4096];
+    int size, size2;
+
+    config_file_option_set (relay_config_network_password, "secret", 1);
+
+    client->websocket = RELAY_CLIENT_WEBSOCKET_READY;
+    client->bytes_recv = 1;
+
+    /* Wrong password: authentication failed, close frame is ignored. */
+    test_relay_client_signal_count = 0;
+    size = ws_frame (frame, 0x1, "init password=wrong\n");
+    size2 = ws_frame (frame + size, 0x8, "bye");
+    relay_client_recv_buffer (client, (char *)frame, size + size2);
+    LONGS_EQUAL(RELAY_STATUS_AUTH_FAILED, client->status);
+    LONGS_EQUAL(1, test_relay_client_signal_count);
+    STRCMP_EQUAL("relay_client_auth_failed", test_relay_client_signal);
+    LONGS_EQUAL(0, peer_recv (buffer, sizeof (buffer)));
+
+    config_file_option_reset (relay_config_network_password, 1);
+}
+
+/*
+ * Test functions:
  *   relay_client_recv_buffer (invalid websocket frame)
  */
 
@@ -1255,6 +1285,15 @@ TEST(RelayClientWithSocket, SetStatus)
     STRCMP_EQUAL("relay_client_auth_failed", test_relay_client_signal);
     LONGS_EQUAL(-1, client->sock);
     LONGS_EQUAL(0, server->last_client_disconnect);
+
+    /* Client ended: it can not be connected again. */
+    test_relay_client_signal_count = 0;
+    relay_client_set_status (client, RELAY_STATUS_CONNECTED);
+    LONGS_EQUAL(RELAY_STATUS_AUTH_FAILED, client->status);
+    LONGS_EQUAL(0, test_relay_client_signal_count);
+    relay_client_set_status (client, RELAY_STATUS_CONNECTING);
+    LONGS_EQUAL(RELAY_STATUS_AUTH_FAILED, client->status);
+    LONGS_EQUAL(0, test_relay_client_signal_count);
 }
 
 /*

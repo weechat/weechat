@@ -33,6 +33,8 @@ extern "C"
 #include "src/plugins/relay/relay-server.h"
 #include "src/plugins/relay/irc/relay-irc.h"
 
+extern void relay_client_recv_text (struct t_relay_client *client,
+                                    const char *data);
 extern int relay_irc_command_relayed (const char *irc_command);
 extern int relay_irc_command_ignored (const char *irc_command);
 extern int relay_irc_search_server_capability (const char *capability);
@@ -275,6 +277,18 @@ TEST_GROUP(RelayIrcWithClient)
         arraylist_clear (sent_messages_irc);
 
         relay_irc_recv (ptr_relay_client, data);
+    }
+
+    /*
+     * Create a new relay client (to use after a disconnection).
+     */
+
+    void test_client_new ()
+    {
+        relay_client_free (ptr_relay_client);
+        ptr_relay_client = relay_client_new (-1, "test", ptr_relay_server);
+        CHECK(ptr_relay_client);
+        LONGS_EQUAL(RELAY_STATUS_AUTHENTICATING, ptr_relay_client->status);
     }
 
     void test_client_send (const char *data)
@@ -1638,11 +1652,9 @@ TEST(RelayIrcWithClient, RecvRegistrationErrors)
                       "\"unknown\"");
     CHECK_SENT_CLIENT(":weechat.relay.irc ERROR :Closing Link");
     LONGS_EQUAL(RELAY_STATUS_DISCONNECTED, ptr_relay_client->status);
-    relay_client_set_status (ptr_relay_client, RELAY_STATUS_CONNECTING);
 
     /* NICK + USER without password: authentication failed. */
-    free (ptr_relay_client->protocol_args);
-    ptr_relay_client->protocol_args = strdup ("test");
+    test_client_new ();
     CLIENT_RECV("NICK alice");
     CLIENT_RECV("USER alice 0 * :alice");
     LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, connected));
@@ -1694,11 +1706,10 @@ TEST(RelayIrcWithClient, RecvServerMask)
 
     for (i = 0; masks[i]; i++)
     {
-        relay_client_set_status (ptr_relay_client, RELAY_STATUS_CONNECTING);
+        test_client_new ();
 
         free (ptr_relay_client->protocol_args);
         ptr_relay_client->protocol_args = NULL;
-        RELAY_IRC_DATA(ptr_relay_client, password_ok) = 0;
 
         CLIENT_RECV("NICK alice");
         snprintf (str_pass, sizeof (str_pass), "PASS :%s:secret", masks[i]);
@@ -1722,12 +1733,13 @@ TEST(RelayIrcWithClient, RecvServerMask)
     }
 
     /* Exact server name. */
-    relay_client_set_status (ptr_relay_client, RELAY_STATUS_CONNECTING);
+    test_client_new ();
     free (ptr_relay_client->protocol_args);
     ptr_relay_client->protocol_args = NULL;
-    RELAY_IRC_DATA(ptr_relay_client, password_ok) = 0;
+    CLIENT_RECV("NICK alice");
     CLIENT_RECV("PASS test:secret");
     CLIENT_RECV("USER alice 0 * :alice");
+    LONGS_EQUAL(RELAY_STATUS_CONNECTED, ptr_relay_client->status);
     LONGS_EQUAL(1, RELAY_IRC_DATA(ptr_relay_client, connected));
     CHECK(RELAY_IRC_DATA(ptr_relay_client, hook_signal_irc_in2));
     CHECK(RELAY_IRC_DATA(ptr_relay_client, hook_signal_irc_outtags));
@@ -1752,6 +1764,46 @@ TEST(RelayIrcWithClient, RecvServerNotConnected)
     CHECK_SENT_CLIENT(":weechat.relay.irc ERROR :Closing Link");
     LONGS_EQUAL(RELAY_STATUS_DISCONNECTED, ptr_relay_client->status);
     LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, connected));
+}
+
+/*
+ * Test functions:
+ *   relay_client_recv_text (messages received after disconnection)
+ */
+
+TEST(RelayIrcWithClient, RecvAfterDisconnection)
+{
+    /* USER without server: disconnected, next messages are ignored. */
+    free (ptr_relay_client->protocol_args);
+    ptr_relay_client->protocol_args = NULL;
+    relay_client_recv_text (ptr_relay_client,
+                            "NICK alice\r\n"
+                            "USER alice 0 * :alice\r\n"
+                            "PASS test:secret\r\n"
+                            "USER alice 0 * :alice\r\n");
+    LONGS_EQUAL(RELAY_STATUS_DISCONNECTED, ptr_relay_client->status);
+    POINTERS_EQUAL(NULL, ptr_relay_client->protocol_args);
+    LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, password_ok));
+    LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, connected));
+
+    /* Wrong password: authentication failed, next messages are ignored. */
+    test_client_new ();
+    STRCMP_EQUAL("test", ptr_relay_client->protocol_args);
+    relay_client_recv_text (ptr_relay_client,
+                            "PASS wrong\r\n"
+                            "NICK alice\r\n"
+                            "USER alice 0 * :alice\r\n"
+                            "PASS secret\r\n"
+                            "USER alice 0 * :alice\r\n");
+    LONGS_EQUAL(RELAY_STATUS_AUTH_FAILED, ptr_relay_client->status);
+    LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, password_ok));
+    LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, connected));
+
+    /* Message received by the protocol after disconnection is ignored. */
+    CLIENT_RECV("PASS secret");
+    CHECK_SENT_CLIENT(NULL);
+    LONGS_EQUAL(RELAY_STATUS_AUTH_FAILED, ptr_relay_client->status);
+    LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, password_ok));
 }
 
 /*

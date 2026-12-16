@@ -1649,6 +1649,44 @@ TEST(RelayHttpWithClient, RecvWebsocketUpgradeNotFirst)
 
 /*
  * Test functions:
+ *   relay_http_recv (requests received after disconnection)
+ */
+
+TEST(RelayHttpWithClient, RecvAfterDisconnection)
+{
+    const char *requests =
+        "GET /api/version HTTP/1.1\r\n"
+        "Authorization: Basic cGxhaW46d3Jvbmc=\r\n"
+        "\r\n"
+        "GET /api HTTP/1.1\r\n"
+        "Authorization: Basic cGxhaW46c2VjcmV0\r\n"
+        "Upgrade: websocket\r\n"
+        "Connection: Upgrade\r\n"
+        "Sec-WebSocket-Version: 13\r\n"
+        "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+        "\r\n";
+
+    /* Wrong password: authentication failed, next requests are ignored. */
+    relay_client_recv_buffer (client, requests, strlen (requests));
+    LONGS_EQUAL(RELAY_STATUS_AUTH_FAILED, client->status);
+    LONGS_EQUAL(RELAY_CLIENT_WEBSOCKET_NOT_USED, client->websocket);
+    STRNCMP_EQUAL("HTTP/1.1 401 Unauthorized\r\n", *test_http_sent, 27);
+    POINTERS_EQUAL(NULL, strstr (*test_http_sent, "HTTP/1.1 101 "));
+
+    /* Data received after disconnection is ignored. */
+    STRNCMP_EQUAL("GET /api HTTP/1.1\r\n", client->partial_message, 19);
+    free (client->partial_message);
+    client->partial_message = NULL;
+    client->partial_message_length = 0;
+    clear_sent ();
+    relay_http_recv (client, requests, strlen (requests));
+    POINTERS_EQUAL(NULL, client->partial_message);
+    LONGS_EQUAL(0, client->partial_message_length);
+    STRCMP_EQUAL("", *test_http_sent);
+}
+
+/*
+ * Test functions:
  *   relay_http_skip_lf
  */
 

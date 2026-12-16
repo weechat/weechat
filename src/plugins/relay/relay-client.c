@@ -309,6 +309,10 @@ relay_client_recv_text_single_line (struct t_relay_client *client)
     {
         for (i = 0; i < num_lines; i++)
         {
+            /* Ignore lines received after the client has been disconnected. */
+            if (RELAY_STATUS_HAS_ENDED(client->status))
+                break;
+
             /* Remove final '\r'. */
             length = strlen (lines[i]);
             if ((length > 0) && (lines[i][length - 1] == '\r'))
@@ -459,6 +463,10 @@ relay_client_read_websocket_frames (struct t_relay_client *client,
 
     for (i = 0; i < num_frames; i++)
     {
+        /* Ignore frames received after the client has been disconnected. */
+        if (RELAY_STATUS_HAS_ENDED(client->status))
+            break;
+
         if (frames[i].payload_size == 0)
         {
             /*
@@ -1694,6 +1702,9 @@ relay_client_new_with_infolist (struct t_infolist *infolist)
 
 /*
  * Set status for a client.
+ *
+ * The status of a client that has ended (disconnected or authentication
+ * failed) can not be changed back to a status of a client not ended.
  */
 
 void
@@ -1709,6 +1720,13 @@ relay_client_set_status (struct t_relay_client *client,
      * when the flag force_disconnected_state is set to 1 we simulate
      * a disconnected state for client in infolist (used on /upgrade -save).
      */
+
+    /* A client that has ended can not get a status of a client not ended. */
+    if (RELAY_STATUS_HAS_ENDED(client->status)
+        && !RELAY_STATUS_HAS_ENDED(status))
+    {
+        return;
+    }
 
     old_status = client->status;
     client->status = status;
