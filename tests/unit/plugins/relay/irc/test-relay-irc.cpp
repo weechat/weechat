@@ -1494,8 +1494,12 @@ TEST(RelayIrcWithClient, Recv)
     LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, password_ok));
 
     CLIENT_RECV("PASS invalid");
-    LONGS_EQUAL(RELAY_STATUS_CONNECTING, ptr_relay_client->status);
+    LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, password_ok));
+    CHECK_SENT_CLIENT(":weechat.relay.irc ERROR :WeeChat: password error");
+    LONGS_EQUAL(RELAY_STATUS_AUTH_FAILED, ptr_relay_client->status);
 
+    test_client_new ();
+    CLIENT_RECV("NICK bob");
     CLIENT_RECV("PASS secret");
     LONGS_EQUAL(1, RELAY_IRC_DATA(ptr_relay_client, password_ok));
     LONGS_EQUAL(RELAY_STATUS_CONNECTED, ptr_relay_client->status);
@@ -1660,6 +1664,63 @@ TEST(RelayIrcWithClient, RecvRegistrationErrors)
     LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, connected));
     CHECK_SENT_CLIENT(":weechat.relay.irc ERROR :WeeChat: password error");
     LONGS_EQUAL(RELAY_STATUS_AUTH_FAILED, ptr_relay_client->status);
+}
+
+/*
+ * Test functions:
+ *   relay_irc_recv (password error)
+ */
+
+TEST(RelayIrcWithClient, RecvPasswordError)
+{
+    /* Messages received after a wrong password are ignored. */
+    arraylist_clear (sent_messages_client);
+    arraylist_clear (sent_messages_irc);
+    relay_client_recv_text (ptr_relay_client,
+                            "NICK alice\r\n"
+                            "PASS invalid1\r\n"
+                            "PASS invalid2\r\n"
+                            "PASS secret\r\n"
+                            "USER alice 0 * :alice\r\n");
+    LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, password_ok));
+    LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, user_received));
+    LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, connected));
+    LONGS_EQUAL(1, arraylist_size (sent_messages_client));
+    CHECK_SENT_CLIENT(":weechat.relay.irc ERROR :WeeChat: password error");
+    CHECK_SENT_IRC(NULL);
+    LONGS_EQUAL(RELAY_STATUS_AUTH_FAILED, ptr_relay_client->status);
+
+    /* Wrong password with server: server is set, client is disconnected. */
+    test_client_new ();
+    free (ptr_relay_client->protocol_args);
+    ptr_relay_client->protocol_args = NULL;
+    CLIENT_RECV("PASS test2:wrong");
+    STRCMP_EQUAL("test2", ptr_relay_client->protocol_args);
+    LONGS_EQUAL(0, RELAY_IRC_DATA(ptr_relay_client, password_ok));
+    CHECK_SENT_CLIENT(":weechat.relay.irc ERROR :WeeChat: password error");
+    LONGS_EQUAL(RELAY_STATUS_AUTH_FAILED, ptr_relay_client->status);
+
+    /* Wrong password after a valid password: ignored. */
+    test_client_new ();
+    CLIENT_RECV("PASS secret");
+    LONGS_EQUAL(1, RELAY_IRC_DATA(ptr_relay_client, password_ok));
+    LONGS_EQUAL(RELAY_STATUS_CONNECTED, ptr_relay_client->status);
+    CLIENT_RECV("PASS wrong");
+    CHECK_SENT_CLIENT(NULL);
+    LONGS_EQUAL(1, RELAY_IRC_DATA(ptr_relay_client, password_ok));
+    LONGS_EQUAL(RELAY_STATUS_CONNECTED, ptr_relay_client->status);
+
+    /* Wrong password with an empty relay password: ignored. */
+    config_file_option_set (relay_config_network_password, "", 1);
+    relay_client_free (ptr_relay_client);
+    ptr_relay_client = relay_client_new (-1, "test", ptr_relay_server);
+    CHECK(ptr_relay_client);
+    LONGS_EQUAL(1, RELAY_IRC_DATA(ptr_relay_client, password_ok));
+    CLIENT_RECV("PASS wrong");
+    CHECK_SENT_CLIENT(NULL);
+    LONGS_EQUAL(1, RELAY_IRC_DATA(ptr_relay_client, password_ok));
+    LONGS_EQUAL(RELAY_STATUS_CONNECTED, ptr_relay_client->status);
+    config_file_option_set (relay_config_network_password, "secret", 1);
 }
 
 /*
