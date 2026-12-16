@@ -1731,6 +1731,18 @@ relay_irc_recv (struct t_relay_client *client, const char *data)
                                                       client);
                             relay_client_set_status (client, RELAY_STATUS_CONNECTED);
                         }
+                        else
+                        {
+                            /* disconnect client if password is wrong */
+                            relay_irc_sendf (
+                                client,
+                                ":%s ERROR :WeeChat: password error",
+                                RELAY_IRC_DATA(client, address));
+                            relay_client_set_status (client,
+                                                     RELAY_STATUS_AUTH_FAILED);
+                            free (password);
+                            goto end;
+                        }
                         free (password);
                     }
                 }

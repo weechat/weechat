@@ -54,6 +54,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - relay: refuse a pointer not found in the lists of hdata in command "hdata" of "weechat" protocol, to prevent read of invalid memory
 - relay: fix high CPU usage when a client or a remote sends a big websocket frame in many small chunks
 - relay: fix high CPU usage when a client sends a long partial message in many small chunks or an HTTP request with many lines
+- relay/irc: close the connection on a wrong password in command "PASS"
 - relay/irc: refuse a server mask instead of a server name in command "PASS" received from a client
 - xfer: fix use after free and high CPU usage when DCC ACCEPT is received twice for a resumed file
 
