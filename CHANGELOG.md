@@ -60,6 +60,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - relay/api: add option "options" in resource `POST /api/sync` to receive changes on options
 - relay/api: add option "notify_only" in resource `POST /api/sync` to receive only highlights and private messages ([#2363](https://github.com/weechat/weechat/issues/2363))
 - relay/api: add resource `GET /api/options`
+- typing: add info "typing_self_last_typed" to distinguish input changes from repeated typing signals ([#2001](https://github.com/weechat/weechat/issues/2001))
 
 ### Changed
 
