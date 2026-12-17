@@ -662,6 +662,31 @@ TEST(RelayHttp, ParseHeader)
     CHECK(hashtable_has_key (request->accept_encoding, "zstd"));
     relay_http_request_free (request);
 
+    /* Header repeated: only the value of the new line is parsed */
+    request = relay_http_request_alloc ();
+    CHECK(request);
+    relay_http_parse_method_path (request, "GET /api/version");
+    relay_http_parse_header (request, "Accept-Encoding: gzip, br", 1);
+    LONGS_EQUAL(2, request->accept_encoding->items_count);
+    hashtable_remove (request->accept_encoding, "br");
+    relay_http_parse_header (request, "Accept-Encoding: zstd", 1);
+    STRCMP_EQUAL("gzip, br, zstd",
+                 (const char *)hashtable_get (request->headers, "accept-encoding"));
+    LONGS_EQUAL(2, request->accept_encoding->items_count);
+    CHECK(hashtable_has_key (request->accept_encoding, "gzip"));
+    CHECK(hashtable_has_key (request->accept_encoding, "zstd"));
+    relay_http_request_free (request);
+
+    request = relay_http_request_alloc ();
+    CHECK(request);
+    relay_http_parse_method_path (request, "GET /api/version");
+    relay_http_parse_header (request, "Content-Length: 10", 1);
+    relay_http_parse_header (request, "Content-Length: 20", 1);
+    STRCMP_EQUAL("10, 20",
+                 (const char *)hashtable_get (request->headers, "content-length"));
+    LONGS_EQUAL(10, request->content_length);
+    relay_http_request_free (request);
+
     request = relay_http_request_alloc ();
     CHECK(request);
     relay_http_parse_method_path (request, "GET /api/version");
@@ -696,6 +721,23 @@ TEST(RelayHttp, ParseHeader)
     LONGS_EQUAL(15, request->ws_deflate->window_bits_inflate);
     POINTERS_EQUAL(NULL, request->ws_deflate->strm_deflate);
     POINTERS_EQUAL(NULL, request->ws_deflate->strm_inflate);
+    relay_http_request_free (request);
+
+    /* Websocket request, header repeated: only the new line is parsed */
+    request = relay_http_request_alloc ();
+    CHECK(request);
+    relay_http_parse_method_path (request, "GET /api HTTP/1.1");
+    relay_http_parse_header (
+        request,
+        "Sec-WebSocket-Extensions: permessage-deflate; client_max_window_bits",
+        1);
+    LONGS_EQUAL(1, request->ws_deflate->enabled);
+    request->ws_deflate->enabled = 0;
+    relay_http_parse_header (request, "Sec-WebSocket-Extensions: test", 1);
+    STRCMP_EQUAL("permessage-deflate; client_max_window_bits, test",
+                 (const char *)hashtable_get (request->headers,
+                                              "sec-websocket-extensions"));
+    LONGS_EQUAL(0, request->ws_deflate->enabled);
     relay_http_request_free (request);
 }
 

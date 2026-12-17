@@ -52,6 +52,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - php: fix crash when a hashtable with a NULL value is converted to a PHP array
 - relay/api: ignore lines received from a remote after a gap in a buffer with free content
 - relay/api: limit the number of requests in a JSON array to 100
+- relay: fix high CPU usage with headers "Accept-Encoding" or "Sec-WebSocket-Extensions" repeated in an HTTP request
 - relay: fix memory leak in websocket handshake with header "Sec-WebSocket-Protocol"
 - relay: fix memory leak when parsing parameters in path of HTTP requests
 - relay: ignore messages received from a client after its disconnection
