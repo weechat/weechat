@@ -1116,16 +1116,15 @@ gui_chat_printf_datetime_tags_internal (struct t_gui_buffer *buffer,
         new_line->data->message = message_color;
     }
 
-    /* Add line in the buffer. */
-    gui_line_add (new_line, 1);
-
     /*
-     * Run hook_print for the new line: a callback can free the line or close
-     * the buffer, so the line is not used after this call and the buffer is
-     * checked before use.
+     * Add line in the buffer and run hook_print for the new line: callbacks
+     * of signals and print hooks can clear or close the buffer (and then free
+     * the line), so hook_print is run only if the line is still in the
+     * buffer, the line is not used after this call, and the buffer is checked
+     * before use.
      */
     ptr_buffer = new_line->data->buffer;
-    if (ptr_buffer && ptr_buffer->print_hooks_enabled)
+    if (gui_line_add (new_line, 1) && ptr_buffer->print_hooks_enabled)
         hook_print_exec (ptr_buffer, new_line);
 
     if (gui_buffer_valid (ptr_buffer))
