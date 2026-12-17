@@ -12,6 +12,7 @@
 
 extern "C"
 {
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include <arpa/inet.h>
@@ -212,6 +213,70 @@ TEST_GROUP(RelayWeechatMsg)
         return infolist;
     }
 };
+
+/*
+ * Test functions:
+ *   relay_weechat_msg_add_bytes
+ */
+
+TEST(RelayWeechatMsg, AddBytes)
+{
+    struct t_relay_weechat_msg *msg;
+    char buffer[8192];
+    int size;
+
+    memset (buffer, 'x', sizeof (buffer));
+
+    relay_weechat_msg_add_bytes (NULL, "abc", 3);
+
+    msg = relay_weechat_msg_new ("test");
+    CHECK(msg);
+    size = msg->data_size;
+    LONGS_EQUAL(RELAY_WEECHAT_MSG_INITIAL_ALLOC, msg->data_alloc);
+
+    relay_weechat_msg_add_bytes (msg, "abc", 3);
+    LONGS_EQUAL(size + 3, msg->data_size);
+    MEMCMP_EQUAL("abc", msg->data + size, 3);
+
+    /* Empty or negative size: nothing is added. */
+    relay_weechat_msg_add_bytes (msg, "abc", 0);
+    relay_weechat_msg_add_bytes (msg, "abc", -1);
+    LONGS_EQUAL(size + 3, msg->data_size);
+
+    /* Message enlarged. */
+    relay_weechat_msg_add_bytes (msg, buffer, sizeof (buffer));
+    LONGS_EQUAL(size + 3 + (int)sizeof (buffer), msg->data_size);
+    LONGS_EQUAL(4 * RELAY_WEECHAT_MSG_INITIAL_ALLOC, msg->data_alloc);
+    MEMCMP_EQUAL(buffer, msg->data + size + 3, sizeof (buffer));
+
+    /* Size of message too big (only the size is set, nothing is written). */
+    msg->data_size = INT_MAX - 2;
+    relay_weechat_msg_add_bytes (msg, "abc", 3);
+    POINTERS_EQUAL(NULL, msg->data);
+    LONGS_EQUAL(0, msg->data_size);
+    LONGS_EQUAL(0, msg->data_alloc);
+
+    /* Message without data: nothing is added. */
+    relay_weechat_msg_add_bytes (msg, "abc", 3);
+    POINTERS_EQUAL(NULL, msg->data);
+    LONGS_EQUAL(0, msg->data_size);
+
+    relay_weechat_msg_free (msg);
+
+    /*
+     * Allocated size of message too big to be doubled (only the sizes are
+     * set, nothing is written).
+     */
+    msg = relay_weechat_msg_new ("test");
+    CHECK(msg);
+    msg->data_alloc = (INT_MAX / 2) + 1;
+    msg->data_size = msg->data_alloc;
+    relay_weechat_msg_add_bytes (msg, "abc", 3);
+    POINTERS_EQUAL(NULL, msg->data);
+    LONGS_EQUAL(0, msg->data_size);
+    LONGS_EQUAL(0, msg->data_alloc);
+    relay_weechat_msg_free (msg);
+}
 
 /*
  * Test functions:
@@ -451,6 +516,24 @@ TEST(RelayWeechatMsg, AddHdata)
     string_dyn_free (path, 1);
     string_dyn_free (path_expected, 1);
     irc_server_free (server);
+
+    /* Path with the max number of elements: OK. */
+    path = string_dyn_alloc (256);
+    path_expected = string_dyn_alloc (256);
+    string_dyn_concat (path, "buffer:gui_buffers", -1);
+    string_dyn_concat (path_expected, "buffer", -1);
+    for (i = 1; i < RELAY_WEECHAT_MSG_HDATA_MAX_PATH; i++)
+    {
+        string_dyn_concat (path, "/next_buffer", -1);
+        string_dyn_concat (path_expected, "/buffer", -1);
+    }
+    WEE_CHECK_ADD_HDATA(1, *path_expected, *path, "number");
+
+    /* Path with too many elements: refused. */
+    string_dyn_concat (path, "/next_buffer", -1);
+    WEE_CHECK_ADD_HDATA(0, NULL, *path, "number");
+    string_dyn_free (path, 1);
+    string_dyn_free (path_expected, 1);
 }
 
 #define TEST_MAX_SENT 8
@@ -738,6 +821,15 @@ TEST(RelayWeechatMsgWithClient, Send)
     check_sent (0, msg_small, RELAY_WEECHAT_COMPRESSION_OFF);
     free_sent ();
 #endif
+
+    /* Message without data (it could not be built): not sent. */
+    RELAY_WEECHAT_DATA(client, compression) = RELAY_WEECHAT_COMPRESSION_OFF;
+    free (msg->data);
+    msg->data = NULL;
+    msg->data_size = 0;
+    msg->data_alloc = 0;
+    relay_weechat_msg_send (client, msg);
+    LONGS_EQUAL(0, test_sent_count);
 
     relay_weechat_msg_free (msg);
     relay_weechat_msg_free (msg_small);

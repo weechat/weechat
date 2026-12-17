@@ -13,6 +13,12 @@ struct t_relay_weechat_nicklist;
 
 #define RELAY_WEECHAT_MSG_INITIAL_ALLOC 4096
 
+/*
+ * Maximum number of elements in a hdata path: the path is followed with
+ * recursive calls, so a longer path is refused.
+ */
+#define RELAY_WEECHAT_MSG_HDATA_MAX_PATH 256
+
 /* Object ids in binary messages */
 #define RELAY_WEECHAT_MSG_OBJ_CHAR      "chr"
 #define RELAY_WEECHAT_MSG_OBJ_INT       "int"

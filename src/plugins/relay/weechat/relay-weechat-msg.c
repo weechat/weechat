@@ -8,6 +8,7 @@
 
 #include <stdlib.h>
 #include <stdio.h>
+#include <limits.h>
 #include <string.h>
 #include <time.h>
 #include <sys/types.h>
@@ -68,6 +69,9 @@ relay_weechat_msg_new (const char *id)
 
 /*
  * Add some bytes to a message.
+ *
+ * If the message can not be enlarged (size too big or not enough memory),
+ * the message data is freed and set to NULL.
  */
 
 void
@@ -76,26 +80,32 @@ relay_weechat_msg_add_bytes (struct t_relay_weechat_msg *msg,
 {
     char *ptr;
 
-    if (!msg || !msg->data)
+    if (!msg || !msg->data || (size <= 0))
         return;
+
+    if (size > INT_MAX - msg->data_size)
+        goto error;
 
     while (msg->data_size + size > msg->data_alloc)
     {
+        if (msg->data_alloc > INT_MAX / 2)
+            goto error;
         msg->data_alloc *= 2;
         ptr = realloc (msg->data, msg->data_alloc);
         if (!ptr)
-        {
-            free (msg->data);
-            msg->data = NULL;
-            msg->data_alloc = 0;
-            msg->data_size = 0;
-            return;
-        }
+            goto error;
         msg->data = ptr;
     }
 
     memcpy (msg->data + msg->data_size, buffer, size);
     msg->data_size += size;
+    return;
+
+error:
+    free (msg->data);
+    msg->data = NULL;
+    msg->data_alloc = 0;
+    msg->data_size = 0;
 }
 
 /*
@@ -386,6 +396,10 @@ relay_weechat_msg_add_hdata_path (struct t_relay_weechat_msg *msg,
 
     while (pointer)
     {
+        /* Stop if message data has been freed (message too big). */
+        if (!msg->data)
+            break;
+
         path_pointers[index_path] = pointer;
 
         if (list_path[index_path + 1])
@@ -606,6 +620,8 @@ relay_weechat_msg_hdata_check_pointer (struct t_hdata *hdata, void *pointer)
  * Argument keys is optional: if not NULL, comma-separated list of keys to
  * return for hdata.
  *
+ * The path can have at most RELAY_WEECHAT_MSG_HDATA_MAX_PATH elements.
+ *
  * If check_pointer == 1 (pointer received from a client), the pointer must be
  * found in a list of hdata_head.
  *
@@ -655,8 +671,9 @@ relay_weechat_msg_add_hdata (struct t_relay_weechat_msg *msg,
                                       WEECHAT_STRING_SPLIT_STRIP_LEFT
                                       | WEECHAT_STRING_SPLIT_STRIP_RIGHT
                                       | WEECHAT_STRING_SPLIT_COLLAPSE_SEPS,
-                                      0, &num_path);
-    if (!list_path)
+                                      RELAY_WEECHAT_MSG_HDATA_MAX_PATH + 1,
+                                      &num_path);
+    if (!list_path || (num_path > RELAY_WEECHAT_MSG_HDATA_MAX_PATH))
         goto end;
 
     /* Extract pointer from first path (direct pointer or list name). */
@@ -1275,6 +1292,10 @@ relay_weechat_msg_send (struct t_relay_client *client,
 {
     char compression, raw_message[1024];
     uint32_t size32;
+
+    /* Message data is NULL if it could not be built (too big or no memory). */
+    if (!msg->data)
+        return;
 
     if (weechat_config_integer (relay_config_network_compression) > 0)
     {
