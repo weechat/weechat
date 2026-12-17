@@ -34,6 +34,8 @@ char test_hook_print_message2[256];
  *   0: nothing
  *   1: clear the buffer
  *   2: close the buffer
+ *   3: change the identifier of the last line of the buffer (same as a line
+ *      freed and a new line allocated at the same address)
  */
 int test_hook_print_action = 0;
 
@@ -69,6 +71,9 @@ test_hook_print_cb (const void *pointer, void *data,
             break;
         case 2:
             gui_buffer_close (buffer);
+            break;
+        case 3:
+            buffer->own_lines->last_line->data->id += 1000000000LL;
             break;
     }
 
@@ -183,6 +188,20 @@ TEST(HookPrint, Exec)
     STRCMP_EQUAL("", test_hook_print_message2);
     LONGS_EQUAL(1, gui_buffer_valid (buffer));
     POINTERS_EQUAL(NULL, buffer->own_lines->last_line);
+
+    /*
+     * Identifier of line changed by first callback: the line is not valid
+     * any more, the second callback is not called
+     */
+    test_hook_print_count1 = 0;
+    test_hook_print_count2 = 0;
+    test_hook_print_message2[0] = '\0';
+    test_hook_print_action = 3;
+    gui_chat_printf (buffer, "test_id");
+    LONGS_EQUAL(1, test_hook_print_count1);
+    LONGS_EQUAL(0, test_hook_print_count2);
+    STRCMP_EQUAL("", test_hook_print_message2);
+    LONGS_EQUAL(1, gui_buffer_valid (buffer));
 
     /*
      * Buffer closed by first callback, multiple lines: the buffer and the

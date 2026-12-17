@@ -594,18 +594,26 @@ gui_line_get_next_displayed (struct t_gui_line *line)
 }
 
 /*
- * Check if a line pointer is valid: the line is in the lines of the buffer.
+ * Check if a line pointer is valid: the line is in the lines of the buffer and
+ * has the given identifier.
+ *
+ * The identifier must be read from the line before running callbacks that can
+ * free it: if the line is freed and a new line is allocated at the same
+ * address, the new line has another identifier (identifiers of lines are
+ * never reused in a buffer with formatted content), so it is not considered
+ * valid.
  *
  * Lines are searched from the last one to the first one, so the check is fast
  * for a line recently added.
  *
  * Return:
- *   1: line exists in buffer
+ *   1: line exists in buffer, with this identifier
  *   0: line does not exist in buffer (or buffer is invalid)
  */
 
 int
-gui_line_valid (struct t_gui_buffer *buffer, struct t_gui_line *line)
+gui_line_valid (struct t_gui_buffer *buffer, struct t_gui_line *line,
+                long long id)
 {
     struct t_gui_line *ptr_line;
 
@@ -616,7 +624,7 @@ gui_line_valid (struct t_gui_buffer *buffer, struct t_gui_line *line)
          ptr_line = ptr_line->prev_line)
     {
         if (ptr_line == line)
-            return 1;
+            return (ptr_line->data && (ptr_line->data->id == id)) ? 1 : 0;
     }
 
     return 0;
@@ -2137,7 +2145,7 @@ gui_line_add (struct t_gui_line *line, int add_to_hotlist)
     struct t_gui_buffer *ptr_buffer;
     char *message_for_signal;
     int lines_removed;
-    long long id_min;
+    long long id_min, line_id;
 
     /*
      * Remove line(s) if necessary, according to history options:
@@ -2198,6 +2206,7 @@ gui_line_add (struct t_gui_line *line, int add_to_hotlist)
      * is done if the line has been removed.
      */
     ptr_buffer = line->data->buffer;
+    line_id = line->data->id;
 
     if (line->data->displayed)
     {
@@ -2225,7 +2234,7 @@ gui_line_add (struct t_gui_line *line, int add_to_hotlist)
                     GUI_HOTLIST_HIGHLIGHT,
                     NULL,  /* creation_time */
                     1);  /* check_conditions */
-                if (!gui_line_valid (ptr_buffer, line))
+                if (!gui_line_valid (ptr_buffer, line, line_id))
                     return 0;
             }
             if (!weechat_upgrading)
@@ -2238,7 +2247,7 @@ gui_line_add (struct t_gui_line *line, int add_to_hotlist)
                                              WEECHAT_HOOK_SIGNAL_STRING,
                                              message_for_signal);
                     free (message_for_signal);
-                    if (!gui_line_valid (ptr_buffer, line))
+                    if (!gui_line_valid (ptr_buffer, line, line_id))
                         return 0;
                 }
             }
@@ -2256,7 +2265,7 @@ gui_line_add (struct t_gui_line *line, int add_to_hotlist)
                                              WEECHAT_HOOK_SIGNAL_STRING,
                                              message_for_signal);
                     free (message_for_signal);
-                    if (!gui_line_valid (ptr_buffer, line))
+                    if (!gui_line_valid (ptr_buffer, line, line_id))
                         return 0;
                 }
             }
@@ -2269,7 +2278,7 @@ gui_line_add (struct t_gui_line *line, int add_to_hotlist)
                     line->data->notify_level,
                     NULL,  /* creation_time */
                     1);  /* check_conditions */
-                if (!gui_line_valid (ptr_buffer, line))
+                if (!gui_line_valid (ptr_buffer, line, line_id))
                     return 0;
             }
         }
@@ -2280,7 +2289,7 @@ gui_line_add (struct t_gui_line *line, int add_to_hotlist)
                                        "buffer_lines_hidden",
                                        WEECHAT_HOOK_SIGNAL_POINTER,
                                        line->data->buffer);
-        if (!gui_line_valid (ptr_buffer, line))
+        if (!gui_line_valid (ptr_buffer, line, line_id))
             return 0;
     }
 
@@ -2288,7 +2297,7 @@ gui_line_add (struct t_gui_line *line, int add_to_hotlist)
                                    "buffer_line_added",
                                    WEECHAT_HOOK_SIGNAL_POINTER, line);
 
-    return gui_line_valid (ptr_buffer, line);
+    return gui_line_valid (ptr_buffer, line, line_id);
 }
 
 /*

@@ -112,12 +112,15 @@ hook_print_exec (struct t_gui_buffer *buffer, struct t_gui_line *line)
     struct t_hook *ptr_hook, *next_hook;
     struct t_hook_exec_cb hook_exec_cb;
     char *prefix_no_color, *message_no_color;
+    long long line_id;
 
     if (!weechat_hooks[HOOK_TYPE_PRINT])
         return;
 
     if (!line->data->message)
         return;
+
+    line_id = line->data->id;
 
     prefix_no_color = (line->data->prefix) ?
         gui_color_decode (line->data->prefix, NULL) : NULL;
@@ -169,7 +172,7 @@ hook_print_exec (struct t_gui_buffer *buffer, struct t_gui_line *line)
              * (for example with "/buffer close" or "/buffer clear"): the
              * buffer and the line can not be used any more.
              */
-            if (!gui_line_valid (buffer, line))
+            if (!gui_line_valid (buffer, line, line_id))
                 break;
         }
 
