@@ -395,6 +395,46 @@ TEST(RelayHttp, ParsePath)
 
 /*
  * Test functions:
+ *   relay_http_parse_path (all memory allocated is freed, check with
+ *                          AddressSanitizer)
+ */
+
+TEST(RelayHttp, ParsePathFree)
+{
+    char **paths;
+    int num_paths;
+    struct t_hashtable *params;
+
+    params = hashtable_new (
+        32,
+        WEECHAT_HASHTABLE_STRING,
+        WEECHAT_HASHTABLE_STRING,
+        NULL, NULL);
+
+    relay_http_parse_path ("/api/buffers?param1=off&param2&param3=value%203",
+                           &paths, &num_paths, params);
+    CHECK(paths);
+    LONGS_EQUAL(2, num_paths);
+    STRCMP_EQUAL("api", paths[0]);
+    STRCMP_EQUAL("buffers", paths[1]);
+    STRCMP_EQUAL(NULL, paths[2]);
+    LONGS_EQUAL(3, params->items_count);
+    STRCMP_EQUAL("off", (const char *)hashtable_get (params, "param1"));
+    STRCMP_EQUAL("", (const char *)hashtable_get (params, "param2"));
+    STRCMP_EQUAL("value 3", (const char *)hashtable_get (params, "param3"));
+    string_free_split (paths);
+
+    relay_http_parse_path ("/api/buffers?param1=off&param2",
+                           &paths, &num_paths, NULL);
+    CHECK(paths);
+    LONGS_EQUAL(2, num_paths);
+    string_free_split (paths);
+
+    hashtable_free (params);
+}
+
+/*
+ * Test functions:
  *   relay_http_parse_method_path
  */
 

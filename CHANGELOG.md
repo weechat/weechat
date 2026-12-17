@@ -447,6 +447,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - relay/api: ignore lines received from a remote after a gap in a buffer with free content
 - relay/api: limit the number of requests in a JSON array to 100
 - relay/api: refuse number of hash iterations lower than 1 or greater than 1000000 received from the remote relay, to prevent blocking WeeChat for a long time
+- relay: fix memory leak when parsing parameters in path of HTTP requests
 - relay: ignore messages received from a client after its disconnection
 - relay: refuse a pointer not found in the lists of hdata in command "hdata" of "weechat" protocol, to prevent read of invalid memory
 - relay: fix high CPU usage when a client or a remote sends a big websocket frame in many small chunks
