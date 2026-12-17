@@ -28,6 +28,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - lua: fix crash when a table with keys which are not strings is converted to a hashtable
 - python: fix error when a dict with keys or values which are not strings is converted to a hashtable
 - relay/api: do not return the previous request in the error sent for an invalid JSON request
+- relay: fix crash with a very long path or a very big message in command "hdata" of "weechat" protocol
 - relay: fix HTTP request and websocket handshake received with an end of line `\r\n` split in two parts
 - relay: fix address of WeeChat in messages sent to IRC clients restored after `/upgrade`
 - relay: fix relay name of clients restored after `/upgrade`
