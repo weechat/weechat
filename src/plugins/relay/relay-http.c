@@ -401,7 +401,7 @@ relay_http_parse_header (struct t_relay_http_request *request,
                          int ws_deflate_allowed)
 {
     char *name, *name_lower, **items;
-    const char *pos, *existing_value, *ptr_value;
+    const char *pos, *existing_value, *ptr_value, *ptr_full_value;
     int i, number, num_items;
 
     weechat_string_dyn_concat (request->raw, header, -1);
@@ -439,12 +439,17 @@ relay_http_parse_header (struct t_relay_http_request *request,
         ptr_value++;
     }
 
+    /*
+     * If header is already set, append this value to the existing one;
+     * headers with a list of values are parsed below with only the value
+     * of this line.
+     */
     existing_value = weechat_hashtable_get (request->headers, name_lower);
-    if (existing_value)
-        ptr_value = WEECHAT_STR_CONCAT(", ", existing_value, ptr_value);
+    ptr_full_value = (existing_value) ?
+        WEECHAT_STR_CONCAT(", ", existing_value, ptr_value) : ptr_value;
 
     /* Add header in the hashtable. */
-    weechat_hashtable_set (request->headers, name_lower, ptr_value);
+    weechat_hashtable_set (request->headers, name_lower, ptr_full_value);
 
     /* If header is "Accept-Encoding", save the allowed encoding. */
     if (strcmp (name_lower, "accept-encoding") == 0)
@@ -463,7 +468,7 @@ relay_http_parse_header (struct t_relay_http_request *request,
     /* If header is "Content-Length", save the length. */
     if (strcmp (name_lower, "content-length") == 0)
     {
-        if (weechat_util_parse_int (ptr_value, 10, &number))
+        if (weechat_util_parse_int (ptr_full_value, 10, &number))
             request->content_length = number;
     }
 
