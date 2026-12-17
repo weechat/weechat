@@ -47,6 +47,12 @@ extern char **relay_remote_build_string_tags (struct t_relay_json *json_tags,
 extern struct t_gui_line *relay_remote_event_search_line_by_id (struct t_gui_buffer *buffer,
                                                                 long long id);
 extern long long relay_remote_event_get_buffer_id (struct t_gui_buffer *buffer);
+extern int relay_remote_event_get_last_y (struct t_gui_buffer *buffer);
+extern int relay_remote_event_get_empty_lines (struct t_relay_remote *remote,
+                                               long long buffer_id);
+extern void relay_remote_event_set_empty_lines (struct t_relay_remote *remote,
+                                                long long buffer_id,
+                                                int empty_lines);
 extern void relay_remote_event_line_add (struct t_relay_remote_event *event);
 extern void relay_remote_event_line_remove (struct t_relay_remote_event *event);
 extern struct t_gui_line *relay_remote_event_search_empty_last_line (struct t_gui_buffer *buffer,
@@ -1090,6 +1096,9 @@ TEST(RelayRemoteEventWithRemote, CbLine)
 
 /*
  * Test functions:
+ *   relay_remote_event_get_last_y
+ *   relay_remote_event_get_empty_lines
+ *   relay_remote_event_set_empty_lines
  *   relay_remote_event_line_add (buffer with free content)
  */
 
@@ -1099,16 +1108,277 @@ TEST(RelayRemoteEventWithRemote, LineAdd)
 
     relay_remote_event_line_add (NULL);
 
+    LONGS_EQUAL(-1, relay_remote_event_get_last_y (NULL));
+
     buffer = create_buffer (123, "fset.fset", ", \"type\": \"free\"");
     CHECK(buffer);
     LONGS_EQUAL(GUI_BUFFER_TYPE_FREE, buffer->type);
+    LONGS_EQUAL(-1, relay_remote_event_get_last_y (buffer));
+    LONGS_EQUAL(0, relay_remote_event_get_empty_lines (remote, 123));
 
+    /* Line after lines not received: ignored. */
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 2, \"y\": 2, \"message\": \"line 2\"}}");
+    LONGS_EQUAL(0, buffer->own_lines->lines_count);
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 1, \"y\": 2147483646, \"message\": \"line\"}}");
+    LONGS_EQUAL(0, buffer->own_lines->lines_count);
+
+    /* Empty lines received: not added. */
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 0, \"y\": 0, \"message\": \"\"}}");
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 1, \"y\": 1, \"message\": \"\"}}");
+    LONGS_EQUAL(0, buffer->own_lines->lines_count);
+    LONGS_EQUAL(2, relay_remote_event_get_empty_lines (remote, 123));
+
+    /* Other buffer event: number of empty lines kept. */
+    recv ("{\"event_name\": \"buffer_title_changed\", \"buffer_id\": 123, "
+          "\"body_type\": \"buffer\", "
+          "\"body\": {\"id\": 123, \"name\": \"fset.fset\", "
+          "\"type\": \"free\", \"title\": \"new title\"}}");
+    LONGS_EQUAL(GUI_BUFFER_TYPE_FREE, buffer->type);
+    LONGS_EQUAL(2, relay_remote_event_get_empty_lines (remote, 123));
+
+    /* Line after the empty lines received: empty lines created. */
     recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
           "\"body_type\": \"line\", "
           "\"body\": {\"id\": 2, \"y\": 2, \"message\": \"line 2\"}}");
     LONGS_EQUAL(3, buffer->own_lines->lines_count);
     STRCMP_EQUAL("line 2", buffer->own_lines->last_line->data->message);
     LONGS_EQUAL(2, buffer->own_lines->last_line->data->y);
+    LONGS_EQUAL(2, relay_remote_event_get_last_y (buffer));
+    LONGS_EQUAL(0, relay_remote_event_get_empty_lines (remote, 123));
+    LONGS_EQUAL(0, remote->buffers_empty_lines->items_count);
+
+    /* Line after lines not received: ignored. */
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 4, \"y\": 4, \"message\": \"line 4\"}}");
+    LONGS_EQUAL(3, buffer->own_lines->lines_count);
+
+    /* Line replaced. */
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 1, \"y\": 1, \"message\": \"line 1\"}}");
+    LONGS_EQUAL(3, buffer->own_lines->lines_count);
+    STRCMP_EQUAL("line 1", buffer->own_lines->last_line->prev_line->data->message);
+
+    /* Empty lines received, then one of them replaced. */
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 3, \"y\": 3, \"message\": \"\"}}");
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 4, \"y\": 4, \"message\": \"\"}}");
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 5, \"y\": 5, \"message\": \"\"}}");
+    LONGS_EQUAL(3, buffer->own_lines->lines_count);
+    LONGS_EQUAL(3, relay_remote_event_get_empty_lines (remote, 123));
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 4, \"y\": 4, \"message\": \"line 4\"}}");
+    LONGS_EQUAL(5, buffer->own_lines->lines_count);
+    LONGS_EQUAL(1, relay_remote_event_get_empty_lines (remote, 123));
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 7, \"y\": 7, \"message\": \"line 7\"}}");
+    LONGS_EQUAL(5, buffer->own_lines->lines_count);
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 6, \"y\": 6, \"message\": \"line 6\"}}");
+    LONGS_EQUAL(7, buffer->own_lines->lines_count);
+    LONGS_EQUAL(6, buffer->own_lines->last_line->data->y);
+    LONGS_EQUAL(0, relay_remote_event_get_empty_lines (remote, 123));
+
+    /* Empty message on the last line: line deleted, counted as empty. */
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 6, \"y\": 6, \"message\": \"\"}}");
+    LONGS_EQUAL(6, buffer->own_lines->lines_count);
+    LONGS_EQUAL(5, relay_remote_event_get_last_y (buffer));
+    LONGS_EQUAL(1, relay_remote_event_get_empty_lines (remote, 123));
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 7, \"y\": 7, \"message\": \"line 7\"}}");
+    LONGS_EQUAL(8, buffer->own_lines->lines_count);
+    LONGS_EQUAL(0, relay_remote_event_get_empty_lines (remote, 123));
+
+    /* Last line removed: next line at the same y is added. */
+    recv ("{\"event_name\": \"buffer_line_removed\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 7, \"y\": 7}}");
+    LONGS_EQUAL(7, buffer->own_lines->lines_count);
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 9, \"y\": 9, \"message\": \"line 9\"}}");
+    LONGS_EQUAL(7, buffer->own_lines->lines_count);
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 8, \"y\": 7, \"message\": \"line 7b\"}}");
+    LONGS_EQUAL(8, buffer->own_lines->lines_count);
+    STRCMP_EQUAL("line 7b", buffer->own_lines->last_line->data->message);
+
+    /* "y" greater than INT_MAX: ignored. */
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 10, \"y\": 6442450944, "
+          "\"message\": \"line\"}}");
+    LONGS_EQUAL(8, buffer->own_lines->lines_count);
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 10, \"y\": 4294967304, "
+          "\"message\": \"line 8\"}}");
+    LONGS_EQUAL(8, buffer->own_lines->lines_count);
+    LONGS_EQUAL(7, buffer->own_lines->last_line->data->y);
+
+    /* Get/set the number of empty lines. */
+    LONGS_EQUAL(0, relay_remote_event_get_empty_lines (NULL, 123));
+    relay_remote_event_set_empty_lines (NULL, 123, 4);
+    relay_remote_event_set_empty_lines (remote, 123, 4);
+    LONGS_EQUAL(4, relay_remote_event_get_empty_lines (remote, 123));
+    LONGS_EQUAL(0, relay_remote_event_get_empty_lines (remote, 124));
+    relay_remote_event_set_empty_lines (remote, 123, -1);
+    LONGS_EQUAL(0, relay_remote_event_get_empty_lines (remote, 123));
+    LONGS_EQUAL(0, remote->buffers_empty_lines->items_count);
+}
+
+/*
+ * Test functions:
+ *   relay_remote_event_line_add (buffer with free content, cleared or other
+ *   buffers)
+ */
+
+TEST(RelayRemoteEventWithRemote, LineAddGapBufferCleared)
+{
+    struct t_gui_buffer *buffer, *buffer2;
+
+    buffer = create_buffer (123, "fset.fset", ", \"type\": \"free\"");
+    CHECK(buffer);
+    buffer2 = create_buffer (124, "script.scripts", ", \"type\": \"free\"");
+    CHECK(buffer2);
+
+    /* Each buffer: line after lines not received is ignored. */
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 1000, \"y\": 1000, \"message\": \"line\"}}");
+    LONGS_EQUAL(0, buffer->own_lines->lines_count);
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 124, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 1000, \"y\": 1000, \"message\": \"line\"}}");
+    LONGS_EQUAL(0, buffer2->own_lines->lines_count);
+
+    /* Lines received then buffer cleared: next line must start at y=0. */
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 0, \"y\": 0, \"message\": \"line 0\"}}");
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 1, \"y\": 1, \"message\": \"line 1\"}}");
+    LONGS_EQUAL(2, buffer->own_lines->lines_count);
+    recv ("{\"event_name\": \"buffer_cleared\", \"buffer_id\": 123, "
+          "\"body_type\": \"buffer\", \"body\": {\"id\": 123}}");
+    LONGS_EQUAL(0, buffer->own_lines->lines_count);
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 1, \"y\": 1, \"message\": \"line 1\"}}");
+    LONGS_EQUAL(0, buffer->own_lines->lines_count);
+
+    /* Empty lines received then buffer cleared: number of empty lines reset. */
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 0, \"y\": 0, \"message\": \"\"}}");
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 1, \"y\": 1, \"message\": \"\"}}");
+    LONGS_EQUAL(2, relay_remote_event_get_empty_lines (remote, 123));
+    recv ("{\"event_name\": \"buffer_cleared\", \"buffer_id\": 123, "
+          "\"body_type\": \"buffer\", \"body\": {\"id\": 123}}");
+    LONGS_EQUAL(0, relay_remote_event_get_empty_lines (remote, 123));
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 2, \"y\": 2, \"message\": \"line 2\"}}");
+    LONGS_EQUAL(0, buffer->own_lines->lines_count);
+
+    /* Buffer event without type: number of empty lines reset. */
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 0, \"y\": 0, \"message\": \"\"}}");
+    LONGS_EQUAL(1, relay_remote_event_get_empty_lines (remote, 123));
+    recv ("{\"event_name\": \"buffer_title_changed\", \"buffer_id\": 123, "
+          "\"body_type\": \"buffer\", "
+          "\"body\": {\"id\": 123, \"name\": \"fset.fset\", "
+          "\"title\": \"new title\"}}");
+    LONGS_EQUAL(GUI_BUFFER_TYPE_FREE, buffer->type);
+    LONGS_EQUAL(0, relay_remote_event_get_empty_lines (remote, 123));
+
+    /* Empty lines received then type changed: number of empty lines reset. */
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 0, \"y\": 0, \"message\": \"\"}}");
+    LONGS_EQUAL(1, relay_remote_event_get_empty_lines (remote, 123));
+    recv ("{\"event_name\": \"buffer_type_changed\", \"buffer_id\": 123, "
+          "\"body_type\": \"buffer\", "
+          "\"body\": {\"id\": 123, \"name\": \"fset.fset\", "
+          "\"type\": \"formatted\"}}");
+    LONGS_EQUAL(GUI_BUFFER_TYPE_FORMATTED, buffer->type);
+    LONGS_EQUAL(0, relay_remote_event_get_empty_lines (remote, 123));
+
+    /* Line with "y" in a buffer with formatted content: ignored. */
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 0, \"y\": 0, \"message\": \"\"}}");
+    LONGS_EQUAL(0, buffer->own_lines->lines_count);
+    LONGS_EQUAL(0, relay_remote_event_get_empty_lines (remote, 123));
+    recv ("{\"event_name\": \"buffer_type_changed\", \"buffer_id\": 123, "
+          "\"body_type\": \"buffer\", "
+          "\"body\": {\"id\": 123, \"name\": \"fset.fset\", "
+          "\"type\": \"free\"}}");
+    LONGS_EQUAL(GUI_BUFFER_TYPE_FREE, buffer->type);
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 1, \"y\": 1, \"message\": \"line 1\"}}");
+    LONGS_EQUAL(0, buffer->own_lines->lines_count);
+
+    /* Empty lines received in two buffers, then reconnection: all reset. */
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 123, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 0, \"y\": 0, \"message\": \"\"}}");
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 124, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 0, \"y\": 0, \"message\": \"\"}}");
+    LONGS_EQUAL(2, remote->buffers_empty_lines->items_count);
+    relay_remote_event_clear_buffers (remote);
+    LONGS_EQUAL(0, remote->buffers_empty_lines->items_count);
+
+    /* Empty lines received then buffer closed: number of empty lines removed. */
+    recv ("{\"event_name\": \"buffer_line_added\", \"buffer_id\": 124, "
+          "\"body_type\": \"line\", "
+          "\"body\": {\"id\": 0, \"y\": 0, \"message\": \"\"}}");
+    LONGS_EQUAL(1, relay_remote_event_get_empty_lines (remote, 124));
+    recv ("{\"event_name\": \"buffer_closed\", \"buffer_id\": 124, "
+          "\"body_type\": null, \"body\": null}");
+    POINTERS_EQUAL(NULL, relay_remote_event_search_buffer (remote, 124));
+    LONGS_EQUAL(0, relay_remote_event_get_empty_lines (remote, 124));
+
+    /* Lines received in a new buffer, from y=0: added. */
+    recv ("{\"event_name\": \"buffer_opened\", \"buffer_id\": 125, "
+          "\"body_type\": \"buffer\", "
+          "\"body\": {\"id\": 125, \"name\": \"test.free\", "
+          "\"type\": \"free\", "
+          "\"lines\": [{\"id\": 0, \"y\": 0, \"message\": \"line 0\"}, "
+          "{\"id\": 1, \"y\": 1, \"message\": \"\"}, "
+          "{\"id\": 2, \"y\": 2, \"message\": \"line 2\"}, "
+          "{\"id\": 9, \"y\": 9, \"message\": \"line 9\"}]}}");
+    buffer2 = relay_remote_event_search_buffer (remote, 125);
+    CHECK(buffer2);
+    LONGS_EQUAL(3, buffer2->own_lines->lines_count);
+    STRCMP_EQUAL("line 2", buffer2->own_lines->last_line->data->message);
 }
 
 /*
@@ -2344,28 +2614,47 @@ TEST(RelayRemoteEventWithRemote, ClearBuffers)
 
 TEST(RelayRemoteEventWithRemote, SyncWithRemote)
 {
+    char str_expected[1024];
+
     relay_remote_event_sync_with_remote (NULL);
     LONGS_EQUAL(0, peer_recv ());
 
     /* Typing notifications of nicks disabled: typing not requested. */
     relay_remote_event_sync_with_remote (remote);
     CHECK(peer_recv () > 0);
-    STRCMP_EQUAL("[{\"request\":\"GET /api/buffers?lines=-1000&nicks=true"
-                 "&colors=weechat\",\"request_id\":\"initial_sync\"},"
-                 "{\"request\":\"POST /api/sync\","
-                 "\"body\":{\"colors\":\"weechat\"}}]",
-                 data_sent);
+    snprintf (str_expected, sizeof (str_expected),
+              "[{\"request\":\"GET /api/buffers?lines=-1000&lines_free=%d"
+              "&nicks=true&colors=weechat\",\"request_id\":\"initial_sync\"},"
+              "{\"request\":\"POST /api/sync\","
+              "\"body\":{\"colors\":\"weechat\"}}]",
+              INT_MAX);
+    STRCMP_EQUAL(str_expected, data_sent);
 
     /* Typing notifications of nicks enabled: typing requested. */
     run_cmd_quiet ("/mute /set typing.look.enabled_nicks on");
     relay_remote_event_sync_with_remote (remote);
     CHECK(peer_recv () > 0);
-    STRCMP_EQUAL("[{\"request\":\"GET /api/buffers?lines=-1000&nicks=true"
-                 "&colors=weechat\",\"request_id\":\"initial_sync\"},"
-                 "{\"request\":\"POST /api/sync\","
-                 "\"body\":{\"colors\":\"weechat\",\"typing\":true}}]",
-                 data_sent);
+    snprintf (str_expected, sizeof (str_expected),
+              "[{\"request\":\"GET /api/buffers?lines=-1000&lines_free=%d"
+              "&nicks=true&colors=weechat\",\"request_id\":\"initial_sync\"},"
+              "{\"request\":\"POST /api/sync\","
+              "\"body\":{\"colors\":\"weechat\",\"typing\":true}}]",
+              INT_MAX);
+    STRCMP_EQUAL(str_expected, data_sent);
     run_cmd_quiet ("/mute /unset typing.look.enabled_nicks");
+
+    /* No lines requested: all lines of buffers with free content requested. */
+    run_cmd_quiet ("/mute /set relay.api.remote_get_lines 0");
+    relay_remote_event_sync_with_remote (remote);
+    CHECK(peer_recv () > 0);
+    snprintf (str_expected, sizeof (str_expected),
+              "[{\"request\":\"GET /api/buffers?lines=-0&lines_free=%d"
+              "&nicks=true&colors=weechat\",\"request_id\":\"initial_sync\"},"
+              "{\"request\":\"POST /api/sync\","
+              "\"body\":{\"colors\":\"weechat\"}}]",
+              INT_MAX);
+    STRCMP_EQUAL(str_expected, data_sent);
+    run_cmd_quiet ("/mute /unset relay.api.remote_get_lines");
 }
 
 /*

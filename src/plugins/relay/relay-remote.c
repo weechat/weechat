@@ -346,6 +346,11 @@ relay_remote_alloc (const char *name)
     new_remote->partial_ws_frame = NULL;
     new_remote->partial_ws_frame_size = 0;
     new_remote->partial_ws_frame_size_alloc = 0;
+    new_remote->buffers_empty_lines = weechat_hashtable_new (
+        32,
+        WEECHAT_HASHTABLE_LONGLONG,
+        WEECHAT_HASHTABLE_INTEGER,
+        NULL, NULL);
     new_remote->reconnect_delay = 0;
     new_remote->reconnect_start = 0;
     new_remote->prev_remote = NULL;
@@ -861,6 +866,7 @@ relay_remote_free (struct t_relay_remote *remote)
     weechat_unhook (remote->hook_fd);
     relay_websocket_deflate_free (remote->ws_deflate);
     free (remote->partial_ws_frame);
+    weechat_hashtable_free (remote->buffers_empty_lines);
 
     free (remote);
 
@@ -936,6 +942,10 @@ relay_remote_print_log (void)
                             ptr_remote->partial_ws_frame,
                             ptr_remote->partial_ws_frame_size,
                             ptr_remote->partial_ws_frame_size_alloc);
+        weechat_log_printf ("  buffers_empty_lines . . : %p (hashtable: '%s')",
+                            ptr_remote->buffers_empty_lines,
+                            weechat_hashtable_get_string (ptr_remote->buffers_empty_lines,
+                                                          "keys_values"));
         weechat_log_printf ("  prev_remote . . . . . . : %p", ptr_remote->prev_remote);
         weechat_log_printf ("  next_remote . . . . . . : %p", ptr_remote->next_remote);
     }
