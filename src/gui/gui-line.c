@@ -594,6 +594,35 @@ gui_line_get_next_displayed (struct t_gui_line *line)
 }
 
 /*
+ * Check if a line pointer is valid: the line is in the lines of the buffer.
+ *
+ * Lines are searched from the last one to the first one, so the check is fast
+ * for a line recently added.
+ *
+ * Return:
+ *   1: line exists in buffer
+ *   0: line does not exist in buffer (or buffer is invalid)
+ */
+
+int
+gui_line_valid (struct t_gui_buffer *buffer, struct t_gui_line *line)
+{
+    struct t_gui_line *ptr_line;
+
+    if (!buffer || !line || !gui_buffer_valid (buffer) || !buffer->own_lines)
+        return 0;
+
+    for (ptr_line = buffer->own_lines->last_line; ptr_line;
+         ptr_line = ptr_line->prev_line)
+    {
+        if (ptr_line == line)
+            return 1;
+    }
+
+    return 0;
+}
+
+/*
  * Search a line by id.
  *
  * Identifiers are sorted in the buffer (see gui_line_new_with_id() for buffers

@@ -12,7 +12,97 @@
 
 extern "C"
 {
+#include <stdio.h>
+#include <time.h>
 #include "src/core/weechat.h"
+#include "src/core/core-hook.h"
+#include "src/gui/gui-buffer.h"
+#include "src/gui/gui-chat.h"
+#include "src/gui/gui-line.h"
+#include "src/plugins/weechat-plugin.h"
+}
+
+/* Number of calls to the print callbacks. */
+int test_hook_print_count1 = 0;
+int test_hook_print_count2 = 0;
+
+/* Message received by the second print callback. */
+char test_hook_print_message2[256];
+
+/*
+ * Action done by the first print callback on the buffer of the line:
+ *   0: nothing
+ *   1: clear the buffer
+ *   2: close the buffer
+ */
+int test_hook_print_action = 0;
+
+/*
+ * First print callback: do an action on the buffer, if set.
+ */
+
+int
+test_hook_print_cb (const void *pointer, void *data,
+                    struct t_gui_buffer *buffer,
+                    time_t date, int date_usec,
+                    int tags_count, const char **tags,
+                    int displayed, int highlight,
+                    const char *prefix, const char *message)
+{
+    (void) pointer;
+    (void) data;
+    (void) date;
+    (void) date_usec;
+    (void) tags_count;
+    (void) tags;
+    (void) displayed;
+    (void) highlight;
+    (void) prefix;
+    (void) message;
+
+    test_hook_print_count1++;
+
+    switch (test_hook_print_action)
+    {
+        case 1:
+            gui_buffer_clear (buffer);
+            break;
+        case 2:
+            gui_buffer_close (buffer);
+            break;
+    }
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Second print callback, called after the first one: save the message.
+ */
+
+int
+test_hook_print2_cb (const void *pointer, void *data,
+                     struct t_gui_buffer *buffer,
+                     time_t date, int date_usec,
+                     int tags_count, const char **tags,
+                     int displayed, int highlight,
+                     const char *prefix, const char *message)
+{
+    (void) pointer;
+    (void) data;
+    (void) buffer;
+    (void) date;
+    (void) date_usec;
+    (void) tags_count;
+    (void) tags;
+    (void) displayed;
+    (void) highlight;
+    (void) prefix;
+
+    test_hook_print_count2++;
+    snprintf (test_hook_print_message2, sizeof (test_hook_print_message2),
+              "%s", message);
+
+    return WEECHAT_RC_OK;
 }
 
 TEST_GROUP(HookPrint)
@@ -46,7 +136,72 @@ TEST(HookPrint, Print)
 
 TEST(HookPrint, Exec)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *buffer;
+    struct t_hook *hook1, *hook2;
+
+    buffer = gui_buffer_new_user ("test", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+
+    hook1 = hook_print (NULL, buffer, NULL, NULL, 0,
+                        &test_hook_print_cb, NULL, NULL);
+    CHECK(hook1);
+    hook2 = hook_print (NULL, buffer, NULL, NULL, 0,
+                        &test_hook_print2_cb, NULL, NULL);
+    CHECK(hook2);
+
+    /* No action: both callbacks are called */
+    test_hook_print_count1 = 0;
+    test_hook_print_count2 = 0;
+    test_hook_print_message2[0] = '\0';
+    test_hook_print_action = 0;
+    gui_chat_printf (buffer, "test1");
+    LONGS_EQUAL(1, test_hook_print_count1);
+    LONGS_EQUAL(1, test_hook_print_count2);
+    STRCMP_EQUAL("test1", test_hook_print_message2);
+    CHECK(buffer->own_lines->last_line);
+
+    /* Buffer cleared by first callback: the line is freed */
+    test_hook_print_count1 = 0;
+    test_hook_print_count2 = 0;
+    test_hook_print_message2[0] = '\0';
+    test_hook_print_action = 1;
+    gui_chat_printf (buffer, "test2");
+    LONGS_EQUAL(1, test_hook_print_count1);
+    LONGS_EQUAL(0, test_hook_print_count2);
+    STRCMP_EQUAL("", test_hook_print_message2);
+    LONGS_EQUAL(1, gui_buffer_valid (buffer));
+    POINTERS_EQUAL(NULL, buffer->own_lines->last_line);
+
+    /* Buffer cleared by first callback, multiple lines */
+    test_hook_print_count1 = 0;
+    test_hook_print_count2 = 0;
+    test_hook_print_message2[0] = '\0';
+    test_hook_print_action = 1;
+    gui_chat_printf (buffer, "test3\ntest4");
+    LONGS_EQUAL(2, test_hook_print_count1);
+    LONGS_EQUAL(0, test_hook_print_count2);
+    STRCMP_EQUAL("", test_hook_print_message2);
+    LONGS_EQUAL(1, gui_buffer_valid (buffer));
+    POINTERS_EQUAL(NULL, buffer->own_lines->last_line);
+
+    /*
+     * Buffer closed by first callback, multiple lines: the buffer and the
+     * line are freed, the next lines are not displayed
+     */
+    test_hook_print_count1 = 0;
+    test_hook_print_count2 = 0;
+    test_hook_print_message2[0] = '\0';
+    test_hook_print_action = 2;
+    gui_chat_printf (buffer, "test5\ntest6");
+    LONGS_EQUAL(1, test_hook_print_count1);
+    LONGS_EQUAL(0, test_hook_print_count2);
+    STRCMP_EQUAL("", test_hook_print_message2);
+    LONGS_EQUAL(0, gui_buffer_valid (buffer));
+
+    test_hook_print_action = 0;
+
+    unhook (hook1);
+    unhook (hook2);
 }
 
 /*

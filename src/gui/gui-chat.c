@@ -933,6 +933,7 @@ gui_chat_printf_datetime_tags_internal (struct t_gui_buffer *buffer,
     char *modifier_data, *string, *new_string, *pos_newline;
     char *prefix_color, *message_color;
     struct t_gui_line *new_line;
+    struct t_gui_buffer *ptr_buffer;
 
     if (!buffer)
         return;
@@ -1014,6 +1015,14 @@ gui_chat_printf_datetime_tags_internal (struct t_gui_buffer *buffer,
                                      "weechat_print",
                                      modifier_data,
                                      string);
+
+    /* Do not print anything if the buffer has been closed by a modifier. */
+    if (!gui_buffer_valid (buffer)
+        || !gui_buffer_valid (new_line->data->buffer))
+    {
+        goto no_print;
+    }
+
     if (new_string)
     {
         if (!new_string[0] && string[0])
@@ -1110,11 +1119,17 @@ gui_chat_printf_datetime_tags_internal (struct t_gui_buffer *buffer,
     /* Add line in the buffer. */
     gui_line_add (new_line, 1);
 
-    /* Run hook_print for the new line. */
-    if (new_line->data->buffer && new_line->data->buffer->print_hooks_enabled)
-        hook_print_exec (new_line->data->buffer, new_line);
+    /*
+     * Run hook_print for the new line: a callback can free the line or close
+     * the buffer, so the line is not used after this call and the buffer is
+     * checked before use.
+     */
+    ptr_buffer = new_line->data->buffer;
+    if (ptr_buffer && ptr_buffer->print_hooks_enabled)
+        hook_print_exec (ptr_buffer, new_line);
 
-    gui_buffer_ask_chat_refresh (new_line->data->buffer, 1);
+    if (gui_buffer_valid (ptr_buffer))
+        gui_buffer_ask_chat_refresh (ptr_buffer, 1);
 
     free (string);
     free (modifier_data);
@@ -1263,6 +1278,9 @@ gui_chat_printf_datetime_tags (struct t_gui_buffer *buffer,
                                                     date_usec,
                                                     tags,
                                                     pos);
+            /* Stop if the buffer has been closed by a print callback. */
+            if (!gui_buffer_valid (buffer))
+                break;
         }
         else
         {
