@@ -22,6 +22,7 @@
 /* Process events received from relay remote */
 
 #include <stdlib.h>
+#include <limits.h>
 #include <unistd.h>
 #include <errno.h>
 #include <stdio.h>
@@ -191,23 +192,140 @@ relay_remote_build_string_tags (cJSON *json_tags, int line_id, int highlight)
 }
 
 /*
+ * Get "y" of the last line in a buffer with free content.
+ *
+ * Return -1 if the buffer has no lines or does not exist.
+ */
+
+int
+relay_remote_event_get_last_y (struct t_gui_buffer *buffer)
+{
+    struct t_gui_lines *ptr_lines;
+    struct t_gui_line *ptr_line;
+    struct t_gui_line_data *ptr_line_data;
+
+    /* check that the buffer exists (it may have been closed by a callback) */
+    if (!buffer || !weechat_buffer_get_string (buffer, "name"))
+        return -1;
+
+    ptr_lines = weechat_hdata_pointer (relay_hdata_buffer, buffer, "own_lines");
+    if (!ptr_lines)
+        return -1;
+
+    ptr_line = weechat_hdata_pointer (relay_hdata_lines, ptr_lines, "last_line");
+    if (!ptr_line)
+        return -1;
+
+    ptr_line_data = weechat_hdata_pointer (relay_hdata_line, ptr_line, "data");
+    if (!ptr_line_data)
+        return -1;
+
+    return weechat_hdata_integer (relay_hdata_line_data, ptr_line_data, "y");
+}
+
+/*
+ * Get the number of empty lines received after the last line in a buffer
+ * with free content.
+ *
+ * These lines are not added in the buffer (an empty message deletes a line),
+ * they are created when the next line is received.
+ */
+
+int
+relay_remote_event_get_empty_lines (struct t_relay_remote *remote,
+                                    long long buffer_id)
+{
+    int *ptr_empty_lines;
+
+    if (!remote || !remote->buffers_empty_lines)
+        return 0;
+
+    ptr_empty_lines = weechat_hashtable_get (remote->buffers_empty_lines,
+                                             &buffer_id);
+
+    return (ptr_empty_lines && (*ptr_empty_lines > 0)) ? *ptr_empty_lines : 0;
+}
+
+/*
+ * Set the number of empty lines received after the last line in a buffer
+ * with free content (0 removes the buffer from the hashtable).
+ */
+
+void
+relay_remote_event_set_empty_lines (struct t_relay_remote *remote,
+                                    long long buffer_id,
+                                    int empty_lines)
+{
+    if (!remote || !remote->buffers_empty_lines)
+        return;
+
+    if (empty_lines > 0)
+    {
+        weechat_hashtable_set (remote->buffers_empty_lines,
+                               &buffer_id, &empty_lines);
+    }
+    else
+    {
+        weechat_hashtable_remove (remote->buffers_empty_lines, &buffer_id);
+    }
+}
+
+/*
  * Add a new line in a buffer.
+ *
+ * In a buffer with free content, the remote sends all lines in order,
+ * including the empty ones: an empty line received is not added (an empty
+ * message deletes a line), the empty lines before a line are created locally.
+ * The number of empty lines received after the last line is kept in the
+ * remote, and a line received after a gap (lines not received) is ignored:
+ * the lines created locally to fill a gap are only the ones received.
  */
 
 void
 relay_remote_event_line_add (struct t_relay_remote_event *event)
 {
     cJSON *json_obj;
-    const char *date, *prefix, *message;
+    const char *date, *prefix, *message, *ptr_type;
     char **tags;
-    int id, y, highlight;
+    double y;
+    long long buffer_id, max_y;
+    int id, highlight, last_y;
     struct timeval tv_date;
 
     if (!event || !event->buffer)
         return;
 
+    /* check that the buffer exists (it may have been closed by a callback) */
+    ptr_type = weechat_buffer_get_string (event->buffer, "type");
+    if (!ptr_type)
+        return;
+
     JSON_GET_NUM(event->json, id, -1);
     JSON_GET_NUM(event->json, y, -1);
+    if (y > INT_MAX)
+        return;
+
+    buffer_id = -1;
+    max_y = -1;
+    if (y >= 0)
+    {
+        /* a line with "y" can be added only in a buffer with free content */
+        if (strcmp (ptr_type, "free") != 0)
+            return;
+        /*
+         * "max_y" is the greatest "y" received: last line or empty line
+         * received after it
+         */
+        buffer_id = relay_remote_event_get_buffer_id (event->buffer);
+        last_y = relay_remote_event_get_last_y (event->buffer);
+        max_y = (long long)last_y
+            + relay_remote_event_get_empty_lines (event->remote, buffer_id);
+        if (y > max_y + 1)
+            return;
+        if (y > max_y)
+            max_y = y;
+    }
+
     JSON_GET_STR(event->json, date);
     JSON_GET_BOOL(event->json, highlight);
     JSON_GET_STR(event->json, prefix);
@@ -227,7 +345,7 @@ relay_remote_event_line_add (struct t_relay_remote_event *event)
         /* buffer with free content */
         weechat_printf_y_datetime_tags (
             event->buffer,
-            y,
+            (int)y,
             tv_date.tv_sec,
             tv_date.tv_usec,
             (tags) ? *tags : NULL,
@@ -235,6 +353,23 @@ relay_remote_event_line_add (struct t_relay_remote_event *event)
             (prefix && prefix[0]) ? prefix : "",
             (prefix && prefix[0]) ? "\t" : "",
             message);
+        /*
+         * keep the number of empty lines received after the last line
+         * (none if the buffer has been closed by a callback)
+         */
+        if (weechat_buffer_get_string (event->buffer, "name"))
+        {
+            last_y = relay_remote_event_get_last_y (event->buffer);
+            max_y -= last_y;
+            if (max_y > INT_MAX)
+                max_y = INT_MAX;
+        }
+        else
+        {
+            max_y = 0;
+        }
+        relay_remote_event_set_empty_lines (
+            event->remote, buffer_id, (max_y > 0) ? (int)max_y : 0);
     }
     else
     {
@@ -931,6 +1066,17 @@ RELAY_REMOTE_EVENT_CALLBACK(buffer)
     if (!ptr_buffer)
         goto end;
 
+    /*
+     * new buffer or type changed (lines are removed): reset the number of
+     * empty lines received
+     */
+    if (!apply_props
+        || (weechat_strcmp (weechat_buffer_get_string (ptr_buffer, "type"),
+                            type) != 0))
+    {
+        relay_remote_event_set_empty_lines (event->remote, id, 0);
+    }
+
     if (apply_props)
     {
         weechat_hashtable_map (buffer_props,
@@ -1015,6 +1161,9 @@ RELAY_REMOTE_EVENT_CALLBACK(buffer)
         {
             event_line.json = json_line;
             relay_remote_event_cb_line (&event_line);
+            /* stop if the buffer has been closed by a callback */
+            if (!weechat_buffer_get_string (ptr_buffer, "name"))
+                goto end;
         }
     }
 
@@ -1035,6 +1184,8 @@ end:
 
 RELAY_REMOTE_EVENT_CALLBACK(buffer_cleared)
 {
+    relay_remote_event_set_empty_lines (
+        event->remote, relay_remote_event_get_buffer_id (event->buffer), 0);
     weechat_buffer_clear (event->buffer);
     return WEECHAT_RC_OK;
 }
@@ -1045,6 +1196,8 @@ RELAY_REMOTE_EVENT_CALLBACK(buffer_cleared)
 
 RELAY_REMOTE_EVENT_CALLBACK(buffer_closed)
 {
+    relay_remote_event_set_empty_lines (
+        event->remote, relay_remote_event_get_buffer_id (event->buffer), 0);
     weechat_buffer_close (event->buffer);
     return WEECHAT_RC_OK;
 }
@@ -1088,6 +1241,8 @@ relay_remote_event_clear_buffers (struct t_relay_remote *remote)
     if (!remote)
         return;
 
+    weechat_hashtable_remove_all (remote->buffers_empty_lines);
+
     ptr_buffer = weechat_hdata_get_list (relay_hdata_buffer, "gui_buffers");
     while (ptr_buffer)
     {
@@ -1105,6 +1260,9 @@ relay_remote_event_clear_buffers (struct t_relay_remote *remote)
  * Synchronize with remote by sending two requests:
  *   - "GET /api/buffers": fetch buffers data
  *   - "POST /api/sync": synchronize with remote to receive events
+ *
+ * All lines of buffers with free content are requested, because a line of
+ * these buffers is displayed only if all lines before it were received.
  */
 
 void
@@ -1125,8 +1283,10 @@ relay_remote_event_sync_with_remote (struct t_relay_remote *remote)
     if (json_req1)
     {
         snprintf (url, sizeof (url),
-                  "GET /api/buffers?lines=-%d&nicks=true&colors=weechat",
-                  weechat_config_integer (relay_config_api_remote_get_lines));
+                  "GET /api/buffers?lines=-%d&lines_free=%d&nicks=true"
+                  "&colors=weechat",
+                  weechat_config_integer (relay_config_api_remote_get_lines),
+                  INT_MAX);
         cJSON_AddItemToObject (json_req1, "request", cJSON_CreateString (url));
         cJSON_AddItemToObject (
             json_req1,

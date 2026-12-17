@@ -49,6 +49,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - irc: fix high CPU usage when many batches are pending
 - irc: fix high CPU usage when the server restarts a SCRAM SASL authentication many times
 - php: fix crash when a hashtable with a NULL value is converted to a PHP array
+- relay/api: ignore lines received from a remote after a gap in a buffer with free content
 - relay/api: limit the number of requests in a JSON array to 100
 - relay: ignore messages received from a client after its disconnection
 - relay: refuse a pointer not found in the lists of hdata in command "hdata" of "weechat" protocol, to prevent read of invalid memory
