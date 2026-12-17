@@ -10,6 +10,12 @@
 
 extern "C"
 {
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <zlib.h>
+#include "src/core/core-dir.h"
+#include "src/plugins/script/script-config.h"
 #include "src/plugins/script/script-repo.h"
 }
 
@@ -65,4 +71,79 @@ TEST(ScriptRepo, ScriptNameValid)
     LONGS_EQUAL(1, script_repo_script_name_valid ("buffer_autoset"));
     LONGS_EQUAL(1, script_repo_script_name_valid ("weechat-script"));
     LONGS_EQUAL(1, script_repo_script_name_valid ("noël"));
+}
+
+TEST_GROUP(ScriptRepoWithFile)
+{
+    char *xml_filename;
+
+    /*
+     * Write the repository file (gzip compressed).
+     */
+
+    void write_repo_file (const char *content)
+    {
+        gzFile file;
+
+        file = gzopen (xml_filename, "w");
+        CHECK(file);
+        if (content[0])
+            CHECK(gzputs (file, content) > 0);
+        gzclose (file);
+    }
+
+    void setup ()
+    {
+        xml_filename = script_config_get_xml_filename ();
+        CHECK(xml_filename);
+        dir_mkdir_parents (xml_filename, 0700);
+        rmdir (xml_filename);
+    }
+
+    void teardown ()
+    {
+        script_repo_remove_all ();
+        unlink (xml_filename);
+        free (xml_filename);
+    }
+};
+
+/*
+ * Test functions:
+ *   script_repo_file_read
+ */
+
+TEST(ScriptRepoWithFile, FileReadErrors)
+{
+    const unsigned char corrupted_gzip[] = {
+        0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03,
+        0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    };
+    FILE *file;
+
+    /* file not found */
+    unlink (xml_filename);
+    LONGS_EQUAL(0, script_repo_file_read (1));
+    POINTERS_EQUAL(NULL, scripts_repo);
+
+    /* empty file */
+    write_repo_file ("");
+    LONGS_EQUAL(1, script_repo_file_read (1));
+    POINTERS_EQUAL(NULL, scripts_repo);
+    LONGS_EQUAL(0, script_repo_count);
+
+    /* not a list of scripts */
+    write_repo_file ("test\n<html>\n</html>\n");
+    LONGS_EQUAL(1, script_repo_file_read (1));
+    POINTERS_EQUAL(NULL, scripts_repo);
+
+    /* valid gzip header with corrupted data (invalid block type) */
+    file = fopen (xml_filename, "wb");
+    CHECK(file);
+    LONGS_EQUAL(sizeof (corrupted_gzip),
+                fwrite (corrupted_gzip, 1, sizeof (corrupted_gzip), file));
+    fclose (file);
+    LONGS_EQUAL(1, script_repo_file_read (1));
+    POINTERS_EQUAL(NULL, scripts_repo);
+    LONGS_EQUAL(0, script_repo_count);
 }
