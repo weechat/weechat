@@ -323,6 +323,12 @@ TEST(ScriptRepo, ScriptNameValid)
 
 TEST(ScriptRepoWithFile, FileReadErrors)
 {
+    const unsigned char corrupted_gzip[] = {
+        0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03,
+        0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    };
+    FILE *file;
+
     /* File not found. */
     unlink (xml_filename);
     LONGS_EQUAL(0, script_repo_file_read (1));
@@ -338,6 +344,16 @@ TEST(ScriptRepoWithFile, FileReadErrors)
     write_repo_file ("test\n<html>\n</html>\n");
     LONGS_EQUAL(1, script_repo_file_read (1));
     POINTERS_EQUAL(NULL, scripts_repo);
+
+    /* Valid gzip header with corrupted data (invalid block type). */
+    file = fopen (xml_filename, "wb");
+    CHECK(file);
+    LONGS_EQUAL(sizeof (corrupted_gzip),
+                fwrite (corrupted_gzip, 1, sizeof (corrupted_gzip), file));
+    fclose (file);
+    LONGS_EQUAL(1, script_repo_file_read (1));
+    POINTERS_EQUAL(NULL, scripts_repo);
+    LONGS_EQUAL(0, script_repo_count);
 }
 
 /*

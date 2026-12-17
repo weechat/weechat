@@ -1361,6 +1361,14 @@ script_repo_file_read (int quiet)
                 }
             }
         }
+        else
+        {
+            /*
+             * End of file or read error (for example corrupted data):
+             * gzeof() is not set after an error, so stop here.
+             */
+            break;
+        }
     }
 
     gzclose (file);
