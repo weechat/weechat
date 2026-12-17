@@ -54,6 +54,29 @@ TEST(ScriptRepo, ScriptNameValid)
     LONGS_EQUAL(0, script_repo_script_name_valid ("c:test"));
     LONGS_EQUAL(0, script_repo_script_name_valid ("test:"));
 
+    /* separator in lists of scripts sent to scripting plugins */
+    LONGS_EQUAL(0, script_repo_script_name_valid (","));
+    LONGS_EQUAL(0, script_repo_script_name_valid ("go.py,test"));
+    LONGS_EQUAL(0, script_repo_script_name_valid ("test,"));
+
+    /* separator in script actions */
+    LONGS_EQUAL(0, script_repo_script_name_valid (" "));
+    LONGS_EQUAL(0, script_repo_script_name_valid ("test go"));
+    LONGS_EQUAL(0, script_repo_script_name_valid (" test"));
+
+    /* control chars, separators in diff command */
+    LONGS_EQUAL(0, script_repo_script_name_valid ("\t"));
+    LONGS_EQUAL(0, script_repo_script_name_valid ("a\tb"));
+    LONGS_EQUAL(0, script_repo_script_name_valid ("a\rb"));
+    LONGS_EQUAL(0, script_repo_script_name_valid ("a\nb"));
+    LONGS_EQUAL(0, script_repo_script_name_valid ("test\x01"));
+    LONGS_EQUAL(0, script_repo_script_name_valid ("test\x1f"));
+
+    /* leading "-" read as option by scripting plugins */
+    LONGS_EQUAL(0, script_repo_script_name_valid ("-"));
+    LONGS_EQUAL(0, script_repo_script_name_valid ("-a"));
+    LONGS_EQUAL(0, script_repo_script_name_valid ("-qgo"));
+
     /*
      * "." and ".." are accepted: they are single path components and the
      * script extension is always appended to the name, so they can not be
@@ -70,6 +93,7 @@ TEST(ScriptRepo, ScriptNameValid)
     LONGS_EQUAL(1, script_repo_script_name_valid ("test.py"));
     LONGS_EQUAL(1, script_repo_script_name_valid ("buffer_autoset"));
     LONGS_EQUAL(1, script_repo_script_name_valid ("weechat-script"));
+    LONGS_EQUAL(1, script_repo_script_name_valid ("test-"));
     LONGS_EQUAL(1, script_repo_script_name_valid ("noël"));
 }
 

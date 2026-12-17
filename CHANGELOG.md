@@ -63,6 +63,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - relay: fix high CPU usage when a client sends a long partial message in many small chunks or an HTTP request with many lines
 - relay/irc: close the connection on a wrong password in command "PASS"
 - relay/irc: refuse a server mask instead of a server name in command "PASS" received from a client
+- script: reject script names containing a comma, a space or a control char, or starting with "-" in the scripts repository file
 - xfer: fix use after free and high CPU usage when DCC ACCEPT is received twice for a resumed file
 
 ## [4.10.6] - 2026-12-13
