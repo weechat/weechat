@@ -2085,8 +2085,9 @@ relay_config_init (void)
         relay_config_api_remote_get_lines = weechat_config_new_option (
             relay_config_file, relay_config_section_api,
             "remote_get_lines", "integer",
-            N_("number of lines to retrieve on each buffer when connecting "
-               "to a remote relay"),
+            N_("number of lines to retrieve on each buffer with formatted "
+               "content when connecting to a remote relay (all lines are "
+               "always retrieved on buffers with free content)"),
             NULL, 0, INT_MAX, "1000", NULL, 0,
             NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
         relay_config_api_remote_input_cmd_local = weechat_config_new_option (

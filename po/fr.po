@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-14 21:11+0100\n"
+"POT-Creation-Date: 2026-12-17 22:06+0100\n"
 "PO-Revision-Date: 2026-12-14 21:30+0100\n"
 "Last-Translator: Sébastien Helleu <flashcode@flashtux.org>\n"
 "Language-Team: French <flashcode@flashtux.org>\n"
@@ -16623,10 +16623,6 @@ msgid "%sremote[%s]: error: %s%s%s%s"
 msgstr "%sremote[%s] : erreur : %s%s%s%s"
 
 #, c-format
-msgid "%sremote[%s]: not enough memory"
-msgstr "%sremote[%s] : pas assez de mémoire"
-
-#, c-format
 msgid "%sremote[%s]: error decoding websocket frame"
 msgstr "%sremote[%s] : erreur de décodage de la trame websocket"
 
@@ -16678,6 +16674,10 @@ msgstr "%sremote[%s] : erreur d'initialisation TLS"
 #, c-format
 msgid "%sremote[%s]: TLS handshake failed"
 msgstr "%sremote[%s] : la poignée de main (\"handshake\") de TLS a échoué"
+
+#, c-format
+msgid "%sremote[%s]: not enough memory"
+msgstr "%sremote[%s] : pas assez de mémoire"
 
 #, c-format
 msgid "%sremote[%s]: timeout"
@@ -17689,10 +17689,13 @@ msgstr ""
 "maximum)"
 
 msgid ""
-"number of lines to retrieve on each buffer when connecting to a remote relay"
+"number of lines to retrieve on each buffer with formatted content when "
+"connecting to a remote relay (all lines are always retrieved on buffers with "
+"free content)"
 msgstr ""
-"nombre de lignes à récupérer sur chaque tampon lors d'une connexion à un "
-"relai distant"
+"nombre de lignes à récupérer sur chaque tampon avec contenu formaté lors "
+"d'une connexion à un relai distant (toutes les lignes sont toujours "
+"récupérées sur les tampons avec contenu libre)"
 
 msgid ""
 "text displayed after user input when the command would be executed locally "

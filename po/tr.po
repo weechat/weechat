@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-14 21:11+0100\n"
+"POT-Creation-Date: 2026-12-17 22:06+0100\n"
 "PO-Revision-Date: 2026-11-28 15:35+0100\n"
 "Last-Translator: Emir SARI <emir_sari@icloud.com>\n"
 "Language-Team: Turkish <emir_sari@icloud.com>\n"
@@ -16361,11 +16361,6 @@ msgid "%sremote[%s]: error: %s%s%s%s"
 msgstr "%s    hata: %s%s%s%s"
 
 #, fuzzy, c-format
-#| msgid "%s%s: not enough memory"
-msgid "%sremote[%s]: not enough memory"
-msgstr "%s%s: Yetersiz bellek"
-
-#, fuzzy, c-format
 #| msgid "%s%s: error decoding websocket frame for client %s%s%s"
 msgid "%sremote[%s]: error decoding websocket frame"
 msgstr "%s%s: %s%s%s istemcisi için web soketi çerçevesi kodu çözülürken hata"
@@ -16430,6 +16425,11 @@ msgstr "%s%s: TLS başlatma hatası"
 #| msgid "%s%s: TLS handshake failed"
 msgid "%sremote[%s]: TLS handshake failed"
 msgstr "%s%s: TLS el sıkışması başarısız"
+
+#, fuzzy, c-format
+#| msgid "%s%s: not enough memory"
+msgid "%sremote[%s]: not enough memory"
+msgstr "%s%s: Yetersiz bellek"
 
 #, fuzzy, c-format
 #| msgid "%s%s: timeout"
@@ -17531,7 +17531,9 @@ msgstr ""
 "sunucuya kendiliğinden bağlanma en büyük gecikmesi (saniye, 0 = en fazla yok)"
 
 msgid ""
-"number of lines to retrieve on each buffer when connecting to a remote relay"
+"number of lines to retrieve on each buffer with formatted content when "
+"connecting to a remote relay (all lines are always retrieved on buffers with "
+"free content)"
 msgstr ""
 
 #, fuzzy
