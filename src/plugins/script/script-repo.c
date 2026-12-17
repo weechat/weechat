@@ -540,23 +540,91 @@ script_repo_compare_scripts (struct t_script_repo *script1,
 }
 
 /*
- * Search for position for script in list (to keep list sorted).
+ * Merge two sorted lists of scripts (linked with "next_script" only).
+ *
+ * Scripts of list1 are put before scripts of list2 when they are equal
+ * (stable merge).
+ *
+ * Return pointer to first script of merged list.
  */
 
 struct t_script_repo *
-script_repo_find_pos (struct t_script_repo *script)
+script_repo_merge_lists (struct t_script_repo *list1,
+                         struct t_script_repo *list2)
 {
-    struct t_script_repo *ptr_script;
+    struct t_script_repo *first, **ptr_next;
 
+    first = NULL;
+    ptr_next = &first;
+
+    while (list1 && list2)
+    {
+        if (script_repo_compare_scripts (list1, list2) <= 0)
+        {
+            *ptr_next = list1;
+            list1 = list1->next_script;
+        }
+        else
+        {
+            *ptr_next = list2;
+            list2 = list2->next_script;
+        }
+        ptr_next = &((*ptr_next)->next_script);
+    }
+    *ptr_next = (list1) ? list1 : list2;
+
+    return first;
+}
+
+/*
+ * Sort a list of scripts (linked with "next_script" only), using a merge sort.
+ *
+ * Return pointer to first script of sorted list.
+ */
+
+struct t_script_repo *
+script_repo_sort_list (struct t_script_repo *list)
+{
+    struct t_script_repo *ptr_middle, *ptr_end, *list2;
+
+    if (!list || !list->next_script)
+        return list;
+
+    /* Split list in two halves. */
+    ptr_middle = list;
+    ptr_end = list->next_script;
+    while (ptr_end && ptr_end->next_script)
+    {
+        ptr_middle = ptr_middle->next_script;
+        ptr_end = ptr_end->next_script->next_script;
+    }
+    list2 = ptr_middle->next_script;
+    ptr_middle->next_script = NULL;
+
+    return script_repo_merge_lists (script_repo_sort_list (list),
+                                    script_repo_sort_list (list2));
+}
+
+/*
+ * Sort list of scripts, according to option script.look.sort.
+ */
+
+void
+script_repo_sort (void)
+{
+    struct t_script_repo *ptr_script, *ptr_prev_script;
+
+    scripts_repo = script_repo_sort_list (scripts_repo);
+
+    /* Rebuild links to previous scripts. */
+    ptr_prev_script = NULL;
     for (ptr_script = scripts_repo; ptr_script;
          ptr_script = ptr_script->next_script)
     {
-        if (script_repo_compare_scripts (ptr_script, script) > 0)
-            return ptr_script;
+        ptr_script->prev_script = ptr_prev_script;
+        ptr_prev_script = ptr_script;
     }
-
-    /* Position not found, add to the end. */
-    return NULL;
+    last_script_repo = ptr_prev_script;
 }
 
 /*
@@ -574,37 +642,21 @@ script_repo_set_max_length_field (const char *field, int length)
 }
 
 /*
- * Add a script to list of scripts.
+ * Add a script at the end of list of scripts.
+ *
+ * The list must then be sorted with function script_repo_sort.
  */
 
 void
 script_repo_add (struct t_script_repo *script)
 {
-    struct t_script_repo *ptr_script;
-
-    ptr_script = script_repo_find_pos (script);
-    if (ptr_script)
-    {
-        /* Insert script before script found. */
-        script->prev_script = ptr_script->prev_script;
-        script->next_script = ptr_script;
-        if (ptr_script->prev_script)
-            (ptr_script->prev_script)->next_script = script;
-        else
-            scripts_repo = script;
-        ptr_script->prev_script = script;
-    }
+    script->prev_script = last_script_repo;
+    script->next_script = NULL;
+    if (last_script_repo)
+        last_script_repo->next_script = script;
     else
-    {
-        /* Add script to the end. */
-        script->prev_script = last_script_repo;
-        script->next_script = NULL;
-        if (last_script_repo)
-            last_script_repo->next_script = script;
-        else
-            scripts_repo = script;
-        last_script_repo = script;
-    }
+        scripts_repo = script;
+    last_script_repo = script;
 
     /* Set max length for fields. */
     if (script->name)
@@ -794,7 +846,6 @@ script_repo_update_status (struct t_script_repo *script)
     char *weechat_data_dir, *filename, *sha512sum;
     struct stat st;
     int length;
-    struct t_script_repo *ptr_script;
 
     script->status = 0;
     sha512sum = NULL;
@@ -860,18 +911,9 @@ script_repo_update_status (struct t_script_repo *script)
         script->status |= SCRIPT_STATUS_NEW_VERSION;
     }
 
-    /* Recompute max length for version loaded (for display). */
-    if (script_repo_max_length_field)
-    {
-        length = 0;
-        weechat_hashtable_set (script_repo_max_length_field, "V", &length);
-        for (ptr_script = scripts_repo; ptr_script;
-             ptr_script = ptr_script->next_script)
-        {
-            if (ptr_script->version_loaded)
-                script_repo_set_max_length_field ("V", weechat_utf8_strlen_screen (ptr_script->version_loaded));
-        }
-    }
+    /* Update max length for version loaded (for display). */
+    if (script_repo_max_length_field && script->version_loaded)
+        script_repo_set_max_length_field ("V", weechat_utf8_strlen_screen (script->version_loaded));
 
     free (sha512sum);
 }
@@ -884,6 +926,14 @@ void
 script_repo_update_status_all (void)
 {
     struct t_script_repo *ptr_script;
+    int length;
+
+    /* Max length for version loaded is recomputed with all scripts. */
+    if (script_repo_max_length_field)
+    {
+        length = 0;
+        weechat_hashtable_set (script_repo_max_length_field, "V", &length);
+    }
 
     for (ptr_script = scripts_repo; ptr_script;
          ptr_script = ptr_script->next_script)
@@ -1136,7 +1186,7 @@ script_repo_file_read (int quiet)
     unsigned long version_number;
     int version_ok, script_ok;
     struct tm tm_script;
-    struct t_hashtable *descriptions;
+    struct t_hashtable *descriptions, *scripts_read;
 
     script_get_loaded_plugins ();
     script_get_scripts ();
@@ -1209,6 +1259,10 @@ script_repo_file_read (int quiet)
                                           WEECHAT_HASHTABLE_STRING,
                                           WEECHAT_HASHTABLE_STRING,
                                           NULL, NULL);
+    scripts_read = weechat_hashtable_new (32,
+                                          WEECHAT_HASHTABLE_STRING,
+                                          WEECHAT_HASHTABLE_STRING,
+                                          NULL, NULL);
 
     /* Read file "plugins.xml.gz". */
     while (!gzeof (file))
@@ -1269,10 +1323,22 @@ script_repo_file_read (int quiet)
                                                   "%s.%s",
                                                   script->name,
                                                   script_extension[script->language]);
-                                script_repo_update_status (script);
-                                script->displayed = (script_repo_match_filter (script));
-                                script_repo_add (script);
-                                script_ok = 1;
+                                /*
+                                 * Ignore script if another script with same
+                                 * name and extension was already read.
+                                 */
+                                if (script->name_with_extension
+                                    && !weechat_hashtable_has_key (scripts_read,
+                                                                   script->name_with_extension))
+                                {
+                                    script_repo_update_status (script);
+                                    script->displayed = (script_repo_match_filter (script));
+                                    script_repo_add (script);
+                                    weechat_hashtable_set (scripts_read,
+                                                           script->name_with_extension,
+                                                           NULL);
+                                    script_ok = 1;
+                                }
                             }
                         }
                     }
@@ -1390,6 +1456,8 @@ script_repo_file_read (int quiet)
 
     gzclose (file);
 
+    script_repo_sort ();
+
     if (scripts_repo && !quiet)
     {
         version = weechat_info_get ("version", NULL);
@@ -1415,6 +1483,7 @@ script_repo_file_read (int quiet)
     free (locale);
     free (locale_language);
     weechat_hashtable_free (descriptions);
+    weechat_hashtable_free (scripts_read);
 
     return 1;
 }

@@ -38,6 +38,8 @@ extern int script_repo_compare_scripts (struct t_script_repo *script1,
 extern int script_repo_script_is_held (struct t_script_repo *script);
 extern char *script_repo_sha512sum_file (const char *filename);
 extern void script_repo_remove (struct t_script_repo *script);
+extern void script_repo_add (struct t_script_repo *script);
+extern void script_repo_sort (void);
 extern int script_repo_file_update_url_cb (const void *pointer, void *data,
                                            const char *url,
                                            struct t_hashtable *options,
@@ -478,6 +480,52 @@ TEST(ScriptRepoWithFile, FileRead)
 
 /*
  * Test functions:
+ *   script_repo_file_read
+ */
+
+TEST(ScriptRepoWithFile, FileReadDuplicates)
+{
+    char scripts[1024];
+
+    write_repo_file (
+        "<plugins>\n"
+        /* Invalid: no description, ignored. */
+        "<plugin id=\"1\">\n<name>go</name>\n<version>0.1</version>\n"
+        "<language>python</language>\n</plugin>\n"
+        /* Kept: first valid go.py. */
+        "<plugin id=\"2\">\n<name>go</name>\n<version>1.0</version>\n"
+        "<language>python</language>\n<desc_en>first</desc_en>\n"
+        "</plugin>\n"
+        /* Ignored: same name and extension. */
+        "<plugin id=\"3\">\n<name>go</name>\n<version>2.0</version>\n"
+        "<language>python</language>\n<desc_en>second</desc_en>\n"
+        "<popularity>100</popularity>\n</plugin>\n"
+        /* Kept: same name, other extension. */
+        "<plugin id=\"4\">\n<name>go</name>\n<version>3.0</version>\n"
+        "<language>perl</language>\n<desc_en>perl</desc_en>\n"
+        "</plugin>\n"
+        /* Ignored: same name and extension. */
+        "<plugin id=\"5\">\n<name>go</name>\n<version>4.0</version>\n"
+        "<language>python</language>\n<desc_en>third</desc_en>\n"
+        "</plugin>\n"
+        "</plugins>\n");
+
+    config_file_option_set (script_config_look_sort, "n", 1);
+    LONGS_EQUAL(1, script_repo_file_read (1));
+    get_scripts (scripts, sizeof (scripts));
+    STRCMP_EQUAL("go.py,go.pl", scripts);
+    LONGS_EQUAL(2, script_repo_count);
+    LONGS_EQUAL(2, script_repo_count_displayed);
+    STRCMP_EQUAL("1.0", scripts_repo->version);
+    STRCMP_EQUAL("first", scripts_repo->description);
+    LONGS_EQUAL(0, scripts_repo->popularity);
+    STRCMP_EQUAL("3.0", last_script_repo->version);
+
+    config_file_option_reset (script_config_look_sort, 1);
+}
+
+/*
+ * Test functions:
  *   script_repo_compare_scripts
  */
 
@@ -587,7 +635,9 @@ TEST(ScriptRepo, CompareScripts)
 /*
  * Test functions:
  *   script_repo_compare_scripts
- *   script_repo_find_pos
+ *   script_repo_merge_lists
+ *   script_repo_sort_list
+ *   script_repo_sort
  */
 
 TEST(ScriptRepoWithFile, Sort)
@@ -655,6 +705,146 @@ TEST(ScriptRepoWithFile, Sort)
     script_repo_file_read (1);
     get_scripts (scripts, sizeof (scripts));
     STRCMP_EQUAL("autosort.py,buffers.pl,go.py", scripts);
+}
+
+/*
+ * Test functions:
+ *   script_repo_add
+ *   script_repo_merge_lists
+ *   script_repo_sort_list
+ *   script_repo_sort
+ */
+
+TEST(ScriptRepo, AddSort)
+{
+    struct t_script_repo *script;
+    const char *names[] = { "ccc", "aaa", "ddd", "bbb", NULL };
+    char str_names[256];
+    int i;
+
+    config_file_option_set (script_config_look_sort, "n", 1);
+
+    /* Sort an empty list. */
+    script_repo_sort ();
+    POINTERS_EQUAL(NULL, scripts_repo);
+    POINTERS_EQUAL(NULL, last_script_repo);
+
+    /* Scripts are added at the end of list, without sorting it. */
+    for (i = 0; names[i]; i++)
+    {
+        script = script_repo_alloc ();
+        script->name = strdup (names[i]);
+        script->language = 3;  /* python */
+        script_repo_add (script);
+    }
+    LONGS_EQUAL(4, script_repo_count);
+    STRCMP_EQUAL("ccc", scripts_repo->name);
+    STRCMP_EQUAL("bbb", last_script_repo->name);
+
+    /* Sort the list. */
+    script_repo_sort ();
+    str_names[0] = '\0';
+    for (script = scripts_repo; script; script = script->next_script)
+    {
+        if (script->prev_script)
+        {
+            POINTERS_EQUAL(script, script->prev_script->next_script);
+        }
+        strcat (str_names, script->name);
+    }
+    STRCMP_EQUAL("aaabbbcccddd", str_names);
+    POINTERS_EQUAL(NULL, scripts_repo->prev_script);
+    STRCMP_EQUAL("ddd", last_script_repo->name);
+    POINTERS_EQUAL(NULL, last_script_repo->next_script);
+    LONGS_EQUAL(4, script_repo_count);
+
+    /* Reverse order (without callback, which reloads the repository file). */
+    config_file_option_set (script_config_look_sort, "-n", 0);
+    script_repo_sort ();
+    str_names[0] = '\0';
+    for (script = last_script_repo; script; script = script->prev_script)
+    {
+        strcat (str_names, script->name);
+    }
+    STRCMP_EQUAL("aaabbbcccddd", str_names);
+    STRCMP_EQUAL("ddd", scripts_repo->name);
+
+    script_repo_remove_all ();
+    config_file_option_reset (script_config_look_sort, 1);
+}
+
+/*
+ * Test functions:
+ *   script_repo_file_read
+ *   script_repo_sort
+ */
+
+TEST(ScriptRepoWithFile, SortManyScripts)
+{
+    struct t_script_repo *ptr_script;
+    char **xml, name[64], expected[64];
+    int i, count;
+
+    xml = string_dyn_alloc (16384);
+    CHECK(xml);
+    string_dyn_concat (xml, "<plugins>\n", -1);
+    /*
+     * Scripts "s049" to "s000", each one with a Python and a Perl version
+     * (in this order).
+     */
+    for (i = 49; i >= 0; i--)
+    {
+        snprintf (name, sizeof (name), "s%03d", i);
+        string_dyn_concat (xml, "<plugin id=\"1\">\n<name>", -1);
+        string_dyn_concat (xml, name, -1);
+        string_dyn_concat (xml,
+                           "</name>\n<language>python</language>\n"
+                           "<desc_en>x</desc_en>\n</plugin>\n"
+                           "<plugin id=\"2\">\n<name>",
+                           -1);
+        string_dyn_concat (xml, name, -1);
+        string_dyn_concat (xml,
+                           "</name>\n<language>perl</language>\n"
+                           "<desc_en>x</desc_en>\n</plugin>\n",
+                           -1);
+    }
+    string_dyn_concat (xml, "</plugins>\n", -1);
+    write_repo_file (*xml);
+    string_dyn_free (xml, 1);
+
+    /* Sort by name: scripts with same name keep the order of the file. */
+    config_file_option_set (script_config_look_sort, "n", 1);
+    LONGS_EQUAL(1, script_repo_file_read (1));
+    LONGS_EQUAL(100, script_repo_count);
+    count = 0;
+    for (ptr_script = scripts_repo; ptr_script;
+         ptr_script = ptr_script->next_script)
+    {
+        snprintf (expected, sizeof (expected), "s%03d.%s",
+                  count / 2, (count % 2 == 0) ? "py" : "pl");
+        STRCMP_EQUAL(expected, ptr_script->name_with_extension);
+        if (count == 0)
+        {
+            POINTERS_EQUAL(NULL, ptr_script->prev_script);
+        }
+        else
+        {
+            POINTERS_EQUAL(ptr_script, ptr_script->prev_script->next_script);
+        }
+        count++;
+    }
+    LONGS_EQUAL(100, count);
+    STRCMP_EQUAL("s049.pl", last_script_repo->name_with_extension);
+
+    /* Sort by extension, then name reversed. */
+    config_file_option_set (script_config_look_sort, "e,-n", 1);
+    LONGS_EQUAL(1, script_repo_file_read (1));
+    STRCMP_EQUAL("s049.pl", scripts_repo->name_with_extension);
+    STRCMP_EQUAL("s048.pl", scripts_repo->next_script->name_with_extension);
+    STRCMP_EQUAL("s000.py", last_script_repo->name_with_extension);
+    STRCMP_EQUAL("s001.py", last_script_repo->prev_script->name_with_extension);
+
+    config_file_option_reset (script_config_look_sort, 1);
 }
 
 /*
