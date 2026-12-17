@@ -2652,10 +2652,22 @@ COMMAND_CALLBACK(filter)
         {
             gui_chat_printf_date_tags (NULL, 0, GUI_FILTER_TAG_NO_FILTER,
                                        _("Message filters:"));
-            for (ptr_filter = gui_filters; ptr_filter;
-                 ptr_filter = ptr_filter->next_filter)
+            ptr_filter = gui_filters;
+            while (ptr_filter)
             {
+                ptr_next_filter = ptr_filter->next_filter;
                 command_filter_display (ptr_filter);
+                /*
+                 * Callbacks can delete filters (when messages are displayed):
+                 * go on with the next filter of this filter if it still
+                 * exists, otherwise with the next filter saved before if it
+                 * still exists, otherwise stop.
+                 */
+                if (gui_filter_valid (ptr_filter))
+                    ptr_next_filter = ptr_filter->next_filter;
+                else if (!gui_filter_valid (ptr_next_filter))
+                    ptr_next_filter = NULL;
+                ptr_filter = ptr_next_filter;
             }
         }
         else
@@ -2694,20 +2706,34 @@ COMMAND_CALLBACK(filter)
                 }
                 else
                 {
-                    for (ptr_filter = gui_filters; ptr_filter;
-                         ptr_filter = ptr_filter->next_filter)
+                    ptr_filter = gui_filters;
+                    while (ptr_filter)
                     {
+                        ptr_next_filter = ptr_filter->next_filter;
                         if (!ptr_filter->enabled
                             && string_match (ptr_filter->name, argv[i], 1))
                         {
                             /* Enable a filter. */
                             ptr_filter->enabled = 1;
-                            gui_filter_all_buffers (ptr_filter);
-                            gui_chat_printf_date_tags (NULL, 0,
-                                                       GUI_FILTER_TAG_NO_FILTER,
-                                                       _("Filter \"%s\" enabled"),
-                                                       ptr_filter->name);
+                            if (gui_filter_all_buffers (ptr_filter))
+                            {
+                                gui_chat_printf_date_tags (
+                                    NULL, 0, GUI_FILTER_TAG_NO_FILTER,
+                                    _("Filter \"%s\" enabled"),
+                                    ptr_filter->name);
+                            }
+                            /*
+                             * Callbacks can delete filters: go on with the
+                             * next filter of this filter if it still exists,
+                             * otherwise with the next filter saved before if
+                             * it still exists, otherwise stop.
+                             */
+                            if (gui_filter_valid (ptr_filter))
+                                ptr_next_filter = ptr_filter->next_filter;
+                            else if (!gui_filter_valid (ptr_next_filter))
+                                ptr_next_filter = NULL;
                         }
+                        ptr_filter = ptr_next_filter;
                     }
                 }
             }
@@ -2752,20 +2778,34 @@ COMMAND_CALLBACK(filter)
                 }
                 else
                 {
-                    for (ptr_filter = gui_filters; ptr_filter;
-                         ptr_filter = ptr_filter->next_filter)
+                    ptr_filter = gui_filters;
+                    while (ptr_filter)
                     {
+                        ptr_next_filter = ptr_filter->next_filter;
                         if (ptr_filter->enabled
                             && string_match (ptr_filter->name, argv[i], 1))
                         {
                             /* Disable a filter. */
                             ptr_filter->enabled = 0;
-                            gui_filter_all_buffers (ptr_filter);
-                            gui_chat_printf_date_tags (NULL, 0,
-                                                       GUI_FILTER_TAG_NO_FILTER,
-                                                       _("Filter \"%s\" disabled"),
-                                                       ptr_filter->name);
+                            if (gui_filter_all_buffers (ptr_filter))
+                            {
+                                gui_chat_printf_date_tags (
+                                    NULL, 0, GUI_FILTER_TAG_NO_FILTER,
+                                    _("Filter \"%s\" disabled"),
+                                    ptr_filter->name);
+                            }
+                            /*
+                             * Callbacks can delete filters: go on with the
+                             * next filter of this filter if it still exists,
+                             * otherwise with the next filter saved before if
+                             * it still exists, otherwise stop.
+                             */
+                            if (gui_filter_valid (ptr_filter))
+                                ptr_next_filter = ptr_filter->next_filter;
+                            else if (!gui_filter_valid (ptr_next_filter))
+                                ptr_next_filter = NULL;
                         }
+                        ptr_filter = ptr_next_filter;
                     }
                 }
             }
@@ -2812,22 +2852,36 @@ COMMAND_CALLBACK(filter)
                 }
                 else
                 {
-                    for (ptr_filter = gui_filters; ptr_filter;
-                         ptr_filter = ptr_filter->next_filter)
+                    ptr_filter = gui_filters;
+                    while (ptr_filter)
                     {
+                        ptr_next_filter = ptr_filter->next_filter;
                         if (string_match (ptr_filter->name, argv[i], 1))
                         {
                             /* Toggle a filter. */
                             ptr_filter->enabled ^= 1;
-                            gui_filter_all_buffers (ptr_filter);
-                            gui_chat_printf_date_tags (
-                                NULL, 0,
-                                GUI_FILTER_TAG_NO_FILTER,
-                                (ptr_filter->enabled) ?
-                                _("Filter \"%s\" enabled") :
-                                _("Filter \"%s\" disabled"),
-                                ptr_filter->name);
+                            if (gui_filter_all_buffers (ptr_filter))
+                            {
+                                gui_chat_printf_date_tags (
+                                    NULL, 0,
+                                    GUI_FILTER_TAG_NO_FILTER,
+                                    (ptr_filter->enabled) ?
+                                    _("Filter \"%s\" enabled") :
+                                    _("Filter \"%s\" disabled"),
+                                    ptr_filter->name);
+                            }
+                            /*
+                             * Callbacks can delete filters: go on with the
+                             * next filter of this filter if it still exists,
+                             * otherwise with the next filter saved before if
+                             * it still exists, otherwise stop.
+                             */
+                            if (gui_filter_valid (ptr_filter))
+                                ptr_next_filter = ptr_filter->next_filter;
+                            else if (!gui_filter_valid (ptr_next_filter))
+                                ptr_next_filter = NULL;
                         }
+                        ptr_filter = ptr_next_filter;
                     }
                 }
             }
@@ -2871,10 +2925,13 @@ COMMAND_CALLBACK(filter)
             ptr_filter = gui_filter_search_by_name (argv[2]);
             if (ptr_filter)
             {
-                /* Disable filter and apply before removing it. */
+                /*
+                 * Disable filter and apply before removing it (it can be
+                 * deleted by a signal callback).
+                 */
                 ptr_filter->enabled = 0;
-                gui_filter_all_buffers (ptr_filter);
-                gui_filter_free (ptr_filter);
+                if (gui_filter_all_buffers (ptr_filter))
+                    gui_filter_free (ptr_filter);
                 update = 1;
             }
         }
@@ -2883,13 +2940,21 @@ COMMAND_CALLBACK(filter)
                                      argv_eol[5]);
         if (ptr_filter)
         {
-            gui_filter_all_buffers (ptr_filter);
-            gui_chat_printf (NULL, "");
-            gui_chat_printf_date_tags (
-                NULL, 0, GUI_FILTER_TAG_NO_FILTER,
-                (update) ? _("Filter \"%s\" updated:") : _("Filter \"%s\" added:"),
-                argv[2]);
-            command_filter_display (ptr_filter);
+            /*
+             * The filter can be deleted by a signal callback (when it is
+             * applied or when messages are displayed).
+             */
+            if (gui_filter_all_buffers (ptr_filter))
+                gui_chat_printf (NULL, "");
+            if (gui_filter_valid (ptr_filter))
+            {
+                gui_chat_printf_date_tags (
+                    NULL, 0, GUI_FILTER_TAG_NO_FILTER,
+                    (update) ? _("Filter \"%s\" updated:") : _("Filter \"%s\" added:"),
+                    argv[2]);
+                if (gui_filter_valid (ptr_filter))
+                    command_filter_display (ptr_filter);
+            }
         }
 
         return WEECHAT_RC_OK;
@@ -2970,16 +3035,28 @@ COMMAND_CALLBACK(filter)
                 ptr_next_filter = ptr_filter->next_filter;
                 if (string_match (ptr_filter->name, argv[i], 1))
                 {
-                    /* Disable filter and apply before removing it. */
+                    /*
+                     * Disable filter and apply before removing it (it can be
+                     * deleted by a signal callback).
+                     */
                     name = strdup (ptr_filter->name);
                     ptr_filter->enabled = 0;
-                    gui_filter_all_buffers (ptr_filter);
-                    gui_filter_free (ptr_filter);
+                    if (gui_filter_all_buffers (ptr_filter))
+                    {
+                        ptr_next_filter = ptr_filter->next_filter;
+                        gui_filter_free (ptr_filter);
+                    }
                     gui_chat_printf_date_tags (
                         NULL, 0, GUI_FILTER_TAG_NO_FILTER,
                         _("Filter \"%s\" deleted"),
                         name);
                     free (name);
+                    /*
+                     * Callbacks can delete filters: stop if the next filter
+                     * does not exist any more.
+                     */
+                    if (!gui_filter_valid (ptr_next_filter))
+                        ptr_next_filter = NULL;
                 }
                 ptr_filter = ptr_next_filter;
             }
