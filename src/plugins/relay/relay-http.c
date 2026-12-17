@@ -263,6 +263,7 @@ relay_http_parse_path (const char *path,
     str_params = NULL;
     items_path = NULL;
     items2_path = NULL;
+    items_params = NULL;
 
     pos = strchr (path, '?');
     if (pos)
@@ -338,6 +339,7 @@ relay_http_parse_path (const char *path,
     free (str_path);
     free (str_params);
     weechat_string_free_split (items_path);
+    weechat_string_free_split (items_params);
 }
 
 /*
