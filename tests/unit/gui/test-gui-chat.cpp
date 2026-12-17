@@ -27,6 +27,7 @@
 
 extern "C"
 {
+#include <limits.h>
 #include <string.h>
 #include "src/core/core-config.h"
 #include "src/core/core-config-file.h"
@@ -767,6 +768,42 @@ TEST(GuiChat, PrintDatetimeTags)
     STRCMP_EQUAL("nick", ptr_data->prefix);
     LONGS_EQUAL(4, ptr_data->prefix_length);
     STRCMP_EQUAL("this is a test", ptr_data->message);
+}
+
+/*
+ * Test functions:
+ *   gui_chat_printf_y_datetime_tags (negative y)
+ */
+
+TEST(GuiChat, PrintYDatetimeTagsNegativeY)
+{
+    struct t_gui_buffer *buffer;
+
+    buffer = gui_buffer_new (NULL, "test", NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(buffer);
+    gui_buffer_set (buffer, "type", "free");
+
+    /* empty buffer: line -y - 1 */
+    gui_chat_printf_y_datetime_tags (buffer, -1, 0, 0, NULL, "line 0");
+    LONGS_EQUAL(1, buffer->own_lines->lines_count);
+    LONGS_EQUAL(0, buffer->own_lines->last_line->data->y);
+    STRCMP_EQUAL("line 0", buffer->own_lines->last_line->data->message);
+
+    /* line -y lines after the last line */
+    gui_chat_printf_y_datetime_tags (buffer, -2, 0, 0, NULL, "line 2");
+    LONGS_EQUAL(3, buffer->own_lines->lines_count);
+    LONGS_EQUAL(2, buffer->own_lines->last_line->data->y);
+    STRCMP_EQUAL("line 2", buffer->own_lines->last_line->data->message);
+
+    /* line number greater than INT_MAX: message ignored */
+    gui_chat_printf_y_datetime_tags (buffer, INT_MIN, 0, 0, NULL, "test");
+    LONGS_EQUAL(3, buffer->own_lines->lines_count);
+    LONGS_EQUAL(2, buffer->own_lines->last_line->data->y);
+    gui_chat_printf_y_datetime_tags (buffer, -INT_MAX, 0, 0, NULL, "test");
+    LONGS_EQUAL(3, buffer->own_lines->lines_count);
+    LONGS_EQUAL(2, buffer->own_lines->last_line->data->y);
+
+    gui_buffer_close (buffer);
 }
 
 /*

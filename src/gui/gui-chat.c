@@ -26,6 +26,7 @@
 #endif
 
 #include <stdlib.h>
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdarg.h>
@@ -1259,6 +1260,9 @@ gui_chat_printf_datetime_tags (struct t_gui_buffer *buffer,
 /*
  * Display a message on a line in a buffer with free content.
  *
+ * If y is negative, the line is -y lines after the last line (the message is
+ * ignored if this line number is greater than INT_MAX).
+ *
  * Note: this function works only with free content buffers (not formatted
  * buffers).
  */
@@ -1270,6 +1274,7 @@ gui_chat_printf_y_datetime_tags (struct t_gui_buffer *buffer, int y,
 {
     struct t_gui_line *ptr_line, *new_line, *new_line_empty;
     struct timeval tv_date_printed;
+    long long new_y;
     int i, last_y, num_lines_to_add;
 
     if (!message)
@@ -1278,11 +1283,18 @@ gui_chat_printf_y_datetime_tags (struct t_gui_buffer *buffer, int y,
     if (gui_init_ok && !gui_chat_buffer_valid (buffer, GUI_BUFFER_TYPE_FREE))
         return;
 
-    /* if y is negative, add a line -N lines after the last line */
+    /*
+     * if y is negative, add a line -N lines after the last line
+     * (ignore the message if the line number is greater than INT_MAX)
+     */
     if (y < 0)
     {
-        y = (buffer->own_lines && buffer->own_lines->last_line) ?
-            buffer->own_lines->last_line->data->y - y : (-1 * y) - 1;
+        new_y = (buffer->own_lines && buffer->own_lines->last_line) ?
+            (long long)buffer->own_lines->last_line->data->y - y :
+            (-1LL * y) - 1;
+        if (new_y > INT_MAX)
+            return;
+        y = (int)new_y;
     }
 
     weechat_va_format (message);
