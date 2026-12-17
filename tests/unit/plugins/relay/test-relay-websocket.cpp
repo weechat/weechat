@@ -263,6 +263,16 @@ TEST(RelayWebsocket, ClientHandshakeValid)
         "\r\n",
         relay_websocket_build_handshake (request));
 
+    hashtable_set (request->headers, "sec-websocket-protocol",
+                   "chat, superchat");
+    WEE_TEST_STR(
+        "HTTP/1.1 101 Switching Protocols\r\n"
+        "Upgrade: websocket\r\n"
+        "Connection: Upgrade\r\n"
+        "Sec-WebSocket-Accept: fhLJYtv//ugX2vQXpifQgByRZ5Y=\r\n"
+        "\r\n",
+        relay_websocket_build_handshake (request));
+
     relay_http_request_free (request);
 }
 

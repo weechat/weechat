@@ -497,6 +497,8 @@ relay_websocket_build_handshake (struct t_relay_http_request *request)
         }
     }
 
+    weechat_string_free_split (protocol_array);
+
     /* build the handshake (it will be sent as-is to client) */
     snprintf (handshake, sizeof (handshake),
               "HTTP/1.1 101 Switching Protocols\r\n"
