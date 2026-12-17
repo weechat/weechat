@@ -2676,15 +2676,20 @@ COMMAND_CALLBACK(filter)
             {
                 if (strcmp (argv[i], "@") == 0)
                 {
-                    /* Enable filters in buffer. */
-                    if (!buffer->filter)
+                    /*
+                     * Enable filters in buffer (the buffer can be closed by
+                     * a signal callback).
+                     */
+                    if (gui_buffer_valid (buffer) && !buffer->filter)
                     {
                         buffer->filter = 1;
-                        gui_filter_buffer (buffer, NULL);
-                        (void) gui_buffer_send_signal (
-                            buffer,
-                            "buffer_filters_enabled",
-                            WEECHAT_HOOK_SIGNAL_POINTER, buffer);
+                        if (gui_filter_buffer (buffer, NULL))
+                        {
+                            (void) gui_buffer_send_signal (
+                                buffer,
+                                "buffer_filters_enabled",
+                                WEECHAT_HOOK_SIGNAL_POINTER, buffer);
+                        }
                     }
                 }
                 else
@@ -2729,15 +2734,20 @@ COMMAND_CALLBACK(filter)
             {
                 if (strcmp (argv[i], "@") == 0)
                 {
-                    /* Disable filters in buffer. */
-                    if (buffer->filter)
+                    /*
+                     * Disable filters in buffer (the buffer can be closed by
+                     * a signal callback).
+                     */
+                    if (gui_buffer_valid (buffer) && buffer->filter)
                     {
                         buffer->filter = 0;
-                        gui_filter_buffer (buffer, NULL);
-                        (void) gui_buffer_send_signal (
-                            buffer,
-                            "buffer_filters_disabled",
-                            WEECHAT_HOOK_SIGNAL_POINTER, buffer);
+                        if (gui_filter_buffer (buffer, NULL))
+                        {
+                            (void) gui_buffer_send_signal (
+                                buffer,
+                                "buffer_filters_disabled",
+                                WEECHAT_HOOK_SIGNAL_POINTER, buffer);
+                        }
                     }
                 }
                 else
@@ -2782,14 +2792,23 @@ COMMAND_CALLBACK(filter)
             {
                 if (strcmp (argv[i], "@") == 0)
                 {
-                    /* Toggle filters in buffer. */
-                    buffer->filter ^= 1;
-                    gui_filter_buffer (buffer, NULL);
-                    (void) gui_buffer_send_signal (
-                        buffer,
-                        (buffer->filter) ?
-                        "buffer_filters_enabled" : "buffer_filters_disabled",
-                        WEECHAT_HOOK_SIGNAL_POINTER, buffer);
+                    /*
+                     * Toggle filters in buffer (the buffer can be closed by a
+                     * signal callback).
+                     */
+                    if (gui_buffer_valid (buffer))
+                    {
+                        buffer->filter ^= 1;
+                        if (gui_filter_buffer (buffer, NULL))
+                        {
+                            (void) gui_buffer_send_signal (
+                                buffer,
+                                (buffer->filter) ?
+                                "buffer_filters_enabled" :
+                                "buffer_filters_disabled",
+                                WEECHAT_HOOK_SIGNAL_POINTER, buffer);
+                        }
+                    }
                 }
                 else
                 {

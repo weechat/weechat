@@ -41,8 +41,8 @@ extern int gui_filters_enabled;
 /* Filter functions */
 
 extern int gui_filter_check_line (struct t_gui_line_data *line_data);
-extern void gui_filter_buffer (struct t_gui_buffer *buffer,
-                               struct t_gui_line_data *line_data);
+extern int gui_filter_buffer (struct t_gui_buffer *buffer,
+                              struct t_gui_line_data *line_data);
 extern void gui_filter_all_buffers (struct t_gui_filter *filter);
 extern void gui_filter_global_enable (void);
 extern void gui_filter_global_disable (void);

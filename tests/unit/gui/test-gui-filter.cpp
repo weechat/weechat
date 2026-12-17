@@ -10,6 +10,7 @@
 
 extern "C"
 {
+#include <stdio.h>
 #include <string.h>
 #include "src/core/core-hook.h"
 #include "src/gui/gui-buffer.h"
@@ -67,6 +68,43 @@ test_filter_signal_cb (const void *pointer, void *data, const char *signal,
         test_filter_close_buffer1 = NULL;
         test_filter_close_buffer2 = NULL;
     }
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Buffer closed (if action is 1) or cleared (if action is 2) by the callback
+ * of signal "buffer_lines_hidden", only once.
+ */
+struct t_gui_buffer *test_filter_hidden_buffer = NULL;
+int test_filter_hidden_action = 0;
+int test_filter_hidden_count = 0;
+
+/*
+ * Callback for signal "buffer_lines_hidden": close or clear a buffer.
+ */
+
+int
+test_filter_hidden_cb (const void *pointer, void *data, const char *signal,
+                       const char *type_data, void *signal_data)
+{
+    int action;
+
+    (void) pointer;
+    (void) data;
+    (void) signal;
+    (void) type_data;
+    (void) signal_data;
+
+    test_filter_hidden_count++;
+
+    action = test_filter_hidden_action;
+    test_filter_hidden_action = 0;
+
+    if (action == 1)
+        gui_buffer_close (test_filter_hidden_buffer);
+    else if (action == 2)
+        gui_buffer_clear (test_filter_hidden_buffer);
 
     return WEECHAT_RC_OK;
 }
@@ -288,12 +326,143 @@ TEST(GuiFilter, Buffer)
 
 /*
  * Test functions:
+ *   gui_filter_buffer (buffer closed or line removed by a signal callback)
+ */
+
+TEST(GuiFilter, BufferSignalCallback)
+{
+    struct t_gui_buffer *buffer;
+    struct t_gui_filter *filter;
+    struct t_gui_line_data *line_data;
+    struct t_hook *hook;
+    int action, i;
+
+    hook = hook_signal (NULL, "buffer_lines_hidden",
+                        &test_filter_hidden_cb, NULL, NULL);
+    CHECK(hook);
+
+    /* Callback doing nothing: buffer and line still valid. */
+    buffer = gui_buffer_new (NULL, "test_filter_cb",
+                             NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(buffer);
+    gui_chat_printf_date_tags (buffer, 0, "tag_test_filter", "line");
+    line_data = buffer->own_lines->last_line->data;
+    filter = gui_filter_new (1, "test", "core.test_filter_cb",
+                             "tag_test_filter", "*");
+    CHECK(filter);
+    test_filter_hidden_count = 0;
+    LONGS_EQUAL(1, gui_filter_buffer (buffer, line_data));
+    LONGS_EQUAL(1, test_filter_hidden_count);
+    LONGS_EQUAL(0, line_data->displayed);
+    gui_filter_free (filter);
+    LONGS_EQUAL(1, gui_filter_buffer (buffer, NULL));
+    LONGS_EQUAL(2, test_filter_hidden_count);
+    LONGS_EQUAL(1, line_data->displayed);
+    gui_buffer_close (buffer);
+
+    /*
+     * Buffer closed (1) or cleared (2) by the callback, when filtering all
+     * lines (i == 0) or a single line (i == 1).
+     */
+    for (i = 0; i <= 1; i++)
+    {
+        for (action = 1; action <= 2; action++)
+        {
+            buffer = gui_buffer_new (NULL, "test_filter_cb",
+                                     NULL, NULL, NULL, NULL, NULL, NULL);
+            CHECK(buffer);
+            gui_chat_printf_date_tags (buffer, 0, "tag_test_filter", "line");
+            line_data = buffer->own_lines->last_line->data;
+            filter = gui_filter_new (1, "test", "core.test_filter_cb",
+                                     "tag_test_filter", "*");
+            CHECK(filter);
+            test_filter_hidden_buffer = buffer;
+            test_filter_hidden_action = action;
+            test_filter_hidden_count = 0;
+            LONGS_EQUAL(((action == 1) || (i == 1)) ? 0 : 1,
+                        gui_filter_buffer (buffer, (i == 1) ? line_data : NULL));
+            LONGS_EQUAL(1, test_filter_hidden_count);
+            LONGS_EQUAL(0, test_filter_hidden_action);
+            gui_filter_free (filter);
+            if (action == 1)
+            {
+                CHECK(!gui_buffer_valid (buffer));
+            }
+            else
+            {
+                CHECK(gui_buffer_valid (buffer));
+                POINTERS_EQUAL(NULL, buffer->own_lines->first_line);
+                gui_buffer_close (buffer);
+            }
+        }
+    }
+
+    test_filter_hidden_buffer = NULL;
+    unhook (hook);
+}
+
+/*
+ * Test functions:
  *   gui_filter_all_buffers
  */
 
 TEST(GuiFilter, AllBuffers)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *buffer[3];
+    struct t_gui_filter *filter;
+    struct t_hook *hook;
+    char name[64];
+    int i, j;
+
+    hook = hook_signal (NULL, "buffer_lines_hidden",
+                        &test_filter_hidden_cb, NULL, NULL);
+    CHECK(hook);
+
+    /*
+     * Buffer closed by a callback: buffer being filtered (i == 0) or next
+     * buffer (i == 1); the other buffers are filtered.
+     */
+    for (i = 0; i <= 1; i++)
+    {
+        for (j = 0; j < 3; j++)
+        {
+            snprintf (name, sizeof (name), "test_filter_all_%d", j);
+            buffer[j] = gui_buffer_new (NULL, name,
+                                        NULL, NULL, NULL, NULL, NULL, NULL);
+            CHECK(buffer[j]);
+            gui_chat_printf_date_tags (buffer[j], 0, "tag_test_filter",
+                                       "line");
+        }
+        POINTERS_EQUAL(buffer[1], buffer[0]->next_buffer);
+        POINTERS_EQUAL(buffer[2], buffer[1]->next_buffer);
+        filter = gui_filter_new (1, "test", "core.test_filter_all_*",
+                                 "tag_test_filter", "*");
+        CHECK(filter);
+        test_filter_hidden_buffer = buffer[i];
+        test_filter_hidden_action = 1;
+        test_filter_hidden_count = 0;
+        gui_filter_all_buffers (filter);
+        LONGS_EQUAL(0, test_filter_hidden_action);
+        CHECK(!gui_buffer_valid (buffer[i]));
+        LONGS_EQUAL((i == 0) ? 3 : 2, test_filter_hidden_count);
+        for (j = 0; j < 3; j++)
+        {
+            if (j == i)
+                continue;
+            CHECK(gui_buffer_valid (buffer[j]));
+            LONGS_EQUAL(1, buffer[j]->own_lines->lines_hidden);
+            LONGS_EQUAL(0, buffer[j]->own_lines->first_line->data->displayed);
+        }
+        gui_filter_free (filter);
+        for (j = 0; j < 3; j++)
+        {
+            if (gui_buffer_valid (buffer[j]))
+                gui_buffer_close (buffer[j]);
+        }
+    }
+
+    test_filter_hidden_buffer = NULL;
+    unhook (hook);
 }
 
 /*
