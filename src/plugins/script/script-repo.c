@@ -48,6 +48,12 @@ char *script_repo_filter = NULL;
  * rejected: the name must remain a single path component on all supported
  * platforms.
  *
+ * Commas, spaces and control chars (including tabs and carriage returns) are
+ * rejected too: they are separators in the lists of scripts sent to the
+ * scripting plugins (install, remove, autoload), in the actions of the script
+ * plugin and in the diff command. A leading "-" is rejected as well, so that
+ * the name is never read as an option by the scripting plugins.
+ *
  * Return:
  *   1: script name is valid
  *   0: script name is not valid
@@ -56,10 +62,21 @@ char *script_repo_filter = NULL;
 int
 script_repo_script_name_valid (const char *name)
 {
-    if (!name || !name[0])
+    const char *ptr_name;
+
+    if (!name || !name[0] || (name[0] == '-'))
         return 0;
 
-    return (strpbrk (name, "/\\:")) ? 0 : 1;
+    for (ptr_name = name; ptr_name[0]; ptr_name++)
+    {
+        if (((unsigned char)ptr_name[0] < 32)
+            || strchr ("/\\:, ", ptr_name[0]))
+        {
+            return 0;
+        }
+    }
+
+    return 1;
 }
 
 
