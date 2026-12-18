@@ -29,6 +29,7 @@ extern "C"
 #include <string.h>
 
 #include "src/core/core-config.h"
+#include "src/core/core-network.h"
 #include "src/core/core-string.h"
 #include "src/core/core-util.h"
 }
@@ -40,6 +41,7 @@ LLVMFuzzerInitialize (int *argc, char ***argv)
     (void) argc;
     (void) argv;
 
+    network_init_gcrypt ();
     string_init ();
     config_weechat_init ();
 

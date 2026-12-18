@@ -25,6 +25,7 @@
 
 extern "C"
 {
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -33,15 +34,22 @@ extern "C"
 #include "src/core/core-list.h"
 #include "src/plugins/plugin.h"
 
+extern uint64_t hashtable_hash_key_string_key[2];
+extern uint64_t hashtable_siphash (const uint64_t key[2], const void *data,
+                                   size_t length);
 extern const char *hashtable_to_string (enum t_hashtable_type type,
                                         const void *value);
 }
 
 #define HASHTABLE_TEST_KEY           "test"
-#define HASHTABLE_TEST_KEY_HASH      5849825121ULL
+#define HASHTABLE_TEST_KEY_HASH      2771506328522617498ULL
 #define HASHTABLE_TEST_KEY_LONG      "abcdefghijklmnopqrstuvwxyz"
-#define HASHTABLE_TEST_KEY_LONG_HASH 11232856562070989738ULL
+#define HASHTABLE_TEST_KEY_LONG_HASH 9734019999614996831ULL
 #define HASHTABLE_TEST_VALUE         "this is a value"
+
+/* key used to hash strings in tests: bytes 0x00 to 0x0f */
+const uint64_t test_hashtable_siphash_key[2] =
+{ 0x0706050403020100ULL, 0x0f0e0d0c0b0a0908ULL };
 
 char *test_map_string = NULL;
 
@@ -68,24 +76,131 @@ TEST_GROUP(CoreHashtable)
 
 /*
  * Test functions:
- *   hashtable_hash_key_djb2
+ *   hashtable_siphash
  */
 
-TEST(CoreHashtable, HashDbj2)
+TEST(CoreHashtable, HashSiphash)
+{
+    unsigned char data[64];
+    int i;
+
+    for (i = 0; i < 64; i++)
+    {
+        data[i] = i;
+    }
+
+    /* test vectors from the reference implementation of SipHash-2-4 */
+    CHECK(hashtable_siphash (test_hashtable_siphash_key, data, 0)
+          == 0x726fdb47dd0e0e31ULL);
+    CHECK(hashtable_siphash (test_hashtable_siphash_key, data, 1)
+          == 0x74f839c593dc67fdULL);
+    CHECK(hashtable_siphash (test_hashtable_siphash_key, data, 7)
+          == 0xab0200f58b01d137ULL);
+    CHECK(hashtable_siphash (test_hashtable_siphash_key, data, 8)
+          == 0x93f5f5799a932462ULL);
+    CHECK(hashtable_siphash (test_hashtable_siphash_key, data, 15)
+          == 0xa129ca6149be45e5ULL);
+    CHECK(hashtable_siphash (test_hashtable_siphash_key, data, 63)
+          == 0x958a324ceb064572ULL);
+
+    CHECK(hashtable_siphash (test_hashtable_siphash_key,
+                             HASHTABLE_TEST_KEY,
+                             strlen (HASHTABLE_TEST_KEY))
+          == HASHTABLE_TEST_KEY_HASH);
+    CHECK(hashtable_siphash (test_hashtable_siphash_key,
+                             HASHTABLE_TEST_KEY_LONG,
+                             strlen (HASHTABLE_TEST_KEY_LONG))
+          == HASHTABLE_TEST_KEY_LONG_HASH);
+}
+
+/*
+ * Test functions:
+ *   hashtable_hash_key_string
+ */
+
+TEST(CoreHashtable, HashString)
 {
     unsigned long long hash;
 
-    hash = hashtable_hash_key_djb2 (HASHTABLE_TEST_KEY);
-    CHECK(hash == HASHTABLE_TEST_KEY_HASH);
+    hash = hashtable_hash_key_string (HASHTABLE_TEST_KEY);
 
-    hash = hashtable_hash_key_djb2 (HASHTABLE_TEST_KEY_LONG);
-    CHECK(hash == HASHTABLE_TEST_KEY_LONG_HASH);
+    /* the random key has been initialized */
+    CHECK((hashtable_hash_key_string_key[0] != 0)
+          || (hashtable_hash_key_string_key[1] != 0));
+
+    CHECK(hash == hashtable_siphash (hashtable_hash_key_string_key,
+                                     HASHTABLE_TEST_KEY,
+                                     strlen (HASHTABLE_TEST_KEY)));
+    CHECK(hash == hashtable_hash_key_string (HASHTABLE_TEST_KEY));
+    CHECK(hash != hashtable_hash_key_string (HASHTABLE_TEST_KEY_LONG));
+    CHECK(hashtable_hash_key_string (NULL) == hashtable_hash_key_string (""));
+}
+
+/*
+ * Test functions:
+ *   hashtable_set (with keys having the same hash with a variant of djb2)
+ */
+
+TEST(CoreHashtable, SetKeysSameHashDjb2)
+{
+    /*
+     * these keys have all the same 64-bit hash with the variant of djb2
+     * hash: hash = 5381, then for each char:
+     *   hash ^= (hash << 5) + (hash >> 2) + c
+     */
+    const char *keys[] = {
+        "GegkPvrk", "GegkQUrk", "Gegk7osk", "Gegk4Psk", "Gegk51sk", "GegkPsOk",
+        "GegkQTOk", "Gegk7nTk", "Gegk4QTk", "Gegk50Tk", "GegkPt0k", "GegkVA0k",
+        "GegkQS0k", "Gegk7q1k", "Gegk4N1k", "Gegk7nir", "Gegk4Qir", "Gegk50ir",
+        "GegkPuxr", "GegkQVxr", "Gegk7qLr", "Gegk4NLr", "GegkPvWr", "GegkQUWr",
+        "GegkPvqJ", "GegkQUqJ", "Gegk7otJ", "Gegk4PtJ", "Gegk51tJ", "GegkPsPJ",
+        "GegkQTPJ", "Gegk7nSJ", "Gegk4QSJ", "Gegk50SJ", "Gegk7q2J", "Gegk4N2J",
+        "Gegk7nlQ", "Gegk4QlQ", "Gegk50lQ", "GegkPuyQ",
+        NULL,
+    };
+    struct t_hashtable *hashtable;
+    struct t_hashtable_item *ptr_item;
+    int i, count, max_count;
+
+    hashtable = hashtable_new (64,
+                               WEECHAT_HASHTABLE_STRING,
+                               WEECHAT_HASHTABLE_STRING,
+                               NULL,
+                               NULL);
+    for (i = 0; keys[i]; i++)
+    {
+        hashtable_set (hashtable, keys[i], "value");
+    }
+    LONGS_EQUAL(40, hashtable->items_count);
+    LONGS_EQUAL(64, hashtable->size);
+
+    /* the keys must be spread over the buckets */
+    max_count = 0;
+    for (i = 0; i < hashtable->size; i++)
+    {
+        count = 0;
+        for (ptr_item = hashtable->htable[i]; ptr_item;
+             ptr_item = ptr_item->next_item)
+        {
+            count++;
+        }
+        if (count > max_count)
+            max_count = count;
+    }
+    CHECK(max_count < 10);
+
+    for (i = 0; keys[i]; i++)
+    {
+        STRCMP_EQUAL("value", (const char *)hashtable_get (hashtable, keys[i]));
+    }
+
+    hashtable_free (hashtable);
 }
 
 /*
  * Test callback hashing a key.
  *
- * It returns the djb2 hash + 1.
+ * It returns the SipHash-2-4 hash (with a fixed key) + 1.
  */
 
 unsigned long long
@@ -94,7 +209,9 @@ test_hashtable_hash_key_cb (struct t_hashtable *hashtable, const void *key)
     /* make C++ compiler happy */
     (void) hashtable;
 
-    return hashtable_hash_key_djb2 ((const char *)key) + 1;
+    return hashtable_siphash (test_hashtable_siphash_key,
+                              key,
+                              (key) ? strlen ((const char *)key) : 0) + 1;
 }
 
 /*
@@ -235,7 +352,7 @@ TEST(CoreHashtable, SetGetRemove)
     CHECK(item);
     STRCMP_EQUAL(str_key, (const char *)item->key);
     STRCMP_EQUAL(str_value, (const char *)item->value);
-    LONGS_EQUAL(2, hash);
+    LONGS_EQUAL(27, hash);
 
     /* get value */
     ptr_value = (const char *)hashtable_get (hashtable, str_key);
@@ -346,58 +463,62 @@ TEST(CoreHashtable, SetGetRemove)
     hashtable_free (hashtable2);
 
     /*
-     * create a hashtable with size 8, and add 6 items,
-     * to check if many items with same hashed key work fine,
+     * create a hashtable with size 8 (keys hashed with a fixed key),
+     * and add 6 items, to check if many items with same hashed key work fine,
      * the expected htable inside hashtable is:
      *   +-----+
      *   |   0 |
      *   +-----+
-     *   |   1 |
+     *   |   1 | --> "chat" --> "extensible" --> "fast"
      *   +-----+
-     *   |   2 | --> "extensible"
+     *   |   2 |
      *   +-----+
-     *   |   3 | --> "fast" --> "light"
+     *   |   3 | --> "client"
      *   +-----+
-     *   |   4 |
+     *   |   4 | --> "weechat"
      *   +-----+
-     *   |   5 | --> "chat"
+     *   |   5 |
      *   +-----+
-     *   |   6 | --> "client"
+     *   |   6 | --> "light"
      *   +-----+
-     *   |   7 | --> "weechat"
+     *   |   7 |
      *   +-----+
      */
     hashtable = hashtable_new (8,
                                WEECHAT_HASHTABLE_STRING,
                                WEECHAT_HASHTABLE_STRING,
-                               NULL,
+                               &test_hashtable_hash_key_cb,
                                NULL);
     LONGS_EQUAL(8, hashtable->size);
     LONGS_EQUAL(0, hashtable->items_count);
 
     item = hashtable_set (hashtable, "weechat", NULL);
     CHECK(item);
-    POINTERS_EQUAL(item, hashtable->htable[7]);
+    POINTERS_EQUAL(item, hashtable->htable[4]);
 
     item = hashtable_set (hashtable, "light", NULL);
     CHECK(item);
-    POINTERS_EQUAL(item, hashtable->htable[3]);
+    POINTERS_EQUAL(item, hashtable->htable[6]);
 
     item = hashtable_set (hashtable, "fast", NULL);
     CHECK(item);
-    POINTERS_EQUAL(item, hashtable->htable[3]);
+    POINTERS_EQUAL(item, hashtable->htable[1]);
 
     item = hashtable_set (hashtable, "extensible", NULL);
     CHECK(item);
-    POINTERS_EQUAL(item, hashtable->htable[2]);
+    POINTERS_EQUAL(item, hashtable->htable[1]);
+    POINTERS_EQUAL(item->next_item,
+                   hashtable_get_item (hashtable, "fast", NULL));
 
     item = hashtable_set (hashtable, "chat", NULL);
     CHECK(item);
-    POINTERS_EQUAL(item, hashtable->htable[5]);
+    POINTERS_EQUAL(item, hashtable->htable[1]);
+    POINTERS_EQUAL(item->next_item,
+                   hashtable_get_item (hashtable, "extensible", NULL));
 
     item = hashtable_set (hashtable, "client", NULL);
     CHECK(item);
-    POINTERS_EQUAL(item, hashtable->htable[6]);
+    POINTERS_EQUAL(item, hashtable->htable[3]);
 
     /* check items by order of creation */
     ptr_item = hashtable->oldest_item;
@@ -471,11 +592,14 @@ TEST(CoreHashtable, SetGetRemove)
 
     /* check current content of hashtable */
     POINTERS_EQUAL(NULL, hashtable->htable[0]);
-    POINTERS_EQUAL(NULL, hashtable->htable[1]);
-    STRCMP_EQUAL("extensible", (const char *)hashtable->htable[2]->key);
+    STRCMP_EQUAL("chat", (const char *)hashtable->htable[1]->key);
+    STRCMP_EQUAL("extensible",
+                 (const char *)hashtable->htable[1]->next_item->key);
+    POINTERS_EQUAL(NULL, hashtable->htable[1]->next_item->next_item);
+    POINTERS_EQUAL(NULL, hashtable->htable[2]);
     POINTERS_EQUAL(NULL, hashtable->htable[3]);
     POINTERS_EQUAL(NULL, hashtable->htable[4]);
-    STRCMP_EQUAL("chat", (const char *)hashtable->htable[5]->key);
+    POINTERS_EQUAL(NULL, hashtable->htable[5]);
     POINTERS_EQUAL(NULL, hashtable->htable[6]);
     POINTERS_EQUAL(NULL, hashtable->htable[7]);
 
@@ -574,10 +698,14 @@ TEST(CoreHashtable, Rehash)
     char key[32], value[32];
     int i;
 
+    /*
+     * keys are hashed with a fixed key, so that the content of buckets is
+     * the same on each run
+     */
     hashtable = hashtable_new (4,
                                WEECHAT_HASHTABLE_STRING,
                                WEECHAT_HASHTABLE_STRING,
-                               NULL,
+                               &test_hashtable_hash_key_cb,
                                NULL);
     LONGS_EQUAL(4, hashtable->size);
 
@@ -659,10 +787,14 @@ TEST(CoreHashtable, ShrinkBasic)
     char key[32], value[32];
     int i;
 
+    /*
+     * keys are hashed with a fixed key, so that the content of buckets is
+     * the same on each run
+     */
     hashtable = hashtable_new (32,
                                WEECHAT_HASHTABLE_STRING,
                                WEECHAT_HASHTABLE_STRING,
-                               NULL,
+                               &test_hashtable_hash_key_cb,
                                NULL);
 
     /* fill with enough items to stay below the grow threshold */

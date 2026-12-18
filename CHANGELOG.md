@@ -45,6 +45,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Security
 
+- core: hash string keys in hashtables with SipHash-2-4 using a random key, instead of a variant of djb2
 - core: fix high CPU usage when many hooks are created and removed in a callback
 - guile: fix crash when the conversion of a string fails in a callback
 - irc: stop TLS handshake when the certificate does not match server option tls_fingerprint, even if tls_verify is off

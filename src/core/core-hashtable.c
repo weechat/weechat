@@ -29,6 +29,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <time.h>
+#include <gcrypt.h>
 
 #include "weechat.h"
 #include "core-arraylist.h"
@@ -64,6 +65,34 @@
  */
 #define HASHTABLE_MIN_SIZE 8
 
+/*
+ * Rotate a 64-bit integer to the left by "bits" bits.
+ */
+#define HASHTABLE_ROTL64(value, bits)                                   \
+    (((value) << (bits)) | ((value) >> (64 - (bits))))
+
+/*
+ * Do one round of SipHash on its four 64-bit internal states.
+ */
+#define HASHTABLE_SIPROUND(v0, v1, v2, v3)                              \
+    do                                                                  \
+    {                                                                   \
+        v0 += v1;                                                       \
+        v1 = HASHTABLE_ROTL64(v1, 13);                                  \
+        v1 ^= v0;                                                       \
+        v0 = HASHTABLE_ROTL64(v0, 32);                                  \
+        v2 += v3;                                                       \
+        v3 = HASHTABLE_ROTL64(v3, 16);                                  \
+        v3 ^= v2;                                                       \
+        v0 += v3;                                                       \
+        v3 = HASHTABLE_ROTL64(v3, 21);                                  \
+        v3 ^= v0;                                                       \
+        v2 += v1;                                                       \
+        v1 = HASHTABLE_ROTL64(v1, 17);                                  \
+        v1 ^= v2;                                                       \
+        v2 = HASHTABLE_ROTL64(v2, 32);                                  \
+    } while (0)
+
 
 char *hashtable_type_string[HASHTABLE_NUM_TYPES] =
 { WEECHAT_HASHTABLE_INTEGER,
@@ -72,6 +101,10 @@ char *hashtable_type_string[HASHTABLE_NUM_TYPES] =
   WEECHAT_HASHTABLE_BUFFER,
   WEECHAT_HASHTABLE_TIME,
   WEECHAT_HASHTABLE_LONGLONG };
+
+/* random key used to hash strings (initialized on first use) */
+uint64_t hashtable_hash_key_string_key[2];
+int hashtable_hash_key_string_key_init = 0;
 
 
 /*
@@ -99,27 +132,84 @@ hashtable_get_type (const char *type)
 }
 
 /*
- * Hash a string using a variant of djb2 hash.
+ * Hash data with SipHash-2-4, using a 128-bit key.
+ *
+ * SipHash was designed by Jean-Philippe Aumasson and Daniel J. Bernstein,
+ * see: https://github.com/veorq/SipHash
+ *
+ * Return the hash of the data.
+ */
+
+uint64_t
+hashtable_siphash (const uint64_t key[2], const void *data, size_t length)
+{
+    const unsigned char *ptr_data;
+    uint64_t v0, v1, v2, v3, m;
+    size_t i, remaining;
+
+    v0 = key[0] ^ 0x736f6d6570736575ULL;
+    v1 = key[1] ^ 0x646f72616e646f6dULL;
+    v2 = key[0] ^ 0x6c7967656e657261ULL;
+    v3 = key[1] ^ 0x7465646279746573ULL;
+
+    ptr_data = (const unsigned char *)data;
+
+    /* compress each block of 8 bytes */
+    for (remaining = length; remaining >= 8; remaining -= 8)
+    {
+        m = 0;
+        for (i = 0; i < 8; i++)
+        {
+            m |= ((uint64_t)ptr_data[i]) << (8 * i);
+        }
+        v3 ^= m;
+        HASHTABLE_SIPROUND(v0, v1, v2, v3);
+        HASHTABLE_SIPROUND(v0, v1, v2, v3);
+        v0 ^= m;
+        ptr_data += 8;
+    }
+
+    /* compress the last block (remaining bytes and length) */
+    m = ((uint64_t)length) << 56;
+    for (i = 0; i < remaining; i++)
+    {
+        m |= ((uint64_t)ptr_data[i]) << (8 * i);
+    }
+    v3 ^= m;
+    HASHTABLE_SIPROUND(v0, v1, v2, v3);
+    HASHTABLE_SIPROUND(v0, v1, v2, v3);
+    v0 ^= m;
+
+    /* finalization */
+    v2 ^= 0xff;
+    HASHTABLE_SIPROUND(v0, v1, v2, v3);
+    HASHTABLE_SIPROUND(v0, v1, v2, v3);
+    HASHTABLE_SIPROUND(v0, v1, v2, v3);
+    HASHTABLE_SIPROUND(v0, v1, v2, v3);
+
+    return v0 ^ v1 ^ v2 ^ v3;
+}
+
+/*
+ * Hash a string with SipHash-2-4, using a random key generated on first call
+ * (so the hash of a string is different on each run of WeeChat).
  *
  * Return the hash of the string.
  */
 
 unsigned long long
-hashtable_hash_key_djb2 (const char *string)
+hashtable_hash_key_string (const char *string)
 {
-    uint64_t hash;
-    const char *ptr_string;
-
-    hash = 5381;
-    if (string)
+    if (!hashtable_hash_key_string_key_init)
     {
-        for (ptr_string = string; ptr_string[0]; ptr_string++)
-        {
-            hash ^= (hash << 5) + (hash >> 2) + (int)(ptr_string[0]);
-        }
+        gcry_create_nonce (hashtable_hash_key_string_key,
+                           sizeof (hashtable_hash_key_string_key));
+        hashtable_hash_key_string_key_init = 1;
     }
 
-    return hash;
+    return hashtable_siphash (hashtable_hash_key_string_key,
+                              (string) ? string : "",
+                              (string) ? strlen (string) : 0);
 }
 
 /*
@@ -139,7 +229,7 @@ hashtable_hash_key_default_cb (struct t_hashtable *hashtable, const void *key)
             break;
         case HASHTABLE_STRING:
             if (key)
-                return hashtable_hash_key_djb2 ((const char *)key);
+                return hashtable_hash_key_string ((const char *)key);
             break;
         case HASHTABLE_POINTER:
             return (unsigned long long)((unsigned long)((void *)key));
