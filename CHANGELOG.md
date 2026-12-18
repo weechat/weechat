@@ -432,6 +432,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Security
 
+- core: hash string keys in hashtables with SipHash-2-4 using a random key, instead of a variant of djb2
 - core: fix high CPU usage when many hooks are created and removed in a callback
 - core: fix out-of-bounds read and write when displaying a WeeChat color code with an invalid background color, which could be received from a remote relay
 - core: fix decoding of incomplete WeeChat color codes in functions string_remove_color and string_color_code_size, which could remove the sender of an IRC message received with a crafted message tag ([#2382](https://github.com/weechat/weechat/pull/2382))

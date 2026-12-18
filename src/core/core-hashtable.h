@@ -140,7 +140,7 @@ struct t_hashtable
                                        /* never asked)                      */
 };
 
-extern unsigned long long hashtable_hash_key_djb2 (const char *string);
+extern unsigned long long hashtable_hash_key_string (const char *string);
 extern unsigned long long hashtable_hash_key_pointer (const void *pointer);
 extern struct t_hashtable *hashtable_new (int size,
                                           const char *type_keys,

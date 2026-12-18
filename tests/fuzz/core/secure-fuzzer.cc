@@ -17,6 +17,7 @@ extern "C"
 #include <gcrypt.h>
 
 #include "src/core/core-config.h"
+#include "src/core/core-network.h"
 #include "src/core/core-secure.h"
 #include "src/core/core-secure-config.h"
 #include "src/core/core-string.h"
@@ -32,6 +33,7 @@ LLVMFuzzerInitialize (int *argc, char ***argv)
     (void) argc;
     (void) argv;
 
+    network_init_gcrypt ();
     string_init ();
     secure_init ();
     secure_config_init ();

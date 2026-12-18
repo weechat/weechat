@@ -4918,7 +4918,7 @@ string_get_priority_and_name (const char *string,
  * Hash a shared string.
  * The string starts after the reference count, which is skipped.
  *
- * Return the hash of the shared string (variant of djb2).
+ * Return the hash of the shared string.
  */
 
 unsigned long long
@@ -4928,7 +4928,7 @@ string_shared_hash_key (struct t_hashtable *hashtable,
     /* Make C compiler happy. */
     (void) hashtable;
 
-    return hashtable_hash_key_djb2 (((const char *)key) + sizeof (string_shared_count_t));
+    return hashtable_hash_key_string (((const char *)key) + sizeof (string_shared_count_t));
 }
 
 /*
