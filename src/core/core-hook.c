@@ -505,6 +505,10 @@ hook_callback_start (struct t_hook *hook, struct t_hook_exec_cb *hook_exec_cb)
 
 /*
  * End execution of a hook callback.
+ *
+ * The hook may have been removed by the callback (hook flagged as deleted):
+ * in this case its data has been freed and the hook description is not
+ * displayed.
  */
 
 void
@@ -512,7 +516,7 @@ hook_callback_end (struct t_hook *hook, struct t_hook_exec_cb *hook_exec_cb)
 {
     struct timeval end_time;
     long long time_diff;
-    char *str_diff;
+    char *str_diff, *str_desc;
 
     if (hook->type == HOOK_TYPE_COMMAND)
         hook->running--;
@@ -527,14 +531,16 @@ hook_callback_end (struct t_hook *hook, struct t_hook_exec_cb *hook_exec_cb)
         if (time_diff >= debug_long_callbacks)
         {
             str_diff = util_get_microseconds_string ((unsigned long long)time_diff);
+            str_desc = (hook->deleted) ? NULL : hook_get_description (hook);
             log_printf (
                 _("debug: long callback: hook %s (%s), plugin: %s, "
                   "subplugin: %s, time elapsed: %s"),
                 hook_type_string[hook->type],
-                hook_get_description (hook),
+                (str_desc) ? str_desc : "-",
                 plugin_get_name (hook->plugin),
                 (hook->subplugin) ? hook->subplugin : "-",
                 str_diff);
+            free (str_desc);
             free (str_diff);
         }
     }

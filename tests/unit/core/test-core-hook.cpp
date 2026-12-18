@@ -10,12 +10,14 @@
 
 extern "C"
 {
+#include "src/core/core-debug.h"
 #include "src/core/core-hook.h"
 #include "src/core/core-infolist.h"
 #include "src/core/hook/hook-command.h"
 #include "src/core/hook/hook-signal.h"
 #include "src/plugins/weechat-plugin.h"
 
+extern int hook_exec_recursion;
 extern int hook_add_to_infolist_type (struct t_infolist *infolist, int type,
                                       const char *arguments);
 }
@@ -108,6 +110,25 @@ TEST_GROUP(CoreHook)
             count++;
         }
         return count;
+    }
+
+    long long saved_debug_long_callbacks;
+    int saved_hook_exec_recursion;
+
+    void setup ()
+    {
+        saved_debug_long_callbacks = debug_long_callbacks;
+        saved_hook_exec_recursion = hook_exec_recursion;
+    }
+
+    void teardown ()
+    {
+        /* Restore state if a test failed in the middle. */
+        debug_long_callbacks = saved_debug_long_callbacks;
+        while (hook_exec_recursion > saved_hook_exec_recursion)
+        {
+            hook_exec_end ();
+        }
     }
 };
 
@@ -308,7 +329,38 @@ TEST(CoreHook, CallbackStart)
 
 TEST(CoreHook, CallbackEnd)
 {
-    /* TODO: write tests */
+    struct t_hook *hook;
+    struct t_hook_exec_cb hook_exec_cb;
+
+    debug_long_callbacks = 1;
+
+    hook_exec_start ();
+
+    /* Long callback: hook description displayed in log file. */
+    hook = hook_signal (NULL, "test_callback_end", &test_hook_signal_cb,
+                        NULL, NULL);
+    CHECK(hook);
+    hook_callback_start (hook, &hook_exec_cb);
+    LONGS_EQUAL(1, hook->running);
+    hook_exec_cb.start_time.tv_sec = 1;
+    hook_exec_cb.start_time.tv_usec = 0;
+    hook_callback_end (hook, &hook_exec_cb);
+    LONGS_EQUAL(0, hook->running);
+
+    /*
+     * Long callback and hook removed in the callback: the data of the hook
+     * is freed, so the hook description is not displayed.
+     */
+    hook_callback_start (hook, &hook_exec_cb);
+    unhook (hook);
+    LONGS_EQUAL(1, hook->deleted);
+    POINTERS_EQUAL(NULL, hook->hook_data);
+    hook_exec_cb.start_time.tv_sec = 1;
+    hook_exec_cb.start_time.tv_usec = 0;
+    hook_callback_end (hook, &hook_exec_cb);
+    LONGS_EQUAL(0, hook->running);
+
+    hook_exec_end ();
 }
 
 /*

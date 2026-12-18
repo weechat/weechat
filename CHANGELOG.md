@@ -147,6 +147,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix memory leak with command `/debug callbacks`, and crash when a hook is removed in its callback
 - core: fix use after free and double free when a signal callback deletes a filter
 - core: fix use after free when a signal callback clears or closes the buffer while lines are filtered, or added in a buffer with free content
 - core: fix use after free when a signal callback clears or closes the buffer
