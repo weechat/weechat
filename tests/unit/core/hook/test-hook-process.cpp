@@ -25,6 +25,7 @@ extern "C"
 #include "src/core/core-infolist.h"
 #include "src/plugins/weechat-plugin.h"
 
+extern int hook_exec_recursion;
 extern void hook_process_send_buffers (struct t_hook *hook_process,
                                        int callback_rc);
 extern void hook_process_add_to_buffer (struct t_hook *hook_process,
@@ -48,6 +49,7 @@ int hook_process_test_cb_count = 0;
 int hook_process_test_cb_rc = 0;
 char *hook_process_test_cb_out = NULL;
 char *hook_process_test_cb_err = NULL;
+struct t_hook *hook_process_test_unhook = NULL;
 
 TEST_GROUP(HookProcess)
 {
@@ -115,6 +117,26 @@ TEST_GROUP(HookProcess)
     }
 
     /*
+     * Callback for the process hook: same as test_process_cb, then remove
+     * the hook "hook_process_test_unhook".
+     */
+
+    static int
+    test_process_unhook_cb (const void *pointer, void *data,
+                            const char *command, int return_code,
+                            const char *out, const char *err)
+    {
+        int rc;
+
+        rc = test_process_cb (pointer, data, command, return_code, out, err);
+
+        if (return_code != WEECHAT_HOOK_PROCESS_CHILD)
+            unhook (hook_process_test_unhook);
+
+        return rc;
+    }
+
+    /*
      * Wait for the end of the child process, without reaping it.
      */
 
@@ -133,12 +155,16 @@ TEST_GROUP(HookProcess)
         LONGS_EQUAL(0, rc);
     }
 
+    int saved_hook_exec_recursion;
+
     void setup ()
     {
+        saved_hook_exec_recursion = hook_exec_recursion;
         hook_process_test_cb_count = 0;
         hook_process_test_cb_rc = 0;
         hook_process_test_cb_out = NULL;
         hook_process_test_cb_err = NULL;
+        hook_process_test_unhook = NULL;
     }
 
     void teardown ()
@@ -147,6 +173,11 @@ TEST_GROUP(HookProcess)
         hook_process_test_cb_out = NULL;
         free (hook_process_test_cb_err);
         hook_process_test_cb_err = NULL;
+        /* Restore state if a test failed in the middle. */
+        while (hook_exec_recursion > saved_hook_exec_recursion)
+        {
+            hook_exec_end ();
+        }
     }
 };
 
@@ -381,6 +412,21 @@ TEST(HookProcess, SendBuffers)
 
     unhook (hook);
     hook_process_pending = 0;
+
+    /* Hook removed in the callback. */
+    hook_exec_start ();
+    hook = hook_process (NULL, "func:test", 0, &test_process_unhook_cb,
+                         NULL, NULL);
+    CHECK(hook);
+    hook_process_test_unhook = hook;
+    hook_process_add_to_buffer (hook, HOOK_PROCESS_STDOUT, "out", 3);
+    hook_process_send_buffers (hook, WEECHAT_HOOK_PROCESS_RUNNING);
+    LONGS_EQUAL(3, hook_process_test_cb_count);
+    STRCMP_EQUAL("out", hook_process_test_cb_out);
+    LONGS_EQUAL(1, hook->deleted);
+    POINTERS_EQUAL(NULL, hook->hook_data);
+    hook_exec_end ();
+    hook_process_pending = 0;
 }
 
 /*
@@ -415,9 +461,26 @@ TEST(HookProcess, AddToBuffer)
     LONGS_EQUAL(2, HOOK_PROCESS(hook, buffer_size[HOOK_PROCESS_STDOUT]));
     MEMCMP_EQUAL("bc", HOOK_PROCESS(hook, buffer[HOOK_PROCESS_STDOUT]), 2);
 
-    free (data);
     unhook (hook);
     hook_process_pending = 0;
+
+    /* Buffer overflow and hook removed in the callback: data not added. */
+    hook_exec_start ();
+    hook = hook_process (NULL, "func:test", 0, &test_process_unhook_cb,
+                         NULL, NULL);
+    CHECK(hook);
+    hook_process_test_unhook = hook;
+    hook_process_add_to_buffer (hook, HOOK_PROCESS_STDOUT, data,
+                                HOOK_PROCESS_BUFFER_SIZE);
+    hook_process_add_to_buffer (hook, HOOK_PROCESS_STDOUT, "bc", 2);
+    LONGS_EQUAL(2, hook_process_test_cb_count);
+    LONGS_EQUAL(HOOK_PROCESS_BUFFER_SIZE, strlen (hook_process_test_cb_out));
+    LONGS_EQUAL(1, hook->deleted);
+    POINTERS_EQUAL(NULL, hook->hook_data);
+    hook_exec_end ();
+    hook_process_pending = 0;
+
+    free (data);
 }
 
 /*
@@ -431,6 +494,7 @@ TEST(HookProcess, ChildRead)
 {
     struct t_hook *hook;
     struct t_hashtable *options;
+    char *data;
     int i;
 
     /* Hook deleted: nothing is read. */
@@ -493,6 +557,34 @@ TEST(HookProcess, ChildRead)
     POINTERS_EQUAL(NULL, hook_process_test_cb_err);
 
     hashtable_free (options);
+
+    /*
+     * Buffer overflow when output is read and hook removed in the callback:
+     * data read is not added.
+     */
+    data = (char *)malloc (HOOK_PROCESS_BUFFER_SIZE);
+    CHECK(data);
+    memset (data, 'a', HOOK_PROCESS_BUFFER_SIZE);
+    hook_exec_start ();
+    hook = hook_process (NULL, "func:out_err", 0, &test_process_unhook_cb,
+                         NULL, NULL);
+    CHECK(hook);
+    hook_process_test_unhook = hook;
+    hook_process_exec ();
+    test_wait_child (hook);
+    hook_process_add_to_buffer (hook, HOOK_PROCESS_STDOUT, data,
+                                HOOK_PROCESS_BUFFER_SIZE);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                hook_process_child_read_stdout_cb (
+                    hook, NULL,
+                    HOOK_PROCESS(hook, child_read[HOOK_PROCESS_STDOUT])));
+    LONGS_EQUAL(4, hook_process_test_cb_count);
+    LONGS_EQUAL(WEECHAT_HOOK_PROCESS_RUNNING, hook_process_test_cb_rc);
+    LONGS_EQUAL(HOOK_PROCESS_BUFFER_SIZE, strlen (hook_process_test_cb_out));
+    LONGS_EQUAL(1, hook->deleted);
+    POINTERS_EQUAL(NULL, hook->hook_data);
+    hook_exec_end ();
+    free (data);
 }
 
 /*
@@ -534,6 +626,7 @@ TEST(HookProcess, ChildReadUntilEof)
 TEST(HookProcess, CheckEnd)
 {
     struct t_hook *hook;
+    struct t_hashtable *options;
 
     /* Child not yet forked. */
     hook = hook_process (NULL, "func:test", 0, &test_process_cb, NULL, NULL);
@@ -557,6 +650,48 @@ TEST(HookProcess, CheckEnd)
     LONGS_EQUAL(3, hook_process_test_cb_rc);
     STRCMP_EQUAL("out", hook_process_test_cb_out);
     STRCMP_EQUAL("err", hook_process_test_cb_err);
+
+    /* Child ended and hook removed in the callback. */
+    hook_exec_start ();
+    hook = hook_process (NULL, "func:out_err", 0, &test_process_unhook_cb,
+                         NULL, NULL);
+    CHECK(hook);
+    hook_process_test_unhook = hook;
+    hook_process_exec ();
+    test_wait_child (hook);
+    LONGS_EQUAL(1, hook_process_check_end (hook));
+    LONGS_EQUAL(2, hook_process_test_cb_count);
+    LONGS_EQUAL(3, hook_process_test_cb_rc);
+    STRCMP_EQUAL("out", hook_process_test_cb_out);
+    STRCMP_EQUAL("err", hook_process_test_cb_err);
+    LONGS_EQUAL(1, hook->deleted);
+    POINTERS_EQUAL(NULL, hook->hook_data);
+    hook_exec_end ();
+
+    /*
+     * Child ended and hook removed in the callback while the remaining
+     * output is read (option "buffer_flush"): stderr is not read.
+     */
+    options = hashtable_new (32, WEECHAT_HASHTABLE_STRING,
+                             WEECHAT_HASHTABLE_STRING, NULL, NULL);
+    CHECK(options);
+    hashtable_set (options, "buffer_flush", "1");
+    hook_exec_start ();
+    hook = hook_process_hashtable (NULL, "func:out_err", options, 0,
+                                   &test_process_unhook_cb, NULL, NULL);
+    CHECK(hook);
+    hook_process_test_unhook = hook;
+    hook_process_exec ();
+    test_wait_child (hook);
+    LONGS_EQUAL(1, hook_process_check_end (hook));
+    LONGS_EQUAL(3, hook_process_test_cb_count);
+    LONGS_EQUAL(WEECHAT_HOOK_PROCESS_RUNNING, hook_process_test_cb_rc);
+    STRCMP_EQUAL("out", hook_process_test_cb_out);
+    POINTERS_EQUAL(NULL, hook_process_test_cb_err);
+    LONGS_EQUAL(1, hook->deleted);
+    POINTERS_EQUAL(NULL, hook->hook_data);
+    hook_exec_end ();
+    hashtable_free (options);
 }
 
 /*
@@ -604,6 +739,22 @@ TEST(HookProcess, TimerCb)
     POINTERS_EQUAL(NULL, hook_process_test_cb_out);
     POINTERS_EQUAL(NULL, hook_process_test_cb_err);
     CHECK(!hook_valid (hook));
+
+    /* Timeout reached and hook removed in the callback. */
+    hook_exec_start ();
+    hook = hook_process (NULL, "func:pause", 50, &test_process_unhook_cb,
+                         NULL, NULL);
+    CHECK(hook);
+    hook_process_test_unhook = hook;
+    hook_process_exec ();
+    pid = HOOK_PROCESS(hook, child_pid);
+    CHECK(pid > 0);
+    LONGS_EQUAL(WEECHAT_RC_OK, hook_process_timer_cb (hook, NULL, 0));
+    LONGS_EQUAL(2, hook_process_test_cb_count);
+    LONGS_EQUAL(WEECHAT_HOOK_PROCESS_ERROR, hook_process_test_cb_rc);
+    LONGS_EQUAL(1, hook->deleted);
+    POINTERS_EQUAL(NULL, hook->hook_data);
+    hook_exec_end ();
 
     /* Timeout reached: tested in Child. */
 }

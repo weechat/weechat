@@ -365,12 +365,19 @@ hook_process_child (struct t_hook *hook_process)
 
 /*
  * Send buffers (stdout/stderr) to callback.
+ *
+ * This function must be called during a hook execution (hook_exec_start):
+ * the callback may remove the hook, in this case the data of the hook is
+ * freed and must not be used any more by the caller (hook flagged as deleted).
  */
 
 void
 hook_process_send_buffers (struct t_hook *hook_process, int callback_rc)
 {
     int size;
+
+    if (hook_process->deleted)
+        return;
 
     /* Add '\0' at end of stdout and stderr. */
     size = HOOK_PROCESS(hook_process, buffer_size[HOOK_PROCESS_STDOUT]);
@@ -391,6 +398,10 @@ hook_process_send_buffers (struct t_hook *hook_process, int callback_rc)
          (HOOK_PROCESS(hook_process, buffer_size[HOOK_PROCESS_STDERR]) > 0) ?
          HOOK_PROCESS(hook_process, buffer[HOOK_PROCESS_STDERR]) : NULL);
 
+    /* Hook removed in the callback? */
+    if (hook_process->deleted)
+        return;
+
     /* Reset size for stdout and stderr. */
     HOOK_PROCESS(hook_process, buffer_size[HOOK_PROCESS_STDOUT]) = 0;
     HOOK_PROCESS(hook_process, buffer_size[HOOK_PROCESS_STDERR]) = 0;
@@ -398,6 +409,9 @@ hook_process_send_buffers (struct t_hook *hook_process, int callback_rc)
 
 /*
  * Add some data to buffer (stdout or stderr).
+ *
+ * If the buffer is full, it is sent to the callback first: if the callback
+ * removes the hook, the data is not added.
  */
 
 void
@@ -405,7 +419,11 @@ hook_process_add_to_buffer (struct t_hook *hook_process, int index_buffer,
                             const char *buffer, int size)
 {
     if (HOOK_PROCESS(hook_process, buffer_size[index_buffer]) + size > HOOK_PROCESS_BUFFER_SIZE)
+    {
         hook_process_send_buffers (hook_process, WEECHAT_HOOK_PROCESS_RUNNING);
+        if (hook_process->deleted)
+            return;
+    }
 
     memcpy (HOOK_PROCESS(hook_process, buffer[index_buffer]) +
             HOOK_PROCESS(hook_process, buffer_size[index_buffer]),
@@ -415,6 +433,9 @@ hook_process_add_to_buffer (struct t_hook *hook_process, int index_buffer,
 
 /*
  * Read process output (stdout or stderr) from child process.
+ *
+ * Nothing is done if the hook has been removed, and the reading stops if the
+ * callback removes the hook.
  */
 
 void
@@ -432,6 +453,8 @@ hook_process_child_read (struct t_hook *hook_process, int fd,
     {
         hook_process_add_to_buffer (hook_process, index_buffer,
                                     buffer, num_read);
+        if (hook_process->deleted)
+            return;
         if (HOOK_PROCESS(hook_process, buffer_size[index_buffer]) >=
             HOOK_PROCESS(hook_process, buffer_flush))
         {
@@ -496,6 +519,8 @@ hook_process_child_read_stderr_cb (const void *pointer, void *data, int fd)
 /*
  * Read process output from child process until EOF
  * (called when the child process has ended).
+ *
+ * The reading stops if the callback removes the hook.
  */
 
 void
@@ -514,6 +539,9 @@ hook_process_child_read_until_eof (struct t_hook *hook_process)
     count = 0;
     while (count < 1024)
     {
+        if (hook_process->deleted)
+            break;
+
         num_fd = 0;
 
         if (HOOK_PROCESS(hook_process, hook_fd[HOOK_PROCESS_STDOUT])
@@ -544,6 +572,8 @@ hook_process_child_read_until_eof (struct t_hook *hook_process)
 
         for (i = 0; i < num_fd; i++)
         {
+            if (hook_process->deleted)
+                break;
             if (poll_fd[i].revents & POLLIN)
             {
                 if (poll_fd[i].fd == fd_stdout)
@@ -637,6 +667,8 @@ hook_process_timer_cb (const void *pointer, void *data, int remaining_calls)
     if (remaining_calls == 0)
     {
         hook_process_send_buffers (hook_process, WEECHAT_HOOK_PROCESS_ERROR);
+        if (hook_process->deleted)
+            return WEECHAT_RC_OK;
         if (weechat_debug_core >= 1)
         {
             gui_chat_printf (NULL,
