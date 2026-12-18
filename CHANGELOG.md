@@ -432,6 +432,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Security
 
+- core: fix double evaluation of the value of a sub-expression between parentheses followed by text in conditions
 - core: hash string keys in hashtables with SipHash-2-4 using a random key, instead of a variant of djb2
 - core: fix high CPU usage when many hooks are created and removed in a callback
 - core: fix out-of-bounds read and write when displaying a WeeChat color code with an invalid background color, which could be received from a remote relay

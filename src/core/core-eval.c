@@ -2663,10 +2663,11 @@ eval_expression_condition (const char *expr,
     }
 
     /*
-     * Evaluate sub-expressions between parentheses and replace them with their
-     * values.
+     * Evaluate sub-expression between parentheses and replace it with its
+     * value; the value is not evaluated again, only variables in text after
+     * the closing parenthesis are replaced.
      */
-    while (expr2[0] == '(')
+    if (expr2[0] == '(')
     {
         level = 0;
         pos = expr2 + 1;
@@ -2699,22 +2700,22 @@ eval_expression_condition (const char *expr,
             value = tmp_value;
             goto end;
         }
+        tmp_value2 = eval_replace_vars (pos + 1, eval_context);
         length = ((tmp_value) ? strlen (tmp_value) : 0) + 1 +
-            strlen (pos + 1) + 1;
-        tmp_value2 = malloc (length);
-        if (!tmp_value2)
+            ((tmp_value2) ? strlen (tmp_value2) : 0) + 1;
+        value = malloc (length);
+        if (value)
         {
-            free (tmp_value);
-            goto end;
+            value[0] = '\0';
+            if (tmp_value)
+                strcat (value, tmp_value);
+            strcat (value, " ");
+            if (tmp_value2)
+                strcat (value, tmp_value2);
         }
-        tmp_value2[0] = '\0';
-        if (tmp_value)
-            strcat (tmp_value2, tmp_value);
-        strcat (tmp_value2, " ");
-        strcat (tmp_value2, pos + 1);
-        free (expr2);
-        expr2 = tmp_value2;
         free (tmp_value);
+        free (tmp_value2);
+        goto end;
     }
 
     /*

@@ -237,6 +237,8 @@ TEST(CoreEval, EvalCondition)
     hashtable_set (extra_vars, "var_abc", "abc");
     hashtable_set (extra_vars, "var_cond_true", "a==a");
     hashtable_set (extra_vars, "var_cond_false", "a==b");
+    hashtable_set (extra_vars, "var_expr", "${var_abc}");
+    hashtable_set (extra_vars, "var_expr_paren", "(${var_abc}) y");
 
     options = hashtable_new (32,
                              WEECHAT_HASHTABLE_STRING,
@@ -423,6 +425,13 @@ TEST(CoreEval, EvalCondition)
     WEE_CHECK_EVAL("1", "${var_cond_false}");
     WEE_CHECK_EVAL("0", "${var_cond_false} == zzz");
     WEE_CHECK_EVAL("1", "${var_cond_false} != zzz");
+    WEE_CHECK_EVAL("1", "((a))b == a b");
+    WEE_CHECK_EVAL("1", "(a)(b) == a (b)");
+    WEE_CHECK_EVAL("1", "(${var_abc})${var_abc} == abc abc");
+    WEE_CHECK_EVAL("1", "(${var_expr})x == \\${var_abc} x");
+    WEE_CHECK_EVAL("0", "(${var_expr})x == abc x");
+    WEE_CHECK_EVAL("1", "(${var_expr_paren})x == ${raw:(${var_abc}) y x}");
+    WEE_CHECK_EVAL("1", "(${var_expr_paren})x =- var_abc");
 
     /* Evaluation of extra_vars */
     hashtable_set (options, "extra", "eval");
