@@ -4049,6 +4049,8 @@ the following extra variables are available:
 | `+${time}+`        | Current date/time                   | `+Sat, 08 Jul 2023 21:11:19 +0200+`
 | `+${username}+`    | User name on IRC server             | `+name+`
 | `+${realname}+`    | Real name on IRC server             | `+John Doe+`
+| `+${ctcp_nick}+`   | Nick who sent the CTCP              | `+bob+`
+| `+${ctcp_args}+`   | Arguments received with the CTCP    | `+1703496549 905284+`
 |===
 
 [NOTE]

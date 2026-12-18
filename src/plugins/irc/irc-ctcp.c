@@ -612,11 +612,15 @@ irc_ctcp_get_supported_ctcp (struct t_irc_server *server)
 /*
  * Evaluate CTCP reply format.
  *
+ * Argument "nick" is the nick who sent the CTCP and "arguments" the arguments
+ * received with the CTCP (both can be NULL); they are not evaluated.
+ *
  * Note: result must be freed after use.
  */
 
 char *
-irc_ctcp_eval_reply (struct t_irc_server *server, const char *format)
+irc_ctcp_eval_reply (struct t_irc_server *server, const char *format,
+                     const char *nick, const char *arguments)
 {
     struct t_hashtable *extra_vars;
     char *info, *info_version, *info_version_git, *username, *realname;
@@ -769,6 +773,19 @@ irc_ctcp_eval_reply (struct t_irc_server *server, const char *format)
         weechat_hashtable_set (extra_vars, "realname", realname);
         free (realname);
     }
+
+    /*
+     * ${ctcp_nick}: nick who sent the CTCP, example:
+     *   bob
+     */
+    weechat_hashtable_set (extra_vars, "ctcp_nick", (nick) ? nick : "");
+
+    /*
+     * ${ctcp_args}: arguments received with the CTCP, example:
+     *   1703496549 905284
+     */
+    weechat_hashtable_set (extra_vars, "ctcp_args",
+                           (arguments) ? arguments : "");
 
     value = weechat_string_eval_expression (format, NULL, extra_vars, NULL);
 
@@ -1559,7 +1576,8 @@ irc_ctcp_recv (struct t_irc_protocol_ctxt *ctxt,
             {
                 if (reply)
                 {
-                    reply_eval = irc_ctcp_eval_reply (ctxt->server, reply);
+                    reply_eval = irc_ctcp_eval_reply (ctxt->server, reply,
+                                                      ctxt->nick, pos_args);
                     if (reply_eval)
                     {
                         irc_ctcp_reply_to_nick (ctxt, ptr_args + 1, reply_eval);
@@ -1589,7 +1607,8 @@ irc_ctcp_recv (struct t_irc_protocol_ctxt *ctxt,
 
                 if (reply[0])
                 {
-                    reply_eval = irc_ctcp_eval_reply (ctxt->server, reply);
+                    reply_eval = irc_ctcp_eval_reply (ctxt->server, reply,
+                                                      ctxt->nick, pos_args);
                     if (reply_eval)
                     {
                         irc_ctcp_reply_to_nick (ctxt, ptr_args + 1, reply_eval);

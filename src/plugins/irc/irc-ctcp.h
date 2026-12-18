@@ -33,7 +33,9 @@ extern void irc_ctcp_display_reply_to_nick (struct t_irc_protocol_ctxt *ctxt,
                                             const char *target,
                                             const char *arguments);
 extern char *irc_ctcp_eval_reply (struct t_irc_server *server,
-                                  const char *format);
+                                  const char *format,
+                                  const char *nick,
+                                  const char *arguments);
 extern void irc_ctcp_recv (struct t_irc_protocol_ctxt *ctxt,
                            struct t_irc_channel *channel,
                            const char *remote_nick,

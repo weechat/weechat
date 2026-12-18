@@ -4192,6 +4192,8 @@ et les variables supplémentaires suivantes sont disponibles :
 | `+${time}+`        | Date/heure courante                    | `+Sat, 08 Jul 2023 21:11:19 +0200+`
 | `+${username}+`    | Nom d'utilisateur sur le serveur       | `+nom+`
 | `+${realname}+`    | Nom réel sur le serveur                | `+John Doe+`
+| `+${ctcp_nick}+`   | Pseudo qui a envoyé le CTCP            | `+bob+`
+| `+${ctcp_args}+`   | Paramètres reçus avec le CTCP          | `+1703496549 905284+`
 |===
 
 [NOTE]

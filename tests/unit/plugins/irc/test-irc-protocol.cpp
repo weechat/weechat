@@ -4002,7 +4002,8 @@ TEST(IrcProtocolWithServer, privmsg)
                    "irc_privmsg,irc_action,notify_message,nick_bob,"
                    "host_user@host,log1");
         info = irc_ctcp_eval_reply (ptr_server,
-                                    irc_ctcp_get_reply (ptr_server, "VERSION"));
+                                    irc_ctcp_get_reply (ptr_server, "VERSION"),
+                                    "bob", NULL);
         RECV(":bob!user@host PRIVMSG #test :\001VERSION");
         snprintf (message, sizeof (message),
                   "NOTICE bob :\001VERSION %s\001", info);
@@ -4057,7 +4058,8 @@ TEST(IrcProtocolWithServer, privmsg)
                        "irc_privmsg,irc_action,notify_private,nick_bob,"
                        "host_user@host,log1");
         info = irc_ctcp_eval_reply (ptr_server,
-                                    irc_ctcp_get_reply (ptr_server, "VERSION"));
+                                    irc_ctcp_get_reply (ptr_server, "VERSION"),
+                                    "bob", NULL);
         RECV(":bob!user@host PRIVMSG alice :\001VERSION");
         snprintf (message, sizeof (message),
                   "NOTICE bob :\001VERSION %s\001", info);
@@ -4262,7 +4264,8 @@ TEST(IrcProtocolWithServer, privmsg)
                   "irc_privmsg,irc_tag_time=2023-12-25T10:29:09.456789Z,"
                   "irc_ctcp,nick_bob,host_user@host,log1");
         info = irc_ctcp_eval_reply (ptr_server,
-                                    irc_ctcp_get_reply (ptr_server, "VERSION"));
+                                    irc_ctcp_get_reply (ptr_server, "VERSION"),
+                                    "bob", NULL);
         RECV("@time=2023-12-25T10:29:09.456789Z "
              ":bob!user@host PRIVMSG alice :\001VERSION\001");
         snprintf (message, sizeof (message),
@@ -4359,6 +4362,46 @@ TEST(IrcProtocolWithServer, privmsg)
         if (echo_message == 1)
             hashtable_remove (ptr_server->cap_list, "echo-message");
     }
+}
+
+/*
+ * Test functions:
+ *   irc_protocol_cb_privmsg (CTCP with custom reply)
+ */
+
+TEST(IrcProtocolWithServer, privmsg_ctcp_custom_reply)
+{
+    struct t_config_option *ptr_option;
+
+    SRV_INIT_JOIN2;
+
+    config_file_option_set_with_string ("irc.ctcp.ping",
+                                        "${ctcp_args} (${ctcp_nick})");
+    config_file_option_set_with_string ("irc.ctcp.test",
+                                        "[${ctcp_args}] [${ctcp_nick}]");
+
+    /* CTCP PING with custom reply */
+    RECV(":bob!user@host PRIVMSG alice :\001PING 1703496549 905284\001");
+    CHECK_SENT("NOTICE bob :\001PING 1703496549 905284 (bob)\001");
+
+    /* custom CTCP, without arguments */
+    RECV(":bob!user@host PRIVMSG alice :\001TEST\001");
+    CHECK_SENT("NOTICE bob :\001TEST [] [bob]\001");
+
+    /* custom CTCP, with arguments */
+    RECV(":bob!user@host PRIVMSG #test :\001TEST a b c\001");
+    CHECK_SENT("NOTICE bob :\001TEST [a b c] [bob]\001");
+
+    /* custom CTCP, arguments are not evaluated */
+    RECV(":bob!user@host PRIVMSG alice :\001TEST ${version} ${ctcp_nick}\001");
+    CHECK_SENT("NOTICE bob :\001TEST [${version} ${ctcp_nick}] [bob]\001");
+
+    config_file_search_with_string ("irc.ctcp.ping", NULL, NULL,
+                                    &ptr_option, NULL);
+    config_file_option_unset (ptr_option);
+    config_file_search_with_string ("irc.ctcp.test", NULL, NULL,
+                                    &ptr_option, NULL);
+    config_file_option_unset (ptr_option);
 }
 
 /*

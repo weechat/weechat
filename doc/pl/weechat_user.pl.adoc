@@ -4106,6 +4106,10 @@ można użyć następujących zmiennych:
 | `+${time}+`        | Obecna data/czas                  | `+Sat, 08 Jul 2023 21:11:19 +0200+`
 | `+${username}+`    | Nazwa użytkownika na serwerze IRC | `+name+`
 | `+${realname}+`    | Prawdziwa nazwa na serwerze IRC   | `+John Doe+`
+// TRANSLATION MISSING
+| `+${ctcp_nick}+`   | Nick who sent the CTCP            | `+bob+`
+// TRANSLATION MISSING
+| `+${ctcp_args}+`   | Arguments received with the CTCP  | `+1703496549 905284+`
 |===
 
 [NOTE]

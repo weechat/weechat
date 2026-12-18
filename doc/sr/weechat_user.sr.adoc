@@ -3858,6 +3858,10 @@ CTCP одговори се израчунавају (погледајте ком
 | `+${time}+`        | Текући датум/време                  | `+Суб, 08 јул 2023 21:11:19 +0200+`
 | `+${username}+`    | Корисничко име на IRC серверу       | `+име+`
 | `+${realname}+`    | Реално име на IRC серверу           | `+Пера Перић+`
+// TRANSLATION MISSING
+| `+${ctcp_nick}+`   | Nick who sent the CTCP              | `+bob+`
+// TRANSLATION MISSING
+| `+${ctcp_args}+`   | Arguments received with the CTCP    | `+1703496549 905284+`
 |===
 
 [NOTE]

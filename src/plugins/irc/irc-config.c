@@ -1765,7 +1765,9 @@ irc_config_ctcp_create_option_cb (const void *pointer, void *data,
                       "${download}: WeeChat site, download page, "
                       "${time}: current date and time as text, "
                       "${username}: username on server, "
-                      "${realname}: realname on server"),
+                      "${realname}: realname on server, "
+                      "${ctcp_nick}: nick who sent the CTCP, "
+                      "${ctcp_args}: arguments received with the CTCP"),
                     NULL, 0, 0, default_value, value, 0,
                     NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
                 rc = (ptr_option) ?

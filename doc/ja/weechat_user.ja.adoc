@@ -4227,6 +4227,10 @@ the following extra variables are available:
 | `+${time}+`        | 現在の日時                                | `+Sat, 08 Jul 2023 21:11:19 +0200+`
 | `+${username}+`    | IRC サーバ上で使うユーザ名                | `+name+`
 | `+${realname}+`    | IRC サーバ上で使う実名                    | `+John Doe+`
+// TRANSLATION MISSING
+| `+${ctcp_nick}+`   | Nick who sent the CTCP                    | `+bob+`
+// TRANSLATION MISSING
+| `+${ctcp_args}+`   | Arguments received with the CTCP          | `+1703496549 905284+`
 |===
 
 [NOTE]

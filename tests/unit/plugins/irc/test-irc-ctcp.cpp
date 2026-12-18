@@ -396,33 +396,37 @@ TEST(IrcCtcp, EvalReply)
     info_site = hook_info_get (NULL, "weechat_site", "");
     info_site_download = hook_info_get (NULL, "weechat_site_download", "");
 
-    WEE_TEST_STR(NULL, irc_ctcp_eval_reply (NULL, NULL));
-    WEE_TEST_STR(NULL, irc_ctcp_eval_reply (NULL, ""));
+    WEE_TEST_STR(NULL, irc_ctcp_eval_reply (NULL, NULL, NULL, NULL));
+    WEE_TEST_STR(NULL, irc_ctcp_eval_reply (NULL, "", NULL, NULL));
 
-    WEE_TEST_STR(NULL, irc_ctcp_eval_reply (server, NULL));
-    WEE_TEST_STR("", irc_ctcp_eval_reply (server, ""));
+    WEE_TEST_STR(NULL, irc_ctcp_eval_reply (server, NULL, NULL, NULL));
+    WEE_TEST_STR("", irc_ctcp_eval_reply (server, "", NULL, NULL));
 
-    WEE_TEST_STR("abc", irc_ctcp_eval_reply (server, "abc"));
+    WEE_TEST_STR("abc", irc_ctcp_eval_reply (server, "abc", NULL, NULL));
 
     /* ${clientinfo} */
     WEE_TEST_STR("ACTION CLIENTINFO DCC PING SOURCE TIME VERSION",
-                 irc_ctcp_eval_reply (server, "${clientinfo}"));
+                 irc_ctcp_eval_reply (server, "${clientinfo}", NULL, NULL));
 
     /* ${version} */
-    WEE_TEST_STR(info_version, irc_ctcp_eval_reply (server, "${version}"));
+    WEE_TEST_STR(info_version,
+                 irc_ctcp_eval_reply (server, "${version}", NULL, NULL));
 
     /* ${git} */
-    WEE_TEST_STR(info_version_git, irc_ctcp_eval_reply (server, "${git}"));
+    WEE_TEST_STR(info_version_git,
+                 irc_ctcp_eval_reply (server, "${git}", NULL, NULL));
 
     /* ${versiongit} */
     snprintf (buf, sizeof (buf),
               "%s (git: %s)",
               info_version,
               info_version_git);
-    WEE_TEST_STR(buf, irc_ctcp_eval_reply (server, "${versiongit}"));
+    WEE_TEST_STR(buf,
+                 irc_ctcp_eval_reply (server, "${versiongit}", NULL, NULL));
 
     /* ${compilation} */
-    WEE_TEST_STR(info_date, irc_ctcp_eval_reply (server, "${compilation}"));
+    WEE_TEST_STR(info_date,
+                 irc_ctcp_eval_reply (server, "${compilation}", NULL, NULL));
 
     /* ${osinfo} */
     buf_uname = (struct utsname *)malloc (sizeof (struct utsname));
@@ -433,17 +437,19 @@ TEST(IrcCtcp, EvalReply)
               buf_uname->sysname,
               buf_uname->release,
               buf_uname->machine);
-    WEE_TEST_STR(buf, irc_ctcp_eval_reply (server, "${osinfo}"));
+    WEE_TEST_STR(buf, irc_ctcp_eval_reply (server, "${osinfo}", NULL, NULL));
     free (buf_uname);
 
     /* ${site} */
-    WEE_TEST_STR(info_site, irc_ctcp_eval_reply (server, "${site}"));
+    WEE_TEST_STR(info_site,
+                 irc_ctcp_eval_reply (server, "${site}", NULL, NULL));
 
     /* ${download} */
-    WEE_TEST_STR(info_site_download, irc_ctcp_eval_reply (server, "${download}"));
+    WEE_TEST_STR(info_site_download,
+                 irc_ctcp_eval_reply (server, "${download}", NULL, NULL));
 
     /* ${time} */
-    str = irc_ctcp_eval_reply (server, "${time}");
+    str = irc_ctcp_eval_reply (server, "${time}", NULL, NULL);
     CHECK(strcmp (str, "") != 0);
     free (str);
 
@@ -452,7 +458,8 @@ TEST(IrcCtcp, EvalReply)
         server,
         CONFIG_STRING(irc_config_server_default[IRC_SERVER_OPTION_USERNAME]));
     CHECK(username);
-    WEE_TEST_STR(username, irc_ctcp_eval_reply (server, "${username}"));
+    WEE_TEST_STR(username,
+                 irc_ctcp_eval_reply (server, "${username}", NULL, NULL));
     free (username);
 
     /* ${realname} */
@@ -460,8 +467,29 @@ TEST(IrcCtcp, EvalReply)
         server,
         CONFIG_STRING(irc_config_server_default[IRC_SERVER_OPTION_REALNAME]));
     CHECK(realname);
-    WEE_TEST_STR(realname, irc_ctcp_eval_reply (server, "${realname}"));
+    WEE_TEST_STR(realname,
+                 irc_ctcp_eval_reply (server, "${realname}", NULL, NULL));
     free (realname);
+
+    /* ${ctcp_nick} */
+    WEE_TEST_STR("",
+                 irc_ctcp_eval_reply (server, "${ctcp_nick}", NULL, NULL));
+    WEE_TEST_STR("bob",
+                 irc_ctcp_eval_reply (server, "${ctcp_nick}", "bob", NULL));
+
+    /* ${ctcp_args} */
+    WEE_TEST_STR("",
+                 irc_ctcp_eval_reply (server, "${ctcp_args}", NULL, NULL));
+    WEE_TEST_STR("",
+                 irc_ctcp_eval_reply (server, "${ctcp_args}", NULL, ""));
+    WEE_TEST_STR("1703496549 905284",
+                 irc_ctcp_eval_reply (server, "${ctcp_args}",
+                                      NULL, "1703496549 905284"));
+
+    /* ${ctcp_nick} and ${ctcp_args} are not evaluated */
+    WEE_TEST_STR("${version} ${info:version}",
+                 irc_ctcp_eval_reply (server, "${ctcp_nick} ${ctcp_args}",
+                                      "${version}", "${info:version}"));
 
     free (info_version);
     free (info_version_git);
