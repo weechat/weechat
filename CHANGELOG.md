@@ -62,6 +62,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - irc: limit the number of open batches to 1000 per server
 - irc: fix high CPU usage when many batches are pending
 - irc: fix high CPU usage when the server restarts a SCRAM SASL authentication many times
+- logger: fix path traversal in log file name when a directory level of the mask is ".", ".." or empty after expansion of buffer local variables
 - php: fix crash when a hashtable with a NULL value is converted to a PHP array
 - relay/api: ignore lines received from a remote after a gap in a buffer with free content
 - relay/api: limit the number of requests in a JSON array to 100

@@ -355,7 +355,7 @@ logger_get_mask_expanded (struct t_gui_buffer *buffer, const char *mask)
 {
     char *mask2, *mask3, *mask4, *mask5, *dir_separator;
     char *expanded, *replaced, **items;
-    const char *ptr_replacement_char;
+    const char *ptr_replacement_char, *ptr_replacement_dot;
     int length, i, num_items;
     time_t seconds;
     struct tm *date_tmp;
@@ -386,6 +386,18 @@ logger_get_mask_expanded (struct t_gui_buffer *buffer, const char *mask)
         logger_config_file_replacement_char);
 
     /*
+     * replacement for the dots of a directory level which is "." or ".." after
+     * expansion of local variables, and for a level which is empty after
+     * expansion: the replacement char, unless it is empty or contains a dot
+     * or a directory separator, which would not prevent the level from
+     * referring to the current or parent directory
+     */
+    ptr_replacement_dot = (ptr_replacement_char[0]
+                           && !strchr (ptr_replacement_char, '.')
+                           && !strstr (ptr_replacement_char, dir_separator)) ?
+        ptr_replacement_char : "_";
+
+    /*
      * local variables are expanded in each directory level of the mask
      * separately: their values are not trusted (for example an IRC channel
      * name is chosen by the server), so any directory separator they contain
@@ -408,6 +420,36 @@ logger_get_mask_expanded (struct t_gui_buffer *buffer, const char *mask)
             free (expanded);
             if (!replaced)
                 goto end;
+            /*
+             * a directory level which becomes "." or ".." after expansion
+             * would refer to the current or parent directory: its dots are
+             * replaced (the levels "." and ".." of the mask itself are kept)
+             */
+            if ((strcmp (items[i], ".") != 0)
+                && (strcmp (items[i], "..") != 0)
+                && ((strcmp (replaced, ".") == 0)
+                    || (strcmp (replaced, "..") == 0)))
+            {
+                expanded = replaced;
+                replaced = weechat_string_replace (expanded, ".",
+                                                   ptr_replacement_dot);
+                free (expanded);
+                if (!replaced)
+                    goto end;
+            }
+            /*
+             * a directory level which becomes empty after expansion would
+             * remove a level from the path (or make the path absolute if it
+             * is the first level): it is replaced as well (the empty levels
+             * of the mask itself are kept)
+             */
+            if (!replaced[0] && items[i][0])
+            {
+                free (replaced);
+                replaced = strdup (ptr_replacement_dot);
+                if (!replaced)
+                    goto end;
+            }
             free (items[i]);
             items[i] = replaced;
         }
