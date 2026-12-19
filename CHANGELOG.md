@@ -340,6 +340,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - javascript: fix crash in callbacks receiving hashtables when they are called from the main loop (for example callback of hook_url)
 - javascript: fix arguments of functions upgrade_new, upgrade_close and hdata_get_list
 - javascript, lua, perl, php, ruby, tcl: fix return value of function hdata_longlong
+- logger: fix out-of-bounds read when option logger.file.path is empty
 - logger: fix memory leak when displaying backlog
 - logger: fix exit of the child process compressing a rotated log file
 - logger: display an error if the directory of a log file can not be created

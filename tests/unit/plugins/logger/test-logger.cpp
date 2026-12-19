@@ -34,6 +34,7 @@ TEST_GROUP(Logger)
         /* Restore state if a test failed in the middle. */
         config_file_option_reset (logger_config_file_replacement_char, 1);
         config_file_option_reset (logger_config_file_name_lower_case, 1);
+        config_file_option_reset (logger_config_file_path, 1);
         gui_buffer_set (gui_buffers, "localvar_del_testmask", "");
     }
 };
@@ -437,7 +438,22 @@ TEST(Logger, GetMaskExpanded)
 
 TEST(Logger, GetFilename)
 {
-    /* TODO: write tests */
+    char *str;
+
+    config_file_option_set (logger_config_file_path, "/tmp/logs", 1);
+    WEE_TEST_STR("/tmp/logs/core.weechat.weechatlog",
+                 logger_get_filename (gui_buffers));
+
+    /* Path with a final directory separator. */
+    config_file_option_set (logger_config_file_path, "/tmp/logs/", 1);
+    WEE_TEST_STR("/tmp/logs/core.weechat.weechatlog",
+                 logger_get_filename (gui_buffers));
+
+    /* Empty path. */
+    config_file_option_set (logger_config_file_path, "", 1);
+    WEE_TEST_STR("core.weechat.weechatlog", logger_get_filename (gui_buffers));
+
+    config_file_option_reset (logger_config_file_path, 1);
 }
 
 /*
