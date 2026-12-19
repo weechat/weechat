@@ -27,11 +27,160 @@
 
 extern "C"
 {
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <pthread.h>
 #include "src/core/weechat.h"
+#include "src/core/core-hashtable.h"
+#include "src/core/core-hook.h"
+#include "src/core/hook/hook-url.h"
+#include "src/plugins/weechat-plugin.h"
+
+extern int hook_exec_recursion;
+extern int hook_url_timer_cb (const void *pointer, void *data,
+                              int remaining_calls);
 }
+
+int hook_url_test_cb_count = 0;
+struct t_hook *hook_url_test_unhook = NULL;
+struct t_hook *hook_url_test_unhook_nested = NULL;
 
 TEST_GROUP(HookUrl)
 {
+    /*
+     * Callback for the URL hook: count calls and remove hooks (if set).
+     */
+
+    static int
+    test_url_cb (const void *pointer, void *data, const char *url,
+                 struct t_hashtable *options, struct t_hashtable *output)
+    {
+        struct t_hook *ptr_hook;
+
+        /* make C++ compiler happy */
+        (void) pointer;
+        (void) data;
+        (void) url;
+        (void) options;
+        (void) output;
+
+        hook_url_test_cb_count++;
+
+        /* remove the hook "hook_url_test_unhook" (if set) */
+        if (hook_url_test_unhook)
+        {
+            ptr_hook = hook_url_test_unhook;
+            hook_url_test_unhook = NULL;
+            unhook (ptr_hook);
+        }
+
+        /*
+         * remove the hook "hook_url_test_unhook_nested" (if set) in a nested
+         * hook execution
+         */
+        if (hook_url_test_unhook_nested)
+        {
+            ptr_hook = hook_url_test_unhook_nested;
+            hook_url_test_unhook_nested = NULL;
+            hook_exec_start ();
+            unhook (ptr_hook);
+            hook_exec_end ();
+        }
+
+        return WEECHAT_RC_OK;
+    }
+
+    /*
+     * Callback for the timer hook (never called).
+     */
+
+    static int
+    test_timer_cb (const void *pointer, void *data, int remaining_calls)
+    {
+        /* make C++ compiler happy */
+        (void) pointer;
+        (void) data;
+        (void) remaining_calls;
+
+        return WEECHAT_RC_OK;
+    }
+
+    /*
+     * Thread waiting until it is cancelled.
+     */
+
+    static void *
+    test_url_thread (void *arg)
+    {
+        /* make C++ compiler happy */
+        (void) arg;
+
+        while (1)
+        {
+            pause ();
+        }
+
+        return NULL;
+    }
+
+    /*
+     * Create a URL hook with a transfer in progress (if running is 1: the
+     * thread waits until it is cancelled) or ended (if running is 0: no
+     * thread).
+     */
+
+    static struct t_hook *
+    test_url_new_hook (int running)
+    {
+        struct t_hook *hook;
+        struct t_hook_url *ptr_hook_url;
+
+        hook = (struct t_hook *)malloc (sizeof (*hook));
+        CHECK(hook);
+        ptr_hook_url = (struct t_hook_url *)calloc (1, sizeof (*ptr_hook_url));
+        CHECK(ptr_hook_url);
+        hook_init_data (hook, NULL, HOOK_TYPE_URL, HOOK_PRIORITY_DEFAULT,
+                        NULL, NULL);
+        hook->hook_data = ptr_hook_url;
+        ptr_hook_url->callback = &test_url_cb;
+        ptr_hook_url->url = strdup ("file:///test");
+        ptr_hook_url->timeout = 1000;
+        ptr_hook_url->output = hashtable_new (32,
+                                              WEECHAT_HASHTABLE_STRING,
+                                              WEECHAT_HASHTABLE_STRING,
+                                              NULL, NULL);
+        CHECK(ptr_hook_url->output);
+        if (running)
+        {
+            LONGS_EQUAL(0, pthread_create (&(ptr_hook_url->thread_id), NULL,
+                                           &test_url_thread, NULL));
+            ptr_hook_url->thread_created = 1;
+            ptr_hook_url->thread_running = 1;
+        }
+        hook_add_to_list (hook);
+
+        return hook;
+    }
+
+    int saved_hook_exec_recursion;
+
+    void setup ()
+    {
+        hook_url_test_cb_count = 0;
+        hook_url_test_unhook = NULL;
+        hook_url_test_unhook_nested = NULL;
+        saved_hook_exec_recursion = hook_exec_recursion;
+    }
+
+    void teardown ()
+    {
+        /* restore state if a test failed in the middle */
+        while (hook_exec_recursion > saved_hook_exec_recursion)
+        {
+            hook_exec_end ();
+        }
+    }
 };
 
 /*
@@ -91,7 +240,44 @@ TEST(HookUrl, TransferThread)
 
 TEST(HookUrl, TimerCb)
 {
-    /* TODO: write tests */
+    struct t_hook *hook;
+
+    /* transfer ended: callback called once, hook removed */
+    hook = test_url_new_hook (0);
+    hook_exec_start ();
+    LONGS_EQUAL(WEECHAT_RC_OK, hook_url_timer_cb (hook, NULL, 5));
+    LONGS_EQUAL(1, hook_url_test_cb_count);
+    CHECK(!hook_valid (hook));
+    hook_exec_end ();
+
+    /* transfer ended, hook removed in its callback */
+    hook_url_test_cb_count = 0;
+    hook = test_url_new_hook (0);
+    hook_url_test_unhook = hook;
+    hook_exec_start ();
+    LONGS_EQUAL(WEECHAT_RC_OK, hook_url_timer_cb (hook, NULL, 5));
+    LONGS_EQUAL(1, hook_url_test_cb_count);
+    CHECK(!hook_valid (hook));
+    hook_exec_end ();
+
+    /* timeout reached: callback called once, hook removed */
+    hook_url_test_cb_count = 0;
+    hook = test_url_new_hook (1);
+    hook_exec_start ();
+    LONGS_EQUAL(WEECHAT_RC_OK, hook_url_timer_cb (hook, NULL, 0));
+    LONGS_EQUAL(1, hook_url_test_cb_count);
+    CHECK(!hook_valid (hook));
+    hook_exec_end ();
+
+    /* timeout reached, hook removed in its callback (called only once) */
+    hook_url_test_cb_count = 0;
+    hook = test_url_new_hook (1);
+    hook_url_test_unhook = hook;
+    hook_exec_start ();
+    LONGS_EQUAL(WEECHAT_RC_OK, hook_url_timer_cb (hook, NULL, 0));
+    LONGS_EQUAL(1, hook_url_test_cb_count);
+    CHECK(!hook_valid (hook));
+    hook_exec_end ();
 }
 
 /*
@@ -121,7 +307,25 @@ TEST(HookUrl, Url)
 
 TEST(HookUrl, FreeData)
 {
-    /* TODO: write tests */
+    struct t_hook *hook, *hook2;
+
+    /*
+     * transfer stopped, hook removed again in its callback (called only
+     * once), and another hook removed in a nested hook execution in the
+     * callback (the URL hook must not be freed by the end of this nested
+     * hook execution)
+     */
+    LONGS_EQUAL(0, hook_exec_recursion);
+    hook = test_url_new_hook (1);
+    hook2 = hook_timer (NULL, 1000 * 1000, 0, 0, &test_timer_cb,
+                        NULL, NULL);
+    CHECK(hook2);
+    hook_url_test_unhook = hook;
+    hook_url_test_unhook_nested = hook2;
+    unhook (hook);
+    LONGS_EQUAL(1, hook_url_test_cb_count);
+    CHECK(!hook_valid (hook));
+    CHECK(!hook_valid (hook2));
 }
 
 /*

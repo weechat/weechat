@@ -155,6 +155,13 @@ hook_url_transfer_thread (void *hook_pointer)
 
 /*
  * Check if thread is still alive.
+ *
+ * If the transfer has ended, the callback is called and the hook is removed
+ * (if not already removed by the callback).
+ *
+ * On timeout (last call to the timer), the thread is stopped, the callback is
+ * called with the timeout error and the hook is removed (if not already
+ * removed by the callback).
  */
 
 int
@@ -163,6 +170,7 @@ hook_url_timer_cb (const void *pointer, void *data, int remaining_calls)
     struct t_hook *hook;
     const char *ptr_error;
     char str_error[1024];
+    void *retval;
 
     /* make C compiler happy */
     (void) data;
@@ -176,6 +184,8 @@ hook_url_timer_cb (const void *pointer, void *data, int remaining_calls)
     if (!HOOK_URL(hook, thread_running))
     {
         hook_url_run_callback (hook);
+        if (hook->deleted)
+            return WEECHAT_RC_OK;
         ptr_error = hashtable_get (HOOK_URL(hook, output), "error");
         if ((weechat_debug_core >= 1) && ptr_error && ptr_error[0])
         {
@@ -192,6 +202,15 @@ hook_url_timer_cb (const void *pointer, void *data, int remaining_calls)
 
     if (remaining_calls == 0)
     {
+        /*
+         * stop the thread before the callback, so that it does not update
+         * the output during the callback (and so that the callback is not
+         * called again when the hook is removed)
+         */
+        pthread_cancel (HOOK_URL(hook, thread_id));
+        pthread_join (HOOK_URL(hook, thread_id), &retval);
+        HOOK_URL(hook, thread_created) = 0;
+        HOOK_URL(hook, thread_running) = 0;
         if (!hashtable_has_key (HOOK_URL(hook, output), "error_code"))
         {
             snprintf (str_error, sizeof (str_error),
@@ -201,6 +220,8 @@ hook_url_timer_cb (const void *pointer, void *data, int remaining_calls)
             hashtable_set (HOOK_URL(hook, output), "error_code", "6");
         }
         hook_url_run_callback (hook);
+        if (hook->deleted)
+            return WEECHAT_RC_OK;
         if (weechat_debug_core >= 1)
         {
             gui_chat_printf (
@@ -209,8 +230,6 @@ hook_url_timer_cb (const void *pointer, void *data, int remaining_calls)
                 HOOK_URL(hook, url),
                 ((float)HOOK_URL(hook, timeout)) / 1000);
         }
-        pthread_cancel (HOOK_URL(hook, thread_id));
-        usleep (1000);
         unhook (hook);
     }
 
@@ -359,6 +378,9 @@ error:
 
 /*
  * Free data in a url hook.
+ *
+ * If the transfer is still in progress, it is stopped and the callback is
+ * called with the error "transfer stopped" (if no other error is set).
  */
 
 void
@@ -379,7 +401,17 @@ hook_url_free_data (struct t_hook *hook)
             hashtable_set (HOOK_URL(hook, output), "error", "transfer stopped");
             hashtable_set (HOOK_URL(hook, output), "error_code", "5");
         }
+        /*
+         * the hook is being removed: flag it as deleted during the callback
+         * so that it is not removed again if the callback removes it
+         * (in a hook execution, so that the hook is not freed if the callback
+         * ends another hook execution)
+         */
+        hook_exec_start ();
+        hook->deleted = 1;
         hook_url_run_callback (hook);
+        hook->deleted = 0;
+        hook_exec_end ();
         if (weechat_debug_core >= 1)
         {
             gui_chat_printf (
