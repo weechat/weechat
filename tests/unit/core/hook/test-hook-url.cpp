@@ -39,6 +39,7 @@ struct t_hook *hook_url_test_unhook_nested = NULL;
 int hook_url_test_unhook_last = 0;
 int hook_url_test_thread_running = 0;
 int hook_url_test_cb_thread_running = -1;
+int hook_url_test_cb_exec_recursion = -1;
 
 TEST_GROUP(HookUrl)
 {
@@ -61,6 +62,7 @@ TEST_GROUP(HookUrl)
 
         hook_url_test_cb_count++;
         hook_url_test_cb_thread_running = hook_url_test_thread_running;
+        hook_url_test_cb_exec_recursion = hook_exec_recursion;
         ptr_output = (const char *)hashtable_get (output, "output");
         free (hook_url_test_cb_output);
         hook_url_test_cb_output = (ptr_output) ? strdup (ptr_output) : NULL;
@@ -144,12 +146,12 @@ TEST_GROUP(HookUrl)
     }
 
     /*
-     * Create a URL hook with a transfer in progress (the thread waits until
-     * it is cancelled).
+     * Create a URL hook, with a transfer in progress if "running" is 1 (the
+     * thread waits until it is cancelled).
      */
 
     static struct t_hook *
-    test_url_new_hook_running ()
+    test_url_new_hook (int running)
     {
         struct t_hook *hook;
         struct t_hook_url *ptr_hook_url;
@@ -171,11 +173,14 @@ TEST_GROUP(HookUrl)
                                               WEECHAT_HASHTABLE_STRING,
                                               NULL, NULL);
         CHECK(ptr_hook_url->output);
-        hook_url_test_thread_running = 1;
-        LONGS_EQUAL(0, pthread_create (&(ptr_hook_url->thread_id), NULL,
-                                       &test_url_thread, NULL));
-        ptr_hook_url->thread_created = 1;
-        ptr_hook_url->thread_running = 1;
+        if (running)
+        {
+            hook_url_test_thread_running = 1;
+            LONGS_EQUAL(0, pthread_create (&(ptr_hook_url->thread_id), NULL,
+                                           &test_url_thread, NULL));
+            ptr_hook_url->thread_created = 1;
+            ptr_hook_url->thread_running = 1;
+        }
         hook_add_to_list (hook);
 
         return hook;
@@ -192,6 +197,7 @@ TEST_GROUP(HookUrl)
         hook_url_test_unhook_last = 0;
         hook_url_test_thread_running = 0;
         hook_url_test_cb_thread_running = -1;
+        hook_url_test_cb_exec_recursion = -1;
         saved_hook_exec_recursion = hook_exec_recursion;
     }
 
@@ -334,7 +340,7 @@ TEST(HookUrl, TimerCb)
      * Timeout reached: thread stopped before the callback, callback called
      * once, hook removed.
      */
-    hook = test_url_new_hook_running ();
+    hook = test_url_new_hook (1);
     hook_exec_start ();
     LONGS_EQUAL(WEECHAT_RC_OK, hook_url_timer_cb (hook, NULL, 0));
     LONGS_EQUAL(1, hook_url_test_cb_count);
@@ -344,7 +350,7 @@ TEST(HookUrl, TimerCb)
 
     /* Timeout reached, hook removed in its callback (called only once). */
     hook_url_test_cb_count = 0;
-    hook = test_url_new_hook_running ();
+    hook = test_url_new_hook (1);
     hook_url_test_unhook = hook;
     hook_exec_start ();
     LONGS_EQUAL(WEECHAT_RC_OK, hook_url_timer_cb (hook, NULL, 0));
@@ -447,7 +453,7 @@ TEST(HookUrl, FreeData)
      * freed by the end of this nested hook execution).
      */
     LONGS_EQUAL(0, hook_exec_recursion);
-    hook = test_url_new_hook_running ();
+    hook = test_url_new_hook (1);
     hook2 = hook_timer (NULL, 1000 * 1000, 0, 0, &test_timer_cb,
                         NULL, NULL);
     CHECK(hook2);
@@ -458,6 +464,38 @@ TEST(HookUrl, FreeData)
     LONGS_EQUAL(0, hook_url_test_cb_thread_running);
     CHECK(!hook_valid (hook));
     CHECK(!hook_valid (hook2));
+}
+
+/*
+ * Test functions:
+ *   unhook_all_plugin (with URL hooks)
+ */
+
+TEST(HookUrl, UnhookAllPlugin)
+{
+    struct t_hook *hook1, *hook2;
+
+    /*
+     * Callback of the first hook (transfer stopped) removing the next hook
+     * in the list: this hook must not be freed during the loop on hooks, so
+     * the callback must be called in a nested hook execution (the first one
+     * by unhook_all_plugin, the second one by hook_url_free_data).
+     */
+    hook1 = test_url_new_hook (1);
+    hook1->subplugin = strdup ("test_unhook_all_plugin");
+    CHECK(hook1->subplugin);
+    hook2 = test_url_new_hook (0);
+    hook2->subplugin = strdup ("test_unhook_all_plugin");
+    CHECK(hook2->subplugin);
+    POINTERS_EQUAL(hook2, hook1->next_hook);
+    hook_url_test_unhook = hook2;
+    LONGS_EQUAL(0, hook_exec_recursion);
+    unhook_all_plugin (NULL, "test_unhook_all_plugin");
+    LONGS_EQUAL(1, hook_url_test_cb_count);
+    LONGS_EQUAL(2, hook_url_test_cb_exec_recursion);
+    CHECK(!hook_valid (hook1));
+    CHECK(!hook_valid (hook2));
+    LONGS_EQUAL(0, hook_exec_recursion);
 }
 
 /*
