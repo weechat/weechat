@@ -124,6 +124,8 @@ hook_command_run_exec (struct t_gui_buffer *buffer, const char *command)
         command2 = strdup (command);
     }
 
+    hook_exec_start ();
+
     ptr_hook = weechat_hooks[HOOK_TYPE_COMMAND_RUN];
     while (ptr_hook)
     {
@@ -171,6 +173,7 @@ hook_command_run_exec (struct t_gui_buffer *buffer, const char *command)
                 if (rc == WEECHAT_RC_OK_EAT)
                 {
                     free (command2);
+                    hook_exec_end ();
                     return rc;
                 }
             }
@@ -180,6 +183,8 @@ hook_command_run_exec (struct t_gui_buffer *buffer, const char *command)
     }
 
     free (command2);
+
+    hook_exec_end ();
 
     return WEECHAT_RC_OK;
 }
