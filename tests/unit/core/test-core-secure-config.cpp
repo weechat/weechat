@@ -27,6 +27,7 @@ extern "C"
 #include "src/plugins/plugin.h"
 #include "src/core/core-secure-config.h"
 #include "src/core/core-string.h"
+#include "src/gui/gui-chat.h"
 #include "src/gui/gui-window.h"
 
 extern int secure_config_loading;
@@ -534,4 +535,107 @@ TEST(CoreSecureConfig, WritePartiallyDecrypted)
                                               "name2"));
 
     free (value2);
+}
+
+/*
+ * Test functions:
+ *   secure_config_data_read_cb (data partially decrypted on startup)
+ *   secure_config_data_write_cb
+ */
+
+TEST(CoreSecureConfig, ReadPartiallyDecryptedOnStartup)
+{
+    char *value1, *value2, *content;
+    int old_headless, rc1, rc2;
+
+    secure_passphrase = strdup (TEST_PASSPHRASE);
+    value1 = test_secure_config_encrypt (TEST_PASSPHRASE, "value1");
+    CHECK(value1);
+    value2 = test_secure_config_encrypt ("other_passphrase", "value2");
+    CHECK(value2);
+
+    /*
+     * Read data like on startup in headless mode (GUI not initialized):
+     * "name1" is decrypted, "name2" can not be decrypted with the
+     * passphrase; the passphrase must not be asked again (in headless mode
+     * it would be removed).
+     */
+    secure_data_encrypted = 1;
+    old_headless = weechat_headless;
+    weechat_headless = 1;
+    gui_init_ok = 0;
+    rc1 = read_data ("name1", value1);
+    rc2 = read_data ("name2", value2);
+    gui_init_ok = 1;
+    weechat_headless = old_headless;
+    record_start ();
+    gui_chat_print_lines_waiting_buffer (NULL);
+    record_stop ();
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_SAME_VALUE, rc1);
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_SAME_VALUE, rc2);
+    RECORD_CHECK_MSG("core.weechat", "=!=",
+                     "Wrong passphrase, unable to decrypt data \"name2\"",
+                     NULL);
+    STRCMP_EQUAL(TEST_PASSPHRASE, secure_passphrase);
+    STRCMP_EQUAL("value1",
+                 (const char *)hashtable_get (secure_hashtable_data, "name1"));
+    STRCMP_EQUAL(value2,
+                 (const char *)hashtable_get (secure_hashtable_data_encrypted,
+                                              "name2"));
+
+    /* Data is still encrypted in file and no data is lost. */
+    LONGS_EQUAL(WEECHAT_CONFIG_WRITE_OK, secure_config_write ());
+    content = test_secure_config_get_file ();
+    CHECK(content);
+    CHECK(strstr (content, SECURE_DATA_PASSPHRASE_FLAG " = on\n"));
+    CHECK(strstr (content, "name1 = \""));
+    POINTERS_EQUAL(NULL, strstr (content, "value1"));
+    CHECK(strstr (content, value2));
+    free (content);
+
+    free (value1);
+    free (value2);
+}
+
+/*
+ * Test functions:
+ *   secure_config_data_read_cb (wrong passphrase for first data on startup)
+ */
+
+TEST(CoreSecureConfig, ReadWrongPassphraseFirstDataOnStartup)
+{
+    char *value1;
+    int old_headless, rc;
+
+    secure_passphrase = strdup (TEST_PASSPHRASE);
+    value1 = test_secure_config_encrypt ("other_passphrase", "value1");
+    CHECK(value1);
+
+    /*
+     * Read data like on startup in headless mode (GUI not initialized):
+     * no data was decrypted yet, so the passphrase is asked again; in
+     * headless mode the answer is " " (skip), so the passphrase is removed
+     * and the data is kept encrypted.
+     */
+    secure_data_encrypted = 1;
+    old_headless = weechat_headless;
+    weechat_headless = 1;
+    gui_init_ok = 0;
+    rc = read_data ("name1", value1);
+    gui_init_ok = 1;
+    weechat_headless = old_headless;
+    record_start ();
+    gui_chat_print_lines_waiting_buffer (NULL);
+    record_stop ();
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_SAME_VALUE, rc);
+    RECORD_CHECK_MSG("core.weechat", "=!=",
+                     "Passphrase is not set, unable to decrypt data \"name1\"",
+                     NULL);
+    POINTERS_EQUAL(NULL, secure_passphrase);
+    POINTERS_EQUAL(NULL, hashtable_get (secure_hashtable_data, "name1"));
+    STRCMP_EQUAL(value1,
+                 (const char *)hashtable_get (secure_hashtable_data_encrypted,
+                                              "name1"));
+
+    free (value1);
 }

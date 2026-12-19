@@ -222,6 +222,10 @@ secure_config_check_crypt_option_cb (const void *pointer, void *data,
 
 /*
  * Read a data option in secured data configuration file.
+ *
+ * On startup, the passphrase is asked again if the first data can not be
+ * decrypted; data that can not be decrypted is kept encrypted in hashtable
+ * secure_hashtable_data_encrypted, so that it is not lost.
  */
 
 int
@@ -348,7 +352,14 @@ secure_config_data_read_cb (const void *pointer, void *data,
         else
         {
             free (decrypted);
-            if (gui_init_ok)
+            /*
+             * Ask the passphrase again only on startup and if no data has
+             * been read yet: otherwise the passphrase could be removed (in
+             * headless mode or if the user skips it), then the data already
+             * read would be written as plain text and this data would be
+             * lost; this data is kept encrypted instead.
+             */
+            if (gui_init_ok || (secure_hashtable_data->items_count > 0))
             {
                 gui_chat_printf (NULL,
                                  _("%sWrong passphrase, unable to decrypt data "
