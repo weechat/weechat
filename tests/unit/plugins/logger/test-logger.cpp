@@ -32,6 +32,8 @@ extern "C"
 #include "src/plugins/logger/logger.h"
 #include "src/plugins/logger/logger-config.h"
 
+extern int logger_has_dir_separator (const char *string,
+                                     const char *dir_separator);
 extern char *logger_get_mask_expanded (struct t_gui_buffer *buffer,
                                        const char *mask);
 }
@@ -118,6 +120,24 @@ TEST(Logger, GetMaskForBuffer)
 
 /*
  * Test functions:
+ *   logger_has_dir_separator
+ */
+
+TEST(Logger, HasDirSeparator)
+{
+    LONGS_EQUAL(0, logger_has_dir_separator ("", "/"));
+    LONGS_EQUAL(0, logger_has_dir_separator ("abc", "/"));
+    LONGS_EQUAL(1, logger_has_dir_separator ("/", "/"));
+    LONGS_EQUAL(1, logger_has_dir_separator ("a/b", "/"));
+#ifdef __CYGWIN__
+    LONGS_EQUAL(1, logger_has_dir_separator ("a\\b", "/"));
+#else
+    LONGS_EQUAL(0, logger_has_dir_separator ("a\\b", "/"));
+#endif /* __CYGWIN__ */
+}
+
+/*
+ * Test functions:
  *   logger_get_mask_expanded
  */
 
@@ -150,6 +170,56 @@ TEST(Logger, GetMaskExpanded)
     WEE_TEST_STR("aaa_bbb.weechatlog",
                  logger_get_mask_expanded (gui_buffers,
                                            "$testmask.weechatlog"));
+    config_file_option_set (logger_config_file_replacement_char, "-", 1);
+    WEE_TEST_STR("dir1/aaa-bbb.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask.weechatlog"));
+
+    /*
+     * replacement char containing a directory separator: the directory
+     * separators are replaced by "_"
+     */
+    config_file_option_set (logger_config_file_replacement_char, "/", 1);
+    WEE_TEST_STR("dir1/aaa_bbb.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask.weechatlog"));
+    config_file_option_set (logger_config_file_replacement_char, "a/", 1);
+    WEE_TEST_STR("dir1/aaa_bbb.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask.weechatlog"));
+
+    /* empty replacement char: the directory separators are removed */
+    config_file_option_set (logger_config_file_replacement_char, "", 1);
+    WEE_TEST_STR("dir1/aaabbb.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask.weechatlog"));
+    config_file_option_reset (logger_config_file_replacement_char, 1);
+
+#ifdef __CYGWIN__
+    /*
+     * on Cygwin, a backslash is also a directory separator: it is replaced
+     * in each directory level, before the check of levels "." and ".."
+     */
+    gui_buffer_set (gui_buffers, "localvar_set_testmask", "a\\b");
+    WEE_TEST_STR("dir1/a_b.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask.weechatlog"));
+    gui_buffer_set (gui_buffers, "localvar_set_testmask", ".\\.");
+    WEE_TEST_STR("dir1/._./test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask/test.weechatlog"));
+    config_file_option_set (logger_config_file_replacement_char, "", 1);
+    WEE_TEST_STR("dir1/__/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask/test.weechatlog"));
+    config_file_option_set (logger_config_file_replacement_char, "\\", 1);
+    gui_buffer_set (gui_buffers, "localvar_set_testmask", "a/b");
+    WEE_TEST_STR("dir1/a_b.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask.weechatlog"));
+    config_file_option_reset (logger_config_file_replacement_char, 1);
+    gui_buffer_set (gui_buffers, "localvar_set_testmask", "aaa/bbb");
+#endif /* __CYGWIN__ */
 
     /*
      * path traversal: the char used internally to protect directory separators
