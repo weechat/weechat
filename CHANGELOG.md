@@ -462,6 +462,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - irc: escape `${` in channel names saved in server option autojoin, to prevent evaluation of channel names received from the server (for example on channel forward)
 - irc: fix heap buffer overflow in nick prefixes when the server sends an empty PREFIX in message 005 and the connection is lost before message 001 ([GHSA-xj8h-x2w9-m8m6](https://github.com/weechat/weechat/security/advisories/GHSA-xj8h-x2w9-m8m6))
 - irc: fix crash on invalid SASL challenge received with mechanism "ecdsa-nist256p-challenge" ([#2350](https://github.com/weechat/weechat/issues/2350))
+- logger: check directory levels of log file after conversion to lower case (option logger.file.name_lower_case), which could turn invalid UTF-8 in buffer local variables into "." or "/"
 - logger: replace directory separators in buffer local variables by "_" when option logger.file.replacement_char contains a directory separator
 - logger: fix path traversal in log file name when a directory level of the mask is ".", ".." or empty after expansion of buffer local variables
 - php: fix crash when a hashtable with a NULL value is converted to a PHP array

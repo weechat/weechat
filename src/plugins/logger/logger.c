@@ -351,23 +351,27 @@ logger_has_dir_separator (const char *string, const char *dir_separator)
  *   - date/time specifiers (see function util_strftimeval in Plugin API
  *     reference)
  *
+ * Each directory level of the mask is converted to lower case (if option
+ * logger.file.name_lower_case is on), then the directory separators in values
+ * of local variables are replaced, and a level which becomes "." or ".." is
+ * replaced as well, so that local variables can not change the directory of
+ * the log file.
+ *
  * Note: result must be freed after use.
  */
 
 char *
 logger_get_mask_expanded (struct t_gui_buffer *buffer, const char *mask)
 {
-    char *mask2, *mask3, *mask4, *mask5, *dir_separator;
-    char *expanded, *replaced, **items;
-    const char *ptr_replacement_char, *ptr_replacement_separator;
-    const char *ptr_replacement_dot;
-    int length, i, num_items;
+    char *mask2, *mask3, *dir_separator, *replacement_char;
+    char *expanded, *replaced, *lower, **items;
+    const char *ptr_replacement_separator, *ptr_replacement_dot;
+    int length, i, num_items, lower_case;
     struct timeval tv_now;
 
     mask2 = NULL;
     mask3 = NULL;
-    mask4 = NULL;
-    mask5 = NULL;
+    replacement_char = NULL;
     items = NULL;
     num_items = 0;
 
@@ -383,8 +387,18 @@ logger_get_mask_expanded (struct t_gui_buffer *buffer, const char *mask)
     gettimeofday (&tv_now, NULL);
     weechat_util_strftimeval (mask2, length, mask, &tv_now);
 
-    ptr_replacement_char = weechat_config_string (
-        logger_config_file_replacement_char);
+    lower_case = weechat_config_boolean (logger_config_file_name_lower_case);
+
+    /*
+     * The replacement char is converted to lower case as well, because it
+     * is used after the conversion of directory levels.
+     */
+    replacement_char = (lower_case) ?
+        weechat_string_tolower (
+            weechat_config_string (logger_config_file_replacement_char)) :
+        strdup (weechat_config_string (logger_config_file_replacement_char));
+    if (!replacement_char)
+        goto end;
 
     /*
      * Replacement for the directory separators in values of local variables:
@@ -392,8 +406,8 @@ logger_get_mask_expanded (struct t_gui_buffer *buffer, const char *mask)
      * would add a directory level to the path of the log file.
      */
     ptr_replacement_separator = (!logger_has_dir_separator (
-                                     ptr_replacement_char, dir_separator)) ?
-        ptr_replacement_char : "_";
+                                     replacement_char, dir_separator)) ?
+        replacement_char : "_";
 
     /*
      * Replacement for the dots of a directory level which is "." or ".." after
@@ -402,11 +416,11 @@ logger_get_mask_expanded (struct t_gui_buffer *buffer, const char *mask)
      * or a directory separator, which would not prevent the level from
      * referring to the current or parent directory.
      */
-    ptr_replacement_dot = (ptr_replacement_char[0]
-                           && !strchr (ptr_replacement_char, '.')
-                           && !logger_has_dir_separator (ptr_replacement_char,
+    ptr_replacement_dot = (replacement_char[0]
+                           && !strchr (replacement_char, '.')
+                           && !logger_has_dir_separator (replacement_char,
                                                          dir_separator)) ?
-        ptr_replacement_char : "_";
+        replacement_char : "_";
 
     /*
      * Local variables are expanded in each directory level of the mask
@@ -426,6 +440,18 @@ logger_get_mask_expanded (struct t_gui_buffer *buffer, const char *mask)
                                                                 items[i]);
             if (!expanded)
                 goto end;
+            /*
+             * Conversion to lower case is done before the checks below, so
+             * that they are done on the final chars of the level.
+             */
+            if (lower_case)
+            {
+                lower = weechat_string_tolower (expanded);
+                free (expanded);
+                if (!lower)
+                    goto end;
+                expanded = lower;
+            }
             replaced = weechat_string_replace (expanded, dir_separator,
                                                ptr_replacement_separator);
             free (expanded);
@@ -484,16 +510,6 @@ logger_get_mask_expanded (struct t_gui_buffer *buffer, const char *mask)
     if (!mask3)
         goto end;
 
-    mask4 = strdup (mask3);
-    if (!mask4)
-        goto end;
-
-    /* Convert to lower case? */
-    if (weechat_config_boolean (logger_config_file_name_lower_case))
-        mask5 = weechat_string_tolower (mask4);
-    else
-        mask5 = strdup (mask4);
-
     if (weechat_logger_plugin->debug)
     {
         weechat_printf_date_tags (NULL, 0, "no_log",
@@ -501,17 +517,16 @@ logger_get_mask_expanded (struct t_gui_buffer *buffer, const char *mask)
                                   "decoded mask = \"%s\"",
                                   LOGGER_PLUGIN_NAME,
                                   weechat_buffer_get_string (buffer, "name"),
-                                  mask, mask5);
+                                  mask, mask3);
     }
 
 end:
     free (dir_separator);
     free (mask2);
     weechat_string_free_split (items);
-    free (mask3);
-    free (mask4);
+    free (replacement_char);
 
-    return mask5;
+    return mask3;
 }
 
 /*
