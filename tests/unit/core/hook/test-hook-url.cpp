@@ -17,6 +17,7 @@ extern "C"
 #include <string.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <sys/resource.h>
 #include <sys/time.h>
 #include "src/core/weechat.h"
 #include "src/core/core-hashtable.h"
@@ -35,6 +36,7 @@ int hook_url_test_cb_count = 0;
 char *hook_url_test_cb_output = NULL;
 struct t_hook *hook_url_test_unhook = NULL;
 struct t_hook *hook_url_test_unhook_nested = NULL;
+int hook_url_test_unhook_last = 0;
 
 TEST_GROUP(HookUrl)
 {
@@ -66,6 +68,13 @@ TEST_GROUP(HookUrl)
             ptr_hook = hook_url_test_unhook;
             hook_url_test_unhook = NULL;
             unhook (ptr_hook);
+        }
+
+        /* Remove the last URL hook (if "hook_url_test_unhook_last" is set). */
+        if (hook_url_test_unhook_last)
+        {
+            hook_url_test_unhook_last = 0;
+            unhook (last_weechat_hook[HOOK_TYPE_URL]);
         }
 
         /*
@@ -162,6 +171,7 @@ TEST_GROUP(HookUrl)
         hook_url_test_cb_output = NULL;
         hook_url_test_unhook = NULL;
         hook_url_test_unhook_nested = NULL;
+        hook_url_test_unhook_last = 0;
         saved_hook_exec_recursion = hook_exec_recursion;
     }
 
@@ -336,7 +346,65 @@ TEST(HookUrl, Transfer)
 
 TEST(HookUrl, Url)
 {
-    /* TODO: write tests */
+#ifdef __linux__
+    struct t_hook *hook, *ptr_last_hook;
+    struct rlimit old_limit, new_limit;
+    char *data;
+    int i;
+#endif
+
+    /* Invalid arguments. */
+    POINTERS_EQUAL(NULL, hook_url (NULL, NULL, NULL, 1000, &test_url_cb,
+                                   NULL, NULL));
+    POINTERS_EQUAL(NULL, hook_url (NULL, "", NULL, 1000, &test_url_cb,
+                                   NULL, NULL));
+    POINTERS_EQUAL(NULL, hook_url (NULL, "file:///test", NULL, 1000, NULL,
+                                   NULL, NULL));
+
+#ifdef __linux__
+    /*
+     * Thread can not be created (limit of processes reached, which applies
+     * to threads on Linux only, and is ignored if running as root):
+     * callback called with the error, NULL returned and callback data not
+     * freed, including if the hook is removed in the callback (i == 1).
+     */
+    for (i = 0; (i < 2) && (geteuid () != 0); i++)
+    {
+        hook_url_test_cb_count = 0;
+        hook_url_test_unhook_last = i;
+        data = strdup ("data");
+        CHECK(data);
+        ptr_last_hook = last_weechat_hook[HOOK_TYPE_URL];
+        LONGS_EQUAL(0, getrlimit (RLIMIT_NPROC, &old_limit));
+        new_limit = old_limit;
+        new_limit.rlim_cur = 1;
+        LONGS_EQUAL(0, setrlimit (RLIMIT_NPROC, &new_limit));
+        hook = hook_url (NULL, "file:///test", NULL, 1000, &test_url_cb,
+                         NULL, data);
+        LONGS_EQUAL(0, setrlimit (RLIMIT_NPROC, &old_limit));
+        if (hook)
+        {
+            /*
+             * Limit not applied (for example with capability
+             * CAP_SYS_RESOURCE): the thread has been created, so the
+             * callback is not called yet; stop the transfer (callback data
+             * is freed by the removal of the hook).
+             */
+            CHECK(hook_valid (hook));
+            LONGS_EQUAL(0, hook_url_test_cb_count);
+            hook_url_test_unhook_last = 0;
+            unhook (hook);
+            break;
+        }
+        else
+        {
+            LONGS_EQUAL(1, hook_url_test_cb_count);
+            STRCMP_EQUAL("data", data);
+            POINTERS_EQUAL(ptr_last_hook, last_weechat_hook[HOOK_TYPE_URL]);
+            free (data);
+        }
+    }
+#endif
 }
 
 /*
