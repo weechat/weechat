@@ -423,8 +423,17 @@ hook_url_free_data (struct t_hook *hook)
     /* stop transfer if it's still active */
     if (HOOK_URL(hook, thread_created) && HOOK_URL(hook, thread_running))
     {
+        /*
+         * ask the thread to stop the transfer, then stop the thread (if still
+         * running) before the callback, so that it does not update the output
+         * during the callback
+         */
         HOOK_URL(hook, stop_transfer) = 1;
         usleep (10000);
+        pthread_cancel (HOOK_URL(hook, thread_id));
+        pthread_join (HOOK_URL(hook, thread_id), &retval);
+        HOOK_URL(hook, thread_created) = 0;
+        HOOK_URL(hook, thread_running) = 0;
         if (!hashtable_has_key (HOOK_URL(hook, output), "error_code"))
         {
             hashtable_set (HOOK_URL(hook, output), "error", "transfer stopped");

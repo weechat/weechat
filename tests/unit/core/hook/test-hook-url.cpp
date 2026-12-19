@@ -47,6 +47,8 @@ int hook_url_test_cb_count = 0;
 struct t_hook *hook_url_test_unhook = NULL;
 struct t_hook *hook_url_test_unhook_nested = NULL;
 int hook_url_test_unhook_last = 0;
+int hook_url_test_thread_running = 0;
+int hook_url_test_cb_thread_running = -1;
 
 TEST_GROUP(HookUrl)
 {
@@ -68,6 +70,7 @@ TEST_GROUP(HookUrl)
         (void) output;
 
         hook_url_test_cb_count++;
+        hook_url_test_cb_thread_running = hook_url_test_thread_running;
 
         /* remove the hook "hook_url_test_unhook" (if set) */
         if (hook_url_test_unhook)
@@ -116,19 +119,33 @@ TEST_GROUP(HookUrl)
     }
 
     /*
+     * Cleanup of the thread waiting until it is cancelled.
+     */
+
+    static void
+    test_url_thread_cleanup (void *arg)
+    {
+        /* make C++ compiler happy */
+        (void) arg;
+
+        hook_url_test_thread_running = 0;
+    }
+
+    /*
      * Thread waiting until it is cancelled.
      */
 
     static void *
     test_url_thread (void *arg)
     {
-        /* make C++ compiler happy */
-        (void) arg;
+        pthread_cleanup_push (&test_url_thread_cleanup, arg);
 
         while (1)
         {
             pause ();
         }
+
+        pthread_cleanup_pop (1);
 
         return NULL;
     }
@@ -162,6 +179,7 @@ TEST_GROUP(HookUrl)
         CHECK(ptr_hook_url->output);
         if (running)
         {
+            hook_url_test_thread_running = 1;
             LONGS_EQUAL(0, pthread_create (&(ptr_hook_url->thread_id), NULL,
                                            &test_url_thread, NULL));
             ptr_hook_url->thread_created = 1;
@@ -180,6 +198,8 @@ TEST_GROUP(HookUrl)
         hook_url_test_unhook = NULL;
         hook_url_test_unhook_nested = NULL;
         hook_url_test_unhook_last = 0;
+        hook_url_test_thread_running = 0;
+        hook_url_test_cb_thread_running = -1;
         saved_hook_exec_recursion = hook_exec_recursion;
     }
 
@@ -270,12 +290,16 @@ TEST(HookUrl, TimerCb)
     CHECK(!hook_valid (hook));
     hook_exec_end ();
 
-    /* timeout reached: callback called once, hook removed */
+    /*
+     * timeout reached: thread stopped before the callback, callback called
+     * once, hook removed
+     */
     hook_url_test_cb_count = 0;
     hook = test_url_new_hook (1);
     hook_exec_start ();
     LONGS_EQUAL(WEECHAT_RC_OK, hook_url_timer_cb (hook, NULL, 0));
     LONGS_EQUAL(1, hook_url_test_cb_count);
+    LONGS_EQUAL(0, hook_url_test_cb_thread_running);
     CHECK(!hook_valid (hook));
     hook_exec_end ();
 
@@ -378,10 +402,10 @@ TEST(HookUrl, FreeData)
     struct t_hook *hook, *hook2;
 
     /*
-     * transfer stopped, hook removed again in its callback (called only
-     * once), and another hook removed in a nested hook execution in the
-     * callback (the URL hook must not be freed by the end of this nested
-     * hook execution)
+     * transfer stopped (thread stopped before the callback), hook removed
+     * again in its callback (called only once), and another hook removed in
+     * a nested hook execution in the callback (the URL hook must not be
+     * freed by the end of this nested hook execution)
      */
     LONGS_EQUAL(0, hook_exec_recursion);
     hook = test_url_new_hook (1);
@@ -392,6 +416,7 @@ TEST(HookUrl, FreeData)
     hook_url_test_unhook_nested = hook2;
     unhook (hook);
     LONGS_EQUAL(1, hook_url_test_cb_count);
+    LONGS_EQUAL(0, hook_url_test_cb_thread_running);
     CHECK(!hook_valid (hook));
     CHECK(!hook_valid (hook2));
 }
