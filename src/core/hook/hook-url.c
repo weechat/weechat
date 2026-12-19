@@ -238,9 +238,16 @@ hook_url_timer_cb (const void *pointer, void *data, int remaining_calls)
 
 /*
  * Start transfer for an URL hook.
+ *
+ * If the thread can not be created, the callback is called with the error and
+ * the hook must then be removed by the caller.
+ *
+ * Return:
+ *   1: transfer started
+ *   0: error (the callback has been called with the error)
  */
 
-void
+int
 hook_url_transfer (struct t_hook *hook)
 {
     int rc, timeout, max_calls;
@@ -262,8 +269,7 @@ hook_url_transfer (struct t_hook *hook)
         hashtable_set (HOOK_URL(hook, output), "error_code", "100");
         hashtable_set (HOOK_URL(hook, output), "error_code_pthread",
                        str_error_code_pthread);
-        hook_url_run_callback (hook);
-
+        HOOK_URL(hook, thread_running) = 0;
         if (weechat_debug_core >= 1)
         {
             gui_chat_printf (NULL,
@@ -272,8 +278,18 @@ hook_url_transfer (struct t_hook *hook)
                              strerror (rc),
                              HOOK_URL(hook, url));
         }
-        unhook (hook);
-        return;
+        /*
+         * the hook is removed by the caller: flag it as deleted during the
+         * callback so that it is not removed if the callback removes it
+         * (in a hook execution, so that the hook is not freed if the callback
+         * ends another hook execution)
+         */
+        hook_exec_start ();
+        hook->deleted = 1;
+        hook_url_run_callback (hook);
+        hook->deleted = 0;
+        hook_exec_end ();
+        return 0;
     }
 
     /* main thread */
@@ -302,12 +318,16 @@ hook_url_transfer (struct t_hook *hook)
                                              &hook_url_timer_cb,
                                              hook,
                                              NULL);
+
+    return 1;
 }
 
 /*
  * Hook a URL.
  *
- * Return pointer to new hook, NULL if error.
+ * Return pointer to new hook, NULL if error (if the transfer can not be
+ * started, the callback is called with the error before NULL is returned,
+ * and the callback data is not freed).
  */
 
 struct t_hook *
@@ -366,7 +386,16 @@ hook_url (struct t_weechat_plugin *plugin,
                          new_hook_url->timeout);
     }
 
-    hook_url_transfer (new_hook);
+    if (!hook_url_transfer (new_hook))
+    {
+        /*
+         * the callback has been called with the error: remove the hook,
+         * but keep the callback data, which is freed by the caller
+         */
+        new_hook->callback_data = NULL;
+        unhook (new_hook);
+        return NULL;
+    }
 
     return new_hook;
 
