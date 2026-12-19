@@ -27,6 +27,12 @@ extern char *logger_build_message (const char *line_start, const char *message,
 
 TEST_GROUP(Logger)
 {
+    void teardown ()
+    {
+        /* Restore state if a test failed in the middle. */
+        config_file_option_reset (logger_config_file_replacement_char, 1);
+        gui_buffer_set (gui_buffers, "localvar_del_testmask", "");
+    }
 };
 
 /*
@@ -166,6 +172,116 @@ TEST(Logger, GetMaskExpanded)
     WEE_TEST_STR("aaa\001..\001..\001bbb.weechatlog",
                  logger_get_mask_expanded (gui_buffers,
                                            "$testmask.weechatlog"));
+
+    /*
+     * A directory level which is "." or ".." after expansion of local
+     * variables can not refer to the current or parent directory.
+     */
+    gui_buffer_set (gui_buffers, "localvar_set_testmask", "..");
+    WEE_TEST_STR("dir1/__/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask/test.weechatlog"));
+    WEE_TEST_STR("__/__/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "$testmask/$testmask/test.weechatlog"));
+    WEE_TEST_STR("dir1/__",
+                 logger_get_mask_expanded (gui_buffers, "dir1/$testmask"));
+    WEE_TEST_STR("dir1/...weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask.weechatlog"));
+    gui_buffer_set (gui_buffers, "localvar_set_testmask", ".");
+    WEE_TEST_STR("dir1/_/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask/test.weechatlog"));
+    WEE_TEST_STR("dir1/__/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask$testmask/test.weechatlog"));
+
+    /*
+     * Level which becomes "." or ".." after the replacement of directory
+     * separators.
+     */
+    config_file_option_set (logger_config_file_replacement_char, ".", 1);
+    gui_buffer_set (gui_buffers, "localvar_set_testmask", "/");
+    WEE_TEST_STR("dir1/_/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask/test.weechatlog"));
+    gui_buffer_set (gui_buffers, "localvar_set_testmask", "//");
+    WEE_TEST_STR("dir1/__/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask/test.weechatlog"));
+    config_file_option_set (logger_config_file_replacement_char, "", 1);
+    gui_buffer_set (gui_buffers, "localvar_set_testmask", "./.");
+    WEE_TEST_STR("dir1/__/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask/test.weechatlog"));
+    config_file_option_reset (logger_config_file_replacement_char, 1);
+
+    /* Other replacement char. */
+    gui_buffer_set (gui_buffers, "localvar_set_testmask", "..");
+    config_file_option_set (logger_config_file_replacement_char, "-", 1);
+    WEE_TEST_STR("dir1/--/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask/test.weechatlog"));
+
+    /*
+     * Replacement char empty or containing a dot or a directory separator:
+     * the dots are replaced by "_".
+     */
+    config_file_option_set (logger_config_file_replacement_char, "", 1);
+    WEE_TEST_STR("dir1/__/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask/test.weechatlog"));
+    config_file_option_set (logger_config_file_replacement_char, ".", 1);
+    WEE_TEST_STR("dir1/__/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask/test.weechatlog"));
+    config_file_option_set (logger_config_file_replacement_char, "a.", 1);
+    WEE_TEST_STR("dir1/__/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask/test.weechatlog"));
+    config_file_option_set (logger_config_file_replacement_char, "/", 1);
+    WEE_TEST_STR("dir1/__/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask/test.weechatlog"));
+    config_file_option_reset (logger_config_file_replacement_char, 1);
+
+    /*
+     * A directory level which is empty after expansion of local variables
+     * is replaced (it would remove a level or make the path absolute).
+     */
+    gui_buffer_set (gui_buffers, "localvar_set_testmask", "");
+    WEE_TEST_STR("dir1/_/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask/test.weechatlog"));
+    WEE_TEST_STR("_/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "$testmask/test.weechatlog"));
+    WEE_TEST_STR("dir1/_",
+                 logger_get_mask_expanded (gui_buffers, "dir1/$testmask"));
+    WEE_TEST_STR("dir1/.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask.weechatlog"));
+    config_file_option_set (logger_config_file_replacement_char, "", 1);
+    gui_buffer_set (gui_buffers, "localvar_set_testmask", "/");
+    WEE_TEST_STR("_/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "$testmask/test.weechatlog"));
+    config_file_option_set (logger_config_file_replacement_char, "-", 1);
+    WEE_TEST_STR("dir1/-/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask/test.weechatlog"));
+    config_file_option_reset (logger_config_file_replacement_char, 1);
+
+    /* Empty levels of the mask itself are kept. */
+    WEE_TEST_STR("dir1//weechat.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1//$name.weechatlog"));
+
+    /* "." and ".." in the mask itself are kept. */
+    WEE_TEST_STR("../dir1/./weechat.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "../dir1/./$name.weechatlog"));
 
     gui_buffer_set (gui_buffers, "localvar_del_testmask", "");
 }
