@@ -62,6 +62,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - irc: limit the number of open batches to 1000 per server
 - irc: fix high CPU usage when many batches are pending
 - irc: fix high CPU usage when the server restarts a SCRAM SASL authentication many times
+- logger: check directory levels of log file after conversion to lower case (option logger.file.name_lower_case), which could turn invalid UTF-8 in buffer local variables into "." or "/"
 - logger: replace directory separators in buffer local variables by "_" when option logger.file.replacement_char contains a directory separator
 - logger: fix path traversal in log file name when a directory level of the mask is ".", ".." or empty after expansion of buffer local variables
 - php: fix crash when a hashtable with a NULL value is converted to a PHP array

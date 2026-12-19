@@ -44,6 +44,7 @@ TEST_GROUP(Logger)
     {
         /* restore state if a test failed in the middle */
         config_file_option_reset (logger_config_file_replacement_char, 1);
+        config_file_option_reset (logger_config_file_name_lower_case, 1);
         gui_buffer_set (gui_buffers, "localvar_del_testmask", "");
     }
 };
@@ -336,6 +337,79 @@ TEST(Logger, GetMaskExpanded)
     WEE_TEST_STR("dir1//weechat.weechatlog",
                  logger_get_mask_expanded (gui_buffers,
                                            "dir1//$name.weechatlog"));
+
+    /* conversion to lower case */
+    config_file_option_set (logger_config_file_name_lower_case, "on", 1);
+    gui_buffer_set (gui_buffers, "localvar_set_testmask", "ABC");
+    WEE_TEST_STR("dir1/abc/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "DIR1/$testmask/Test.weechatlog"));
+    config_file_option_set (logger_config_file_name_lower_case, "off", 1);
+    WEE_TEST_STR("DIR1/ABC/Test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "DIR1/$testmask/Test.weechatlog"));
+
+    /* replacement char converted to lower case */
+    config_file_option_set (logger_config_file_replacement_char, "X", 1);
+    gui_buffer_set (gui_buffers, "localvar_set_testmask", "A/B");
+    WEE_TEST_STR("DIR1/AXB/Test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "DIR1/$testmask/Test.weechatlog"));
+    config_file_option_set (logger_config_file_name_lower_case, "on", 1);
+    WEE_TEST_STR("dir1/axb/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "DIR1/$testmask/Test.weechatlog"));
+    gui_buffer_set (gui_buffers, "localvar_set_testmask", "..");
+    WEE_TEST_STR("dir1/xx/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "DIR1/$testmask/Test.weechatlog"));
+    config_file_option_reset (logger_config_file_replacement_char, 1);
+
+    /*
+     * invalid UTF-8 (overlong encoding of "." and "/"): the checks are done
+     * after the conversion to lower case, so the level can not refer to the
+     * parent directory and can not add a directory level
+     */
+    config_file_option_set (logger_config_file_name_lower_case, "on", 1);
+    gui_buffer_set (gui_buffers, "localvar_del_testmask", "");
+    gui_buffer_set (gui_buffers, "localvar_set_testmask", "\xC0\xAE\xC0\xAE");
+    WEE_TEST_STR("dir1/__/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask/test.weechatlog"));
+    gui_buffer_set (gui_buffers, "localvar_set_testmask",
+                    "a\xC0\xAE\xC0\xAE\xC0\xAF" "b");
+    WEE_TEST_STR("dir1/a.._b.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask.weechatlog"));
+    gui_buffer_set (gui_buffers, "localvar_set_testmask", "a\xC0/b");
+    WEE_TEST_STR("dir1/a_b.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask.weechatlog"));
+
+    /* level which becomes empty after conversion to lower case */
+    gui_buffer_set (gui_buffers, "localvar_set_testmask", "\xC0\x80");
+    WEE_TEST_STR("_/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "$testmask/test.weechatlog"));
+
+    /*
+     * replacement char which becomes a directory separator or a dot after
+     * conversion to lower case: "_" is used instead
+     */
+    config_file_option_set (logger_config_file_replacement_char,
+                            "\xC0\xAF", 1);
+    gui_buffer_set (gui_buffers, "localvar_set_testmask", "a/b");
+    WEE_TEST_STR("dir1/a_b.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask.weechatlog"));
+    config_file_option_set (logger_config_file_replacement_char,
+                            "\xC0\xAE", 1);
+    gui_buffer_set (gui_buffers, "localvar_set_testmask", "..");
+    WEE_TEST_STR("dir1/__/test.weechatlog",
+                 logger_get_mask_expanded (gui_buffers,
+                                           "dir1/$testmask/test.weechatlog"));
+    config_file_option_reset (logger_config_file_replacement_char, 1);
+    config_file_option_reset (logger_config_file_name_lower_case, 1);
 
     /* "." and ".." in the mask itself are kept */
     WEE_TEST_STR("../dir1/./weechat.weechatlog",
