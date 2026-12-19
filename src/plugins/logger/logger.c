@@ -597,7 +597,9 @@ logger_get_filename (struct t_gui_buffer *buffer)
         &res,
         "%s%s%s",
         file_path,
-        (file_path[strlen (file_path) - 1] == dir_separator[0]) ? "" : dir_separator,
+        (!file_path[0]
+         || (file_path[strlen (file_path) - 1] == dir_separator[0])) ?
+        "" : dir_separator,
         mask_expanded);
 
 end:
