@@ -627,7 +627,13 @@ exec_command_run (struct t_gui_buffer *buffer,
     }
     else
     {
-        exec_free (new_exec_cmd);
+        /*
+         * If end_time is set, the callback has already been called with the
+         * error and has ended the command, which is removed according to the
+         * purge delay, like any other ended command.
+         */
+        if (new_exec_cmd->end_time == 0)
+            exec_free (new_exec_cmd);
         weechat_printf (NULL,
                         _("%s%s: failed to run command \"%s\""),
                         weechat_prefix ("error"), EXEC_PLUGIN_NAME,

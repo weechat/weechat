@@ -50,7 +50,7 @@ int hook_process_pending = 0;          /* 1 if there are some process to    */
                                        /* run (via fork)                    */
 
 
-void hook_process_run (struct t_hook *hook_process);
+int hook_process_run (struct t_hook *hook_process);
 
 
 /*
@@ -75,7 +75,9 @@ hook_process_get_description (struct t_hook *hook)
 /*
  * Hook a process (using fork) with options in hashtable.
  *
- * Return pointer to new hook, NULL if error.
+ * Return pointer to new hook, NULL if error (if the process can not be
+ * started, the callback is called with the error before NULL is returned,
+ * and the callback data is not freed).
  */
 
 struct t_hook *
@@ -172,9 +174,19 @@ hook_process_hashtable (struct t_weechat_plugin *plugin,
     }
 
     if (strncmp (new_hook_process->command, "func:", 5) == 0)
+    {
         hook_process_pending = 1;
-    else
-        hook_process_run (new_hook);
+    }
+    else if (!hook_process_run (new_hook))
+    {
+        /*
+         * the callback has been called with the error: remove the hook,
+         * but keep the callback data, which is freed by the caller
+         */
+        new_hook->callback_data = NULL;
+        unhook (new_hook);
+        return NULL;
+    }
 
     return new_hook;
 
@@ -189,7 +201,9 @@ error:
 /*
  * Hook a process (using fork).
  *
- * Return pointer to new hook, NULL if error.
+ * Return pointer to new hook, NULL if error (if the process can not be
+ * started, the callback is called with the error before NULL is returned,
+ * and the callback data is not freed).
  */
 
 struct t_hook *
@@ -666,10 +680,41 @@ hook_process_timer_cb (const void *pointer, void *data, int remaining_calls)
 }
 
 /*
- * Execute process command in child, and read data in current process, with fd hook.
+ * Call the callback of a process hook with an error (process not started).
+ *
+ * The hook must be removed by the caller: it is flagged as deleted during the
+ * callback so that it is not removed if the callback removes it (in a hook
+ * execution, so that the hook is not freed if the callback ends another hook
+ * execution).
  */
 
 void
+hook_process_run_error (struct t_hook *hook_process, const char *error)
+{
+    hook_exec_start ();
+    hook_process->deleted = 1;
+    (void) (HOOK_PROCESS(hook_process, callback))
+        (hook_process->callback_pointer,
+         hook_process->callback_data,
+         HOOK_PROCESS(hook_process, command),
+         WEECHAT_HOOK_PROCESS_ERROR,
+         NULL, error);
+    hook_process->deleted = 0;
+    hook_exec_end ();
+}
+
+/*
+ * Execute process command in child, and read data in current process, with fd hook.
+ *
+ * If the process can not be started (pipe or fork error), the callback is
+ * called with the error and the hook must be removed by the caller.
+ *
+ * Return:
+ *   1: process started
+ *   0: error (callback called with the error)
+ */
+
+int
 hook_process_run (struct t_hook *hook_process)
 {
     int pipes[3][2], timeout, max_calls, rc, i;
@@ -719,14 +764,8 @@ hook_process_run (struct t_hook *hook_process)
             snprintf (str_error, sizeof (str_error),
                       "fork error: %s",
                       strerror (errno));
-            (void) (HOOK_PROCESS(hook_process, callback))
-                (hook_process->callback_pointer,
-                 hook_process->callback_data,
-                 HOOK_PROCESS(hook_process, command),
-                 WEECHAT_HOOK_PROCESS_ERROR,
-                 NULL, str_error);
-            unhook (hook_process);
-            return;
+            hook_process_run_error (hook_process, str_error);
+            return 0;
         /* child process */
         case 0:
             rc = setuid (getuid ());
@@ -798,7 +837,7 @@ hook_process_run (struct t_hook *hook_process)
                                                          &hook_process_timer_cb,
                                                          hook_process,
                                                          NULL);
-    return;
+    return 1;
 
 error:
     for (i = 0; i < 3; i++)
@@ -808,13 +847,8 @@ error:
         if (pipes[i][1] >= 0)
             close (pipes[i][1]);
     }
-    (void) (HOOK_PROCESS(hook_process, callback))
-        (hook_process->callback_pointer,
-         hook_process->callback_data,
-         HOOK_PROCESS(hook_process, command),
-         WEECHAT_HOOK_PROCESS_ERROR,
-         NULL, NULL);
-    unhook (hook_process);
+    hook_process_run_error (hook_process, NULL);
+    return 0;
 }
 
 /*
@@ -839,7 +873,8 @@ hook_process_exec (void)
             && (HOOK_PROCESS(ptr_hook, child_pid) == 0))
         {
             hook_callback_start (ptr_hook, &hook_exec_cb);
-            hook_process_run (ptr_hook);
+            if (!hook_process_run (ptr_hook))
+                unhook (ptr_hook);
             hook_callback_end (ptr_hook, &hook_exec_cb);
         }
 

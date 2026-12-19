@@ -34,6 +34,7 @@ extern "C"
 #include <errno.h>
 #include <signal.h>
 #include <sys/wait.h>
+#include <sys/resource.h>
 #include "src/core/weechat.h"
 #include "src/core/core-hashtable.h"
 #include "src/core/core-hook.h"
@@ -127,6 +128,26 @@ TEST_GROUP(HookProcess)
 
         if (return_code != WEECHAT_HOOK_PROCESS_CHILD)
             unhook (hook_process_test_unhook);
+
+        return rc;
+    }
+
+    /*
+     * Callback for the process hook: same as test_process_cb, then remove
+     * the last process hook.
+     */
+
+    static int
+    test_process_unhook_last_cb (const void *pointer, void *data,
+                                 const char *command, int return_code,
+                                 const char *out, const char *err)
+    {
+        int rc;
+
+        rc = test_process_cb (pointer, data, command, return_code, out, err);
+
+        if (return_code != WEECHAT_HOOK_PROCESS_CHILD)
+            unhook (last_weechat_hook[HOOK_TYPE_PROCESS]);
 
         return rc;
     }
@@ -426,7 +447,47 @@ TEST(HookProcess, TimerCb)
 
 TEST(HookProcess, Run)
 {
-    /* TODO: write tests */
+    struct t_hook *hook, *ptr_last_hook;
+    struct rlimit old_limit, limit;
+    char *data;
+
+    /*
+     * pipe error (limit of open files reached): callback called with the
+     * error, hook removed and NULL returned; the callback data is not freed
+     * (skipped if there is no limit, which can not be restored on macOS)
+     */
+    LONGS_EQUAL(0, getrlimit (RLIMIT_NOFILE, &old_limit));
+    if (old_limit.rlim_cur == RLIM_INFINITY)
+        return;
+    ptr_last_hook = last_weechat_hook[HOOK_TYPE_PROCESS];
+    data = strdup ("data");
+    CHECK(data);
+    limit = old_limit;
+    limit.rlim_cur = 3;
+    LONGS_EQUAL(0, setrlimit (RLIMIT_NOFILE, &limit));
+    hook = hook_process (NULL, "/bin/true", 0, &test_process_cb, NULL, data);
+    LONGS_EQUAL(0, setrlimit (RLIMIT_NOFILE, &old_limit));
+    POINTERS_EQUAL(NULL, hook);
+    STRCMP_EQUAL("data", data);
+    free (data);
+    LONGS_EQUAL(1, hook_process_test_cb_count);
+    LONGS_EQUAL(WEECHAT_HOOK_PROCESS_ERROR, hook_process_test_cb_rc);
+    POINTERS_EQUAL(ptr_last_hook, last_weechat_hook[HOOK_TYPE_PROCESS]);
+
+    /* same error, hook removed in the callback: callback data not freed */
+    hook_process_test_cb_count = 0;
+    data = strdup ("data");
+    CHECK(data);
+    LONGS_EQUAL(0, setrlimit (RLIMIT_NOFILE, &limit));
+    hook = hook_process (NULL, "/bin/true", 0, &test_process_unhook_last_cb,
+                         NULL, data);
+    LONGS_EQUAL(0, setrlimit (RLIMIT_NOFILE, &old_limit));
+    POINTERS_EQUAL(NULL, hook);
+    STRCMP_EQUAL("data", data);
+    free (data);
+    LONGS_EQUAL(1, hook_process_test_cb_count);
+    LONGS_EQUAL(WEECHAT_HOOK_PROCESS_ERROR, hook_process_test_cb_rc);
+    POINTERS_EQUAL(ptr_last_hook, last_weechat_hook[HOOK_TYPE_PROCESS]);
 }
 
 /*
@@ -436,7 +497,38 @@ TEST(HookProcess, Run)
 
 TEST(HookProcess, Exec)
 {
-    /* TODO: write tests */
+    struct t_hook *hook;
+    struct rlimit old_limit, limit;
+    int i;
+
+    /*
+     * pending "func:" process, pipe error (limit of open files reached):
+     * callback called once with the error and hook removed, including if
+     * the hook is removed in the callback (i == 1); skipped if there is no
+     * limit, which can not be restored on macOS
+     */
+    LONGS_EQUAL(0, getrlimit (RLIMIT_NOFILE, &old_limit));
+    if (old_limit.rlim_cur == RLIM_INFINITY)
+        return;
+    limit = old_limit;
+    limit.rlim_cur = 3;
+    for (i = 0; i < 2; i++)
+    {
+        hook_process_test_cb_count = 0;
+        hook_process_test_cb_rc = 0;
+        hook = hook_process (NULL, "func:test", 0,
+                             (i == 0) ?
+                             &test_process_cb : &test_process_unhook_cb,
+                             NULL, NULL);
+        CHECK(hook);
+        hook_process_test_unhook = hook;
+        LONGS_EQUAL(0, setrlimit (RLIMIT_NOFILE, &limit));
+        hook_process_exec ();
+        LONGS_EQUAL(0, setrlimit (RLIMIT_NOFILE, &old_limit));
+        LONGS_EQUAL(1, hook_process_test_cb_count);
+        LONGS_EQUAL(WEECHAT_HOOK_PROCESS_ERROR, hook_process_test_cb_rc);
+        CHECK(!hook_valid (hook));
+    }
 }
 
 /*
