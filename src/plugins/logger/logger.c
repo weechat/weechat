@@ -323,6 +323,27 @@ logger_get_mask_for_buffer (struct t_gui_buffer *buffer)
 }
 
 /*
+ * Check if a string contains a directory separator (on Cygwin, a backslash is
+ * also a directory separator).
+ *
+ * Return:
+ *   1: string contains a directory separator
+ *   0: string does not contain a directory separator
+ */
+
+int
+logger_has_dir_separator (const char *string, const char *dir_separator)
+{
+    if (strstr (string, dir_separator))
+        return 1;
+#ifdef __CYGWIN__
+    if (strchr (string, '\\'))
+        return 1;
+#endif /* __CYGWIN__ */
+    return 0;
+}
+
+/*
  * Get expanded mask for a buffer.
  *
  * Special vars are replaced:
@@ -338,7 +359,8 @@ logger_get_mask_expanded (struct t_gui_buffer *buffer, const char *mask)
 {
     char *mask2, *mask3, *mask4, *mask5, *dir_separator;
     char *expanded, *replaced, **items;
-    const char *ptr_replacement_char, *ptr_replacement_dot;
+    const char *ptr_replacement_char, *ptr_replacement_separator;
+    const char *ptr_replacement_dot;
     int length, i, num_items;
     struct timeval tv_now;
 
@@ -365,6 +387,15 @@ logger_get_mask_expanded (struct t_gui_buffer *buffer, const char *mask)
         logger_config_file_replacement_char);
 
     /*
+     * Replacement for the directory separators in values of local variables:
+     * the replacement char, unless it contains a directory separator, which
+     * would add a directory level to the path of the log file.
+     */
+    ptr_replacement_separator = (!logger_has_dir_separator (
+                                     ptr_replacement_char, dir_separator)) ?
+        ptr_replacement_char : "_";
+
+    /*
      * Replacement for the dots of a directory level which is "." or ".." after
      * expansion of local variables, and for a level which is empty after
      * expansion: the replacement char, unless it is empty or contains a dot
@@ -373,7 +404,8 @@ logger_get_mask_expanded (struct t_gui_buffer *buffer, const char *mask)
      */
     ptr_replacement_dot = (ptr_replacement_char[0]
                            && !strchr (ptr_replacement_char, '.')
-                           && !strstr (ptr_replacement_char, dir_separator)) ?
+                           && !logger_has_dir_separator (ptr_replacement_char,
+                                                         dir_separator)) ?
         ptr_replacement_char : "_";
 
     /*
@@ -395,10 +427,19 @@ logger_get_mask_expanded (struct t_gui_buffer *buffer, const char *mask)
             if (!expanded)
                 goto end;
             replaced = weechat_string_replace (expanded, dir_separator,
-                                               ptr_replacement_char);
+                                               ptr_replacement_separator);
             free (expanded);
             if (!replaced)
                 goto end;
+#ifdef __CYGWIN__
+            /* Backslash is also a directory separator on Cygwin. */
+            expanded = replaced;
+            replaced = weechat_string_replace (expanded, "\\",
+                                               ptr_replacement_separator);
+            free (expanded);
+            if (!replaced)
+                goto end;
+#endif /* __CYGWIN__ */
             /*
              * A directory level which becomes "." or ".." after expansion
              * would refer to the current or parent directory: its dots are
@@ -443,11 +484,7 @@ logger_get_mask_expanded (struct t_gui_buffer *buffer, const char *mask)
     if (!mask3)
         goto end;
 
-#ifdef __CYGWIN__
-    mask4 = weechat_string_replace (mask3, "\\", ptr_replacement_char);
-#else
     mask4 = strdup (mask3);
-#endif /* __CYGWIN__ */
     if (!mask4)
         goto end;
 
