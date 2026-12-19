@@ -3123,9 +3123,11 @@ WeeChat vous demandera alors de la saisir.
 
 Le chiffrement des données se fait en 3 étapes :
 
-. Dériver une clé de la phrase secrète (avec du salage en option).
+. Dériver une clé de la phrase secrète avec Argon2id (avec un sel aléatoire si
+  l'option _sec.crypt.salt_ est activée).
 . Calculer la somme de contrôle des données à chiffrer.
-. Chiffrer la somme de contrôle + les données (la sortie est : sel + somme de
+. Chiffrer la somme de contrôle + les données (la sortie est : "WeeChat2"
+  suivi des paramètres d'Argon2id + sel + vecteur d'initialisation + somme de
   contrôle et données chiffrées).
 
 [NOTE]
@@ -3137,7 +3139,7 @@ _sec.conf_, par exemple :
 ----
 [data]
 __passphrase__ = on
-libera = "53B1C86FCDA28FC122A95B0456ABD79B5AB74654F21C3D099A6CCA8173239EEA59533A1D83011251F96778AC3F5166A394"
+libera = "57656543686174320000000200004C0000000001E0292102F8C3F4A70DF3CDB5FFEEC3950ECFC54648CDB55A05DE05CCE9422BE9DE55094376A2099D9C81561C7D9D6D7835CEC8008338D7C54EC9EF8E70CFA7262055E1218C66263BEDEFD831"
 ----
 
 [[secured_data_decryption]]
@@ -3145,8 +3147,10 @@ libera = "53B1C86FCDA28FC122A95B0456ABD79B5AB74654F21C3D099A6CCA8173239EEA59533A
 
 Le déchiffrement des données se fait en 3 étapes :
 
-. Dériver une clé en utilisant le sel et la phrase secrète.
-. Déchiffrer la somme de contrôle et les données.
+. Dériver une clé avec Argon2id, en utilisant le sel, les paramètres et la
+  phrase secrète.
+. Déchiffrer la somme de contrôle et les données, en utilisant le vecteur
+  d'initialisation.
 . Vérifier que la somme de contrôle déchiffrée correspond à la somme de contrôle
   des données.
 

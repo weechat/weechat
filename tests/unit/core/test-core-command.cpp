@@ -62,6 +62,8 @@ extern int command_repeat_timer_cb (const void *pointer, void *data,
                                     int remaining_calls);
 extern int input_data_timer_cb (const void *pointer, void *data,
                                 int remaining_calls);
+extern struct t_secure_kdf_key secure_kdf_key_saved;
+extern struct t_secure_kdf_key secure_kdf_key_last;
 }
 
 extern int gui_key_grab_command;
@@ -2794,6 +2796,7 @@ TEST(CoreCommand, Secure)
     WEE_CHECK_MSG_CORE("", "Passphrase deleted");
     WEE_CHECK_MSG_CORE("", "Options saved to sec.conf");
     POINTERS_EQUAL(NULL, secure_passphrase);
+    POINTERS_EQUAL(NULL, secure_kdf_key_saved.passphrase);
 
     /* Passphrase too long. */
     passphrase_too_long = (char *)malloc (SECURE_PASSPHRASE_MAX_LENGTH + 2);
@@ -2852,12 +2855,65 @@ TEST(CoreCommand, Secure)
                            "Failed to decrypt data: wrong passphrase?");
     LONGS_EQUAL(1, secure_hashtable_data_encrypted->items_count);
     STRCMP_EQUAL("test", secure_passphrase);
+    POINTERS_EQUAL(NULL, secure_kdf_key_saved.passphrase);
+    POINTERS_EQUAL(NULL, secure_kdf_key_last.passphrase);
     WEE_CMD_CORE("/secure decrypt pass 1");
     WEE_CHECK_MSG_CORE("", "Encrypted data has been successfully decrypted");
     LONGS_EQUAL(0, secure_hashtable_data_encrypted->items_count);
     STRCMP_EQUAL("secret value",
                  (const char *)hashtable_get (secure_hashtable_data, "name2"));
     STRCMP_EQUAL("pass 1", secure_passphrase);
+    STRCMP_EQUAL("pass 1", secure_kdf_key_saved.passphrase);
+
+    /*
+     * Decrypt data in old format (encrypted by WeeChat ≤ 4.10) with another
+     * passphrase: the key saved with the previous passphrase is freed.
+     */
+    hashtable_set (secure_hashtable_data_encrypted, "name3",
+                   "8CB899DD2CC1C7910EB768C96CFF4679F2F1321C39B288E30FBE29A2"
+                   "2E44C4E87AE8231E97C09B8496F91E8C3FEFA6EF983DEB48EB837BA96"
+                   "43FB3E1C193DDFF4C4A");
+    WEE_CMD_CORE("/secure decrypt this_is_a_secret_passphrase");
+    WEE_CHECK_MSG_CORE("", "Encrypted data has been successfully decrypted");
+    STRCMP_EQUAL("this_is_a_secret_password",
+                 (const char *)hashtable_get (secure_hashtable_data, "name3"));
+    STRCMP_EQUAL("this_is_a_secret_passphrase", secure_passphrase);
+    POINTERS_EQUAL(NULL, secure_kdf_key_saved.passphrase);
+    POINTERS_EQUAL(NULL, secure_kdf_key_last.passphrase);
+    hashtable_remove (secure_hashtable_data, "name3");
+
+    /*
+     * Decrypt data with invalid parameters of Argon2id (time cost too high):
+     * the error is displayed and the data is kept encrypted.
+     */
+    value = test_secure_encrypt_base16 ("pass 1", "secret value");
+    CHECK(value);
+    memcpy (value + 16, "00000009", 8);
+    hashtable_set (secure_hashtable_data_encrypted, "name5", value);
+    free (value);
+    WEE_CMD_CORE_ERROR_MSG("/secure decrypt pass 1",
+                           "Failed to decrypt data: wrong passphrase?");
+    WEE_CHECK_MSG_CORE(GUI_CHAT_PREFIX_ERROR_DEFAULT,
+                       "Failed to decrypt data \"name5\" "
+                       "(decrypt error: key derivation)");
+    LONGS_EQUAL(1, secure_hashtable_data_encrypted->items_count);
+
+    /* Another data can be decrypted: some data is still encrypted. */
+    value = test_secure_encrypt_base16 ("pass 1", "secret value 6");
+    CHECK(value);
+    hashtable_set (secure_hashtable_data_encrypted, "name6", value);
+    free (value);
+    WEE_CMD_CORE("/secure decrypt pass 1");
+    WEE_CHECK_MSG_CORE("", "Encrypted data has been successfully decrypted");
+    WEE_CHECK_MSG_CORE(GUI_CHAT_PREFIX_ERROR_DEFAULT,
+                       "Some data could not be decrypted and is still "
+                       "encrypted (use /secure decrypt again, or "
+                       "/secure decrypt -discard to delete it)");
+    STRCMP_EQUAL("secret value 6",
+                 (const char *)hashtable_get (secure_hashtable_data, "name6"));
+    LONGS_EQUAL(1, secure_hashtable_data_encrypted->items_count);
+    CHECK(hashtable_has_key (secure_hashtable_data_encrypted, "name5"));
+    hashtable_remove (secure_hashtable_data, "name6");
 
     /* Discard encrypted data. */
     hashtable_set (secure_hashtable_data_encrypted, "name4", "0123");

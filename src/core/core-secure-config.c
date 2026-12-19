@@ -165,6 +165,8 @@ int
 secure_config_reload_cb (const void *pointer, void *data,
                          struct t_config_file *config_file)
 {
+    int rc;
+
     /* Make C compiler happy. */
     (void) pointer;
     (void) data;
@@ -184,7 +186,11 @@ secure_config_reload_cb (const void *pointer, void *data,
     /* Remove all secured data. */
     hashtable_remove_all (secure_hashtable_data);
 
-    return config_file_reload (config_file);
+    rc = config_file_reload (config_file);
+
+    secure_derive_key_free_last ();
+
+    return rc;
 }
 
 /*
@@ -223,8 +229,9 @@ secure_config_check_crypt_option_cb (const void *pointer, void *data,
 /*
  * Read a data option in secured data configuration file.
  *
- * On startup, the passphrase is asked again if the first data can not be
- * decrypted; data that can not be decrypted is kept encrypted in hashtable
+ * On startup, the passphrase is asked again if the first data cannot be
+ * decrypted because of a wrong passphrase (other errors are displayed); data
+ * that cannot be decrypted is kept encrypted in hashtable
  * secure_hashtable_data_encrypted, so that it is not lost.
  */
 
@@ -352,6 +359,24 @@ secure_config_data_read_cb (const void *pointer, void *data,
         else
         {
             free (decrypted);
+            /*
+             * If the error is not caused by a wrong passphrase (for example
+             * invalid parameters of Argon2id or not enough memory), the
+             * passphrase is not asked again: the data could never be
+             * decrypted; this data is kept encrypted.
+             */
+            if (rc != -8)
+            {
+                gui_chat_printf (NULL,
+                                 _("%sFailed to decrypt data \"%s\" "
+                                   "(decrypt error: %s)"),
+                                 gui_chat_prefix[GUI_CHAT_PREFIX_ERROR],
+                                 option_name,
+                                 secure_decrypt_error[(rc * -1) - 1]);
+                hashtable_set (secure_hashtable_data_encrypted, option_name,
+                               value);
+                break;
+            }
             /*
              * Ask the passphrase again only on startup and if no data has
              * been read yet: otherwise the passphrase could be removed (in
@@ -636,6 +661,14 @@ secure_config_init_options (void)
     if (!secure_config_file)
         return 0;
 
+    if (!config_file_set_version (secure_config_file, SECURE_CONFIG_VERSION,
+                                  NULL, NULL, NULL))
+    {
+        config_file_free (secure_config_file);
+        secure_config_file = NULL;
+        return 0;
+    }
+
     /* Crypt */
     secure_config_section_crypt = config_file_new_section (
         secure_config_file, "crypt",
@@ -690,12 +723,13 @@ secure_config_init_options (void)
         secure_config_crypt_salt = config_file_new_option (
             secure_config_file, secure_config_section_crypt,
             "salt", "boolean",
-            N_("use salt when generating key used in encryption (recommended "
-               "for maximum security); when enabled, the content of crypted "
-               "data in file sec.conf will be different on each write of the "
-               "file; if you put the file sec.conf in a version control system, "
-               "then you can turn off this option to have always same content "
-               "in file"),
+            N_("use a random salt and initialization vector to encrypt data "
+               "(recommended for maximum security); when enabled, the content "
+               "of encrypted data in file sec.conf is different on each write "
+               "of the file; when disabled, the content is always the same "
+               "(useful if you put the file sec.conf in a version control "
+               "system), but identical data have the same encrypted value, so "
+               "it is possible to see which data are identical in the file"),
             NULL, 0, 0, "on", NULL, 0,
             &secure_config_check_crypt_option_cb, NULL, NULL,
             NULL, NULL, NULL,
@@ -734,6 +768,8 @@ secure_config_read (void)
     secure_config_loading = 1;
     rc = config_file_read (secure_config_file);
     secure_config_loading = 0;
+
+    secure_derive_key_free_last ();
 
     return rc;
 }

@@ -480,6 +480,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Security
 
+- **breaking:** core: derive key of secured data with Argon2id and use an initialization vector in cipher (sec.conf version 2)
 - core: fix out-of-bounds read when decrypted secured data does not end with a null char
 - core: fix use after free and memory leak when a group of merged buffers is merged into another buffer
 - core: fix out-of-bounds write when a merged buffer is changed to a buffer with free content

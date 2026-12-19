@@ -35,6 +35,8 @@ extern "C"
 
     extern void gui_main_init ();
     extern void gui_main_loop ();
+    extern int secure_kdf_time_cost;
+    extern int secure_kdf_memory_cost;
 }
 
 #include "CppUTest/CommandLineTestRunner.h"
@@ -286,6 +288,10 @@ main (int argc, char *argv[])
     if (weechat_argv)
         string_free_split (weechat_argv);
     free (args);
+
+    /* Derive keys of secured data faster. */
+    secure_kdf_time_cost = 1;
+    secure_kdf_memory_cost = 8;
 
     ptr_core_buffer = gui_buffer_search_main ();
 

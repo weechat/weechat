@@ -3236,9 +3236,13 @@ you to enter it.
 
 The encryption of data is made in 3 steps:
 
-. Derive a key from the passphrase (with optional salt).
+// TRANSLATION MISSING
+. Derive a key from the passphrase with Argon2id (with a random salt if
+  option _sec.crypt.salt_ is on).
 . Compute hash of data to encrypt.
-. Encrypt the hash + data (output is: salt + encrypted hash/data).
+// TRANSLATION MISSING
+. Encrypt the hash + data (output is: "WeeChat2" + parameters of
+  Argon2id + salt + initialization vector + encrypted hash/data).
 
 [NOTE]
 The cipher block mode is _CFB_.
@@ -3248,7 +3252,7 @@ The result is put as hexadecimal string in file _sec.conf_, for example:
 ----
 [data]
 __passphrase__ = on
-libera = "53B1C86FCDA28FC122A95B0456ABD79B5AB74654F21C3D099A6CCA8173239EEA59533A1D83011251F96778AC3F5166A394"
+libera = "57656543686174320000000200004C0000000001E0292102F8C3F4A70DF3CDB5FFEEC3950ECFC54648CDB55A05DE05CCE9422BE9DE55094376A2099D9C81561C7D9D6D7835CEC8008338D7C54EC9EF8E70CFA7262055E1218C66263BEDEFD831"
 ----
 
 [[secured_data_decryption]]
@@ -3256,8 +3260,10 @@ libera = "53B1C86FCDA28FC122A95B0456ABD79B5AB74654F21C3D099A6CCA8173239EEA59533A
 
 The decryption of data is made in 3 steps:
 
-. Derive a key using salt and passphrase.
-. Decrypt hash + data.
+// TRANSLATION MISSING
+. Derive a key with Argon2id, using salt, parameters and passphrase.
+// TRANSLATION MISSING
+. Decrypt hash + data, using the initialization vector.
 . Check that decrypted hash == hash of data.
 
 [[secured_data_manage]]

@@ -10,6 +10,12 @@
 #define SECURE_CONFIG_NAME "sec"
 #define SECURE_CONFIG_PRIO_NAME "120000|sec"
 
+/*
+ * Version 2: data encrypted with a key derived by Argon2id (file cannot be
+ * read by older versions).
+ */
+#define SECURE_CONFIG_VERSION 2
+
 /* Context to write data in sec.conf */
 struct t_secure_config_data_write
 {

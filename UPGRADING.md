@@ -114,6 +114,35 @@ argument), instead of 1.
 Scripts or wrappers starting WeeChat with an unknown option must be fixed.
 Arguments not starting with `-` (for example `irc://` URLs) are not affected.
 
+### Secured data
+
+The key used to encrypt secured data is now derived from the passphrase with Argon2id, and the
+encrypted data stored in file sec.conf has a new format: the version of file sec.conf is now 2.
+
+A file sec.conf written by an older version is still read and its data decrypted; the file is
+written with version 2 and the new format the next time it is saved, and this message is displayed
+on startup:
+
+```text
+Important: file ~/.config/weechat/sec.conf has been updated from version 1 to 2, it is not compatible and cannot be loaded anymore with any older version
+```
+
+The file is saved on exit only if option weechat.look.save_config_on_exit is on: you can save it
+now with the command `/save sec`.
+
+Older versions cannot read the file sec.conf with version 2:
+
+- WeeChat ≥ 4.0.5 makes a backup of the file (`sec.conf.backup.YYYYMMDD.HHMMSS`) and ignores its
+  content: secured data is not available, and the file is overwritten without secured data when
+  it is saved (the backup can be restored after upgrading again);
+- WeeChat 4.0.0 to 4.0.4 ignore its content, without backup: secured data is lost when the file
+  is saved;
+- older versions cannot decrypt the data: they report a wrong passphrase.
+
+If the file sec.conf is shared between several computers (for example with option sec.crypt.salt
+set to `off` and the file stored in a version control system), WeeChat must be upgraded on all of
+them. Make a backup of the file sec.conf before upgrading if you may go back to an older version.
+
 ### Line identifiers
 
 The identifier of a line (`id` in hdata `line_data`) is now a `long long` instead of an `int`,

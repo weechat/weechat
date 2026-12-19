@@ -3158,9 +3158,13 @@ you to enter it.
 
 データの暗号化は 3 段階に分けて行われます:
 
-. パスフレーズから鍵を生成 (任意の salt を加えます)。
+// TRANSLATION MISSING
+. Derive a key from the passphrase with Argon2id (with a random salt if
+  option _sec.crypt.salt_ is on).
 . 暗号化するデータのハッシュを計算。
-. ハッシュとデータを暗号化 (出力: salt + 暗号化済みのハッシュ/データ)。
+// TRANSLATION MISSING
+. Encrypt the hash + data (output is: "WeeChat2" + parameters of
+  Argon2id + salt + initialization vector + encrypted hash/data).
 
 [NOTE]
 ブロック暗号モードは _CFB_ です。
@@ -3170,7 +3174,7 @@ you to enter it.
 ----
 [data]
 __passphrase__ = on
-libera = "53B1C86FCDA28FC122A95B0456ABD79B5AB74654F21C3D099A6CCA8173239EEA59533A1D83011251F96778AC3F5166A394"
+libera = "57656543686174320000000200004C0000000001E0292102F8C3F4A70DF3CDB5FFEEC3950ECFC54648CDB55A05DE05CCE9422BE9DE55094376A2099D9C81561C7D9D6D7835CEC8008338D7C54EC9EF8E70CFA7262055E1218C66263BEDEFD831"
 ----
 
 [[secured_data_decryption]]
@@ -3178,8 +3182,10 @@ libera = "53B1C86FCDA28FC122A95B0456ABD79B5AB74654F21C3D099A6CCA8173239EEA59533A
 
 データの復号化は 3 段階に分けて行われます:
 
-. salt とパスフレーズを使って鍵を生成。
-. ハッシュとデータを復号化。
+// TRANSLATION MISSING
+. Derive a key with Argon2id, using salt, parameters and passphrase.
+// TRANSLATION MISSING
+. Decrypt hash + data, using the initialization vector.
 . 復号化したハッシュとデータのハッシュが同じことを確認。
 
 [[secured_data_manage]]

@@ -2856,9 +2856,13 @@ _трака_ је површина уз разговор која може да 
 
 Шифрирање података се ради у 3 корака:
 
-. Извођење кључа из тајне реченица (уз необавезну со).
+// TRANSLATION MISSING
+. Derive a key from the passphrase with Argon2id (with a random salt if
+  option _sec.crypt.salt_ is on).
 . Израчунавање хеша података који треба да се шифрирају.
-. Шифрирање хеша + података (излаз је: со + шифрирани хеш/подаци).
+// TRANSLATION MISSING
+. Encrypt the hash + data (output is: "WeeChat2" + parameters of
+  Argon2id + salt + initialization vector + encrypted hash/data).
 
 [NOTE]
 Блок режим шифре је _CFB_.
@@ -2868,7 +2872,7 @@ _трака_ је површина уз разговор која може да 
 ----
 [data]
 __passphrase__ = on
-libera = "53B1C86FCDA28FC122A95B0456ABD79B5AB74654F21C3D099A6CCA8173239EEA59533A1D83011251F96778AC3F5166A394"
+libera = "57656543686174320000000200004C0000000001E0292102F8C3F4A70DF3CDB5FFEEC3950ECFC54648CDB55A05DE05CCE9422BE9DE55094376A2099D9C81561C7D9D6D7835CEC8008338D7C54EC9EF8E70CFA7262055E1218C66263BEDEFD831"
 ----
 
 [[secured_data_decryption]]
@@ -2876,8 +2880,10 @@ libera = "53B1C86FCDA28FC122A95B0456ABD79B5AB74654F21C3D099A6CCA8173239EEA59533A
 
 Дешифровање података се ради у 3 корака:
 
-. Извођење кључа употребом соли и тајне реченице.
-. Дешифровање хеша + података.
+// TRANSLATION MISSING
+. Derive a key with Argon2id, using salt, parameters and passphrase.
+// TRANSLATION MISSING
+. Decrypt hash + data, using the initialization vector.
 . Провера да ли дешифровани хеш == хеш података.
 
 [[secured_data_manage]]

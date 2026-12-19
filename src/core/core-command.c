@@ -6605,6 +6605,7 @@ COMMAND_CALLBACK(secure)
             gui_chat_printf (NULL, _("All encrypted data has been deleted"));
             return WEECHAT_RC_OK;
         }
+        secure_derive_key_free ();
         rc = secure_decrypt_data_not_decrypted (argv_eol[2]);
         if (rc == -2)
         {
@@ -6637,6 +6638,15 @@ COMMAND_CALLBACK(secure)
         {
             gui_chat_printf (NULL,
                              _("Encrypted data has been successfully decrypted"));
+            if (secure_hashtable_data_encrypted->items_count > 0)
+            {
+                gui_chat_printf (
+                    NULL,
+                    _("%sSome data could not be decrypted and is still "
+                      "encrypted (use /secure decrypt again, or "
+                      "/secure decrypt -discard to delete it)"),
+                    gui_chat_prefix[GUI_CHAT_PREFIX_ERROR]);
+            }
             free (secure_passphrase);
             secure_passphrase = strdup (argv_eol[2]);
         }
@@ -6672,6 +6682,7 @@ COMMAND_CALLBACK(secure)
             secure_passphrase = NULL;
             passphrase_was_set = 1;
         }
+        secure_derive_key_free ();
         if (strcmp (argv[2], "-delete") == 0)
         {
             gui_chat_printf (NULL,

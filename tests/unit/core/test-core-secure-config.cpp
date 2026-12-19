@@ -31,6 +31,8 @@ extern "C"
 #include "src/gui/gui-window.h"
 
 extern int secure_config_loading;
+extern int secure_kdf_memory_cost;
+extern struct t_secure_kdf_key secure_kdf_key_last;
 extern struct t_config_section *secure_config_section_data;
 extern char *secure_config_get_passphrase_from_command (const char *command);
 extern int secure_config_reload_cb (const void *pointer, void *data,
@@ -397,6 +399,21 @@ TEST(CoreSecureConfig, WriteReadEncrypted)
                  (const char *)hashtable_get (secure_hashtable_data, "name2"));
     LONGS_EQUAL(0, secure_hashtable_data_encrypted->items_count);
 
+    /*
+     * Read file with a wrong passphrase: data is kept encrypted and the last
+     * key derived (with the wrong passphrase) is freed.
+     */
+    free (secure_passphrase);
+    secure_passphrase = strdup ("wrong");
+    hashtable_remove_all (secure_hashtable_data);
+    record_start ();
+    LONGS_EQUAL(WEECHAT_CONFIG_READ_OK, secure_config_read ());
+    record_stop ();
+    LONGS_EQUAL(0, secure_hashtable_data->items_count);
+    LONGS_EQUAL(2, secure_hashtable_data_encrypted->items_count);
+    POINTERS_EQUAL(NULL, secure_kdf_key_last.passphrase);
+    hashtable_remove_all (secure_hashtable_data_encrypted);
+
     /* Read file without passphrase: data is kept encrypted. */
     free (secure_passphrase);
     secure_passphrase = NULL;
@@ -509,6 +526,114 @@ TEST(CoreSecureConfig, WriteMapError)
 
 /*
  * Test functions:
+ *   secure_config_data_write_cb (encrypt error)
+ *   secure_config_data_write_map_cb (encrypt error)
+ *   secure_config_write
+ */
+
+TEST(CoreSecureConfig, WriteEncryptError)
+{
+    char *content, *content2;
+    int old_memory_cost;
+
+    secure_passphrase = strdup (TEST_PASSPHRASE);
+    hashtable_set (secure_hashtable_data, "name1", "value1");
+    LONGS_EQUAL(WEECHAT_CONFIG_WRITE_OK, secure_config_write ());
+    content = test_secure_config_get_file ();
+    CHECK(content);
+    CHECK(strstr (content, "name1 = \""));
+
+    /* Data cannot be encrypted: the file is not changed. */
+    hashtable_set (secure_hashtable_data, "name2", "value2");
+    old_memory_cost = secure_kdf_memory_cost;
+    secure_kdf_memory_cost = SECURE_KDF_MAX_MEMORY_COST + 1;
+    record_start ();
+    LONGS_EQUAL(WEECHAT_CONFIG_WRITE_ERROR, secure_config_write ());
+    record_stop ();
+    secure_kdf_memory_cost = old_memory_cost;
+    RECORD_CHECK_MSG("core.weechat", "=!=",
+                     "Failed to encrypt data \"name1\" (-2)", NULL);
+    content2 = test_secure_config_get_file ();
+    CHECK(content2);
+    STRCMP_EQUAL(content, content2);
+
+    free (content);
+    free (content2);
+}
+
+/*
+ * Test functions:
+ *   secure_config_read (file with version 1)
+ *   secure_config_write
+ */
+
+TEST(CoreSecureConfig, ReadVersion1)
+{
+    /*
+     * Data encrypted by WeeChat ≤ 4.10 (salt + hash/data, key = SHA512),
+     * with passphrase "this_is_a_secret_passphrase".
+     */
+    const char *old_format = "8CB899DD2CC1C7910EB768C96CFF4679F2F1321C39B2"
+        "88E30FBE29A22E44C4E87AE8231E97C09B8496F91E8C3FEFA6EF983DEB48EB837BA"
+        "9643FB3E1C193DDFF4C4A";
+    char *path, *content, *ptr_value;
+    FILE *file;
+
+    LONGS_EQUAL(SECURE_CONFIG_VERSION, secure_config_file->version);
+
+    /* Write a file with version 1 (no "config_version"). */
+    CHECK(string_asprintf (&path, "%s/sec.conf", weechat_config_dir) >= 0);
+    file = fopen (path, "w");
+    CHECK(file);
+    fprintf (file,
+             "[crypt]\n"
+             "cipher = aes256\n"
+             "hash_algo = sha256\n"
+             "\n"
+             "[data]\n"
+             SECURE_DATA_PASSPHRASE_FLAG " = on\n"
+             "name1 = \"%s\"\n",
+             old_format);
+    fclose (file);
+    free (path);
+
+    /* Data in old format is decrypted. */
+    secure_passphrase = strdup ("this_is_a_secret_passphrase");
+    record_start ();
+    LONGS_EQUAL(WEECHAT_CONFIG_READ_OK, secure_config_read ());
+    record_stop ();
+    RECORD_CHECK_MSG_REGEX("core.weechat",
+                           "^Important: file .*sec\\.conf has been updated "
+                           "from version 1 to 2");
+    LONGS_EQUAL(1, secure_data_encrypted);
+    STRCMP_EQUAL("this_is_a_secret_password",
+                 (const char *)hashtable_get (secure_hashtable_data, "name1"));
+    LONGS_EQUAL(0, secure_hashtable_data_encrypted->items_count);
+
+    /* File is written with version 2, data in new format. */
+    LONGS_EQUAL(WEECHAT_CONFIG_WRITE_OK, secure_config_write ());
+    content = test_secure_config_get_file ();
+    CHECK(content);
+    CHECK(strstr (content, "\nconfig_version = 2\n"));
+    POINTERS_EQUAL(NULL, strstr (content, old_format));
+    ptr_value = strstr (content, "\nname1 = \"");
+    CHECK(ptr_value);
+    /* "WeeChat2" in base16. */
+    CHECK(strncmp (ptr_value + 10, "5765654368617432", 16) == 0);
+    free (content);
+
+    /* File with version 2 is read without message. */
+    hashtable_remove_all (secure_hashtable_data);
+    record_start ();
+    LONGS_EQUAL(WEECHAT_CONFIG_READ_OK, secure_config_read ());
+    record_stop ();
+    RECORD_CHECK_NO_MSG();
+    STRCMP_EQUAL("this_is_a_secret_password",
+                 (const char *)hashtable_get (secure_hashtable_data, "name1"));
+}
+
+/*
+ * Test functions:
  *   secure_config_data_write_cb (plain text and encrypted data)
  *   secure_config_write
  */
@@ -597,6 +722,7 @@ TEST(CoreSecureConfig, ReloadCbWrongPassphrase)
                      NULL);
     LONGS_EQUAL(0, secure_hashtable_data->items_count);
     LONGS_EQUAL(1, secure_hashtable_data_encrypted->items_count);
+    POINTERS_EQUAL(NULL, secure_kdf_key_last.passphrase);
 
     /* Encrypted data is not lost when the file is written. */
     LONGS_EQUAL(WEECHAT_CONFIG_WRITE_OK, secure_config_write ());
@@ -751,6 +877,52 @@ TEST(CoreSecureConfig, ReadWrongPassphraseFirstDataOnStartup)
                      "Passphrase is not set, unable to decrypt data \"name1\"",
                      NULL);
     POINTERS_EQUAL(NULL, secure_passphrase);
+    POINTERS_EQUAL(NULL, hashtable_get (secure_hashtable_data, "name1"));
+    STRCMP_EQUAL(value1,
+                 (const char *)hashtable_get (secure_hashtable_data_encrypted,
+                                              "name1"));
+
+    free (value1);
+}
+
+/*
+ * Test functions:
+ *   secure_config_data_read_cb (invalid parameters of Argon2id on startup)
+ */
+
+TEST(CoreSecureConfig, ReadInvalidParametersOnStartup)
+{
+    char *value1;
+    int old_headless, rc;
+
+    secure_passphrase = strdup (TEST_PASSPHRASE);
+    value1 = test_secure_config_encrypt (TEST_PASSPHRASE, "value1");
+    CHECK(value1);
+
+    /* Time cost too high (after "WeeChat2" in base16). */
+    memcpy (value1 + 16, "00000009", 8);
+
+    /*
+     * Read data like on startup in headless mode (GUI not initialized):
+     * the data cannot be decrypted, whatever the passphrase, so the
+     * passphrase is not asked again (in headless mode it would be removed)
+     * and the data is kept encrypted.
+     */
+    secure_data_encrypted = 1;
+    old_headless = weechat_headless;
+    weechat_headless = 1;
+    gui_init_ok = 0;
+    rc = read_data ("name1", value1);
+    gui_init_ok = 1;
+    weechat_headless = old_headless;
+    record_start ();
+    gui_chat_print_lines_waiting_buffer (NULL);
+    record_stop ();
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_SAME_VALUE, rc);
+    RECORD_CHECK_MSG("core.weechat", "=!=",
+                     "Failed to decrypt data \"name1\" (decrypt error: key derivation)",
+                     NULL);
+    STRCMP_EQUAL(TEST_PASSPHRASE, secure_passphrase);
     POINTERS_EQUAL(NULL, hashtable_get (secure_hashtable_data, "name1"));
     STRCMP_EQUAL(value1,
                  (const char *)hashtable_get (secure_hashtable_data_encrypted,

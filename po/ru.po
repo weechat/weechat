@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-20 11:46+0100\n"
+"POT-Creation-Date: 2026-12-22 22:56+0100\n"
 "PO-Revision-Date: 2026-11-28 15:35+0100\n"
 "Last-Translator: Aleksey V Zapparov AKA ixti <ixti@member.fsf.org>\n"
 "Language-Team: Russian <weechat-dev@nongnu.org>\n"
@@ -895,6 +895,12 @@ msgid "%sFailed to decrypt data: wrong passphrase?"
 msgstr ""
 
 msgid "Encrypted data has been successfully decrypted"
+msgstr ""
+
+#, c-format
+msgid ""
+"%sSome data could not be decrypted and is still encrypted (use /secure "
+"decrypt again, or /secure decrypt -discard to delete it)"
 msgstr ""
 
 #, c-format
@@ -5985,6 +5991,10 @@ msgid ""
 msgstr ""
 
 #, fuzzy, c-format
+msgid "%sFailed to decrypt data \"%s\" (decrypt error: %s)"
+msgstr "%s недостаточно памяти для сообщения в строке информации\n"
+
+#, fuzzy, c-format
 msgid "%sWrong passphrase, unable to decrypt data \"%s\""
 msgstr "%s не могу сохранить конфигурационный файл pluginов\n"
 
@@ -6029,11 +6039,12 @@ msgid ""
 msgstr ""
 
 msgid ""
-"use salt when generating key used in encryption (recommended for maximum "
-"security); when enabled, the content of crypted data in file sec.conf will "
-"be different on each write of the file; if you put the file sec.conf in a "
-"version control system, then you can turn off this option to have always "
-"same content in file"
+"use a random salt and initialization vector to encrypt data (recommended for "
+"maximum security); when enabled, the content of encrypted data in file "
+"sec.conf is different on each write of the file; when disabled, the content "
+"is always the same (useful if you put the file sec.conf in a version control "
+"system), but identical data have the same encrypted value, so it is possible "
+"to see which data are identical in the file"
 msgstr ""
 
 #. TRANSLATORS: file size unit "kilobyte".
