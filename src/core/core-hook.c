@@ -759,6 +759,10 @@ unhook (struct t_hook *hook)
 
 /*
  * Unhook everything for a plugin/subplugin.
+ *
+ * The hooks are removed in a hook execution, so that hooks removed by
+ * callbacks called during the removal (for example the callback of a URL
+ * hook with a transfer in progress) are freed only at the end.
  */
 
 void
@@ -766,6 +770,8 @@ unhook_all_plugin (struct t_weechat_plugin *plugin, const char *subplugin)
 {
     int type;
     struct t_hook *ptr_hook, *next_hook;
+
+    hook_exec_start ();
 
     for (type = 0; type < HOOK_NUM_TYPES; type++)
     {
@@ -785,10 +791,16 @@ unhook_all_plugin (struct t_weechat_plugin *plugin, const char *subplugin)
             ptr_hook = next_hook;
         }
     }
+
+    hook_exec_end ();
 }
 
 /*
  * Unhook everything.
+ *
+ * The hooks are removed in a hook execution, so that hooks removed by
+ * callbacks called during the removal (for example the callback of a URL
+ * hook with a transfer in progress) are freed only at the end.
  */
 
 void
@@ -796,6 +808,8 @@ unhook_all (void)
 {
     int type;
     struct t_hook *ptr_hook, *next_hook;
+
+    hook_exec_start ();
 
     for (type = 0; type < HOOK_NUM_TYPES; type++)
     {
@@ -807,6 +821,8 @@ unhook_all (void)
             ptr_hook = next_hook;
         }
     }
+
+    hook_exec_end ();
 }
 
 /*

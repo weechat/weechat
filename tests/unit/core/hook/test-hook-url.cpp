@@ -49,6 +49,7 @@ struct t_hook *hook_url_test_unhook_nested = NULL;
 int hook_url_test_unhook_last = 0;
 int hook_url_test_thread_running = 0;
 int hook_url_test_cb_thread_running = -1;
+int hook_url_test_cb_exec_recursion = -1;
 
 TEST_GROUP(HookUrl)
 {
@@ -71,6 +72,7 @@ TEST_GROUP(HookUrl)
 
         hook_url_test_cb_count++;
         hook_url_test_cb_thread_running = hook_url_test_thread_running;
+        hook_url_test_cb_exec_recursion = hook_exec_recursion;
 
         /* remove the hook "hook_url_test_unhook" (if set) */
         if (hook_url_test_unhook)
@@ -200,6 +202,7 @@ TEST_GROUP(HookUrl)
         hook_url_test_unhook_last = 0;
         hook_url_test_thread_running = 0;
         hook_url_test_cb_thread_running = -1;
+        hook_url_test_cb_exec_recursion = -1;
         saved_hook_exec_recursion = hook_exec_recursion;
     }
 
@@ -419,6 +422,38 @@ TEST(HookUrl, FreeData)
     LONGS_EQUAL(0, hook_url_test_cb_thread_running);
     CHECK(!hook_valid (hook));
     CHECK(!hook_valid (hook2));
+}
+
+/*
+ * Test functions:
+ *   unhook_all_plugin (with URL hooks)
+ */
+
+TEST(HookUrl, UnhookAllPlugin)
+{
+    struct t_hook *hook1, *hook2;
+
+    /*
+     * callback of the first hook (transfer stopped) removing the next hook
+     * in the list: this hook must not be freed during the loop on hooks, so
+     * the callback must be called in a nested hook execution (the first one
+     * by unhook_all_plugin, the second one by hook_url_free_data)
+     */
+    hook1 = test_url_new_hook (1);
+    hook1->subplugin = strdup ("test_unhook_all_plugin");
+    CHECK(hook1->subplugin);
+    hook2 = test_url_new_hook (0);
+    hook2->subplugin = strdup ("test_unhook_all_plugin");
+    CHECK(hook2->subplugin);
+    POINTERS_EQUAL(hook2, hook1->next_hook);
+    hook_url_test_unhook = hook2;
+    LONGS_EQUAL(0, hook_exec_recursion);
+    unhook_all_plugin (NULL, "test_unhook_all_plugin");
+    LONGS_EQUAL(1, hook_url_test_cb_count);
+    LONGS_EQUAL(2, hook_url_test_cb_exec_recursion);
+    CHECK(!hook_valid (hook1));
+    CHECK(!hook_valid (hook2));
+    LONGS_EQUAL(0, hook_exec_recursion);
 }
 
 /*
