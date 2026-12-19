@@ -39,9 +39,11 @@ extern "C"
 int test_hook_connect_cb_count = 0;
 int test_hook_connect_cb_status = -1;
 char test_hook_connect_cb_error[1024];
+int test_hook_connect_unhook_last = 0;
 
 /*
- * Callback for the connect hook: save the status and error.
+ * Callback for the connect hook: save the status and error, and remove the
+ * last connect hook if "test_hook_connect_unhook_last" is set.
  */
 
 int
@@ -61,6 +63,12 @@ test_hook_connect_cb (const void *pointer, void *data,
     snprintf (test_hook_connect_cb_error, sizeof (test_hook_connect_cb_error),
               "%s", (error) ? error : "");
 
+    if (test_hook_connect_unhook_last)
+    {
+        test_hook_connect_unhook_last = 0;
+        unhook (last_weechat_hook[HOOK_TYPE_CONNECT]);
+    }
+
     return WEECHAT_RC_OK;
 }
 
@@ -71,6 +79,7 @@ TEST_GROUP(HookConnect)
         test_hook_connect_cb_count = 0;
         test_hook_connect_cb_status = -1;
         test_hook_connect_cb_error[0] = '\0';
+        test_hook_connect_unhook_last = 0;
     }
 };
 
@@ -91,6 +100,7 @@ TEST(HookConnect, GetDescription)
 
 TEST(HookConnect, Connect)
 {
+    struct t_hook *ptr_last_hook;
     gnutls_session_t tls_session;
     char *data;
 
@@ -126,6 +136,26 @@ TEST(HookConnect, Connect)
     LONGS_EQUAL(WEECHAT_HOOK_CONNECT_GNUTLS_INIT_ERROR,
                 test_hook_connect_cb_status);
     STRCMP_EQUAL("invalid priorities", test_hook_connect_cb_error);
+    gnutls_deinit (tls_session);
+
+    /* same error, hook removed in the callback: callback data not freed */
+    tls_session = NULL;
+    test_hook_connect_cb_count = 0;
+    test_hook_connect_unhook_last = 1;
+    ptr_last_hook = last_weechat_hook[HOOK_TYPE_CONNECT];
+    data = strdup ("data");
+    POINTERS_EQUAL(NULL,
+                   hook_connect (NULL, "unknown_proxy", "127.0.0.1", 1234,
+                                 0, 0,
+                                 &tls_session, NULL,
+                                 2048, "invalid", NULL,
+                                 &test_hook_connect_cb, NULL, data));
+    STRCMP_EQUAL("data", data);
+    free (data);
+    LONGS_EQUAL(1, test_hook_connect_cb_count);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_GNUTLS_INIT_ERROR,
+                test_hook_connect_cb_status);
+    POINTERS_EQUAL(ptr_last_hook, last_weechat_hook[HOOK_TYPE_CONNECT]);
     gnutls_deinit (tls_session);
 }
 
