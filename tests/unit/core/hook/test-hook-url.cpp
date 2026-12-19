@@ -37,6 +37,8 @@ char *hook_url_test_cb_output = NULL;
 struct t_hook *hook_url_test_unhook = NULL;
 struct t_hook *hook_url_test_unhook_nested = NULL;
 int hook_url_test_unhook_last = 0;
+int hook_url_test_thread_running = 0;
+int hook_url_test_cb_thread_running = -1;
 
 TEST_GROUP(HookUrl)
 {
@@ -58,6 +60,7 @@ TEST_GROUP(HookUrl)
         (void) options;
 
         hook_url_test_cb_count++;
+        hook_url_test_cb_thread_running = hook_url_test_thread_running;
         ptr_output = (const char *)hashtable_get (output, "output");
         free (hook_url_test_cb_output);
         hook_url_test_cb_output = (ptr_output) ? strdup (ptr_output) : NULL;
@@ -109,19 +112,33 @@ TEST_GROUP(HookUrl)
     }
 
     /*
+     * Cleanup of the thread waiting until it is cancelled.
+     */
+
+    static void
+    test_url_thread_cleanup (void *arg)
+    {
+        /* Make C++ compiler happy. */
+        (void) arg;
+
+        hook_url_test_thread_running = 0;
+    }
+
+    /*
      * Thread waiting until it is cancelled.
      */
 
     static void *
     test_url_thread (void *arg)
     {
-        /* Make C++ compiler happy. */
-        (void) arg;
+        pthread_cleanup_push (&test_url_thread_cleanup, arg);
 
         while (1)
         {
             pause ();
         }
+
+        pthread_cleanup_pop (1);
 
         return NULL;
     }
@@ -154,6 +171,7 @@ TEST_GROUP(HookUrl)
                                               WEECHAT_HASHTABLE_STRING,
                                               NULL, NULL);
         CHECK(ptr_hook_url->output);
+        hook_url_test_thread_running = 1;
         LONGS_EQUAL(0, pthread_create (&(ptr_hook_url->thread_id), NULL,
                                        &test_url_thread, NULL));
         ptr_hook_url->thread_created = 1;
@@ -172,6 +190,8 @@ TEST_GROUP(HookUrl)
         hook_url_test_unhook = NULL;
         hook_url_test_unhook_nested = NULL;
         hook_url_test_unhook_last = 0;
+        hook_url_test_thread_running = 0;
+        hook_url_test_cb_thread_running = -1;
         saved_hook_exec_recursion = hook_exec_recursion;
     }
 
@@ -310,11 +330,15 @@ TEST(HookUrl, TimerCb)
 {
     struct t_hook *hook;
 
-    /* Timeout reached: callback called once, hook removed. */
+    /*
+     * Timeout reached: thread stopped before the callback, callback called
+     * once, hook removed.
+     */
     hook = test_url_new_hook_running ();
     hook_exec_start ();
     LONGS_EQUAL(WEECHAT_RC_OK, hook_url_timer_cb (hook, NULL, 0));
     LONGS_EQUAL(1, hook_url_test_cb_count);
+    LONGS_EQUAL(0, hook_url_test_cb_thread_running);
     CHECK(!hook_valid (hook));
     hook_exec_end ();
 
@@ -417,10 +441,10 @@ TEST(HookUrl, FreeData)
     struct t_hook *hook, *hook2;
 
     /*
-     * Transfer stopped, hook removed again in its callback (called only
-     * once), and another hook removed in a nested hook execution in the
-     * callback (the URL hook must not be freed by the end of this nested
-     * hook execution).
+     * Transfer stopped (thread stopped before the callback), hook removed
+     * again in its callback (called only once), and another hook removed in
+     * a nested hook execution in the callback (the URL hook must not be
+     * freed by the end of this nested hook execution).
      */
     LONGS_EQUAL(0, hook_exec_recursion);
     hook = test_url_new_hook_running ();
@@ -431,6 +455,7 @@ TEST(HookUrl, FreeData)
     hook_url_test_unhook_nested = hook2;
     unhook (hook);
     LONGS_EQUAL(1, hook_url_test_cb_count);
+    LONGS_EQUAL(0, hook_url_test_cb_thread_running);
     CHECK(!hook_valid (hook));
     CHECK(!hook_valid (hook2));
 }
