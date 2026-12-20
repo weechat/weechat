@@ -2177,13 +2177,14 @@ gui_chat_draw_free_buffer (struct t_gui_window *window, int clear_chat)
             while (ptr_line && (ptr_line->data->y <= y_end))
             {
                 y = ptr_line->data->y - y_start;
-                if (y < window->coords_size)
+                if ((y >= 0) && (y < window->coords_size))
                 {
                     window->coords[y].line = ptr_line;
                     window->coords[y].data = ptr_line->data->message;
                     window->coords[y].data_x = 0;
                 }
-                if (ptr_line->data->refresh_needed || clear_chat)
+                if ((y >= 0)
+                    && (ptr_line->data->refresh_needed || clear_chat))
                 {
                     gui_chat_display_line_y (window, ptr_line,
                                              y);

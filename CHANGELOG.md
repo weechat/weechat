@@ -469,6 +469,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Security
 
+- core: fix out-of-bounds write when a merged buffer is changed to a buffer with free content
 - core: fix out-of-bounds read in bar item "buffer_nicklist" when the color of a nick or group is an option that is not a color
 - core: fix out-of-bounds read in bars when bar item content contains bar item markers
 - core: fix read of lines longer than 16 KB in configuration files

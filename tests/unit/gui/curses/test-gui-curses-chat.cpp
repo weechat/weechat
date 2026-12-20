@@ -731,6 +731,16 @@ TEST(GuiCursesChat, DrawFree)
     gui_chat_draw (buffer_free, 0);
     LONGS_EQUAL(0, buffer_free->lines->last_line->data->refresh_needed);
 
+    /*
+     * Line with a negative y is not displayed (an out-of-bounds write of
+     * window coordinates is detected only with valgrind or a sanitizer).
+     */
+    buffer_free->lines->first_line->data->y = -1;
+    gui_chat_draw (buffer_free, 1);
+    POINTERS_EQUAL(NULL, gui_current_window->coords[0].line);
+    POINTERS_EQUAL(buffer_free->lines->last_line,
+                   gui_current_window->coords[2].line);
+
     gui_window_switch_to_buffer (gui_current_window, buffer, 1);
     gui_buffer_close (buffer_free);
 }
