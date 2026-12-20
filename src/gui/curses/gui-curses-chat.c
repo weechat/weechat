@@ -1385,6 +1385,75 @@ gui_chat_display_time_to_prefix (struct t_gui_window *window,
 }
 
 /*
+ * Replace pointers to a copy of line message in window coordinates (from row
+ * "y" to current row) by pointers to the same char in line message.
+ *
+ * This must be called when a copy of message (with nick offline color, tags or
+ * emphasized search) has been displayed instead of line message, before this
+ * copy is freed.
+ */
+
+void
+gui_chat_coords_data_to_message (struct t_gui_window *window,
+                                 struct t_gui_line *line, int y,
+                                 const char *message_copy)
+{
+    const char *copy_end, *ptr_data, *ptr_copy, *ptr_next, *ptr_line_message;
+    int count, count_line_message;
+
+    copy_end = message_copy + strlen (message_copy);
+
+    /*
+     * Pointers in rows are increasing, so the copy and the line message are
+     * read only once (restarted from the beginning if a pointer is before
+     * the current one).
+     */
+    ptr_copy = message_copy;
+    count = 0;
+    ptr_line_message = line->data->message;
+    count_line_message = 0;
+
+    for (; (y <= window->win_chat_cursor_y) && (y < window->coords_size); y++)
+    {
+        ptr_data = window->coords[y].data;
+        if ((window->coords[y].line != line)
+            || !ptr_data || (ptr_data < message_copy) || (ptr_data > copy_end))
+        {
+            continue;
+        }
+        if (ptr_data < ptr_copy)
+        {
+            ptr_copy = message_copy;
+            count = 0;
+            ptr_line_message = line->data->message;
+            count_line_message = 0;
+        }
+        /* Count chars displayed before data (formatting chars are ignored). */
+        while (ptr_copy[0] && (ptr_copy < ptr_data))
+        {
+            ptr_next = gui_chat_string_next_char (NULL, NULL,
+                                                  (unsigned char *)ptr_copy,
+                                                  0, 0, 0);
+            if (!ptr_next || (ptr_next >= ptr_data))
+                break;
+            ptr_copy = utf8_next_char (ptr_next);
+            count++;
+        }
+        /* Move in line message by the chars counted since previous row. */
+        if (ptr_line_message && (count > count_line_message))
+        {
+            ptr_line_message = gui_chat_string_add_offset (
+                ptr_line_message, count - count_line_message);
+            count_line_message = count;
+        }
+        /* Data after message (for example in tags): end of message. */
+        window->coords[y].data = (ptr_line_message) ?
+            (char *)ptr_line_message :
+            line->data->message + strlen (line->data->message);
+    }
+}
+
+/*
  * Display a line in the chat window.
  *
  * If count == 0, display whole line.
@@ -1405,7 +1474,8 @@ gui_chat_display_line (struct t_gui_window *window, struct t_gui_line *line,
     int word_length_with_spaces, word_length;
     int nick_offline, nick_offline_action, nick_offline_prefix;
     char *message_nick_offline, *message_with_tags, *message_with_search;
-    const char *ptr_data, *ptr_end_offset, *ptr_style, *next_char;
+    const char *ptr_message, *ptr_data, *ptr_end_offset, *ptr_style;
+    const char *next_char;
     struct t_gui_line *ptr_prev_line, *ptr_next_line;
     struct tm local_time, local_time2;
     struct timeval tv_time, tv_date1, tv_date2;
@@ -1547,6 +1617,7 @@ gui_chat_display_line (struct t_gui_window *window, struct t_gui_line *line,
                 ptr_data = message_with_search;
         }
     }
+    ptr_message = ptr_data;
 
     if (ptr_data && ptr_data[0])
     {
@@ -1669,6 +1740,9 @@ gui_chat_display_line (struct t_gui_window *window, struct t_gui_line *line,
         gui_chat_display_new_line (window, num_lines, count,
                                    &lines_displayed, simulate);
     }
+
+    if (!simulate && ptr_message && (ptr_message != line->data->message))
+        gui_chat_coords_data_to_message (window, line, y, ptr_message);
 
     free (message_nick_offline);
     free (message_with_tags);

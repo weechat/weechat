@@ -204,7 +204,14 @@ gui_window_get_context_at_xy (struct t_gui_window *window,
     }
     else
     {
-        /* X is in message (or after) */
+        /* X is in message (or after): data must point into the message. */
+        if (!(*line)->data->message
+            || (window->coords[win_y].data < (*line)->data->message)
+            || (window->coords[win_y].data > (*line)->data->message
+                + strlen ((*line)->data->message)))
+        {
+            return;
+        }
         data_next_line = ((win_y < window->win_chat_height - 1)
                           && (win_y + 1 < window->coords_size)
                           && (window->coords[win_y + 1].line == *line)) ?

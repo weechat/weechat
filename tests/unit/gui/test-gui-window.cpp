@@ -203,6 +203,7 @@ TEST(GuiWindow, GetContextAtXy)
     struct t_gui_line line;
     struct t_gui_line_data line_data;
     char message[] = "aaaaaaaaaaaaaaaaaaaaaaaaa test";
+    char other_message[] = "bbbbbbbbbbbbbbbbbbbbbbbbb test";
     char *word, *focused_line, *focused_line_beginning, *focused_line_end;
     char *beginning, *end;
     int chat, line_x, i;
@@ -358,6 +359,21 @@ TEST(GuiWindow, GetContextAtXy)
     free (focused_line_end);
     free (beginning);
     free (end);
+
+    /* data of second row outside message: no word, no text */
+    coords[1].data = other_message;
+    gui_window_get_context_at_xy (&window, 16, 1,
+                                  &chat, &ptr_line, &line_x, &word,
+                                  &focused_line, &focused_line_beginning,
+                                  &focused_line_end, &beginning, &end);
+    LONGS_EQUAL(1, chat);
+    POINTERS_EQUAL(&line, ptr_line);
+    POINTERS_EQUAL(NULL, word);
+    POINTERS_EQUAL(NULL, focused_line);
+    POINTERS_EQUAL(NULL, focused_line_beginning);
+    POINTERS_EQUAL(NULL, focused_line_end);
+    POINTERS_EQUAL(NULL, beginning);
+    POINTERS_EQUAL(NULL, end);
 }
 
 /*

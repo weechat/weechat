@@ -20,7 +20,10 @@ extern "C"
 #include "src/core/core-config-file.h"
 #include "src/gui/gui-buffer.h"
 #include "src/gui/gui-chat.h"
+#include "src/gui/gui-color.h"
+#include "src/gui/gui-input.h"
 #include "src/gui/gui-line.h"
+#include "src/gui/gui-nicklist.h"
 #include "src/gui/gui-window.h"
 
 extern int gui_chat_marker_for_line (struct t_gui_buffer *buffer,
@@ -59,6 +62,11 @@ TEST_GROUP(GuiCursesChat)
 
     void teardown ()
     {
+        /* Restore state changed by tests, even if a check failed. */
+        gui_chat_display_tags = 0;
+        if (buffer->text_search != GUI_BUFFER_SEARCH_DISABLED)
+            gui_window_search_stop (gui_current_window, 0);
+        config_file_option_reset (config_look_color_nick_offline, 1);
         config_file_option_reset (config_look_day_change, 1);
         config_file_option_reset (config_look_read_marker, 1);
         gui_window_switch_to_buffer (gui_current_window, old_buffer, 1);
@@ -129,6 +137,188 @@ TEST(GuiCursesChat, DrawFormatted)
     LONGS_EQUAL(5, gui_current_window->win_chat_cursor_y);
     WEE_CHECK_COORDS(3, buffer->lines->last_line, 0, 7, 16, 19, 23);
     WEE_CHECK_COORDS(4, buffer->lines->last_line, -1, -1, -1, -1, 23);
+}
+
+/*
+ * Test functions:
+ *   gui_chat_display_line (copy of message displayed)
+ *   gui_chat_coords_data_to_message
+ */
+
+TEST(GuiCursesChat, CoordsDataToMessage)
+{
+    struct t_gui_line *line, *ptr_line;
+    struct t_gui_window_coords *coords;
+    char message[512], tags[512], str_word[64], *data[16], *word, *word_found;
+    char *focused_line, *focused_line_beginning, *focused_line_end;
+    char *beginning, *end;
+    int i, rows, chat, line_x;
+
+    /* Message of 285 chars: "nick\t" + 40 words of 7 chars. */
+    strcpy (message, "nick\t");
+    for (i = 0; i < 40; i++)
+    {
+        snprintf (str_word, sizeof (str_word), "word%02d ", i);
+        strcat (message, str_word);
+    }
+    /* Tags of 300 chars, displayed on many rows with /debug tags. */
+    tags[0] = '\0';
+    for (i = 0; i < 10; i++)
+    {
+        snprintf (str_word, sizeof (str_word),
+                  "%stag%02d_aaaaaaaaaaaaaaaaaaaaaaa", (i > 0) ? "," : "", i);
+        strcat (tags, str_word);
+    }
+    gui_chat_printf_date_tags (buffer, 1700000000, tags, "%s", message);
+    line = buffer->lines->last_line;
+
+    /* Message displayed on many rows. */
+    gui_chat_draw (buffer, 1);
+    coords = gui_current_window->coords;
+    rows = 0;
+    while ((rows < 16) && (rows < gui_current_window->coords_size)
+           && (coords[rows].line == line))
+    {
+        data[rows] = coords[rows].data;
+        rows++;
+    }
+    CHECK(rows >= 2);
+    for (i = 0; i < rows; i++)
+    {
+        CHECK(data[i] >= line->data->message);
+        CHECK(data[i] < line->data->message + strlen (line->data->message));
+    }
+    gui_window_get_context_at_xy (gui_current_window,
+                                  gui_current_window->win_chat_x
+                                  + coords[1].data_x,
+                                  gui_current_window->win_chat_y + 1,
+                                  &chat, &ptr_line, &line_x, &word,
+                                  &focused_line, &focused_line_beginning,
+                                  &focused_line_end, &beginning, &end);
+    POINTERS_EQUAL(line, ptr_line);
+    CHECK(word);
+    free (focused_line);
+    free (focused_line_beginning);
+    free (focused_line_end);
+    free (beginning);
+    free (end);
+
+    /* Search in message: copy of message with emphasis displayed. */
+    gui_window_search_start (gui_current_window, GUI_BUFFER_SEARCH_LINES, NULL);
+    gui_input_insert_string (buffer, "word");
+    gui_window_search_restart (gui_current_window);
+    gui_chat_draw (buffer, 1);
+    for (i = 0; i < rows; i++)
+    {
+        POINTERS_EQUAL(line, coords[i].line);
+        POINTERS_EQUAL(data[i], coords[i].data);
+    }
+    gui_window_get_context_at_xy (gui_current_window,
+                                  gui_current_window->win_chat_x
+                                  + coords[1].data_x,
+                                  gui_current_window->win_chat_y + 1,
+                                  &chat, &ptr_line, &line_x, &word_found,
+                                  &focused_line, &focused_line_beginning,
+                                  &focused_line_end, &beginning, &end);
+    POINTERS_EQUAL(line, ptr_line);
+    STRCMP_EQUAL(word, word_found);
+    free (word_found);
+    free (focused_line);
+    free (focused_line_beginning);
+    free (focused_line_end);
+    free (beginning);
+    free (end);
+    gui_window_search_stop (gui_current_window, 0);
+
+    /*
+     * Copy of message with tags displayed: rows with only tags point to the
+     * end of message.
+     */
+    gui_chat_display_tags = 1;
+    gui_chat_draw (buffer, 1);
+    for (i = 1; i < rows; i++)
+    {
+        POINTERS_EQUAL(line, coords[i].line);
+        POINTERS_EQUAL(data[i], coords[i].data);
+    }
+    CHECK(rows < gui_current_window->coords_size);
+    POINTERS_EQUAL(line, coords[rows].line);
+    for (i = rows; (i < gui_current_window->coords_size)
+             && (coords[i].line == line); i++)
+    {
+        POINTERS_EQUAL(line->data->message + strlen (line->data->message),
+                       coords[i].data);
+    }
+    gui_window_get_context_at_xy (gui_current_window,
+                                  gui_current_window->win_chat_x
+                                  + coords[1].data_x,
+                                  gui_current_window->win_chat_y + 1,
+                                  &chat, &ptr_line, &line_x, &word_found,
+                                  &focused_line, &focused_line_beginning,
+                                  &focused_line_end, &beginning, &end);
+    POINTERS_EQUAL(line, ptr_line);
+    STRCMP_EQUAL(word, word_found);
+    free (word_found);
+    free (focused_line);
+    free (focused_line_beginning);
+    free (focused_line_end);
+    free (beginning);
+    free (end);
+    gui_chat_display_tags = 0;
+
+    free (word);
+}
+
+/*
+ * Test functions:
+ *   gui_chat_display_line (copy of action message with nick offline color)
+ *   gui_chat_coords_data_to_message
+ */
+
+TEST(GuiCursesChat, CoordsDataToMessageNickOffline)
+{
+    struct t_gui_line *line;
+    struct t_gui_window_coords *coords;
+    char message[512], str_word[16], *data[16];
+    int i, rows;
+
+    /* Nicklist without nick "bob": nick of the action is offline. */
+    CHECK(gui_nicklist_add_nick (buffer, NULL, "alice", NULL, NULL, NULL, 1));
+
+    /* Action message starting with a color code, displayed on many rows. */
+    snprintf (message, sizeof (message), " *\t%sbob",
+              gui_color_get_custom ("red"));
+    for (i = 0; i < 40; i++)
+    {
+        snprintf (str_word, sizeof (str_word), " word%02d", i);
+        strcat (message, str_word);
+    }
+    gui_chat_printf_date_tags (buffer, 1700000000, "irc_action,nick_bob",
+                               "%s", message);
+    line = buffer->lines->last_line;
+    CHECK(gui_line_is_action (line));
+    LONGS_EQUAL(1, gui_line_has_offline_nick (line));
+
+    /* Pointers in line message without nick offline color. */
+    gui_chat_draw (buffer, 1);
+    coords = gui_current_window->coords;
+    rows = 0;
+    while ((rows < 16) && (rows < gui_current_window->coords_size)
+           && (coords[rows].line == line))
+    {
+        data[rows] = coords[rows].data;
+        rows++;
+    }
+    CHECK(rows >= 2);
+
+    /* Copy of message with nick offline color: same pointers. */
+    config_file_option_set (config_look_color_nick_offline, "on", 1);
+    gui_chat_draw (buffer, 1);
+    for (i = 1; i < rows; i++)
+    {
+        POINTERS_EQUAL(line, coords[i].line);
+        POINTERS_EQUAL(data[i], coords[i].data);
+    }
 }
 
 /*
