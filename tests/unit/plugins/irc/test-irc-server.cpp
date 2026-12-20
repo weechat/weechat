@@ -32,6 +32,8 @@ extern "C"
 #include "src/core/core-hook.h"
 #include "src/core/core-infolist.h"
 #include "src/core/core-string.h"
+#include "src/core/hook/hook-info.h"
+#include "src/core/hook/hook-print.h"
 #include "src/core/hook/hook-timer.h"
 #include "src/gui/gui-buffer.h"
 #include "src/plugins/plugin.h"
@@ -4252,6 +4254,342 @@ TEST(IrcServer, GnutlsCallback)
     unlink (path);
     free (path);
     irc_server_free (server);
+}
+
+/*
+ * Callback for a print hook: delete the server given as pointer (only the
+ * first time it is called).
+ */
+
+int
+test_irc_server_print_free_cb (const void *pointer, void *data,
+                               struct t_gui_buffer *buffer,
+                               time_t date, int date_usec,
+                               int tags_count, const char **tags,
+                               int displayed, int highlight,
+                               const char *prefix, const char *message)
+{
+    struct t_irc_server **ptr_server;
+
+    /* Make C++ compiler happy. */
+    (void) data;
+    (void) buffer;
+    (void) date;
+    (void) date_usec;
+    (void) tags_count;
+    (void) tags;
+    (void) displayed;
+    (void) highlight;
+    (void) prefix;
+    (void) message;
+
+    ptr_server = (struct t_irc_server **)pointer;
+    if (*ptr_server)
+    {
+        irc_server_free (*ptr_server);
+        *ptr_server = NULL;
+    }
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Callback for an info hook: delete the server given as pointer (only the
+ * first time it is called).
+ */
+
+char *
+test_irc_server_info_free_cb (const void *pointer, void *data,
+                              const char *info_name, const char *arguments)
+{
+    struct t_irc_server **ptr_server;
+
+    /* Make C++ compiler happy. */
+    (void) data;
+    (void) info_name;
+    (void) arguments;
+
+    ptr_server = (struct t_irc_server **)pointer;
+    if (*ptr_server)
+    {
+        irc_server_free (*ptr_server);
+        *ptr_server = NULL;
+    }
+
+    return NULL;
+}
+
+/*
+ * Test functions:
+ *   irc_server_gnutls_callback (server deleted by evaluation of options)
+ */
+
+TEST(IrcServer, GnutlsCallbackServerDeletedInEval)
+{
+    struct t_irc_server *server, *server_to_free;
+    struct t_hook *ptr_hook;
+    gnutls_retr2_st answer;
+    char *path;
+    FILE *file;
+
+    memset (&answer, 0, sizeof (answer));
+    server_to_free = NULL;
+
+    ptr_hook = hook_info (NULL, "test_irc_server_free", "", "",
+                          &test_irc_server_info_free_cb,
+                          &server_to_free, NULL);
+    CHECK(ptr_hook);
+
+    /* Server deleted by evaluation of the fingerprint: error. */
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_FINGERPRINT],
+                            "${info:test_irc_server_free}", 1);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_VERIFY],
+                            "off", 1);
+    server_to_free = server;
+    LONGS_EQUAL(-1,
+                irc_server_gnutls_callback (
+                    server, NULL, NULL, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_VERIFY_CERT));
+    POINTERS_EQUAL(NULL, server_to_free);
+    POINTERS_EQUAL(NULL, irc_server_search ("server1"));
+
+    /* Server deleted by evaluation of the certificate path: error. */
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_CERT],
+                            "${info:test_irc_server_free}", 1);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_VERIFY],
+                            "off", 1);
+    server_to_free = server;
+    LONGS_EQUAL(-1,
+                irc_server_gnutls_callback (
+                    server, NULL, NULL, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_SET_CERT));
+    POINTERS_EQUAL(NULL, server_to_free);
+    POINTERS_EQUAL(NULL, irc_server_search ("server1"));
+    LONGS_EQUAL(0, answer.ncerts);
+
+    /* Server deleted by evaluation of the key password: error. */
+    path = string_eval_path_home ("${weechat_config_dir}/test_tls_cert.pem",
+                                  NULL, NULL, NULL);
+    CHECK(path);
+    file = fopen (path, "w");
+    CHECK(file);
+    fputs (IRC_TEST_CERT, file);
+    fclose (file);
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_CERT],
+                            path, 1);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_PASSWORD],
+                            "${info:test_irc_server_free}", 1);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_VERIFY],
+                            "off", 1);
+    server_to_free = server;
+    LONGS_EQUAL(-1,
+                irc_server_gnutls_callback (
+                    server, NULL, NULL, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_SET_CERT));
+    POINTERS_EQUAL(NULL, server_to_free);
+    POINTERS_EQUAL(NULL, irc_server_search ("server1"));
+    LONGS_EQUAL(0, answer.ncerts);
+
+    unhook (ptr_hook);
+    unlink (path);
+    free (path);
+}
+
+/*
+ * Callback for a print hook: disconnect the server given as pointer (only
+ * the first time it is called).
+ */
+
+int
+test_irc_server_print_disconnect_cb (const void *pointer, void *data,
+                                     struct t_gui_buffer *buffer,
+                                     time_t date, int date_usec,
+                                     int tags_count, const char **tags,
+                                     int displayed, int highlight,
+                                     const char *prefix, const char *message)
+{
+    struct t_irc_server **ptr_server, *ptr_server_to_disconnect;
+
+    /* Make C++ compiler happy. */
+    (void) data;
+    (void) buffer;
+    (void) date;
+    (void) date_usec;
+    (void) tags_count;
+    (void) tags;
+    (void) displayed;
+    (void) highlight;
+    (void) prefix;
+    (void) message;
+
+    ptr_server = (struct t_irc_server **)pointer;
+    if (*ptr_server)
+    {
+        ptr_server_to_disconnect = *ptr_server;
+        *ptr_server = NULL;
+        irc_server_disconnect (ptr_server_to_disconnect, 0, 0);
+    }
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   irc_server_gnutls_callback (server disconnected by a print callback)
+ */
+
+TEST(IrcServer, GnutlsCallbackServerDisconnected)
+{
+    struct t_irc_server *server, *server_to_disconnect;
+    struct t_test_irc_tls *tls;
+    struct t_hook *ptr_hook;
+    gnutls_retr2_st answer;
+    char *path;
+    FILE *file;
+
+    memset (&answer, 0, sizeof (answer));
+    server_to_disconnect = NULL;
+
+    ptr_hook = hook_print (NULL, NULL, "tls", NULL, 0,
+                           &test_irc_server_print_disconnect_cb,
+                           &server_to_disconnect, NULL);
+    CHECK(ptr_hook);
+
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_VERIFY],
+                            "off", 1);
+
+    /*
+     * Verify certificate: server disconnected on first message, TLS
+     * verification disabled: error.
+     */
+    tls = test_irc_server_tls_new_cert (
+        "NORMAL:-VERS-ALL:+VERS-TLS1.3:"
+        "-CIPHER-ALL:+AES-128-GCM:-GROUP-ALL:+GROUP-SECP256R1");
+    CHECK(tls);
+    server->hook_connect = hook_timer (NULL, 60000, 0, 1,
+                                       &test_irc_server_timer_cb,
+                                       NULL, NULL);
+    CHECK(server->hook_connect);
+    server_to_disconnect = server;
+    LONGS_EQUAL(-1,
+                irc_server_gnutls_callback (
+                    server, NULL, tls->client.session, NULL, 0, NULL, 0,
+                    &answer, WEECHAT_HOOK_CONNECT_GNUTLS_CB_VERIFY_CERT));
+    POINTERS_EQUAL(NULL, server_to_disconnect);
+    POINTERS_EQUAL(NULL, server->hook_connect);
+    test_irc_server_tls_free (tls);
+
+    /*
+     * Set certificate: server disconnected on first message: error, and
+     * certificate not loaded.
+     */
+    path = string_eval_path_home ("${weechat_config_dir}/test_tls_cert.pem",
+                                  NULL, NULL, NULL);
+    CHECK(path);
+    file = fopen (path, "w");
+    CHECK(file);
+    fputs (IRC_TEST_CERT, file);
+    fclose (file);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_CERT],
+                            path, 1);
+    server->hook_connect = hook_timer (NULL, 60000, 0, 1,
+                                       &test_irc_server_timer_cb,
+                                       NULL, NULL);
+    CHECK(server->hook_connect);
+    server_to_disconnect = server;
+    LONGS_EQUAL(-1,
+                irc_server_gnutls_callback (
+                    server, NULL, NULL, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_SET_CERT));
+    POINTERS_EQUAL(NULL, server_to_disconnect);
+    POINTERS_EQUAL(NULL, server->hook_connect);
+    LONGS_EQUAL(0, answer.ncerts);
+    POINTERS_EQUAL(NULL, server->tls_cert);
+    POINTERS_EQUAL(NULL, server->tls_cert_key);
+
+    unhook (ptr_hook);
+    unlink (path);
+    free (path);
+    irc_server_free (server);
+}
+
+/*
+ * Test functions:
+ *   irc_server_gnutls_callback (server deleted by a print callback)
+ */
+
+TEST(IrcServer, GnutlsCallbackServerDeleted)
+{
+    struct t_irc_server *server, *server_to_free;
+    struct t_test_irc_tls *tls;
+    struct t_hook *ptr_hook;
+    gnutls_retr2_st answer;
+    char *path;
+    FILE *file;
+
+    memset (&answer, 0, sizeof (answer));
+    server_to_free = NULL;
+
+    ptr_hook = hook_print (NULL, NULL, "tls", NULL, 0,
+                           &test_irc_server_print_free_cb,
+                           &server_to_free, NULL);
+    CHECK(ptr_hook);
+
+    /*
+     * Verify certificate: server deleted on first message, TLS verification
+     * disabled: error.
+     */
+    tls = test_irc_server_tls_new_cert (
+        "NORMAL:-VERS-ALL:+VERS-TLS1.3:"
+        "-CIPHER-ALL:+AES-128-GCM:-GROUP-ALL:+GROUP-SECP256R1");
+    CHECK(tls);
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_VERIFY],
+                            "off", 1);
+    server_to_free = server;
+    LONGS_EQUAL(-1,
+                irc_server_gnutls_callback (
+                    server, NULL, tls->client.session, NULL, 0, NULL, 0,
+                    &answer, WEECHAT_HOOK_CONNECT_GNUTLS_CB_VERIFY_CERT));
+    POINTERS_EQUAL(NULL, server_to_free);
+    POINTERS_EQUAL(NULL, irc_server_search ("server1"));
+    test_irc_server_tls_free (tls);
+
+    /* Set certificate: server deleted on first message: error. */
+    path = string_eval_path_home ("${weechat_config_dir}/test_tls_cert.pem",
+                                  NULL, NULL, NULL);
+    CHECK(path);
+    file = fopen (path, "w");
+    CHECK(file);
+    fputs (IRC_TEST_CERT, file);
+    fclose (file);
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_CERT],
+                            path, 1);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_TLS_VERIFY],
+                            "off", 1);
+    server_to_free = server;
+    LONGS_EQUAL(-1,
+                irc_server_gnutls_callback (
+                    server, NULL, NULL, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_SET_CERT));
+    POINTERS_EQUAL(NULL, server_to_free);
+    LONGS_EQUAL(0, answer.ncerts);
+    POINTERS_EQUAL(NULL, irc_server_search ("server1"));
+
+    unhook (ptr_hook);
+    unlink (path);
+    free (path);
 }
 
 /*

@@ -293,6 +293,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - guile: fix crash when a script loads another script during its initialization
 - guile, php, python: display error in core buffer instead of returning it in info "xxx_eval" ([#1362](https://github.com/weechat/weechat/issues/1362))
 - guile: fix return value of functions mkdir_home, mkdir and mkdir_parents when the directory cannot be created
+- irc: fix crash when the server is deleted during the check of the TLS certificate
 - irc: fix memory leak of TLS session when a connection is cancelled
 - irc: restore connection timeout of unregistered servers after `/upgrade`
 - irc: fix upgrade of servers connected but not yet registered
@@ -366,6 +367,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - python: fix crash when a script loads another script during its initialization
 - python: do not call sys.excepthook and do not exit WeeChat on SystemExit when an error is displayed (for example when a script calls sys.exit)
 - python: add functions config_option_get_string and config_option_get_pointer in stub (weechat.pyi) and plugin API reference
+- relay: fix crash when the remote is deleted during the check of the TLS certificate
 - relay: fix command `/remote disconnect` when a connection is in progress
 - relay: fix size of messages sent to remotes displayed in raw buffer
 - relay: fix memory leak of remotes when the relay plugin is unloaded

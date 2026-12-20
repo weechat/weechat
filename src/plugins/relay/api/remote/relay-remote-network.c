@@ -960,6 +960,19 @@ relay_remote_network_connect_cb (const void *pointer, void *data, int status,
 }
 
 /*
+ * Check if the remote still exists after a message is displayed (a callback
+ * called by the display can delete it): if not, stop the handshake.
+ */
+
+#define RELAY_REMOTE_NETWORK_GNUTLS_CHECK_REMOTE                        \
+    if (!relay_remote_valid (remote))                                   \
+    {                                                                   \
+        remote = NULL;                                                  \
+        rc = -1;                                                        \
+        goto end;                                                       \
+    }
+
+/*
  * GnuTLS callback called during handshake.
  *
  * Return:
@@ -1002,6 +1015,7 @@ relay_remote_network_gnutls_callback (const void *pointer, void *data,
     cert_temp_init = 0;
     cert_list = NULL;
     cert_list_len = 0;
+    cinfo.data = NULL;
 
     if (action == WEECHAT_HOOK_CONNECT_GNUTLS_CB_VERIFY_CERT)
     {
@@ -1012,6 +1026,7 @@ relay_remote_network_gnutls_callback (const void *pointer, void *data,
                 NULL, 0, "tls",
                 _("%sremote[%s]: gnutls: failed to initialize certificate structure"),
                 weechat_prefix ("error"), remote->name);
+            RELAY_REMOTE_NETWORK_GNUTLS_CHECK_REMOTE;
             rc = -1;
             goto end;
         }
@@ -1033,6 +1048,7 @@ relay_remote_network_gnutls_callback (const void *pointer, void *data,
                     cert_list_len),
                 remote->name,
                 cert_list_len);
+            RELAY_REMOTE_NETWORK_GNUTLS_CHECK_REMOTE;
 
             for (i = 0; i < cert_list_len; i++)
             {
@@ -1044,6 +1060,7 @@ relay_remote_network_gnutls_callback (const void *pointer, void *data,
                         NULL, 0, "tls",
                         _("%sremote[%s]: gnutls: failed to import certificate[%d]"),
                         weechat_prefix ("error"), remote->name, i + 1);
+                    RELAY_REMOTE_NETWORK_GNUTLS_CHECK_REMOTE;
                     rc = -1;
                     goto end;
                 }
@@ -1067,11 +1084,14 @@ relay_remote_network_gnutls_callback (const void *pointer, void *data,
                         NULL, 0, "tls",
                         _("remote[%s] - certificate[%d] info:"),
                         remote->name, i + 1);
+                    RELAY_REMOTE_NETWORK_GNUTLS_CHECK_REMOTE;
                     weechat_printf_date_tags (
                         NULL, 0, "tls",
                         "remote[%s]   - %s",
                         remote->name, cinfo.data);
+                    RELAY_REMOTE_NETWORK_GNUTLS_CHECK_REMOTE;
                     gnutls_free (cinfo.data);
+                    cinfo.data = NULL;
                 }
                 /* Check expiration date. */
                 cert_time = gnutls_x509_crt_get_expiration_time (cert_temp);
@@ -1081,6 +1101,7 @@ relay_remote_network_gnutls_callback (const void *pointer, void *data,
                         NULL, 0, "tls",
                         _("%sremote[%s]: gnutls: certificate has expired"),
                         weechat_prefix ("error"), remote->name);
+                    RELAY_REMOTE_NETWORK_GNUTLS_CHECK_REMOTE;
                     rc = -1;
                 }
                 /* Check activation date. */
@@ -1091,6 +1112,7 @@ relay_remote_network_gnutls_callback (const void *pointer, void *data,
                         NULL, 0, "tls",
                         _("%sremote[%s]: gnutls: certificate is not yet activated"),
                         weechat_prefix ("error"), remote->name);
+                    RELAY_REMOTE_NETWORK_GNUTLS_CHECK_REMOTE;
                     rc = -1;
                 }
             }
@@ -1102,6 +1124,7 @@ relay_remote_network_gnutls_callback (const void *pointer, void *data,
                     _("%sremote[%s]: gnutls: the hostname in the certificate "
                       "does NOT match \"%s\""),
                     weechat_prefix ("error"), remote->name, remote->address);
+                RELAY_REMOTE_NETWORK_GNUTLS_CHECK_REMOTE;
                 rc = -1;
             }
         }
@@ -1113,6 +1136,7 @@ relay_remote_network_gnutls_callback (const void *pointer, void *data,
                 NULL, 0, "tls",
                 _("%sremote[%s]: gnutls: error while checking peer's certificate"),
                 weechat_prefix ("error"), remote->name);
+            RELAY_REMOTE_NETWORK_GNUTLS_CHECK_REMOTE;
             rc = -1;
             goto end;
         }
@@ -1124,6 +1148,7 @@ relay_remote_network_gnutls_callback (const void *pointer, void *data,
                 NULL, 0, "tls",
                 _("%sremote[%s]: gnutls: peer's certificate is NOT trusted"),
                 weechat_prefix ("error"), remote->name);
+            RELAY_REMOTE_NETWORK_GNUTLS_CHECK_REMOTE;
             rc = -1;
         }
         else
@@ -1132,6 +1157,7 @@ relay_remote_network_gnutls_callback (const void *pointer, void *data,
                 NULL, 0, "tls",
                 _("remote[%s]: gnutls: peer's certificate is trusted"),
                 remote->name);
+            RELAY_REMOTE_NETWORK_GNUTLS_CHECK_REMOTE;
         }
 
         /* Check if certificate issuer is known. */
@@ -1141,6 +1167,7 @@ relay_remote_network_gnutls_callback (const void *pointer, void *data,
                 NULL, 0, "tls",
                 _("%sremote[%s]: gnutls: peer's certificate issuer is unknown"),
                 weechat_prefix ("error"), remote->name);
+            RELAY_REMOTE_NETWORK_GNUTLS_CHECK_REMOTE;
             rc = -1;
         }
 
@@ -1151,6 +1178,7 @@ relay_remote_network_gnutls_callback (const void *pointer, void *data,
                 NULL, 0, "tls",
                 _("%sremote[%s]: gnutls: the certificate has been revoked"),
                 weechat_prefix ("error"), remote->name);
+            RELAY_REMOTE_NETWORK_GNUTLS_CHECK_REMOTE;
             rc = -1;
         }
     }
@@ -1160,15 +1188,22 @@ relay_remote_network_gnutls_callback (const void *pointer, void *data,
     }
 
 end:
-    /* An error should stop the handshake unless the user doesn't care. */
-    if ((rc == -1)
-        && !weechat_config_boolean (remote->options[RELAY_REMOTE_OPTION_TLS_VERIFY]))
+    if (!remote)
     {
+        /* Remote deleted: stop the handshake. */
+        rc = -1;
+    }
+    else if ((rc == -1)
+             && !weechat_config_boolean (remote->options[RELAY_REMOTE_OPTION_TLS_VERIFY]))
+    {
+        /* An error should stop the handshake unless the user doesn't care. */
         rc = 0;
     }
 
     if (cert_temp_init)
         gnutls_x509_crt_deinit (cert_temp);
+    if (cinfo.data)
+        gnutls_free (cinfo.data);
 
     return rc;
 }

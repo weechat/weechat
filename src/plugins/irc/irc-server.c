@@ -437,7 +437,7 @@ irc_server_fingerprint_search_algo_with_size (int size)
  * Evaluate and return the fingerprint.
  *
  * Return the evaluated fingerprint, NULL if the fingerprint option is
- * invalid.
+ * invalid or if the server has been deleted during the evaluation.
  *
  * Note: result must be freed after use.
  */
@@ -446,7 +446,7 @@ char *
 irc_server_eval_fingerprint (struct t_irc_server *server)
 {
     const char *ptr_fingerprint;
-    char *fingerprint_eval, **fingerprints, *str_sizes, **ptr;
+    char *fingerprint, *fingerprint_eval, **fingerprints, *str_sizes, **ptr;
     int i, rc, algo, length;
 
     if (!server)
@@ -459,8 +459,20 @@ irc_server_eval_fingerprint (struct t_irc_server *server)
     if (!ptr_fingerprint || !ptr_fingerprint[0])
         return strdup ("");
 
-    /* Evaluate fingerprint. */
-    fingerprint_eval = irc_server_eval_expression (server, ptr_fingerprint);
+    /*
+     * Evaluate fingerprint (a copy of the option value: the evaluation can
+     * run script code which can delete the server, with its options).
+     */
+    fingerprint = strdup (ptr_fingerprint);
+    if (!fingerprint)
+        return NULL;
+    fingerprint_eval = irc_server_eval_expression (server, fingerprint);
+    free (fingerprint);
+    if (!irc_server_valid (server))
+    {
+        free (fingerprint_eval);
+        return NULL;
+    }
     if (!fingerprint_eval || !fingerprint_eval[0])
     {
         weechat_printf (
@@ -5459,6 +5471,22 @@ irc_server_check_certificate_fingerprint (struct t_irc_server *server,
 }
 
 /*
+ * Check if the server still exists and is still connecting after a message is
+ * displayed (a callback called by the display can delete the server or close
+ * the connection, which frees the client certificate): if not, stop the
+ * handshake.
+ */
+
+#define IRC_SERVER_GNUTLS_CHECK_SERVER                                  \
+    if (!irc_server_valid (server)                                      \
+        || (server->hook_connect != ptr_hook_connect))                  \
+    {                                                                   \
+        server = NULL;                                                  \
+        rc = -1;                                                        \
+        goto end;                                                       \
+    }
+
+/*
  * GnuTLS callback called during handshake.
  *
  * Return:
@@ -5476,13 +5504,14 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                             int action)
 {
     struct t_irc_server *server;
+    struct t_hook *ptr_hook_connect;
     gnutls_retr2_st tls_struct;
     gnutls_x509_crt_t cert_temp;
     const gnutls_datum_t *cert_list;
     gnutls_datum_t filedatum;
     unsigned int i, cert_list_len, status;
     time_t cert_time;
-    char *cert_path, *cert_str, *fingerprint_eval;
+    char *cert_path, *cert_str, *fingerprint_eval, *option_value;
     char *tls_password;
     const char *ptr_cert_path, *ptr_fingerprint;
     int rc, ret, fingerprint_match, hostname_match, cert_temp_init;
@@ -5503,11 +5532,16 @@ irc_server_gnutls_callback (const void *pointer, void *data,
         return -1;
 
     server = (struct t_irc_server *) pointer;
+    ptr_hook_connect = server->hook_connect;
     cert_temp_init = 0;
     cert_list = NULL;
     cert_list_len = 0;
+    cert_path = NULL;
+    cert_str = NULL;
+    tls_password = NULL;
     fingerprint_eval = NULL;
     fingerprint_match = 1;
+    cinfo.data = NULL;
 
     if (action == WEECHAT_HOOK_CONNECT_GNUTLS_CB_VERIFY_CERT)
     {
@@ -5526,6 +5560,7 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                 server->buffer, 0, "tls",
                 _("%sgnutls: failed to initialize certificate structure"),
                 weechat_prefix ("error"));
+            IRC_SERVER_GNUTLS_CHECK_SERVER;
             rc = -1;
             goto end;
         }
@@ -5535,6 +5570,7 @@ irc_server_gnutls_callback (const void *pointer, void *data,
 
         /* Evaluate fingerprint option in server. */
         fingerprint_eval = irc_server_eval_fingerprint (server);
+        IRC_SERVER_GNUTLS_CHECK_SERVER;
         if (!fingerprint_eval)
         {
             rc = -1;
@@ -5554,6 +5590,7 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                     cert_list_len),
                 weechat_prefix ("network"),
                 cert_list_len);
+            IRC_SERVER_GNUTLS_CHECK_SERVER;
 
             for (i = 0; i < cert_list_len; i++)
             {
@@ -5565,6 +5602,7 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                         server->buffer, 0, "tls",
                         _("%sgnutls: failed to import certificate[%d]"),
                         weechat_prefix ("error"), i + 1);
+                    IRC_SERVER_GNUTLS_CHECK_SERVER;
                     rc = -1;
                     goto end;
                 }
@@ -5577,6 +5615,7 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                     {
                         fingerprint_match = irc_server_check_certificate_fingerprint (
                             server, cert_temp, fingerprint_eval);
+                        IRC_SERVER_GNUTLS_CHECK_SERVER;
                     }
                     /* Check if hostname matches in the first certificate. */
                     if (gnutls_x509_crt_check_hostname (cert_temp,
@@ -5594,11 +5633,14 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                         server->buffer, 0, "tls",
                         _("%s - certificate[%d] info:"),
                         weechat_prefix ("network"), i + 1);
+                    IRC_SERVER_GNUTLS_CHECK_SERVER;
                     weechat_printf_date_tags (
                         server->buffer, 0, "tls",
                         "%s   - %s",
                         weechat_prefix ("network"), cinfo.data);
+                    IRC_SERVER_GNUTLS_CHECK_SERVER;
                     gnutls_free (cinfo.data);
+                    cinfo.data = NULL;
                 }
                 /* Check dates, only if fingerprint is not set. */
                 if (!ptr_fingerprint || !ptr_fingerprint[0])
@@ -5611,6 +5653,7 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                             server->buffer, 0, "tls",
                             _("%sgnutls: certificate has expired"),
                             weechat_prefix ("error"));
+                        IRC_SERVER_GNUTLS_CHECK_SERVER;
                         rc = -1;
                     }
                     /* Check activation date. */
@@ -5621,6 +5664,7 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                             server->buffer, 0, "tls",
                             _("%sgnutls: certificate is not yet activated"),
                             weechat_prefix ("error"));
+                        IRC_SERVER_GNUTLS_CHECK_SERVER;
                         rc = -1;
                     }
                 }
@@ -5638,6 +5682,7 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                         server->buffer, 0, "tls",
                         _("%sgnutls: certificate fingerprint matches"),
                         weechat_prefix ("network"));
+                    IRC_SERVER_GNUTLS_CHECK_SERVER;
                 }
                 else
                 {
@@ -5647,6 +5692,7 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                           "(check value of option "
                           "irc.server.%s.tls_fingerprint)"),
                         weechat_prefix ("error"), server->name);
+                    IRC_SERVER_GNUTLS_CHECK_SERVER;
                     rc = -1;
                 }
                 goto end;
@@ -5659,6 +5705,7 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                     _("%sgnutls: the hostname in the certificate does NOT "
                       "match \"%s\""),
                     weechat_prefix ("error"), server->current_address);
+                IRC_SERVER_GNUTLS_CHECK_SERVER;
                 rc = -1;
             }
         }
@@ -5671,6 +5718,7 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                   "(check value of option "
                   "irc.server.%s.tls_fingerprint)"),
                 weechat_prefix ("error"), server->name);
+            IRC_SERVER_GNUTLS_CHECK_SERVER;
             rc = -1;
             goto end;
         }
@@ -5682,6 +5730,7 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                 server->buffer, 0, "tls",
                 _("%sgnutls: error while checking peer's certificate"),
                 weechat_prefix ("error"));
+            IRC_SERVER_GNUTLS_CHECK_SERVER;
             rc = -1;
             goto end;
         }
@@ -5693,6 +5742,7 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                 server->buffer, 0, "tls",
                 _("%sgnutls: peer's certificate is NOT trusted"),
                 weechat_prefix ("error"));
+            IRC_SERVER_GNUTLS_CHECK_SERVER;
             rc = -1;
         }
         else
@@ -5701,6 +5751,7 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                 server->buffer, 0, "tls",
                 _("%sgnutls: peer's certificate is trusted"),
                 weechat_prefix ("network"));
+            IRC_SERVER_GNUTLS_CHECK_SERVER;
         }
 
         /* Check if certificate issuer is known. */
@@ -5710,6 +5761,7 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                 server->buffer, 0, "tls",
                 _("%sgnutls: peer's certificate issuer is unknown"),
                 weechat_prefix ("error"));
+            IRC_SERVER_GNUTLS_CHECK_SERVER;
             rc = -1;
         }
 
@@ -5720,6 +5772,7 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                 server->buffer, 0, "tls",
                 _("%sgnutls: the certificate has been revoked"),
                 weechat_prefix ("error"));
+            IRC_SERVER_GNUTLS_CHECK_SERVER;
             rc = -1;
         }
     }
@@ -5737,9 +5790,17 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                 NULL, NULL);
             if (options)
                 weechat_hashtable_set (options, "directory", "config");
-            cert_path = weechat_string_eval_path_home (ptr_cert_path,
-                                                       NULL, NULL, options);
+            /*
+             * Evaluate a copy of the option value: the evaluation can run
+             * script code which can delete the server, with its options.
+             */
+            option_value = strdup (ptr_cert_path);
+            cert_path = (option_value) ?
+                weechat_string_eval_path_home (option_value,
+                                               NULL, NULL, options) : NULL;
+            free (option_value);
             weechat_hashtable_free (options);
+            IRC_SERVER_GNUTLS_CHECK_SERVER;
             if (cert_path)
             {
                 cert_str = weechat_file_get_content (cert_path);
@@ -5755,6 +5816,7 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                         server->buffer, 0, "tls",
                         _("%sgnutls: sending one certificate"),
                         weechat_prefix ("network"));
+                    IRC_SERVER_GNUTLS_CHECK_SERVER;
 
                     filedatum.data = (unsigned char *) cert_str;
                     filedatum.size = strlen (cert_str);
@@ -5767,11 +5829,14 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                     gnutls_x509_crt_import (server->tls_cert, &filedatum,
                                             GNUTLS_X509_FMT_PEM);
 
-                    /* Key password */
-                    tls_password = irc_server_eval_expression (
-                        server,
+                    /* Key password (evaluation of a copy of the option). */
+                    option_value = strdup (
                         IRC_SERVER_OPTION_STRING(server,
                                                  IRC_SERVER_OPTION_TLS_PASSWORD));
+                    tls_password = (option_value) ?
+                        irc_server_eval_expression (server, option_value) : NULL;
+                    free (option_value);
+                    IRC_SERVER_GNUTLS_CHECK_SERVER;
 
                     /* Key */
                     gnutls_x509_privkey_init (&server->tls_cert_key);
@@ -5798,6 +5863,7 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                               "%s"),
                             weechat_prefix ("error"), cert_path,
                             gnutls_strerror (ret));
+                        IRC_SERVER_GNUTLS_CHECK_SERVER;
                         rc = -1;
                     }
                     else
@@ -5818,16 +5884,16 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                                 server->buffer, 0, "tls",
                                 _("%s - client certificate info (%s):"),
                                 weechat_prefix ("network"), cert_path);
+                            IRC_SERVER_GNUTLS_CHECK_SERVER;
                             weechat_printf (
                                 server->buffer, "%s  - %s",
                                 weechat_prefix ("network"), cinfo.data);
+                            IRC_SERVER_GNUTLS_CHECK_SERVER;
                             gnutls_free (cinfo.data);
+                            cinfo.data = NULL;
                         }
                         memcpy (answer, &tls_struct, sizeof (tls_struct));
                     }
-
-                    free (tls_password);
-                    free (cert_str);
                 }
                 else
                 {
@@ -5835,14 +5901,19 @@ irc_server_gnutls_callback (const void *pointer, void *data,
                         server->buffer, 0, "tls",
                         _("%sgnutls: unable to read certificate \"%s\""),
                         weechat_prefix ("error"), cert_path);
+                    IRC_SERVER_GNUTLS_CHECK_SERVER;
                 }
             }
-            free (cert_path);
         }
     }
 
 end:
-    if (!fingerprint_match)
+    if (!server)
+    {
+        /* Server deleted or connection closed: stop the handshake. */
+        rc = -1;
+    }
+    else if (!fingerprint_match)
     {
         /* Fingerprint is set and does not match: always stop the handshake. */
         rc = -1;
@@ -5857,6 +5928,11 @@ end:
     if (cert_temp_init)
         gnutls_x509_crt_deinit (cert_temp);
     free (fingerprint_eval);
+    free (cert_path);
+    free (cert_str);
+    free (tls_password);
+    if (cinfo.data)
+        gnutls_free (cinfo.data);
 
     return rc;
 }
