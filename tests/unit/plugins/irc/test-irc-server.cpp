@@ -4603,7 +4603,7 @@ TEST(IrcServer, AddToInfolist)
 {
     struct t_irc_server *server;
     struct t_infolist *infolist;
-    time_t time_now;
+    time_t time_now, time_after;
 
     infolist = infolist_new (NULL);
     CHECK(infolist);
@@ -4640,6 +4640,30 @@ TEST(IrcServer, AddToInfolist)
     LONGS_EQUAL(-1, infolist_integer (infolist, "sock"));
     POINTERS_EQUAL(NULL, infolist_string (infolist, "nick"));
     POINTERS_EQUAL(NULL, infolist_string (infolist, "retry_00000"));
+    infolist_free (infolist);
+
+    /*
+     * Server registering (socket opened, message 001 not received yet),
+     * forced disconnected state (used by /upgrade): socket not saved.
+     */
+    server->sock = 1000;
+    server->tls_connected = 1;
+    infolist = infolist_new (NULL);
+    CHECK(infolist);
+    time_now = time (NULL);
+    LONGS_EQUAL(1, irc_server_add_to_infolist (infolist, server, 1));
+    time_after = time (NULL);
+    server->sock = -1;
+    server->tls_connected = 0;
+    infolist_reset_item_cursor (infolist);
+    CHECK(infolist_next (infolist));
+    LONGS_EQUAL(-1, infolist_integer (infolist, "sock"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "is_connected"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "tls_connected"));
+    LONGS_EQUAL(1, infolist_integer (infolist, "disconnected"));
+    LONGS_EQUAL(42, infolist_integer (infolist, "reconnect_delay"));
+    CHECK(infolist_time (infolist, "reconnect_start") >= time_now - 43);
+    CHECK(infolist_time (infolist, "reconnect_start") <= time_after - 43);
     infolist_free (infolist);
 
     /* Server connected. */
@@ -4698,6 +4722,7 @@ TEST(IrcServer, AddToInfolist)
     CHECK(infolist);
     time_now = time (NULL);
     LONGS_EQUAL(1, irc_server_add_to_infolist (infolist, server, 1));
+    time_after = time (NULL);
     infolist_reset_item_cursor (infolist);
     CHECK(infolist_next (infolist));
     STRCMP_EQUAL("test_infolist", infolist_string (infolist, "name"));
@@ -4709,7 +4734,8 @@ TEST(IrcServer, AddToInfolist)
     LONGS_EQUAL(0, infolist_integer (infolist, "is_connected"));
     LONGS_EQUAL(1, infolist_integer (infolist, "disconnected"));
     LONGS_EQUAL(42, infolist_integer (infolist, "reconnect_delay"));
-    CHECK(infolist_time (infolist, "reconnect_start") <= time_now - 43);
+    CHECK(infolist_time (infolist, "reconnect_start") >= time_now - 43);
+    CHECK(infolist_time (infolist, "reconnect_start") <= time_after - 43);
     POINTERS_EQUAL(NULL, infolist_string (infolist, "nick"));
     POINTERS_EQUAL(NULL, infolist_string (infolist, "nick_modes"));
     LONGS_EQUAL(IRC_SERVER_MULTILINE_DEFAULT_MAX_BYTES,

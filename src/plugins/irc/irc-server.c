@@ -4678,11 +4678,12 @@ irc_server_close_connection (struct t_irc_server *server)
     else
     {
         /* Close TLS connection. */
-        if (server->tls_connected)
+        if (server->tls_connected && server->gnutls_sess)
         {
             if (server->sock != -1)
                 gnutls_bye (server->gnutls_sess, GNUTLS_SHUT_WR);
             gnutls_deinit (server->gnutls_sess);
+            server->gnutls_sess = NULL;
         }
     }
     irc_server_free_tls_cert (server);
@@ -7149,8 +7150,8 @@ irc_server_hdata_server_cb (const void *pointer, void *data,
  * Add a server in an infolist.
  *
  * If force_disconnected_state == 1, the infolist contains the server
- * in a disconnected state (but the server is unchanged, still connected if it
- * was).
+ * in a disconnected state (but the server is unchanged, still connected,
+ * registering or connecting if it was).
  *
  * Return:
  *   1: OK
@@ -7310,7 +7311,8 @@ irc_server_add_to_infolist (struct t_infolist *infolist,
         return 0;
     if (!weechat_infolist_new_var_integer (ptr_item, "fake_server", server->fake_server))
         return 0;
-    if (server->is_connected && force_disconnected_state)
+    if ((server->is_connected || (server->sock >= 0) || server->hook_connect)
+        && force_disconnected_state)
     {
         if (!weechat_infolist_new_var_integer (ptr_item, "index_current_address", 0))
             return 0;

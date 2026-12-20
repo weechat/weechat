@@ -129,11 +129,17 @@ irc_signal_upgrade_cb (const void *pointer, void *data,
         /*
          * FIXME: it's not possible to upgrade with TLS servers connected
          * (GnuTLS library can't reload data after upgrade), so we close
-         * connection for all TLS servers currently connected.
+         * connection for all TLS servers currently connected (or still
+         * registering: socket opened but message 001 not received yet);
+         * a connection in progress (address lookup, connection or TLS
+         * handshake) is closed as well, with or without TLS, because it
+         * cannot be restored after upgrade.
          */
-        if (ptr_server->is_connected && (ptr_server->tls_connected || quit))
+        if (ptr_server->hook_connect
+            || ((ptr_server->is_connected || (ptr_server->sock >= 0))
+                && (ptr_server->tls_connected || quit)))
         {
-            if (!quit)
+            if (!quit && ptr_server->tls_connected)
             {
                 tls_disconnected++;
                 weechat_printf (

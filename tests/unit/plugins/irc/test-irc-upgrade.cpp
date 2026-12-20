@@ -16,9 +16,14 @@ extern "C"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#include <fcntl.h>
 #include <unistd.h>
+#include <sys/socket.h>
+#include <gnutls/gnutls.h>
 #include "src/core/core-config-file.h"
 #include "src/core/core-hashtable.h"
+#include "src/core/core-hook.h"
 #include "src/core/core-infolist.h"
 #include "src/core/core-list.h"
 #include "src/core/core-string.h"
@@ -44,6 +49,9 @@ extern int irc_upgrade_read_cb (const void *pointer, void *data,
                                 struct t_upgrade_file *upgrade_file,
                                 int object_id,
                                 struct t_infolist *infolist);
+extern int irc_signal_upgrade_cb (const void *pointer, void *data,
+                                  const char *signal, const char *type_data,
+                                  void *signal_data);
 }
 
 #define IRC_FAKE_SERVER "fake_upgrade"
@@ -55,10 +63,57 @@ extern int irc_upgrade_read_cb (const void *pointer, void *data,
 #define RECV(__irc_msg)                                                 \
     server_recv (__irc_msg);
 
+/* Pre-shared key used for TLS connections on a socketpair. */
+#define IRC_TEST_UPGRADE_TLS_PSK "0123456789abcdef0123456789abcdef"
+#define IRC_TEST_UPGRADE_TLS_PSK_SIZE 32
+
+/*
+ * Callback for timers created in tests (never called).
+ */
+
+int
+test_irc_upgrade_timer_cb (const void *pointer, void *data,
+                           int remaining_calls)
+{
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) remaining_calls;
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Give the pre-shared key of a user to the TLS test server (callback for
+ * GnuTLS).
+ */
+
+int
+test_irc_upgrade_tls_psk_cb (gnutls_session_t session, const char *username,
+                             gnutls_datum_t *key)
+{
+    (void) session;
+    (void) username;
+
+    key->data = (unsigned char *)gnutls_malloc (IRC_TEST_UPGRADE_TLS_PSK_SIZE);
+    if (!key->data)
+        return -1;
+    memcpy (key->data, IRC_TEST_UPGRADE_TLS_PSK, IRC_TEST_UPGRADE_TLS_PSK_SIZE);
+    key->size = IRC_TEST_UPGRADE_TLS_PSK_SIZE;
+
+    return 0;
+}
+
 TEST_GROUP(IrcUpgrade)
 {
     struct t_irc_server *server = NULL;
     char *upgrade_filename = NULL;
+    int sock_pair[2] = { -1, -1 };
+    int tls_sock[2] = { -1, -1 };
+    gnutls_session_t tls_client = NULL;
+    gnutls_session_t tls_server = NULL;
+    gnutls_psk_client_credentials_t tls_client_cred = NULL;
+    gnutls_psk_server_credentials_t tls_server_cred = NULL;
 
     void server_recv (const char *command)
     {
@@ -92,6 +147,8 @@ TEST_GROUP(IrcUpgrade)
     {
         struct t_irc_redirect_pattern *ptr_pattern;
 
+        tls_free ();
+        sock_pair_free ();
         delete_server ();
         ptr_pattern = irc_redirect_pattern_search ("test_upgrade");
         if (ptr_pattern)
@@ -102,6 +159,145 @@ TEST_GROUP(IrcUpgrade)
         unlink (upgrade_filename);
         free (upgrade_filename);
         config_file_option_reset (logger_config_look_backlog, 1);
+    }
+
+    /*
+     * Create a TLS connection on a socketpair (authenticated with a
+     * pre-shared key) and perform the handshake: tls_sock[0] and tls_client
+     * are the socket and the session of the client.
+     *
+     * Return 1 if OK, 0 if error.
+     */
+    int tls_new ()
+    {
+        gnutls_datum_t key;
+        const char *priority;
+        int i, rc, client_done, server_done;
+
+        priority = "NORMAL:-VERS-ALL:+VERS-TLS1.2:-KX-ALL:+PSK:"
+            "-CIPHER-ALL:+AES-256-GCM";
+        key.data = (unsigned char *)IRC_TEST_UPGRADE_TLS_PSK;
+        key.size = IRC_TEST_UPGRADE_TLS_PSK_SIZE;
+
+        if ((socketpair (AF_UNIX, SOCK_STREAM, 0, tls_sock) != 0)
+            || (fcntl (tls_sock[0], F_SETFL, O_NONBLOCK) != 0)
+            || (fcntl (tls_sock[1], F_SETFL, O_NONBLOCK) != 0))
+        {
+            return 0;
+        }
+        if ((gnutls_psk_allocate_client_credentials (
+                 &tls_client_cred) != GNUTLS_E_SUCCESS)
+            || (gnutls_psk_set_client_credentials (
+                    tls_client_cred, "weechat", &key,
+                    GNUTLS_PSK_KEY_RAW) != GNUTLS_E_SUCCESS)
+            || (gnutls_psk_allocate_server_credentials (
+                    &tls_server_cred) != GNUTLS_E_SUCCESS))
+        {
+            return 0;
+        }
+        gnutls_psk_set_server_credentials_function (
+            tls_server_cred, &test_irc_upgrade_tls_psk_cb);
+        if ((gnutls_init (&tls_client,
+                          GNUTLS_CLIENT | GNUTLS_NONBLOCK) != GNUTLS_E_SUCCESS)
+            || (gnutls_init (&tls_server,
+                             GNUTLS_SERVER | GNUTLS_NONBLOCK) != GNUTLS_E_SUCCESS)
+            || (gnutls_priority_set_direct (tls_client, priority,
+                                            NULL) != GNUTLS_E_SUCCESS)
+            || (gnutls_priority_set_direct (tls_server, priority,
+                                            NULL) != GNUTLS_E_SUCCESS)
+            || (gnutls_credentials_set (tls_client, GNUTLS_CRD_PSK,
+                                        tls_client_cred) != GNUTLS_E_SUCCESS)
+            || (gnutls_credentials_set (tls_server, GNUTLS_CRD_PSK,
+                                        tls_server_cred) != GNUTLS_E_SUCCESS))
+        {
+            return 0;
+        }
+        gnutls_transport_set_int (tls_client, tls_sock[0]);
+        gnutls_transport_set_int (tls_server, tls_sock[1]);
+
+        /* Handshake: a few round trips are enough, limit to 50 steps. */
+        client_done = 0;
+        server_done = 0;
+        for (i = 0; (i < 50) && (!client_done || !server_done); i++)
+        {
+            if (!client_done)
+            {
+                rc = gnutls_handshake (tls_client);
+                if (rc == GNUTLS_E_SUCCESS)
+                    client_done = 1;
+                else if (gnutls_error_is_fatal (rc))
+                    return 0;
+            }
+            if (!server_done)
+            {
+                rc = gnutls_handshake (tls_server);
+                if (rc == GNUTLS_E_SUCCESS)
+                    server_done = 1;
+                else if (gnutls_error_is_fatal (rc))
+                    return 0;
+            }
+        }
+
+        return (client_done && server_done) ? 1 : 0;
+    }
+
+    /*
+     * Free the TLS connection created by tls_new (the client socket and
+     * session are freed by the IRC server if it uses them).
+     */
+    void tls_free ()
+    {
+        if (server && tls_client && (server->gnutls_sess == tls_client))
+        {
+            server->gnutls_sess = NULL;
+            server->tls_connected = 0;
+            server->sock = -1;
+        }
+        if (tls_client)
+            gnutls_deinit (tls_client);
+        if (tls_server)
+            gnutls_deinit (tls_server);
+        if (tls_client_cred)
+            gnutls_psk_free_client_credentials (tls_client_cred);
+        if (tls_server_cred)
+            gnutls_psk_free_server_credentials (tls_server_cred);
+        if (tls_sock[0] >= 0)
+            close (tls_sock[0]);
+        if (tls_sock[1] >= 0)
+            close (tls_sock[1]);
+        tls_client = NULL;
+        tls_server = NULL;
+        tls_client_cred = NULL;
+        tls_server_cred = NULL;
+        tls_sock[0] = -1;
+        tls_sock[1] = -1;
+    }
+
+    /*
+     * Close the socketpair "sock_pair" (if the IRC server uses it, it is
+     * removed from the server first).
+     */
+    void sock_pair_free ()
+    {
+        int i;
+
+        if (server && (sock_pair[0] >= 0) && (server->sock == sock_pair[0]))
+        {
+            if (server->hook_fd)
+            {
+                unhook (server->hook_fd);
+                server->hook_fd = NULL;
+            }
+            server->sock = -1;
+        }
+        for (i = 0; i < 2; i++)
+        {
+            if (sock_pair[i] >= 0)
+            {
+                close (sock_pair[i]);
+                sock_pair[i] = -1;
+            }
+        }
     }
 
     /* Delete the fake server (and its buffers). */
@@ -422,6 +618,287 @@ TEST(IrcUpgrade, ReadInvalidMultilineLimits)
                 server->multiline_max_bytes);
     LONGS_EQUAL(IRC_SERVER_MULTILINE_DEFAULT_MAX_LINES,
                 server->multiline_max_lines);
+}
+
+/*
+ * Test functions:
+ *   irc_upgrade_read_cb (server with a socket, without TLS)
+ */
+
+TEST(IrcUpgrade, ReadSocketWithoutTls)
+{
+    struct t_infolist *infolist;
+    struct t_infolist_item *item;
+
+    /* Socket opened without TLS (server registering): socket restored. */
+    recreate_server ();
+    LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sock_pair));
+    infolist = infolist_new (NULL);
+    item = infolist_new_item (infolist);
+    infolist_new_var_string (item, "name", IRC_FAKE_SERVER);
+    infolist_new_var_string (item, "buffer_name", "server." IRC_FAKE_SERVER);
+    infolist_new_var_integer (item, "sock", sock_pair[0]);
+    infolist_new_var_integer (item, "is_connected", 0);
+    infolist_new_var_integer (item, "tls_connected", 0);
+    infolist_new_var_integer (item, "disconnected", 0);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                irc_upgrade_read_cb (NULL, NULL, NULL,
+                                     IRC_UPGRADE_TYPE_SERVER, infolist));
+    infolist_free (infolist);
+    POINTERS_EQUAL(server, irc_upgrade_current_server);
+    LONGS_EQUAL(sock_pair[0], server->sock);
+    CHECK(server->hook_fd);
+    LONGS_EQUAL(0, server->tls_connected);
+    LONGS_EQUAL(0, server->disconnected);
+    sock_pair_free ();
+
+    /*
+     * Connection in progress with TLS (no socket yet, saved by WeeChat
+     * < 5.0.0): server disconnected with a reconnection scheduled.
+     */
+    recreate_server ();
+    infolist = infolist_new (NULL);
+    item = infolist_new_item (infolist);
+    infolist_new_var_string (item, "name", IRC_FAKE_SERVER);
+    infolist_new_var_string (item, "buffer_name", "server." IRC_FAKE_SERVER);
+    infolist_new_var_integer (item, "sock", -1);
+    infolist_new_var_integer (item, "is_connected", 0);
+    infolist_new_var_integer (item, "tls_connected", 1);
+    infolist_new_var_integer (item, "disconnected", 0);
+    record_start ();
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                irc_upgrade_read_cb (NULL, NULL, NULL,
+                                     IRC_UPGRADE_TYPE_SERVER, infolist));
+    record_stop ();
+    infolist_free (infolist);
+    LONGS_EQUAL(-1, server->sock);
+    POINTERS_EQUAL(NULL, server->hook_fd);
+    LONGS_EQUAL(0, server->is_connected);
+    LONGS_EQUAL(0, server->tls_connected);
+    POINTERS_EQUAL(NULL, server->gnutls_sess);
+    LONGS_EQUAL(1, server->disconnected);
+    CHECK(server->reconnect_start > 0);
+
+    /*
+     * Fake server connecting with TLS (no socket, not connected): TLS flag
+     * restored, server not disconnected.
+     */
+    recreate_server ();
+    infolist = infolist_new (NULL);
+    item = infolist_new_item (infolist);
+    infolist_new_var_string (item, "name", IRC_FAKE_SERVER);
+    infolist_new_var_string (item, "buffer_name", "server." IRC_FAKE_SERVER);
+    infolist_new_var_integer (item, "fake_server", 1);
+    infolist_new_var_integer (item, "sock", -1);
+    infolist_new_var_integer (item, "is_connected", 0);
+    infolist_new_var_integer (item, "tls_connected", 1);
+    infolist_new_var_integer (item, "disconnected", 0);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                irc_upgrade_read_cb (NULL, NULL, NULL,
+                                     IRC_UPGRADE_TYPE_SERVER, infolist));
+    infolist_free (infolist);
+    LONGS_EQUAL(1, server->tls_connected);
+    LONGS_EQUAL(0, server->disconnected);
+    server->fake_server = 0;
+
+    /* TLS flag and socket without TLS session: the server can be disconnected. */
+    LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sock_pair));
+    server->sock = sock_pair[0];
+    server->tls_connected = 1;
+    record_start ();
+    irc_server_disconnect (server, 0, 0);
+    record_stop ();
+    LONGS_EQUAL(-1, server->sock);
+    LONGS_EQUAL(0, server->tls_connected);
+    POINTERS_EQUAL(NULL, server->gnutls_sess);
+    /* Socket closed by the IRC server. */
+    sock_pair[0] = -1;
+}
+
+/*
+ * Test functions:
+ *   irc_upgrade_read_cb (server with a socket and TLS)
+ */
+
+TEST(IrcUpgrade, ReadSocketWithTls)
+{
+    struct t_infolist *infolist;
+    struct t_infolist_item *item;
+    int tls_var;
+    const char *tls_vars[2] = { "tls_connected", "ssl_connected" };
+
+    /*
+     * Socket opened with TLS (saved by WeeChat < 5.0.0 for a server not yet
+     * registered): socket not used and not closed, server disconnected
+     * with a reconnection scheduled.
+     */
+    for (tls_var = 0; tls_var < 2; tls_var++)
+    {
+        recreate_server ();
+        LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sock_pair));
+        infolist = infolist_new (NULL);
+        item = infolist_new_item (infolist);
+        infolist_new_var_string (item, "name", IRC_FAKE_SERVER);
+        infolist_new_var_string (item, "buffer_name", "server." IRC_FAKE_SERVER);
+        infolist_new_var_integer (item, "sock", sock_pair[0]);
+        infolist_new_var_integer (item, "is_connected", 0);
+        infolist_new_var_integer (item, tls_vars[tls_var], 1);
+        infolist_new_var_integer (item, "disconnected", 0);
+        infolist_new_var_string (item, "nick", "alice");
+        infolist_new_var_string (item, "cap_ls_name_00000", "sasl");
+        infolist_new_var_string (item, "cap_ls_value_00000", "PLAIN");
+        record_start ();
+        LONGS_EQUAL(WEECHAT_RC_OK,
+                    irc_upgrade_read_cb (NULL, NULL, NULL,
+                                         IRC_UPGRADE_TYPE_SERVER, infolist));
+        record_stop ();
+        infolist_free (infolist);
+        RECORD_CHECK_MSG_REGEX(SRV_BUFFER,
+                               "disconnecting from server because upgrade "
+                               "can't work for servers connected via TLS");
+        POINTERS_EQUAL(server, irc_upgrade_current_server);
+        LONGS_EQUAL(-1, server->sock);
+        POINTERS_EQUAL(NULL, server->hook_fd);
+        LONGS_EQUAL(0, server->is_connected);
+        LONGS_EQUAL(0, server->tls_connected);
+        LONGS_EQUAL(1, server->disconnected);
+        POINTERS_EQUAL(NULL, server->nick);
+        LONGS_EQUAL(0, hashtable_get_integer (server->cap_ls, "items_count"));
+        LONGS_EQUAL(0, server->index_current_address);
+        /* Default value of option irc.server_default.autoreconnect_delay. */
+        LONGS_EQUAL(10, server->reconnect_delay);
+        CHECK(server->reconnect_start > 0);
+        CHECK(time (NULL) >= server->reconnect_start + server->reconnect_delay);
+        /* Socket not closed. */
+        CHECK(fcntl (sock_pair[0], F_GETFD) >= 0);
+        sock_pair_free ();
+    }
+}
+
+/*
+ * Test functions:
+ *   irc_signal_upgrade_cb (server registering: socket opened, message 001
+ *                          not received yet)
+ */
+
+TEST(IrcUpgrade, SignalUpgradeServerRegistering)
+{
+    /* Server registering with TLS, upgrade: disconnected. */
+    LONGS_EQUAL(1, tls_new ());
+    server->sock = tls_sock[0];
+    server->tls_connected = 1;
+    server->gnutls_sess = tls_client;
+    record_start ();
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                irc_signal_upgrade_cb (NULL, NULL, "upgrade",
+                                       WEECHAT_HOOK_SIGNAL_STRING, NULL));
+    record_stop ();
+    RECORD_CHECK_MSG_REGEX(SRV_BUFFER,
+                           "disconnecting from server because upgrade "
+                           "can't work for servers connected via TLS");
+    RECORD_CHECK_MSG_REGEX("core.weechat",
+                           "disconnected from 1 server \\(TLS connection "
+                           "not supported with upgrade\\)");
+    LONGS_EQUAL(-1, server->sock);
+    LONGS_EQUAL(0, server->is_connected);
+    LONGS_EQUAL(0, server->tls_connected);
+    POINTERS_EQUAL(NULL, server->gnutls_sess);
+    /* Socket and session of client have been freed by the IRC server. */
+    tls_sock[0] = -1;
+    tls_client = NULL;
+    tls_free ();
+
+    /* Server registering without TLS, upgrade: connection kept. */
+    LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sock_pair));
+    server->sock = sock_pair[0];
+    record_start ();
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                irc_signal_upgrade_cb (NULL, NULL, "upgrade",
+                                       WEECHAT_HOOK_SIGNAL_STRING, NULL));
+    record_stop ();
+    LONGS_EQUAL(sock_pair[0], server->sock);
+
+    /* Server registering without TLS, upgrade with quit: disconnected. */
+    record_start ();
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                irc_signal_upgrade_cb (NULL, NULL, "upgrade",
+                                       WEECHAT_HOOK_SIGNAL_STRING,
+                                       (void *)"quit"));
+    record_stop ();
+    LONGS_EQUAL(-1, server->sock);
+    LONGS_EQUAL(0, server->is_connected);
+    /* Socket closed by the IRC server. */
+    sock_pair[0] = -1;
+    sock_pair_free ();
+
+    /* Restored disconnected, without socket. */
+    recreate_server ();
+    LONGS_EQUAL(1, irc_upgrade_load ());
+    LONGS_EQUAL(-1, server->sock);
+    LONGS_EQUAL(0, server->is_connected);
+    LONGS_EQUAL(0, server->tls_connected);
+}
+
+/*
+ * Test functions:
+ *   irc_server_add_to_infolist (connection in progress)
+ *   irc_signal_upgrade_cb (connection in progress)
+ */
+
+TEST(IrcUpgrade, SignalUpgradeServerConnecting)
+{
+    struct t_infolist *infolist;
+
+    /*
+     * Connection in progress (a timer is used instead of the connect hook),
+     * saved with /upgrade -save: saved disconnected.
+     */
+    server->hook_connect = hook_timer (NULL, 60000, 0, 1,
+                                       &test_irc_upgrade_timer_cb,
+                                       NULL, NULL);
+    CHECK(server->hook_connect);
+    infolist = infolist_new (NULL);
+    CHECK(infolist);
+    LONGS_EQUAL(1, irc_server_add_to_infolist (infolist, server, 1));
+    infolist_reset_item_cursor (infolist);
+    CHECK(infolist_next (infolist));
+    LONGS_EQUAL(-1, infolist_integer (infolist, "sock"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "is_connected"));
+    LONGS_EQUAL(1, infolist_integer (infolist, "disconnected"));
+    CHECK(infolist_time (infolist, "reconnect_start") > 0);
+    infolist_free (infolist);
+    CHECK(server->hook_connect);
+
+    /* Connection in progress without TLS, upgrade: disconnected. */
+    record_start ();
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                irc_signal_upgrade_cb (NULL, NULL, "upgrade",
+                                       WEECHAT_HOOK_SIGNAL_STRING, NULL));
+    record_stop ();
+    POINTERS_EQUAL(NULL,
+                   record_search_msg_regex (SRV_BUFFER, "connected via TLS"));
+    POINTERS_EQUAL(NULL, server->hook_connect);
+    LONGS_EQUAL(1, server->disconnected);
+    CHECK(server->reconnect_start > 0);
+
+    /* Connection in progress with TLS, upgrade: disconnected. */
+    server->hook_connect = hook_timer (NULL, 60000, 0, 1,
+                                       &test_irc_upgrade_timer_cb,
+                                       NULL, NULL);
+    CHECK(server->hook_connect);
+    server->tls_connected = 1;
+    record_start ();
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                irc_signal_upgrade_cb (NULL, NULL, "upgrade",
+                                       WEECHAT_HOOK_SIGNAL_STRING, NULL));
+    record_stop ();
+    RECORD_CHECK_MSG_REGEX(SRV_BUFFER,
+                           "disconnecting from server because upgrade "
+                           "can't work for servers connected via TLS");
+    POINTERS_EQUAL(NULL, server->hook_connect);
+    LONGS_EQUAL(0, server->tls_connected);
+    LONGS_EQUAL(1, server->disconnected);
+    CHECK(server->reconnect_start > 0);
 }
 
 TEST(IrcUpgrade, LoadNoFile)
