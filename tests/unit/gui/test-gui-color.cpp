@@ -25,9 +25,13 @@
 
 extern "C"
 {
+#include <stdio.h>
+#include <string.h>
 #include "src/core/core-config.h"
+#include "src/core/core-config-file.h"
 #include "src/core/core-string.h"
 #include "src/gui/gui-color.h"
+#include "src/plugins/plugin.h"
 }
 
 #define WEE_CHECK_DECODE(__result, __string, __replacement)             \
@@ -55,6 +59,75 @@ extern "C"
 TEST_GROUP(GuiColor)
 {
 };
+
+/*
+ * Test functions:
+ *   gui_color_from_option
+ *   gui_color_search_config
+ */
+
+TEST(GuiColor, FromOption)
+{
+    struct t_config_file *config;
+    struct t_config_section *section;
+    struct t_config_option *option_int, *option_color, *option_string;
+    char str_color[64];
+
+    config = config_file_new (NULL, "test_color", NULL, NULL, NULL);
+    CHECK(config);
+    section = config_file_new_section (config, "look", 0, 0,
+                                       NULL, NULL, NULL,
+                                       NULL, NULL, NULL,
+                                       NULL, NULL, NULL,
+                                       NULL, NULL, NULL,
+                                       NULL, NULL, NULL);
+    CHECK(section);
+    option_int = config_file_new_option (
+        config, section, "int", "integer", "", NULL, 0, 100, "50", NULL, 0,
+        NULL, NULL, NULL,
+        NULL, NULL, NULL,
+        NULL, NULL, NULL);
+    CHECK(option_int);
+    option_color = config_file_new_option (
+        config, section, "color", "color", "", NULL, -1, 0, "red", "red", 1,
+        NULL, NULL, NULL,
+        NULL, NULL, NULL,
+        NULL, NULL, NULL);
+    CHECK(option_color);
+    option_string = config_file_new_option (
+        config, section, "string", "string", "", NULL, 0, 0, "blue", "blue", 1,
+        NULL, NULL, NULL,
+        NULL, NULL, NULL,
+        NULL, NULL, NULL);
+    CHECK(option_string);
+
+    POINTERS_EQUAL(NULL, gui_color_from_option (NULL));
+    POINTERS_EQUAL(NULL, gui_color_from_option (option_int));
+
+    /* color and string options with a value */
+    snprintf (str_color, sizeof (str_color), "%s",
+              gui_color_get_custom ("red"));
+    STRCMP_EQUAL(str_color, gui_color_from_option (option_color));
+    STRCMP_EQUAL(str_color, gui_color_search_config ("test_color.look.color"));
+    snprintf (str_color, sizeof (str_color), "%s",
+              gui_color_get_custom ("blue"));
+    STRCMP_EQUAL(str_color, gui_color_from_option (option_string));
+    STRCMP_EQUAL(str_color,
+                 gui_color_search_config ("test_color.look.string"));
+
+    /* color and string options with a null value */
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set_null (option_color, 0));
+    POINTERS_EQUAL(NULL, option_color->value);
+    POINTERS_EQUAL(NULL, gui_color_from_option (option_color));
+    POINTERS_EQUAL(NULL, gui_color_search_config ("test_color.look.color"));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set_null (option_string, 0));
+    POINTERS_EQUAL(NULL, gui_color_from_option (option_string));
+    POINTERS_EQUAL(NULL, gui_color_search_config ("test_color.look.string"));
+
+    config_file_free (config);
+}
 
 /*
  * Test functions:

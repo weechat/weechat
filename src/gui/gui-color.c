@@ -118,13 +118,13 @@ char *gui_color_ansi[16] =
 /*
  * Return a color code from an option, which can be a color or a string.
  *
- * Return NULL if the option has a wrong type.
+ * Return NULL if the option has a wrong type or a null value.
  */
 
 const char *
 gui_color_from_option (struct t_config_option *option)
 {
-    if (!option)
+    if (!option || !option->value)
         return NULL;
 
     switch (option->type)
