@@ -4746,8 +4746,11 @@ Valeur de retour :
 
 * 1 si OK, 0 si erreur
   (_WeeChat ≥ 5.0.0_ : errno est positionné, le fichier source doit être un
-  fichier régulier, une FIFO cible sans lecteur est refusée, et le fichier cible
-  est supprimé en cas d'erreur s'il s'agit d'un fichier régulier)
+  fichier régulier, un nouveau fichier cible est créé avec les permissions du
+  fichier source et le umask appliqué (donc un fichier source en lecture seule
+  donne une copie en lecture seule), une FIFO cible sans lecteur est refusée, et
+  le fichier cible est supprimé en cas d'erreur s'il s'agit d'un fichier
+  régulier)
 
 Exemple en C :
 

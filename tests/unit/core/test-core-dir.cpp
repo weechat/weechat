@@ -1190,6 +1190,8 @@ TEST(CoreDir, FileGetContentCopy)
     char *path1, *path2, *content, *content_read1, *content_read2, *str;
     const char *content_small = "line 1\nline 2\nend";
     int length, i, rc, rc2, rc_access, rc_errno;
+    mode_t old_umask;
+    struct stat st;
     FILE *f;
 
     /* File not found */
@@ -1252,6 +1254,21 @@ TEST(CoreDir, FileGetContentCopy)
     LONGS_EQUAL(0, rc);
     LONGS_EQUAL(ENXIO, rc_errno);
     LONGS_EQUAL(0, rc_access);
+
+    /*
+     * Permissions of the source file are kept in a new destination file
+     * (umask 022 forced, so that the default permissions would be 0644)
+     */
+    test_dir_write_file (path1, "test", 4);
+    LONGS_EQUAL(0, chmod (path1, 0600));
+    old_umask = umask (022);
+    rc = dir_file_copy (path1, path2);
+    umask (old_umask);
+    LONGS_EQUAL(1, rc);
+    LONGS_EQUAL(0, stat (path2, &st));
+    unlink (path1);
+    unlink (path2);
+    LONGS_EQUAL(0600, st.st_mode & 0777);
 
     /* Source is a FIFO: refused (without blocking) */
     LONGS_EQUAL(0, mkfifo (path1, 0600));
