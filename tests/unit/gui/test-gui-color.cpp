@@ -61,6 +61,7 @@ TEST(GuiColor, FromOption)
     struct t_config_file *config;
     struct t_config_section *section;
     struct t_config_option *option_int, *option_color, *option_string;
+    struct t_config_option *ptr_option;
     char str_color[64];
 
     config = config_file_new (NULL, "test_color", NULL, NULL, NULL);
@@ -116,7 +117,45 @@ TEST(GuiColor, FromOption)
     POINTERS_EQUAL(NULL, gui_color_from_option (option_string));
     POINTERS_EQUAL(NULL, gui_color_search_config ("test_color.look.string"));
 
+    /* Color option of a plugin with min 0: color by name. */
+    ptr_option = config_file_new_option (
+        config, section, "color_min0", "color", "", NULL, 0, 0, "red", "red", 0,
+        NULL, NULL, NULL,
+        NULL, NULL, NULL,
+        NULL, NULL, NULL);
+    CHECK(ptr_option);
+    snprintf (str_color, sizeof (str_color), "%s",
+              gui_color_get_custom ("red"));
+    STRCMP_EQUAL(str_color, gui_color_from_option (ptr_option));
+    STRCMP_EQUAL(str_color,
+                 gui_color_search_config ("test_color.look.color_min0"));
+
     config_file_free (config);
+
+    /* WeeChat color option with a color index: WeeChat color. */
+    STRCMP_EQUAL(GUI_COLOR(GUI_COLOR_CHAT_NICK),
+                 gui_color_from_option (config_color_chat_nick));
+    STRCMP_EQUAL(GUI_COLOR(GUI_COLOR_CHAT_NICK),
+                 gui_color_search_config ("chat_nick"));
+    STRCMP_EQUAL(GUI_COLOR(GUI_COLOR_CHAT_NICK),
+                 gui_color_search_config ("weechat.color.chat_nick"));
+
+    /* WeeChat color option without color index: color by name. */
+    snprintf (str_color, sizeof (str_color), "%s",
+              gui_color_get_custom (
+                  gui_color_get_name (CONFIG_COLOR(config_color_chat_bg))));
+    STRCMP_EQUAL(str_color, gui_color_from_option (config_color_chat_bg));
+
+    /* Bar color option (min is 0): color by name. */
+    ptr_option = config_file_search_option (
+        weechat_config_file, weechat_config_section_bar, "status.color_fg");
+    CHECK(ptr_option);
+    snprintf (str_color, sizeof (str_color), "%s",
+              gui_color_get_custom (
+                  gui_color_get_name (CONFIG_COLOR(ptr_option))));
+    STRCMP_EQUAL(str_color, gui_color_from_option (ptr_option));
+    STRCMP_EQUAL(str_color,
+                 gui_color_search_config ("weechat.bar.status.color_fg"));
 }
 
 /*

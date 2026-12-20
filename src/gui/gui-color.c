@@ -103,6 +103,10 @@ char *gui_color_ansi[16] =
 /*
  * Return a color code from an option, which can be a color or a string.
  *
+ * For a WeeChat color option with a color index (option "weechat.color.xxx"
+ * with min >= 0), the WeeChat color is returned (with foreground and
+ * background), otherwise the color with the name of the option value.
+ *
  * Return NULL if the option has a wrong type or a null value.
  */
 
@@ -115,12 +119,13 @@ gui_color_from_option (struct t_config_option *option)
     switch (option->type)
     {
         case CONFIG_OPTION_TYPE_COLOR:
-            if (option->min < 0)
+            if ((option->section == weechat_config_section_color)
+                && (option->min >= 0))
             {
-                return gui_color_get_custom (
-                    gui_color_get_name (CONFIG_COLOR(option)));
+                return GUI_COLOR(option->min);
             }
-            return GUI_COLOR(option->min);
+            return gui_color_get_custom (
+                gui_color_get_name (CONFIG_COLOR(option)));
         case CONFIG_OPTION_TYPE_STRING:
             return gui_color_get_custom (CONFIG_STRING(option));
         default:
