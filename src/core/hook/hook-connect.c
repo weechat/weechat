@@ -278,6 +278,15 @@ hook_connect_free_data (struct t_hook *hook)
         free (HOOK_CONNECT(hook, handshake_ip_address));
         HOOK_CONNECT(hook, handshake_ip_address) = NULL;
     }
+    /*
+     * close the socket if it has not been given to the callback (hook removed
+     * during the TLS handshake)
+     */
+    if (HOOK_CONNECT(hook, sock) != -1)
+    {
+        close (HOOK_CONNECT(hook, sock));
+        HOOK_CONNECT(hook, sock) = -1;
+    }
     if (HOOK_CONNECT(hook, child_pid) > 0)
     {
         kill (HOOK_CONNECT(hook, child_pid), SIGKILL);
