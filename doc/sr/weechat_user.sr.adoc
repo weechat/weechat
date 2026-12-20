@@ -120,6 +120,9 @@ WeeChat мора да се изгради са CMake.
 | libcurl4-gnutls-dev | ≥ 7.68.0
 | URL пренос.
 
+| libargon2-dev | ≥ 20171227
+| Обезбеђени подаци.
+
 | libgcrypt20-dev | ≥ 1.8.0
 | Обезбеђени подаци, IRC SASL аутентификација.
 
@@ -193,9 +196,6 @@ WeeChat мора да се изгради са CMake.
 
 | libxml2-dev |
 | PHP додатак.
-
-| libargon2-dev |
-| PHP додатак (ако је PHP ≥ 7.2).
 
 | libsodium-dev |
 | PHP додатак (ако је PHP ≥ 7.2).

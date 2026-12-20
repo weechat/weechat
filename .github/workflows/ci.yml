@@ -68,6 +68,7 @@ env:
     glibc-langpack-en
     gnutls-devel
     guile30-devel
+    libargon2-devel
     libcurl-devel
     libgcrypt-devel
     libzstd-devel
@@ -107,6 +108,7 @@ env:
     tcl86
     zstd
   WEECHAT_DEPS_MACOS: >-
+    argon2
     asciidoctor
     aspell
     cpputest

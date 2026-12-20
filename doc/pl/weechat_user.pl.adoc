@@ -126,6 +126,9 @@ WeeChat:
 | libcurl4-gnutls-dev | ≥ 7.68.0
 | Transfer URL.
 
+| libargon2-dev | ≥ 20171227
+| Zabezpieczone dane.
+
 | libgcrypt20-dev | ≥ 1.8.0
 | Zabezpieczone dane, uwierzytelnianie IRC SASL.
 
@@ -200,9 +203,6 @@ WeeChat:
 
 | libxml2-dev |
 | Wtyczka PHP.
-
-| libargon2-dev |
-| Wtyczka PHP (jeśli PHP ≥ 7.2).
 
 | libsodium-dev |
 | Wtyczka PHP (jeśli PHP ≥ 7.2).

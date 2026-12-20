@@ -6,7 +6,7 @@ diff --git a/debian/control b/debian/control
      tcl8.6-dev,
      guile-3.0-dev,
 -    libnode-dev,
-     php-dev, libphp-embed, libargon2-dev, libsodium-dev,
+     php-dev, libphp-embed, libsodium-dev,
      libxml2-dev,
      libcurl4-gnutls-dev,
 @@ -225,18 +224,6 @@ Description: Fast, light and extensible chat client - Guile plugin

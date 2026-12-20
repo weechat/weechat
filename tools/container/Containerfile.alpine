@@ -47,6 +47,7 @@ RUN set -eux ; \
     # install build dependencies
     apk add --no-cache \
         acl-dev \
+        argon2-dev \
         asciidoctor \
         cmake \
         curl-dev \
@@ -63,7 +64,6 @@ RUN set -eux ; \
     ; \
     if [ -z "$SLIM" ] ; then \
         apk add --no-cache \
-            argon2-dev \
             aspell-dev \
             guile-dev \
             libxml2-dev \
@@ -117,6 +117,7 @@ RUN set -eux ; \
     \
     # install runtime dependencies
     apk add --no-cache \
+        argon2-libs \
         ca-certificates \
         gnutls \
         libcurl \

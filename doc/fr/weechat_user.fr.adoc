@@ -124,6 +124,9 @@ Le tableau suivant liste les paquets *requis* pour construire WeeChat :
 | libcurl4-gnutls-dev | ≥ 7.68.0
 | Transfert d'URL.
 
+| libargon2-dev | ≥ 20171227
+| Données sécurisées.
+
 | libgcrypt20-dev | ≥ 1.8.0
 | Données sécurisées, authentification IRC SASL.
 
@@ -197,9 +200,6 @@ Le tableau suivant liste les paquets optionnels pour compiler WeeChat :
 
 | libxml2-dev |
 | Extension PHP.
-
-| libargon2-dev |
-| Extension PHP (si PHP ≥ 7.2).
 
 | libsodium-dev |
 | Extension PHP (si PHP ≥ 7.2).

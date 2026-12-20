@@ -125,6 +125,9 @@ Die folgende Tabelle zeigt eine Auflistung der Pakete, die zum Erstellen von Wee
 | libcurl4-gnutls-dev | ≥ 7.68.0
 | URL-Transfer.
 
+| libargon2-dev | ≥ 20171227
+| Geschützte Daten.
+
 | libgcrypt20-dev | ≥ 1.8.0
 | Geschützte Daten, IRC SASL-Authentifikation.
 
@@ -199,9 +202,6 @@ WeeChat optional sind:
 
 | libxml2-dev |
 | PHP Erweiterung.
-
-| libargon2-dev |
-| PHP Erweiterung (wenn PHP ≥ 7.2).
 
 | libsodium-dev |
 | PHP Erweiterung (wenn PHP ≥ 7.2).

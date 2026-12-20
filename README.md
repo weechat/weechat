@@ -52,7 +52,7 @@ For detailed instructions, please check the [WeeChat user's guide](https://weech
 
 ### Build from source
 
-The main dependencies are a C compiler, CMake, pkg-config, ncurses, libcurl, libgcrypt, GnuTLS and zlib; many others are optional (zstd, gettext, scripting languages, etc.).\
+The main dependencies are a C compiler, CMake, pkg-config, ncurses, libcurl, libgcrypt, libargon2, GnuTLS and zlib; many others are optional (zstd, gettext, scripting languages, etc.).\
 See the [full list of dependencies](https://weechat.org/doc/weechat/user/#dependencies).
 
 To build and install WeeChat in your home directory:

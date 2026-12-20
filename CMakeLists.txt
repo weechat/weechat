@@ -251,6 +251,13 @@ pkg_check_modules(LIBGCRYPT REQUIRED libgcrypt>=1.8.0)
 include_directories(${LIBGCRYPT_INCLUDE_DIRS})
 list(APPEND EXTRA_LIBS ${LIBGCRYPT_LDFLAGS})
 
+# Check for libargon2 (no minimum version: the version in pkg-config file is
+# "0~20171227" in some distributions, which is lower than "20171227" for
+# pkg-config; all versions packaged support Argon2id).
+pkg_check_modules(LIBARGON2 REQUIRED libargon2)
+include_directories(${LIBARGON2_INCLUDE_DIRS})
+list(APPEND EXTRA_LIBS ${LIBARGON2_LDFLAGS})
+
 # Check for GnuTLS.
 pkg_check_modules(GNUTLS REQUIRED gnutls>=3.6.3)
 include_directories(${GNUTLS_INCLUDE_DIRS})

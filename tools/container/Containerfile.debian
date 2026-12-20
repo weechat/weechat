@@ -52,6 +52,7 @@ RUN set -eux ; \
         g++ \
         gcc \
         gettext \
+        libargon2-dev \
         libcurl3-gnutls-dev \
         libgcrypt20-dev \
         libgnutls28-dev \
@@ -66,7 +67,6 @@ RUN set -eux ; \
         apt-get install -y --no-install-recommends \
             gem2deb \
             guile-3.0-dev \
-            libargon2-dev \
             libaspell-dev \
             liblua5.4-dev \
             libnode-dev \
@@ -121,6 +121,7 @@ RUN set -eux ; \
     apt-get update ; \
     apt-get install -y --no-install-recommends \
         ca-certificates \
+        libargon2-1 \
         libcurl3-gnutls \
         libgcrypt20 \
         libgnutls30t64 \

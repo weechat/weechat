@@ -147,6 +147,10 @@ WeeChat:
 | Trasferimento URL.
 
 // TRANSLATION MISSING
+| libargon2-dev | ≥ 20171227
+| Secured data.
+
+// TRANSLATION MISSING
 | libgcrypt20-dev | ≥ 1.8.0
 | Secured data, IRC SASL authentication.
 
@@ -230,10 +234,6 @@ WeeChat:
 
 | libxml2-dev |
 | Plugin php.
-
-// TRANSLATION MISSING
-| libargon2-dev |
-| Plugin php (if PHP ≥ 7.2).
 
 // TRANSLATION MISSING
 | libsodium-dev |

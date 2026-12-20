@@ -773,6 +773,9 @@ debug_libs_cb (const void *pointer, void *data,
                      (weechat_no_gcrypt) ? _("not initialized") : "",
                      (weechat_no_gcrypt) ? ")" : "");
 
+    /* Display libargon2 version. */
+    gui_chat_printf (NULL, "    argon2: %s", LIBARGON2_VERSION);
+
     /* Display gnutls version. */
     gui_chat_printf (NULL, "    gnutls: %s%s%s%s",
                      version_gnutls,
