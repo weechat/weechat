@@ -1210,6 +1210,7 @@ TEST_GROUP(CoreNetworkConnect)
     gnutls_psk_server_credentials_t server_cred;
     int sock_server;
     int sock_client;
+    int old_socketpair_ok;
 
     /*
      * Create a connect hook without child process: the data from the child
@@ -1373,6 +1374,69 @@ TEST_GROUP(CoreNetworkConnect)
     }
 
     /*
+     * Read data received by the TLS test server until the connection is
+     * closed or no more data is available (non-blocking socket).
+     *
+     * Return the last value returned by recv: 0 if the connection is closed.
+     */
+
+    int tls_server_read_until_closed ()
+    {
+        char buffer[4096];
+        int i, num_read;
+
+        num_read = -1;
+        for (i = 0; i < 10; i++)
+        {
+            num_read = recv (sock_server, buffer, sizeof (buffer), 0);
+            if (num_read <= 0)
+                break;
+        }
+        return num_read;
+    }
+
+    /*
+     * Remove the hook and free the TLS sessions, credentials and sockets.
+     */
+
+    void tls_free ()
+    {
+        if (hook_valid (hook))
+            unhook (hook);
+        hook = NULL;
+        if (client_session)
+        {
+            gnutls_deinit (client_session);
+            client_session = NULL;
+        }
+        if (server_session)
+        {
+            gnutls_deinit (server_session);
+            server_session = NULL;
+        }
+        if (client_cred)
+        {
+            gnutls_psk_free_client_credentials (client_cred);
+            client_cred = NULL;
+        }
+        if (server_cred)
+        {
+            gnutls_psk_free_server_credentials (server_cred);
+            server_cred = NULL;
+        }
+        if (sock_server >= 0)
+        {
+            close (sock_server);
+            sock_server = -1;
+        }
+        if (sock_client >= 0)
+        {
+            close (sock_client);
+            sock_client = -1;
+        }
+    }
+
+    /*
      * Send the IP address and the client socket to the parent, like the
      * child process does when the connection is OK.
      */
@@ -1397,6 +1461,7 @@ TEST_GROUP(CoreNetworkConnect)
         server_cred = NULL;
         sock_server = -1;
         sock_client = -1;
+        old_socketpair_ok = hook_socketpair_ok;
         test_network_connect_cb_count = 0;
         test_network_connect_cb_status = -1;
         test_network_connect_cb_gnutls_rc = 0;
@@ -1407,26 +1472,14 @@ TEST_GROUP(CoreNetworkConnect)
 
     void teardown ()
     {
-        if (hook_valid (hook))
-            unhook (hook);
+        tls_free ();
         if (pipe_write >= 0)
             close (pipe_write);
         if (sock_send >= 0)
             close (sock_send);
         if (test_network_connect_cb_sock >= 0)
             close (test_network_connect_cb_sock);
-        if (client_session)
-            gnutls_deinit (client_session);
-        if (server_session)
-            gnutls_deinit (server_session);
-        if (client_cred)
-            gnutls_psk_free_client_credentials (client_cred);
-        if (server_cred)
-            gnutls_psk_free_server_credentials (server_cred);
-        if (sock_server >= 0)
-            close (sock_server);
-        if (sock_client >= 0)
-            close (sock_client);
+        hook_socketpair_ok = old_socketpair_ok;
     }
 };
 
@@ -1665,6 +1718,8 @@ TEST(CoreNetworkConnect, TlsHandshakeErrorChildReadCb)
                  test_network_connect_cb_error);
     STRCMP_EQUAL("1.2.3.4", test_network_connect_cb_ip_address);
     CHECK(!hook_valid (hook));
+    /* Socket given to the callback: not closed by the hook. */
+    CHECK(fcntl (test_network_connect_cb_sock, F_GETFD) != -1);
 }
 
 /*
@@ -1694,6 +1749,8 @@ TEST(CoreNetworkConnect, TlsHandshakeErrorFdCb)
                  test_network_connect_cb_error);
     STRCMP_EQUAL("1.2.3.4", test_network_connect_cb_ip_address);
     CHECK(!hook_valid (hook));
+    /* Socket given to the callback: not closed by the hook. */
+    CHECK(fcntl (sock, F_GETFD) != -1);
 }
 
 /*
@@ -1725,9 +1782,61 @@ TEST(CoreNetworkConnect, TlsHandshakeTimerCb)
                  test_network_connect_cb_error);
     STRCMP_EQUAL("1.2.3.4", test_network_connect_cb_ip_address);
     CHECK(!hook_valid (hook));
+    /* Socket given to the callback: not closed by the hook. */
+    CHECK(fcntl (sock, F_GETFD) != -1);
     /* The timer is not removed: it is the timer being executed. */
     CHECK(hook_valid (ptr_timer));
     unhook (ptr_timer);
+}
+
+/*
+ * Test functions:
+ *   hook_connect_free_data (hook removed during TLS handshake)
+ */
+
+TEST(CoreNetworkConnect, TlsHandshakeUnhook)
+{
+    int socketpair_ok;
+
+    /* With socketpair, then without (pool of sockets, like on macOS). */
+    for (socketpair_ok = 1; socketpair_ok >= 0; socketpair_ok--)
+    {
+        hook_socketpair_ok = socketpair_ok;
+        tls_new ();
+        tls_child_connected ();
+        network_connect_child_read_cb (hook, NULL, 0);
+        LONGS_EQUAL(0, test_network_connect_cb_count);
+        CHECK(HOOK_CONNECT(hook, sock) >= 0);
+
+        /* Hook removed during handshake: socket closed. */
+        unhook (hook);
+        LONGS_EQUAL(0, test_network_connect_cb_count);
+        LONGS_EQUAL(0, tls_server_read_until_closed ());
+        tls_free ();
+    }
+}
+
+/*
+ * Test functions:
+ *   network_connect_child_timer_cb (timeout during TLS handshake)
+ */
+
+TEST(CoreNetworkConnect, TlsHandshakeChildTimerCb)
+{
+    tls_new ();
+    tls_child_connected ();
+    network_connect_child_read_cb (hook, NULL, 0);
+    LONGS_EQUAL(0, test_network_connect_cb_count);
+    CHECK(HOOK_CONNECT(hook, sock) >= 0);
+
+    /* Connection timeout during handshake: no socket given, socket closed. */
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                network_connect_child_timer_cb (hook, NULL, 0));
+    LONGS_EQUAL(1, test_network_connect_cb_count);
+    LONGS_EQUAL(WEECHAT_HOOK_CONNECT_TIMEOUT, test_network_connect_cb_status);
+    LONGS_EQUAL(-1, test_network_connect_cb_sock);
+    CHECK(!hook_valid (hook));
+    LONGS_EQUAL(0, tls_server_read_until_closed ());
 }
 
 /*

@@ -1598,7 +1598,7 @@ network_connect_gnutls_handshake_fd_cb (const void *pointer, void *data,
                                         int fd)
 {
     struct t_hook *hook_connect;
-    int rc, direction, flags;
+    int rc, direction, flags, sock;
 
     /* Make C compiler happy. */
     (void) data;
@@ -1624,11 +1624,14 @@ network_connect_gnutls_handshake_fd_cb (const void *pointer, void *data,
     else if (rc != GNUTLS_E_SUCCESS)
     {
         unhook (HOOK_CONNECT(hook_connect, handshake_hook_fd));
+        /* The socket is given to the callback. */
+        sock = HOOK_CONNECT(hook_connect, sock);
+        HOOK_CONNECT(hook_connect, sock) = -1;
         (void) (HOOK_CONNECT(hook_connect, callback))
             (hook_connect->callback_pointer,
              hook_connect->callback_data,
              WEECHAT_HOOK_CONNECT_GNUTLS_HANDSHAKE_ERROR, rc,
-             HOOK_CONNECT(hook_connect, sock),
+             sock,
              gnutls_strerror (rc),
              HOOK_CONNECT(hook_connect, handshake_ip_address));
         unhook (hook_connect);
@@ -1638,11 +1641,14 @@ network_connect_gnutls_handshake_fd_cb (const void *pointer, void *data,
         fcntl (HOOK_CONNECT(hook_connect, sock), F_SETFL,
                HOOK_CONNECT(hook_connect, handshake_fd_flags));
         unhook (HOOK_CONNECT(hook_connect, handshake_hook_fd));
+        /* The socket is given to the callback. */
+        sock = HOOK_CONNECT(hook_connect, sock);
+        HOOK_CONNECT(hook_connect, sock) = -1;
         (void) (HOOK_CONNECT(hook_connect, callback))
             (hook_connect->callback_pointer,
              hook_connect->callback_data,
              WEECHAT_HOOK_CONNECT_OK, 0,
-             HOOK_CONNECT(hook_connect, sock),
+             sock,
              NULL, HOOK_CONNECT(hook_connect, handshake_ip_address));
         unhook (hook_connect);
     }
@@ -1660,6 +1666,7 @@ network_connect_gnutls_handshake_timer_cb (const void *pointer,
                                            int remaining_calls)
 {
     struct t_hook *hook_connect;
+    int sock;
 
     /* Make C compiler happy. */
     (void) data;
@@ -1670,12 +1677,15 @@ network_connect_gnutls_handshake_timer_cb (const void *pointer,
     HOOK_CONNECT(hook_connect, handshake_hook_timer) = NULL;
 
     unhook (HOOK_CONNECT(hook_connect, handshake_hook_fd));
+    /* The socket is given to the callback. */
+    sock = HOOK_CONNECT(hook_connect, sock);
+    HOOK_CONNECT(hook_connect, sock) = -1;
     (void) (HOOK_CONNECT(hook_connect, callback))
         (hook_connect->callback_pointer,
          hook_connect->callback_data,
          WEECHAT_HOOK_CONNECT_GNUTLS_HANDSHAKE_ERROR,
          GNUTLS_E_EXPIRED,
-         HOOK_CONNECT(hook_connect, sock),
+         sock,
          gnutls_strerror (GNUTLS_E_EXPIRED),
          HOOK_CONNECT(hook_connect, handshake_ip_address));
     unhook (hook_connect);
@@ -1831,6 +1841,8 @@ network_connect_child_read_cb (const void *pointer, void *data, int fd)
                 }
                 else if (rc != GNUTLS_E_SUCCESS)
                 {
+                    /* The socket is given to the callback. */
+                    HOOK_CONNECT(hook_connect, sock) = -1;
                     (void) (HOOK_CONNECT(hook_connect, callback))
                         (hook_connect->callback_pointer,
                          hook_connect->callback_data,
@@ -1872,6 +1884,8 @@ network_connect_child_read_cb (const void *pointer, void *data, int fd)
                 }
             }
         }
+        /* The socket is given to the callback. */
+        HOOK_CONNECT(hook_connect, sock) = -1;
         (void) (HOOK_CONNECT(hook_connect, callback))
             (hook_connect->callback_pointer,
              hook_connect->callback_data,
