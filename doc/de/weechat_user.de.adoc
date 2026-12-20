@@ -1370,27 +1370,29 @@ Tags, die häufig verwendet werden (keine vollständige Auflistung):
 
 [width="100%",cols="1m,4",options="header"]
 |===
-| Tag              | Beschreibung
-| no_filter        | Zeile kann nicht gefiltert werden.
-| no_highlight     | die Zeile kann nicht gehighlightet werden.
-| no_log           | Zeile wird nicht in die Log-Datei geschrieben.
-| log0 … log9      | Grad der Protokollierung (siehe den Befehl <<command_logger_logger,/logger>>).
-| notify_none      | Diese Zeile erzeugt keinen Hotlist-Eintrag. ^(1)^
-| notify_message   | Diese Zeile ist eine User-Nachricht. ^(1)^
-| notify_private   | Diese Zeile ist eine private Nachricht. ^(1)^
-| notify_highlight | Diese Zeile beinhaltet eine Highlight-Nachricht. ^(1)^
-| self_msg         | eigene Nachricht.
-| nick_xxx         | Nachricht ist vom Nick "xxx".
-| prefix_nick_ccc  | Präfix für den Nick mit der Farbe "ccc".
-| host_xxx         | Username und Host in der Nachricht.
-| irc_xxx          | IRC-Nachricht "xxx" (kann ein Befehl oder eine dreistellige Zahl sein).
-| irc_numeric      | IRC numerische Nachricht.
-| irc_error        | Fehler vom IRC-Server.
-| irc_action       | Action von einem Nick (Befehl `/me`).
-| irc_ctcp         | CTCP-Nachricht.
-| irc_ctcp_reply   | Antwort auf eine CTCP-Nachricht.
-| irc_smart_filter | IRC-Nachricht die mittels "smart filter" unterdrückt werden kann.
-| away_info        | Nachricht mit "away" Information.
+| Tag                 | Beschreibung
+| no_filter           | Zeile kann nicht gefiltert werden.
+| no_highlight        | die Zeile kann nicht gehighlightet werden.
+| no_log              | Zeile wird nicht in die Log-Datei geschrieben.
+| log0 … log9         | Grad der Protokollierung (siehe den Befehl <<command_logger_logger,/logger>>).
+| notify_none         | Diese Zeile erzeugt keinen Hotlist-Eintrag. ^(1)^
+| notify_message      | Diese Zeile ist eine User-Nachricht. ^(1)^
+| notify_private      | Diese Zeile ist eine private Nachricht. ^(1)^
+| notify_highlight    | Diese Zeile beinhaltet eine Highlight-Nachricht. ^(1)^
+| self_msg            | eigene Nachricht.
+| nick_xxx            | Nachricht ist vom Nick "xxx".
+| prefix_nick_ccc     | Präfix für den Nick mit der Farbe "ccc".
+| host_xxx            | Username und Host in der Nachricht.
+| irc_xxx             | IRC-Nachricht "xxx" (kann ein Befehl oder eine dreistellige Zahl sein).
+| irc_numeric         | IRC numerische Nachricht.
+| irc_error           | Fehler vom IRC-Server.
+| irc_action          | Action von einem Nick (Befehl `/me`).
+| irc_ctcp            | CTCP-Nachricht.
+| irc_ctcp_reply      | Antwort auf eine CTCP-Nachricht.
+| irc_smart_filter    | IRC-Nachricht die mittels "smart filter" unterdrückt werden kann.
+// TRANSLATION MISSING
+| irc_channel_context | Private message or notice displayed in a channel (IRCv3 client tag "+channel-context").
+| away_info           | Nachricht mit "away" Information.
 |===
 
 [NOTE]
@@ -3619,6 +3621,7 @@ WeeChat unterstützt folgende https://ircv3.net/irc/[IRCv3 extensions ^↗^^]:
 * <<irc_ircv3_away_notify,away-notify>>
 * <<irc_ircv3_batch,batch>>
 * <<irc_ircv3_cap_notify,cap-notify>>
+* <<irc_ircv3_channel_context,channel-context>>
 * <<irc_ircv3_chghost,chghost>>
 * <<irc_ircv3_draft_multiline,draft/multiline>>
 * <<irc_ircv3_echo_message,echo-message>>
@@ -3728,6 +3731,51 @@ Beispiele:
 -- irc: Clientfähigkeit, nicht verfügbar: sasl
 
 -- irc: Clientfähigkeit, entfernt: sasl
+....
+
+[[irc_ircv3_channel_context]]
+==== channel-context
+
+Spezifikation: https://ircv3.net/specs/client-tags/channel-context[channel-context ^↗^^]
+
+// TRANSLATION MISSING
+This client tag relates a private message or notice to a channel, for
+example the reply of a bot to a command sent on a channel.
+
+// TRANSLATION MISSING
+A private message or notice sent to you with this tag is displayed in the
+channel buffer instead of the private or server buffer, if the channel is
+joined and the sender is on the channel and is not ignored on this channel
+(otherwise the tag is ignored). Your own messages sent with this tag (from
+another client or with capability <<irc_ircv3_echo_message,echo-message>>)
+are displayed in the channel as well. CTCP messages (like actions) are not
+affected by this tag.
+
+// TRANSLATION MISSING
+A private message displayed in the channel is added to hotlist like a
+private message, but the default _beep_ trigger is executed only if the
+message contains a highlight.
+
+// TRANSLATION MISSING
+These messages are written in the log file of the channel (logger plugin).
+In the backlog sent to the <<relay_irc_proxy,IRC proxy>> clients, the
+private messages received are sent as private messages and your own
+messages are not sent.
+
+// TRANSLATION MISSING
+Example of messages received from a bot:
+
+....
+@+channel-context=#test :bot!user@example.com NOTICE alice :I'm helping.
+@+channel-context=#test :bot!user@example.com PRIVMSG alice :I'm helping.
+....
+
+// TRANSLATION MISSING
+Messages displayed in channel:
+
+....
+-bot:alice- I'm helping.
+bot -> alice I'm helping.
 ....
 
 [[irc_ircv3_chghost]]

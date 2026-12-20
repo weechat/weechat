@@ -792,6 +792,9 @@ relay_irc_hsignal_irc_redir_cb (const void *pointer, void *data,
 /*
  * Get info about a line in a buffer:
  *   - irc command
+ *   - action (1 if the message is an action, 0 otherwise)
+ *   - channel context (1 if the line is a private message received and
+ *     displayed in a channel, with tag "irc_channel_context", 0 otherwise)
  *   - date
  *   - nick
  *   - nick1 and nick2 (old and new nick for irc "nick" command)
@@ -800,6 +803,10 @@ relay_irc_hsignal_irc_redir_cb (const void *pointer, void *data,
  *
  * Argument line_data must be non NULL, the other arguments can be NULL.
  *
+ * Lines of private messages sent by myself and displayed in a channel (tags
+ * "irc_channel_context" and "self_msg") are ignored, because the target of
+ * the message is unknown.
+ *
  * Note: tags and message (if given and filled) must be freed after use.
  */
 
@@ -807,12 +814,13 @@ void
 relay_irc_get_line_info (struct t_relay_client *client,
                          struct t_gui_buffer *buffer,
                          struct t_gui_line_data *line_data,
-                         int *irc_command, int *irc_action, time_t *date,
+                         int *irc_command, int *irc_action,
+                         int *channel_context, time_t *date,
                          const char **nick, const char **nick1,
                          const char **nick2, const char **host,
                          char **tags, char **message)
 {
-    int i, num_tags, command, action, all_tags;
+    int i, num_tags, command, action, context, self_msg, all_tags;
     char str_tag[512], *pos, *message_no_color, str_time[256];
     const char *ptr_tag, *ptr_message, *ptr_nick, *ptr_nick1, *ptr_nick2;
     const char *ptr_host, *localvar_nick, *time_format;
@@ -824,6 +832,8 @@ relay_irc_get_line_info (struct t_relay_client *client,
         *irc_command = -1;
     if (irc_action)
         *irc_action = 0;
+    if (channel_context)
+        *channel_context = 0;
     if (date)
         *date = 0;
     if (nick)
@@ -850,6 +860,8 @@ relay_irc_get_line_info (struct t_relay_client *client,
 
     command = -1;
     action = 0;
+    context = 0;
+    self_msg = 0;
     ptr_nick = NULL;
     ptr_nick1 = NULL;
     ptr_nick2 = NULL;
@@ -864,6 +876,10 @@ relay_irc_get_line_info (struct t_relay_client *client,
         {
             if (strcmp (ptr_tag, "irc_action") == 0)
                 action = 1;
+            else if (strcmp (ptr_tag, "irc_channel_context") == 0)
+                context = 1;
+            else if (strcmp (ptr_tag, "self_msg") == 0)
+                self_msg = 1;
             else if (strncmp (ptr_tag, "nick_", 5) == 0)
                 ptr_nick = ptr_tag + 5;
             else if (strncmp (ptr_tag, "irc_nick1_", 10) == 0)
@@ -886,6 +902,10 @@ relay_irc_get_line_info (struct t_relay_client *client,
     if (command < 0)
         return;
 
+    /* Ignore private message sent by myself and displayed in a channel. */
+    if (context && self_msg)
+        return;
+
     /* Ignore join/part/quit from self nick. */
     if ((command == RELAY_IRC_CMD_JOIN) || (command == RELAY_IRC_CMD_PART)
         || (command == RELAY_IRC_CMD_QUIT))
@@ -903,6 +923,8 @@ relay_irc_get_line_info (struct t_relay_client *client,
         *irc_command = command;
     if (irc_action)
         *irc_action = action;
+    if (channel_context)
+        *channel_context = context;
     if (date)
         *date = msg_date;
     if (nick)
@@ -986,7 +1008,9 @@ relay_irc_send_channel_backlog (struct t_relay_client *client,
     struct t_gui_line_data *ptr_line_data;
     char *tags, *message;
     const char *ptr_nick, *ptr_nick1, *ptr_nick2, *ptr_host, *localvar_nick;
-    int irc_command, irc_action, count, max_number, max_minutes;
+    const char *ptr_target;
+    int irc_command, irc_action, channel_context, count, max_number;
+    int max_minutes;
     time_t date_min, date_min2, date;
 
     /* Get pointer on "own_lines" in buffer. */
@@ -1035,6 +1059,7 @@ relay_irc_send_channel_backlog (struct t_relay_client *client,
                                      ptr_line_data,
                                      &irc_command,
                                      NULL, /* irc_action */
+                                     NULL, /* channel_context */
                                      &date,
                                      &ptr_nick,
                                      NULL, /* nick1 */
@@ -1093,6 +1118,7 @@ relay_irc_send_channel_backlog (struct t_relay_client *client,
                                      ptr_line_data,
                                      &irc_command,
                                      &irc_action,
+                                     &channel_context,
                                      &date,
                                      &ptr_nick,
                                      &ptr_nick1,
@@ -1139,7 +1165,14 @@ relay_irc_send_channel_backlog (struct t_relay_client *client,
                     }
                     break;
                 case RELAY_IRC_CMD_PRIVMSG:
-                    if (ptr_nick && message)
+                    /*
+                     * A private message received and displayed in a channel
+                     * (IRCv3 client tag "+channel-context") is sent as a
+                     * private message to the client.
+                     */
+                    ptr_target = (channel_context) ?
+                        RELAY_IRC_DATA(client, nick) : channel;
+                    if (ptr_nick && message && ptr_target)
                     {
                         relay_irc_sendf (client,
                                          "%s:%s%s%s PRIVMSG %s :%s%s%s",
@@ -1147,7 +1180,7 @@ relay_irc_send_channel_backlog (struct t_relay_client *client,
                                          ptr_nick,
                                          (ptr_host) ? "!" : "",
                                          (ptr_host) ? ptr_host : "",
-                                         channel,
+                                         ptr_target,
                                          (irc_action) ? "\001ACTION " : "",
                                          message,
                                          (irc_action) ? "\001": "");

@@ -1360,27 +1360,28 @@ Tags commonly used (non-exhaustive list):
 
 [width="100%",cols="1m,4",options="header"]
 |===
-| Tag              | Description
-| no_filter        | Line cannot be filtered.
-| no_highlight     | No highlight is possible on line.
-| no_log           | Line is not written in log file.
-| log0 … log9      | Level of log for line (see the <<command_logger_logger,/logger>> command).
-| notify_none      | The line must not be added to hotlist. ^(1)^
-| notify_message   | The line is a user message. ^(1)^
-| notify_private   | The line is a private message. ^(1)^
-| notify_highlight | The line is a message with highlight. ^(1)^
-| self_msg         | Self message.
-| nick_xxx         | Message is from nick "xxx".
-| prefix_nick_ccc  | Prefix is a nick with color "ccc".
-| host_xxx         | Username and host in message.
-| irc_xxx          | IRC message "xxx" (can be a command or a 3-digits number).
-| irc_numeric      | IRC numeric message.
-| irc_error        | Error from IRC server.
-| irc_action       | Action from a nick (command `/me`).
-| irc_ctcp         | CTCP message.
-| irc_ctcp_reply   | Reply to CTCP message.
-| irc_smart_filter | IRC message that can be filtered with the "smart filter".
-| away_info        | Message with away info.
+| Tag                 | Description
+| no_filter           | Line cannot be filtered.
+| no_highlight        | No highlight is possible on line.
+| no_log              | Line is not written in log file.
+| log0 … log9         | Level of log for line (see the <<command_logger_logger,/logger>> command).
+| notify_none         | The line must not be added to hotlist. ^(1)^
+| notify_message      | The line is a user message. ^(1)^
+| notify_private      | The line is a private message. ^(1)^
+| notify_highlight    | The line is a message with highlight. ^(1)^
+| self_msg            | Self message.
+| nick_xxx            | Message is from nick "xxx".
+| prefix_nick_ccc     | Prefix is a nick with color "ccc".
+| host_xxx            | Username and host in message.
+| irc_xxx             | IRC message "xxx" (can be a command or a 3-digits number).
+| irc_numeric         | IRC numeric message.
+| irc_error           | Error from IRC server.
+| irc_action          | Action from a nick (command `/me`).
+| irc_ctcp            | CTCP message.
+| irc_ctcp_reply      | Reply to CTCP message.
+| irc_smart_filter    | IRC message that can be filtered with the "smart filter".
+| irc_channel_context | Private message or notice displayed in a channel (IRCv3 client tag "+channel-context").
+| away_info           | Message with away info.
 |===
 
 [NOTE]
@@ -3544,6 +3545,7 @@ WeeChat supports the following https://ircv3.net/irc/[IRCv3 extensions ^↗^^]:
 * <<irc_ircv3_away_notify,away-notify>>
 * <<irc_ircv3_batch,batch>>
 * <<irc_ircv3_cap_notify,cap-notify>>
+* <<irc_ircv3_channel_context,channel-context>>
 * <<irc_ircv3_chghost,chghost>>
 * <<irc_ircv3_draft_multiline,draft/multiline>>
 * <<irc_ircv3_echo_message,echo-message>>
@@ -3654,6 +3656,45 @@ Examples:
 -- irc: client capability, now available: sasl
 
 -- irc: client capability, removed: sasl
+....
+
+[[irc_ircv3_channel_context]]
+==== channel-context
+
+Specification: https://ircv3.net/specs/client-tags/channel-context[channel-context ^↗^^]
+
+This client tag relates a private message or notice to a channel, for
+example the reply of a bot to a command sent on a channel.
+
+A private message or notice sent to you with this tag is displayed in the
+channel buffer instead of the private or server buffer, if the channel is
+joined and the sender is on the channel and is not ignored on this channel
+(otherwise the tag is ignored). Your own messages sent with this tag (from
+another client or with capability <<irc_ircv3_echo_message,echo-message>>)
+are displayed in the channel as well. CTCP messages (like actions) are not
+affected by this tag.
+
+A private message displayed in the channel is added to hotlist like a
+private message, but the default _beep_ trigger is executed only if the
+message contains a highlight.
+
+These messages are written in the log file of the channel (logger plugin).
+In the backlog sent to the <<relay_irc_proxy,IRC proxy>> clients, the
+private messages received are sent as private messages and your own
+messages are not sent.
+
+Example of messages received from a bot:
+
+....
+@+channel-context=#test :bot!user@example.com NOTICE alice :I'm helping.
+@+channel-context=#test :bot!user@example.com PRIVMSG alice :I'm helping.
+....
+
+Messages displayed in channel:
+
+....
+-bot:alice- I'm helping.
+bot -> alice I'm helping.
 ....
 
 [[irc_ircv3_chghost]]

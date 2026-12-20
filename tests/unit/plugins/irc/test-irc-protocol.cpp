@@ -22,6 +22,7 @@ extern "C"
 #include "src/core/core-hashtable.h"
 #include "src/core/core-hook.h"
 #include "src/core/core-input.h"
+#include "src/core/core-list.h"
 #include "src/core/core-string.h"
 #include "src/gui/gui-buffer.h"
 #include "src/gui/gui-color.h"
@@ -30,6 +31,7 @@ extern "C"
 #include "src/plugins/plugin.h"
 #include "src/plugins/irc/irc-batch.h"
 #include "src/plugins/irc/irc-ctcp.h"
+#include "src/plugins/irc/irc-ignore.h"
 #include "src/plugins/irc/irc-protocol.h"
 #include "src/plugins/irc/irc-channel.h"
 #include "src/plugins/irc/irc-config.h"
@@ -53,6 +55,8 @@ extern char *irc_protocol_string_params (const char **params,
                                          int arg_start, int arg_end);
 extern char *irc_protocol_cap_to_enable (const char *capabilities,
                                          int sasl_requested);
+extern int gui_line_prefix_is_same_nick (struct t_gui_line *line,
+                                         int direction);
 }
 
 #define IRC_FAKE_SERVER "fake"
@@ -294,6 +298,27 @@ test_irc_protocol_timer_cb (const void *pointer, void *data,
     (void) pointer;
     (void) data;
     (void) remaining_calls;
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Callback for signal "irc_pv": increment the counter given as pointer.
+ */
+
+int
+test_irc_protocol_signal_irc_pv_cb (const void *pointer, void *data,
+                                    const char *signal,
+                                    const char *type_data,
+                                    void *signal_data)
+{
+    /* Make C compiler happy. */
+    (void) data;
+    (void) signal;
+    (void) type_data;
+    (void) signal_data;
+
+    (*((int *)pointer))++;
 
     return WEECHAT_RC_OK;
 }
@@ -3671,6 +3696,138 @@ TEST(IrcProtocolWithServer, notice)
 
 /*
  * Test functions:
+ *   irc_protocol_channel_context
+ *   irc_protocol_cb_notice (with client tag "+channel-context")
+ */
+
+TEST(IrcProtocolWithServer, notice_channel_context)
+{
+    struct t_config_option *ptr_option;
+    struct t_irc_ignore *ptr_ignore;
+
+    SRV_INIT_JOIN2;
+
+    /* Tag on a notice to channel: ignored */
+    RECV("@+channel-context=#other :bob!user@host NOTICE #test :a notice ");
+    CHECK_CHAN("-bob-", "a notice ",
+               "irc_notice,irc_tag_+channel-context=#other,notify_message,"
+               "nick_bob,host_user@host,log1");
+
+    /* Invalid channel name: notice displayed on server buffer */
+    RECV("@+channel-context=test :bob!user@host NOTICE alice :a notice ");
+    CHECK_SRV("-bob-", "(user@host) a notice ",
+              "irc_notice,irc_tag_+channel-context=test,notify_private,"
+              "nick_bob,host_user@host,log1");
+
+    /* Channel not joined: notice displayed on server buffer */
+    RECV("@+channel-context=#zzz :bob!user@host NOTICE alice :a notice ");
+    CHECK_SRV("-bob-", "(user@host) a notice ",
+              "irc_notice,irc_tag_+channel-context=#zzz,notify_private,"
+              "nick_bob,host_user@host,log1");
+
+    /* Empty channel name: notice displayed on server buffer */
+    RECV("@+channel-context= :bob!user@host NOTICE alice :a notice ");
+    CHECK_SRV("-bob-", "(user@host) a notice ",
+              "irc_notice,irc_tag_+channel-context=,notify_private,"
+              "nick_bob,host_user@host,log1");
+
+    /* Notice not sent to my nick: notice displayed on server buffer */
+    RECV("@+channel-context=#test :bob!user@host NOTICE $*.net :a notice ");
+    CHECK_SRV("-bob-", "(user@host) a notice ",
+              "irc_notice,irc_tag_+channel-context=#test,notify_private,"
+              "nick_bob,host_user@host,log1");
+
+    /* Notice from a server: notice displayed on server buffer */
+    RECV("@+channel-context=#test :server.address NOTICE alice :a notice ");
+    CHECK_SRV("--", "server.address: a notice ",
+              "irc_notice,irc_tag_+channel-context=#test,"
+              "nick_server.address,log1");
+
+    /* Notice without sender: notice displayed on server buffer */
+    RECV("@+channel-context=#test NOTICE alice :a notice ");
+    CHECK_SRV("--", "a notice ",
+              "irc_notice,irc_tag_+channel-context=#test,log1");
+
+    /* Sender ignored on channel: notice displayed on server buffer */
+    ptr_ignore = irc_ignore_new ("^bob$", IRC_FAKE_SERVER, "#test");
+    CHECK(ptr_ignore);
+    RECV("@+channel-context=#test :bob!user@host NOTICE alice :a notice ");
+    CHECK_SRV("-bob-", "(user@host) a notice ",
+              "irc_notice,irc_tag_+channel-context=#test,notify_private,"
+              "nick_bob,host_user@host,log1");
+    irc_ignore_free (ptr_ignore);
+
+    /* Sender not on channel: notice displayed on server buffer */
+    RECV("@+channel-context=#test :carol!user@host NOTICE alice :a notice ");
+    CHECK_SRV("-carol-", "(user@host) a notice ",
+              "irc_notice,irc_tag_+channel-context=#test,notify_private,"
+              "nick_carol,host_user@host,log1");
+
+    /* Sender on channel: notice displayed on channel */
+    RECV("@+channel-context=#test :bob!user@host NOTICE alice :a notice ");
+    CHECK_CHAN("-bob:alice-", "a notice ",
+               "irc_notice,irc_tag_+channel-context=#test,"
+               "irc_channel_context,notify_private,"
+               "nick_bob,host_user@host,log1");
+    RECV("@+channel-context=#TEST :bob!user@host NOTICE alice :a notice ");
+    CHECK_CHAN("-bob:alice-", "a notice ",
+               "irc_notice,irc_tag_+channel-context=#TEST,"
+               "irc_channel_context,notify_private,"
+               "nick_bob,host_user@host,log1");
+
+    /* Sender on channel, nick in irc.look.notice_nicks_disable_notify */
+    config_file_search_with_string ("irc.look.notice_nicks_disable_notify",
+                                    NULL, NULL, &ptr_option, NULL);
+    config_file_option_set (ptr_option, "bob", 1);
+    RECV("@+channel-context=#test :bob!user@host NOTICE alice :a notice ");
+    CHECK_CHAN("-bob:alice-", "a notice ",
+               "irc_notice,irc_tag_+channel-context=#test,"
+               "irc_channel_context,nick_bob,"
+               "host_user@host,log1");
+    config_file_option_reset (ptr_option, 1);
+
+    /*
+     * Notice from self nick
+     * (case of bouncer or if echo-message capability is enabled).
+     */
+    RECV("@+channel-context=#test :alice!user@host NOTICE bob :a notice ");
+    CHECK_CHAN("-alice:bob-", "a notice ",
+               "irc_notice,irc_tag_+channel-context=#test,"
+               "irc_channel_context,self_msg,"
+               "notify_none,no_highlight,nick_alice,host_user@host,log1");
+
+    /* CTCP reply: not displayed on channel */
+    RECV("@+channel-context=#test :bob!user@host NOTICE alice "
+         ":\001VERSION 1.0\001");
+    CHECK_SRV("--", "CTCP reply from bob: VERSION 1.0",
+              "irc_notice,irc_tag_+channel-context=#test,irc_ctcp,nick_bob,"
+              "host_user@host,log1");
+
+    /* Kicked from channel: notices displayed on server buffer */
+    RECV(":bob!user@host KICK #test alice :bye");
+    RECV("@+channel-context=#test :bob!user@host NOTICE alice :a notice ");
+    CHECK_SRV("-bob-", "(user@host) a notice ",
+              "irc_notice,irc_tag_+channel-context=#test,notify_private,"
+              "nick_bob,host_user@host,log1");
+    RECV("@+channel-context=#test :alice!user@host NOTICE bob :a notice ");
+    CHECK_SRV("-alice:bob-", "a notice ",
+              "irc_notice,irc_tag_+channel-context=#test,notify_private,"
+              "nick_alice,host_user@host,log1");
+
+    /* Join channel again */
+    RECV(":alice!user@host JOIN #test");
+    RECV(":bob!user@host JOIN #test");
+
+    /* Channel parted: notice displayed on server buffer */
+    RECV(":alice!user@host PART #test");
+    RECV("@+channel-context=#test :bob!user@host NOTICE alice :a notice ");
+    CHECK_SRV("-bob-", "(user@host) a notice ",
+              "irc_notice,irc_tag_+channel-context=#test,notify_private,"
+              "nick_bob,host_user@host,log1");
+}
+
+/*
+ * Test functions:
  *   irc_protocol_cb_part
  */
 
@@ -4362,6 +4519,227 @@ TEST(IrcProtocolWithServer, privmsg)
         if (echo_message == 1)
             hashtable_remove (ptr_server->cap_list, "echo-message");
     }
+}
+
+/*
+ * Test functions:
+ *   irc_protocol_privmsg_display_channel_context
+ *   irc_protocol_cb_privmsg (with client tag "+channel-context")
+ */
+
+TEST(IrcProtocolWithServer, privmsg_channel_context)
+{
+    struct t_irc_channel *ptr_channel, *ptr_pv;
+    struct t_irc_ignore *ptr_ignore;
+    struct t_hook *ptr_hook;
+    int count_irc_pv;
+
+    SRV_INIT_JOIN2;
+
+    ptr_channel = ptr_server->channels;
+
+    /* Tag on a message to channel: ignored */
+    RECV("@+channel-context=#other :bob!user@host PRIVMSG #test :the message ");
+    CHECK_CHAN("bob", "the message ",
+               "irc_privmsg,irc_tag_+channel-context=#other,notify_message,"
+               "prefix_nick_248,nick_bob,host_user@host,log1");
+
+    /* Invalid channel name: message displayed in private buffer */
+    RECV("@+channel-context=test :bob!user@host PRIVMSG alice :the message ");
+    CHECK_PV_CLOSE("bob", "bob", "the message ",
+                   "irc_privmsg,irc_tag_+channel-context=test,"
+                   "notify_private,prefix_nick_248,nick_bob,host_user@host,"
+                   "log1");
+
+    /* Empty channel name: message displayed in private buffer */
+    RECV("@+channel-context= :bob!user@host PRIVMSG alice :the message ");
+    CHECK_PV_CLOSE("bob", "bob", "the message ",
+                   "irc_privmsg,irc_tag_+channel-context=,"
+                   "notify_private,prefix_nick_248,nick_bob,host_user@host,"
+                   "log1");
+
+    /* Channel not joined: message displayed in private buffer */
+    RECV("@+channel-context=#zzz :bob!user@host PRIVMSG alice :the message ");
+    CHECK_PV_CLOSE("bob", "bob", "the message ",
+                   "irc_privmsg,irc_tag_+channel-context=#zzz,"
+                   "notify_private,prefix_nick_248,nick_bob,host_user@host,"
+                   "log1");
+
+    /* Message not sent to my nick: message displayed in private buffer */
+    RECV("@+channel-context=#test :bob!user@host PRIVMSG $*.net :the message ");
+    CHECK_PV_CLOSE("bob", "bob", "the message ",
+                   "irc_privmsg,irc_tag_+channel-context=#test,"
+                   "notify_private,prefix_nick_248,nick_bob,host_user@host,"
+                   "log1");
+
+    /* Sender not on channel: message displayed in private buffer */
+    RECV("@+channel-context=#test :carol!user@host PRIVMSG alice "
+         ":the message ");
+    CHECK_PV_CLOSE("carol", "carol", "the message ",
+                   "irc_privmsg,irc_tag_+channel-context=#test,"
+                   "notify_private,prefix_nick_184,nick_carol,"
+                   "host_user@host,log1");
+
+    /* Sender ignored on channel: message displayed in private buffer */
+    ptr_ignore = irc_ignore_new ("^bob$", IRC_FAKE_SERVER, "#test");
+    CHECK(ptr_ignore);
+    RECV("@+channel-context=#test :bob!user@host PRIVMSG alice :the message ");
+    CHECK_PV_CLOSE("bob", "bob", "the message ",
+                   "irc_privmsg,irc_tag_+channel-context=#test,"
+                   "notify_private,prefix_nick_248,nick_bob,host_user@host,"
+                   "log1");
+    irc_ignore_free (ptr_ignore);
+
+    /*
+     * Sender on channel: message displayed on channel, not highlighted,
+     * signal "irc_pv" sent
+     */
+    count_irc_pv = 0;
+    ptr_hook = hook_signal (NULL, "irc_pv",
+                            &test_irc_protocol_signal_irc_pv_cb,
+                            &count_irc_pv, NULL);
+    CHECK(ptr_hook);
+    RECV("@+channel-context=#test :bob!user@host PRIVMSG alice :the message ");
+    CHECK_CHAN("bob -> alice", "the message ",
+               "irc_privmsg,irc_tag_+channel-context=#test,"
+               "irc_channel_context,notify_private,"
+               "nick_bob,host_user@host,log1");
+    LONGS_EQUAL(0, ptr_channel->buffer->own_lines->last_line->data->highlight);
+    POINTERS_EQUAL(NULL, irc_channel_search (ptr_server, "bob"));
+    LONGS_EQUAL(1, count_irc_pv);
+    unhook (ptr_hook);
+
+    /*
+     * Message to channel then private message with tag from same nick:
+     * the prefix of private message is never hidden or replaced
+     * (option weechat.look.prefix_same_nick)
+     */
+    RECV(":bob!user@host PRIVMSG #test :public message ");
+    RECV(":bob!user@host PRIVMSG #test :public message ");
+    LONGS_EQUAL(1, gui_line_prefix_is_same_nick (
+                    ptr_channel->buffer->own_lines->last_line, -1));
+    RECV("@+channel-context=#test :bob!user@host PRIVMSG alice :the message ");
+    LONGS_EQUAL(0, gui_line_prefix_is_same_nick (
+                    ptr_channel->buffer->own_lines->last_line, -1));
+    RECV(":bob!user@host PRIVMSG #test :public message ");
+    LONGS_EQUAL(0, gui_line_prefix_is_same_nick (
+                    ptr_channel->buffer->own_lines->last_line, -1));
+
+    /* Sender on channel, with highlight: message highlighted */
+    RECV("@+channel-context=#test :bob!user@host PRIVMSG alice :hello alice ");
+    CHECK_CHAN("bob -> alice", "hello alice ",
+               "irc_privmsg,irc_tag_+channel-context=#test,"
+               "irc_channel_context,notify_private,"
+               "nick_bob,host_user@host,log1");
+    LONGS_EQUAL(1, ptr_channel->buffer->own_lines->last_line->data->highlight);
+
+    /* Smart filtered join unmasked and nick speaking added */
+    RECV(":dave!user@host JOIN #test");
+    CHECK(hashtable_has_key (ptr_channel->join_smart_filtered, "dave"));
+    POINTERS_EQUAL(NULL,
+                   irc_channel_nick_speaking_time_search (ptr_server,
+                                                          ptr_channel,
+                                                          "dave", 0));
+    RECV("@+channel-context=#test :dave!user@host PRIVMSG alice :the message ");
+    CHECK_CHAN("dave -> alice", "the message ",
+               "irc_privmsg,irc_tag_+channel-context=#test,"
+               "irc_channel_context,notify_private,"
+               "nick_dave,host_user@host,log1");
+    CHECK(!hashtable_has_key (ptr_channel->join_smart_filtered, "dave"));
+    CHECK(irc_channel_nick_speaking_time_search (ptr_server, ptr_channel,
+                                                 "dave", 0));
+    CHECK(ptr_channel->nicks_speaking[0]);
+    CHECK(weelist_search (ptr_channel->nicks_speaking[0], "dave"));
+
+    /* Sender on channel, with option irc.look.pv_tags set */
+    config_file_option_set (irc_config_look_pv_tags, "notify_highlight", 1);
+    RECV("@+channel-context=#test :bob!user@host PRIVMSG alice :the message ");
+    CHECK_CHAN("bob -> alice", "the message ",
+               "irc_privmsg,irc_tag_+channel-context=#test,"
+               "irc_channel_context,notify_highlight,"
+               "nick_bob,host_user@host,log1");
+    config_file_option_reset (irc_config_look_pv_tags, 1);
+
+    /*
+     * Private buffer already open: message displayed on channel, and typing
+     * status of nick removed in private buffer
+     */
+    RECV(":bob!user@host PRIVMSG alice :private message ");
+    ptr_pv = irc_channel_search (ptr_server, "bob");
+    CHECK(ptr_pv);
+    config_file_option_set (irc_config_look_typing_status_nicks, "on", 1);
+    config_file_option_set (typing_config_look_enabled_nicks, "on", 1);
+    RECV("@+typing=active :bob!user@host TAGMSG alice");
+    CHECK(typing_status_nick_search (ptr_pv->buffer, "bob"));
+    RECV("@+channel-context=#test :bob!user@host PRIVMSG alice :the message ");
+    POINTERS_EQUAL(NULL, typing_status_nick_search (ptr_pv->buffer, "bob"));
+    config_file_option_reset (typing_config_look_enabled_nicks, 1);
+    config_file_option_reset (irc_config_look_typing_status_nicks, 1);
+    CHECK_CHAN("bob -> alice", "the message ",
+               "irc_privmsg,irc_tag_+channel-context=#test,"
+               "irc_channel_context,notify_private,"
+               "nick_bob,host_user@host,log1");
+    STRCMP_EQUAL("private message ",
+                 ptr_pv->buffer->own_lines->last_line->data->message);
+    gui_buffer_close (ptr_pv->buffer);
+
+    /* CTCP: not displayed on channel */
+    RECV("@+channel-context=#test :bob!user@host PRIVMSG alice "
+         ":\001ACTION is testing\001");
+    CHECK_PV_CLOSE("bob", " *", "bob is testing",
+                   "irc_privmsg,irc_tag_+channel-context=#test,irc_action,"
+                   "notify_private,nick_bob,host_user@host,log1");
+
+    /*
+     * Message from self nick
+     * (case of bouncer or if echo-message capability is enabled).
+     */
+    RECV("@+channel-context=#test :alice!user@host PRIVMSG bob :the message ");
+    CHECK_CHAN("alice -> bob", "the message ",
+               "irc_privmsg,irc_tag_+channel-context=#test,"
+               "irc_channel_context,self_msg,"
+               "notify_none,no_highlight,nick_alice,host_user@host,log1");
+    RECV("@+channel-context=#test :alice!user@host PRIVMSG nickserv "
+         ":identify secret");
+    CHECK_CHAN("alice -> nickserv", "identify ******",
+               "irc_privmsg,irc_tag_+channel-context=#test,"
+               "irc_channel_context,self_msg,"
+               "notify_none,no_highlight,nick_alice,host_user@host,log1");
+
+    /* Message from self nick with capability "echo-message" enabled */
+    hashtable_set (ptr_server->cap_list, "echo-message", NULL);
+    RECV("@+channel-context=#test :alice!user@host PRIVMSG bob :the message ");
+    CHECK_CHAN("alice -> bob", "the message ",
+               "irc_privmsg,irc_tag_+channel-context=#test,"
+               "irc_channel_context,self_msg,"
+               "notify_none,no_highlight,nick_alice,host_user@host,log1");
+    POINTERS_EQUAL(NULL, irc_channel_search (ptr_server, "bob"));
+    hashtable_remove (ptr_server->cap_list, "echo-message");
+
+    /* Kicked from channel: messages displayed in private buffer */
+    RECV(":bob!user@host KICK #test alice :bye");
+    RECV("@+channel-context=#test :bob!user@host PRIVMSG alice :the message ");
+    CHECK_PV_CLOSE("bob", "bob", "the message ",
+                   "irc_privmsg,irc_tag_+channel-context=#test,"
+                   "notify_private,prefix_nick_248,nick_bob,host_user@host,"
+                   "log1");
+    RECV("@+channel-context=#test :alice!user@host PRIVMSG bob :the message ");
+    CHECK_PV_CLOSE("bob", "alice", "the message ",
+                   "irc_privmsg,irc_tag_+channel-context=#test,self_msg,"
+                   "notify_none,no_highlight,prefix_nick_white,nick_alice,"
+                   "host_user@host,log1");
+
+    /* Join channel again */
+    RECV(":alice!user@host JOIN #test");
+    RECV(":bob!user@host JOIN #test");
+
+    /* Channel parted: message displayed in private buffer */
+    RECV(":alice!user@host PART #test");
+    RECV("@+channel-context=#test :bob!user@host PRIVMSG alice :the message ");
+    CHECK_PV_CLOSE("bob", "bob", "the message ",
+                   "irc_privmsg,irc_tag_+channel-context=#test,"
+                   "notify_private,prefix_nick_248,nick_bob,host_user@host,"
+                   "log1");
 }
 
 /*

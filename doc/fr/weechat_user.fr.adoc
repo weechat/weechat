@@ -1385,27 +1385,28 @@ Les étiquettes couramment utilisées (liste non exhaustive) :
 
 [width="100%",cols="1m,4",options="header"]
 |===
-| Étiquette        | Description
-| no_filter        | La ligne ne peut pas être filtrée.
-| no_highlight     | Aucun highlight n'est possible sur cette ligne.
-| no_log           | La ligne n'est pas écrite dans le fichier de log.
-| log0 … log9      | Niveau de log pour la ligne (voir la commande <<command_logger_logger,/logger>>).
-| notify_none      | La ligne ne doit pas être ajoutée à la "hotlist". ^(1)^
-| notify_message   | La ligne est un message utilisateur. ^(1)^
-| notify_private   | La ligne est un message privé. ^(1)^
-| notify_highlight | La ligne est un message avec un highlight. ^(1)^
-| self_msg         | Message de soi-même.
-| nick_xxx         | Le message vient du pseudo "xxx".
-| prefix_nick_ccc  | Le préfixe est un pseudo avec la couleur "ccc".
-| host_xxx         | Nom d'utilisateur et hôte dans le message.
-| irc_xxx          | Message IRC "xxx" (peut-être une commande ou un numérique sur 3 chiffres).
-| irc_numeric      | Message IRC numérique.
-| irc_error        | Erreur du serveur IRC.
-| irc_action       | Action d'un pseudo (commande `/me`).
-| irc_ctcp         | Message CTCP.
-| irc_ctcp_reply   | Réponse à un message CTCP.
-| irc_smart_filter | Message IRC qui peut être filtré avec le "smart filter" (filtre intelligent).
-| away_info        | Message avec une info d'absence.
+| Étiquette           | Description
+| no_filter           | La ligne ne peut pas être filtrée.
+| no_highlight        | Aucun highlight n'est possible sur cette ligne.
+| no_log              | La ligne n'est pas écrite dans le fichier de log.
+| log0 … log9         | Niveau de log pour la ligne (voir la commande <<command_logger_logger,/logger>>).
+| notify_none         | La ligne ne doit pas être ajoutée à la "hotlist". ^(1)^
+| notify_message      | La ligne est un message utilisateur. ^(1)^
+| notify_private      | La ligne est un message privé. ^(1)^
+| notify_highlight    | La ligne est un message avec un highlight. ^(1)^
+| self_msg            | Message de soi-même.
+| nick_xxx            | Le message vient du pseudo "xxx".
+| prefix_nick_ccc     | Le préfixe est un pseudo avec la couleur "ccc".
+| host_xxx            | Nom d'utilisateur et hôte dans le message.
+| irc_xxx             | Message IRC "xxx" (peut-être une commande ou un numérique sur 3 chiffres).
+| irc_numeric         | Message IRC numérique.
+| irc_error           | Erreur du serveur IRC.
+| irc_action          | Action d'un pseudo (commande `/me`).
+| irc_ctcp            | Message CTCP.
+| irc_ctcp_reply      | Réponse à un message CTCP.
+| irc_smart_filter    | Message IRC qui peut être filtré avec le "smart filter" (filtre intelligent).
+| irc_channel_context | Message privé ou notice affiché dans un canal (étiquette client IRCv3 "+channel-context").
+| away_info           | Message avec une info d'absence.
 |===
 
 [NOTE]
@@ -3673,6 +3674,7 @@ WeeChat supporte les https://ircv3.net/irc/[extensions IRCv3 ^↗^^] suivantes�
 * <<irc_ircv3_away_notify,away-notify>>
 * <<irc_ircv3_batch,batch>>
 * <<irc_ircv3_cap_notify,cap-notify>>
+* <<irc_ircv3_channel_context,channel-context>>
 * <<irc_ircv3_chghost,chghost>>
 * <<irc_ircv3_draft_multiline,draft/multiline>>
 * <<irc_ircv3_echo_message,echo-message>>
@@ -3784,6 +3786,46 @@ Exemples :
 -- irc : client capability, maintenant disponible : sasl
 
 -- irc : client capability, supprimé : sasl
+....
+
+[[irc_ircv3_channel_context]]
+==== channel-context
+
+Spécification : https://ircv3.net/specs/client-tags/channel-context[channel-context ^↗^^]
+
+Cette étiquette client relie un message privé ou une notice à un canal, par
+exemple la réponse d'un bot à une commande envoyée sur un canal.
+
+Un message privé ou une notice qui vous est envoyé avec cette étiquette est
+affiché dans le tampon du canal au lieu du tampon privé ou du serveur, si le
+canal est rejoint, que l'émetteur est sur le canal et qu'il n'est pas ignoré
+sur ce canal (sinon l'étiquette est ignorée). Vos propres messages envoyés
+avec cette étiquette (depuis un autre client ou avec la capacité
+<<irc_ircv3_echo_message,echo-message>>) sont également affichés dans le
+canal. Les messages CTCP (comme les actions) ne sont pas concernés par cette
+étiquette.
+
+Un message privé affiché dans le canal est ajouté à la hotlist comme un
+message privé, mais le trigger _beep_ par défaut n'est exécuté que si le
+message contient un highlight.
+
+Ces messages sont écrits dans le fichier de log du canal (extension Logger).
+Dans l'historique des messages envoyé aux clients du
+<<relay_irc_proxy,proxy IRC>>, les messages privés reçus sont envoyés comme
+messages privés et vos propres messages ne sont pas envoyés.
+
+Exemple de messages reçus d'un bot :
+
+....
+@+channel-context=#test :bot!user@example.com NOTICE alice :Je vous aide.
+@+channel-context=#test :bot!user@example.com PRIVMSG alice :Je vous aide.
+....
+
+Messages affichés dans le canal :
+
+....
+-bot:alice- Je vous aide.
+bot -> alice Je vous aide.
 ....
 
 [[irc_ircv3_chghost]]

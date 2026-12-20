@@ -2542,6 +2542,70 @@ IRC_PROTOCOL_CALLBACK(note)
 }
 
 /*
+ * Get channel of client tag "+channel-context" received in a private message
+ * (PRIVMSG or NOTICE).
+ *
+ * The channel is returned only if the message is sent to my nick (or is sent
+ * by myself), the tag value is a valid channel name, the channel is joined
+ * (my nick is on the channel) and the sender of the message is on this
+ * channel (or is myself) and is not ignored on this channel, so that a message
+ * from a nick which is not on the channel or is ignored on the channel cannot
+ * be displayed in this channel.
+ *
+ * Return pointer to channel, NULL if not found.
+ */
+
+struct t_irc_channel *
+irc_protocol_channel_context (struct t_irc_protocol_ctxt *ctxt)
+{
+    const char *ptr_value;
+    char *host_no_color;
+    int ignored;
+    struct t_irc_channel *ptr_channel;
+
+    if (!ctxt || !ctxt->server || !ctxt->tags || !ctxt->nick
+        || (ctxt->num_params < 1))
+    {
+        return NULL;
+    }
+
+    if (!ctxt->nick_is_me
+        && (irc_server_strcasecmp (ctxt->server, ctxt->server->nick,
+                                   ctxt->params[0]) != 0))
+    {
+        return NULL;
+    }
+
+    ptr_value = weechat_hashtable_get (ctxt->tags, "+channel-context");
+    if (!ptr_value || !irc_channel_is_channel (ctxt->server, ptr_value))
+        return NULL;
+
+    ptr_channel = irc_channel_search (ctxt->server, ptr_value);
+    if (!ptr_channel
+        || (ptr_channel->type != IRC_CHANNEL_TYPE_CHANNEL)
+        || ptr_channel->part
+        || !irc_nick_search (ctxt->server, ptr_channel, ctxt->server->nick))
+    {
+        return NULL;
+    }
+
+    if (!ctxt->nick_is_me)
+    {
+        if (!irc_nick_search (ctxt->server, ptr_channel, ctxt->nick))
+            return NULL;
+        host_no_color = (ctxt->host) ?
+            weechat_string_remove_color (ctxt->host, NULL) : NULL;
+        ignored = irc_ignore_check (ctxt->server, ptr_channel->name,
+                                    ctxt->nick, host_no_color);
+        free (host_no_color);
+        if (ignored)
+            return NULL;
+    }
+
+    return ptr_channel;
+}
+
+/*
  * Callback for the IRC command "NOTICE".
  *
  * Command looks like:
@@ -2554,7 +2618,7 @@ IRC_PROTOCOL_CALLBACK(notice)
 {
     char *notice_args, end_char, *channel, str_tags[1024];
     const char *pos, *pos_target, *pos_args, *ptr_target, *ptr_target_color;
-    struct t_irc_channel *ptr_channel;
+    struct t_irc_channel *ptr_channel, *ptr_channel_context;
     struct t_irc_nick *ptr_nick;
     int notify_private, is_channel, is_channel_orig, display_host_msg;
     int cap_echo_message, msg_already_received, from_server;
@@ -2627,9 +2691,20 @@ IRC_PROTOCOL_CALLBACK(notice)
         channel = NULL;
         is_channel = irc_channel_is_channel (ctxt->server, pos_target);
         is_channel_orig = is_channel;
+        ptr_channel_context = (is_channel) ?
+            NULL : irc_protocol_channel_context (ctxt);
         if (is_channel)
         {
             channel = strdup (pos_target);
+        }
+        else if (ptr_channel_context)
+        {
+            /*
+             * Private notice with tag "+channel-context": display it in
+             * channel.
+             */
+            channel = strdup (ptr_channel_context->name);
+            is_channel = 1;
         }
         else if (weechat_config_boolean (irc_config_look_notice_welcome_redirect)
                  && (irc_server_strcasecmp (ctxt->server, ctxt->server->nick, pos_target) == 0))
@@ -2692,14 +2767,24 @@ IRC_PROTOCOL_CALLBACK(notice)
             if (ctxt->nick_is_me)
             {
                 snprintf (str_tags, sizeof (str_tags),
-                          "self_msg,notify_none,no_highlight");
+                          "%sself_msg,notify_none,no_highlight",
+                          (ptr_channel_context) ? "irc_channel_context," : "");
+            }
+            else if (is_channel_orig)
+            {
+                snprintf (str_tags, sizeof (str_tags), "notify_message");
+            }
+            else if (ptr_channel_context)
+            {
+                snprintf (str_tags, sizeof (str_tags),
+                          "irc_channel_context%s",
+                          (irc_config_notice_nick_notify (ctxt->nick)) ?
+                          ",notify_private" : "");
             }
             else
             {
                 snprintf (str_tags, sizeof (str_tags),
                           "%s",
-                          (is_channel_orig) ?
-                          "notify_message" :
                           weechat_config_string (irc_config_look_notice_welcome_tags));
             }
             /*
@@ -3208,6 +3293,95 @@ irc_protocol_privmsg_display_ctcp_send (struct t_irc_protocol_ctxt *ctxt,
 }
 
 /*
+ * Display a private message received by PRIVMSG in the channel given by
+ * client tag "+channel-context".
+ *
+ * The prefix contains the sender and the target of the message, for example
+ * "bob -> alice", so that it cannot be confused with a message sent to the
+ * channel; the line has no tag "prefix_nick_xxx", so that this prefix is
+ * never hidden by option weechat.look.prefix_same_nick.
+ *
+ * The line has tag "irc_channel_context", so that it is not sent as a channel
+ * message in the backlog of IRC relay clients.
+ *
+ * Parameter "remote_nick" is the nick of the private message (sender, or
+ * target if the message is sent by myself).
+ */
+
+void
+irc_protocol_privmsg_display_channel_context (struct t_irc_protocol_ctxt *ctxt,
+                                              struct t_irc_channel *channel,
+                                              const char *remote_nick,
+                                              const char *arguments)
+{
+    struct t_irc_nick *ptr_nick;
+    const char *pv_tags;
+    char *msg_hidden, str_tags[1024];
+
+    /*
+     * Unmask a smart filtered join if it is in hashtable
+     * "join_smart_filtered" of channel.
+     */
+    irc_channel_join_smart_filtered_unmask (channel, ctxt->nick);
+
+    ptr_nick = irc_nick_search (ctxt->server, channel, ctxt->nick);
+
+    if (ptr_nick)
+        irc_nick_set_host (ptr_nick, ctxt->address);
+
+    if (ctxt->nick_is_me)
+    {
+        snprintf (str_tags, sizeof (str_tags),
+                  "irc_channel_context,self_msg,notify_none,no_highlight");
+    }
+    else
+    {
+        pv_tags = weechat_config_string (irc_config_look_pv_tags);
+        snprintf (str_tags, sizeof (str_tags),
+                  "irc_channel_context%s%s",
+                  (pv_tags && pv_tags[0]) ? "," : "",
+                  (pv_tags && pv_tags[0]) ? pv_tags : "");
+    }
+
+    msg_hidden = (ctxt->nick_is_me) ?
+        irc_message_hide_password (ctxt->server, remote_nick, arguments) : NULL;
+
+    weechat_printf_datetime_tags (
+        channel->buffer,
+        ctxt->date,
+        ctxt->date_usec,
+        irc_protocol_tags (ctxt, str_tags),
+        "%s%s%s%s -> %s%s\t%s",
+        irc_nick_mode_for_display (ctxt->server, ptr_nick, 1),
+        (ctxt->nick_is_me) ?
+        IRC_COLOR_CHAT_NICK_SELF :
+        irc_nick_color_for_msg (ctxt->server, 0, ptr_nick, ctxt->nick),
+        ctxt->nick,
+        IRC_COLOR_CHAT_DELIMITERS,
+        irc_nick_color_for_msg (ctxt->server, 0, NULL, ctxt->params[0]),
+        ctxt->params[0],
+        IRC_COLOR_MSG((msg_hidden) ? msg_hidden : arguments));
+
+    free (msg_hidden);
+
+    irc_channel_nick_speaking_add (
+        channel,
+        ctxt->nick,
+        weechat_string_has_highlight (arguments, ctxt->server->nick));
+
+    /*
+     * Remember that nick has spoken, so that its part/quit is not
+     * filtered by smart filter (like its join, unmasked above).
+     */
+    if (!ctxt->nick_is_me)
+    {
+        irc_channel_nick_speaking_time_remove_old (channel);
+        irc_channel_nick_speaking_time_add (ctxt->server, channel,
+                                            ctxt->nick, time (NULL));
+    }
+}
+
+/*
  * Callback for the IRC command "PRIVMSG".
  *
  * Command looks like:
@@ -3228,7 +3402,7 @@ IRC_PROTOCOL_CALLBACK(privmsg)
     int status_msg, is_channel, cap_echo_message;
     int msg_already_received;
     time_t time_now;
-    struct t_irc_channel *ptr_channel;
+    struct t_irc_channel *ptr_channel, *ptr_channel_context;
     struct t_irc_nick *ptr_nick;
 
     IRC_PROTOCOL_MIN_PARAMS(2);
@@ -3397,6 +3571,27 @@ IRC_PROTOCOL_CALLBACK(privmsg)
             }
             if (msg_already_received)
                 weechat_hashtable_remove (ctxt->server->echo_msg_recv, ctxt->irc_message);
+            goto end;
+        }
+
+        /*
+         * Private message with tag "+channel-context": display it in
+         * channel.
+         */
+        ptr_channel_context = irc_protocol_channel_context (ctxt);
+        if (ptr_channel_context)
+        {
+            if (ptr_channel
+                && weechat_config_boolean (irc_config_look_typing_status_nicks))
+            {
+                irc_typing_channel_set_nick (ptr_channel, ctxt->nick,
+                                             IRC_CHANNEL_TYPING_STATE_OFF);
+            }
+            irc_protocol_privmsg_display_channel_context (
+                ctxt, ptr_channel_context, remote_nick, msg_args);
+            (void) weechat_hook_signal_send ("irc_pv",
+                                             WEECHAT_HOOK_SIGNAL_STRING,
+                                             (char *)ctxt->irc_message);
             goto end;
         }
 

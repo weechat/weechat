@@ -52,6 +52,7 @@ extern void relay_irc_get_line_info (struct t_relay_client *client,
                                      struct t_gui_buffer *buffer,
                                      struct t_gui_line_data *line_data,
                                      int *irc_command, int *irc_action,
+                                     int *channel_context,
                                      time_t *date, const char **nick,
                                      const char **nick1, const char **nick2,
                                      const char **host, char **tags,
@@ -994,7 +995,7 @@ TEST(RelayIrcWithClient, HsignalIrcRedirCb)
 TEST(RelayIrcWithClient, GetLineInfo)
 {
     struct t_gui_line_data *ptr_line_data;
-    int irc_command, irc_action;
+    int irc_command, irc_action, channel_context;
     time_t date;
     const char *nick, *nick1, *nick2, *host;
     char *tags, *message;
@@ -1007,10 +1008,12 @@ TEST(RelayIrcWithClient, GetLineInfo)
 
     /* Default time format */
     relay_irc_get_line_info (ptr_relay_client, gui_buffers, ptr_line_data,
-                             &irc_command, &irc_action, &date,
+                             &irc_command, &irc_action, &channel_context,
+                             &date,
                              &nick, &nick1, &nick2, &host, &tags, &message);
     CHECK(irc_command >= 0);
     LONGS_EQUAL(0, irc_action);
+    LONGS_EQUAL(0, channel_context);
     LONGS_EQUAL(1703500149, date);
     STRCMP_EQUAL("alice", nick);
     STRCMP_EQUAL("user@host", host);
@@ -1022,7 +1025,8 @@ TEST(RelayIrcWithClient, GetLineInfo)
     config_file_option_set (relay_config_irc_backlog_time_format,
                             "%@[%T.%.3] ", 1);
     relay_irc_get_line_info (ptr_relay_client, gui_buffers, ptr_line_data,
-                             &irc_command, &irc_action, &date,
+                             &irc_command, &irc_action, &channel_context,
+                             &date,
                              &nick, &nick1, &nick2, &host, &tags, &message);
     POINTERS_EQUAL(NULL, tags);
     STRCMP_EQUAL("[10:29:09.456] hello", message);
@@ -1031,13 +1035,50 @@ TEST(RelayIrcWithClient, GetLineInfo)
     /* Empty time format */
     config_file_option_set (relay_config_irc_backlog_time_format, "", 1);
     relay_irc_get_line_info (ptr_relay_client, gui_buffers, ptr_line_data,
-                             &irc_command, &irc_action, &date,
+                             &irc_command, &irc_action, &channel_context,
+                             &date,
                              &nick, &nick1, &nick2, &host, &tags, &message);
     POINTERS_EQUAL(NULL, tags);
     STRCMP_EQUAL("hello", message);
     free (message);
 
     config_file_option_reset (relay_config_irc_backlog_time_format, 1);
+
+    /* Private message received and displayed in channel */
+    gui_chat_printf_datetime_tags (gui_buffers, 1703500149, 456789,
+                                   "irc_privmsg,irc_channel_context,"
+                                   "notify_private,nick_bob,host_user@host",
+                                   "bob -> alice\thello");
+    ptr_line_data = gui_buffers->own_lines->last_line->data;
+    relay_irc_get_line_info (ptr_relay_client, gui_buffers, ptr_line_data,
+                             &irc_command, &irc_action, &channel_context,
+                             &date,
+                             &nick, &nick1, &nick2, &host, &tags, &message);
+    CHECK(irc_command >= 0);
+    LONGS_EQUAL(0, irc_action);
+    LONGS_EQUAL(1, channel_context);
+    STRCMP_EQUAL("bob", nick);
+    STRCMP_EQUAL("user@host", host);
+    POINTERS_EQUAL(NULL, tags);
+    STRCMP_EQUAL("[10:29] hello", message);
+    free (message);
+
+    /* Private message sent by myself and displayed in channel: ignored */
+    gui_chat_printf_datetime_tags (gui_buffers, 1703500149, 456789,
+                                   "irc_privmsg,irc_channel_context,self_msg,"
+                                   "notify_none,no_highlight,nick_alice,"
+                                   "host_user@host",
+                                   "alice -> bob\thello");
+    ptr_line_data = gui_buffers->own_lines->last_line->data;
+    relay_irc_get_line_info (ptr_relay_client, gui_buffers, ptr_line_data,
+                             &irc_command, &irc_action, &channel_context,
+                             &date,
+                             &nick, &nick1, &nick2, &host, &tags, &message);
+    LONGS_EQUAL(-1, irc_command);
+    LONGS_EQUAL(0, channel_context);
+    POINTERS_EQUAL(NULL, nick);
+    POINTERS_EQUAL(NULL, tags);
+    POINTERS_EQUAL(NULL, message);
 }
 
 /*
@@ -1061,6 +1102,16 @@ TEST(RelayIrcWithClient, SendChannelBacklog)
                    "\":bob!user_b@host_b PRIVMSG #test :hello\"");
     run_cmd_quiet ("/command -buffer irc.server.test irc /server fakerecv "
                    "\":bob!user_b@host_b PRIVMSG #test :\001ACTION waves\001\"");
+    /*
+     * Private messages displayed in channel: message received is sent as
+     * a private message to the client, message sent by myself is not sent
+     */
+    run_cmd_quiet ("/command -buffer irc.server.test irc /server fakerecv "
+                   "\"@+channel-context=#test :bob!user_b@host_b PRIVMSG alice "
+                   ":private\"");
+    run_cmd_quiet ("/command -buffer irc.server.test irc /server fakerecv "
+                   "\"@+channel-context=#test :alice!user_a@host_a PRIVMSG bob "
+                   ":private reply\"");
     run_cmd_quiet ("/command -buffer irc.server.test irc /server fakerecv "
                    "\":bob!user_b@host_b NICK :bob2\"");
     run_cmd_quiet ("/command -buffer irc.server.test irc /server fakerecv "
@@ -1071,13 +1122,18 @@ TEST(RelayIrcWithClient, SendChannelBacklog)
     /* All IRC messages sent to client (except join/part/quit of self nick). */
     arraylist_clear (sent_messages_client);
     relay_irc_send_channel_backlog (ptr_relay_client, "#test", buffer);
-    LONGS_EQUAL(5, arraylist_size (sent_messages_client));
+    LONGS_EQUAL(6, arraylist_size (sent_messages_client));
     CHECK(!arraylist_search (sent_messages_client,
                              (void *)":alice!user_a@host_a JOIN :#test",
                              NULL, NULL));
     CHECK_SENT_CLIENT(":bob!user_b@host_b JOIN :#test");
     CHECK_SENT_CLIENT(":bob!user_b@host_b PRIVMSG #test :hello");
     CHECK_SENT_CLIENT(":bob!user_b@host_b PRIVMSG #test :\001ACTION waves\001");
+    CHECK_SENT_CLIENT(":bob!user_b@host_b PRIVMSG alice :private");
+    CHECK(!arraylist_search (sent_messages_client,
+                             (void *)":alice!user_a@host_a PRIVMSG bob "
+                             ":private reply",
+                             NULL, NULL));
     CHECK_SENT_CLIENT(":bob NICK :bob2");
     CHECK_SENT_CLIENT(":bob2!user_b@host_b PART #test");
 
@@ -1095,11 +1151,13 @@ TEST(RelayIrcWithClient, SendChannelBacklog)
     RELAY_IRC_DATA(ptr_relay_client, server_capabilities) |=
         1 << RELAY_IRC_CAPAB_SERVER_TIME;
     relay_irc_send_channel_backlog (ptr_relay_client, "#test", buffer);
-    LONGS_EQUAL(2, arraylist_size (sent_messages_client));
+    LONGS_EQUAL(3, arraylist_size (sent_messages_client));
     CHECK(strncmp ((const char *)arraylist_get (sent_messages_client, 0),
                    "@time=", 6) == 0);
     CHECK(strstr ((const char *)arraylist_get (sent_messages_client, 0),
                   ".000Z :bob!user_b@host_b PRIVMSG #test :hello"));
+    CHECK(strstr ((const char *)arraylist_get (sent_messages_client, 2),
+                  ".000Z :bob!user_b@host_b PRIVMSG alice :private"));
 
     /* Empty buffer: nothing sent. */
     arraylist_clear (sent_messages_client);
