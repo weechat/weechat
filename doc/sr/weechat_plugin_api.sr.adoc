@@ -11372,7 +11372,7 @@ hook2 = weechat.hook_url("http://localhost:8080/", options, 20000, "my_url_cb", 
 
 ==== hook_connect
 
-_Ажурирано у верзијама 1.5, 2.0, 4.4.0._
+_Ажурирано у верзијама 1.5, 2.0, 4.4.0, 5.0.0._
 
 Качи се на везу (везу у позадини са удаљеним хостом).
 
@@ -11411,7 +11411,12 @@ struct t_hook *weechat_hook_connect (const char *proxy,
 ** `WEECHAT_HOOK_CONNECT_IPV6_AUTO` ^(1)^: користи се IPv6 са преласком на IPv4 по потреби
 ** `WEECHAT_HOOK_CONNECT_IPV6_FORCE` ^(1)^: форсира се IPv6 (не користи се IPv4) _(WeeChat ≥ 4.4.0)_
 * _retry_: број поновних покушаја, користи се за прелаз на IPv4 хостове ако се IPv6 хостови успостављају везу али онда не прихватају клијента
-* _gnutls_sess_: GnuTLS сесија (није обавезна)
+// TRANSLATION MISSING
+* _gnutls_sess_: GnuTLS сесија (није обавезна); if the hook is removed before the
+  callback is called, the session must be freed by the caller, except if the
+  hook is removed during a step of the TLS handshake (by a callback called by
+  GnuTLS): then the session is freed by WeeChat and the pointer is set to NULL
+  _(WeeChat ≥ 5.0.0)_
 * _gnutls_cb_: GnuTLS функција повратног позива (није обавезна)
 * _gnutls_dhkey_size_: величина кључа који се користи током Дифи-Хелман размене кључева (GnuTLS)
 * _gnutls_priorities_: приоритети за gnutls (у вези синтаксе, погледајте документацију функције _gnutls_priority_init_ у gnutls упутству), основне вредности су следеће:

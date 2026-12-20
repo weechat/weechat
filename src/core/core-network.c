@@ -1587,6 +1587,51 @@ network_connect_child_timer_cb (const void *pointer, void *data,
 }
 
 /*
+ * Run a step of the TLS handshake of a connect hook.
+ *
+ * If the hook is removed during the handshake (by a callback called by
+ * GnuTLS, for example to verify the certificate), the TLS session and the
+ * socket, still used by GnuTLS, are freed after the handshake, and
+ * "cancelled" is set to 1: then the hook must not be used any more.
+ *
+ * Return the code returned by gnutls_handshake.
+ */
+
+int
+network_connect_gnutls_handshake (struct t_hook *hook_connect, int *cancelled)
+{
+    gnutls_session_t session;
+    int sock, rc;
+
+    *cancelled = 0;
+
+    session = *HOOK_CONNECT(hook_connect, gnutls_sess);
+    sock = HOOK_CONNECT(hook_connect, sock);
+
+    /* Hook exec: the hook is not freed if it is removed during handshake. */
+    hook_exec_start ();
+    HOOK_CONNECT(hook_connect, handshake_running) = 1;
+
+    rc = gnutls_handshake (session);
+
+    if (hook_connect->hook_data)
+    {
+        HOOK_CONNECT(hook_connect, handshake_running) = 0;
+    }
+    else
+    {
+        /* Hook removed during handshake. */
+        *cancelled = 1;
+        gnutls_deinit (session);
+        if (sock != -1)
+            close (sock);
+    }
+    hook_exec_end ();
+
+    return rc;
+}
+
+/*
  * Callback for GnuTLS handshake.
  *
  * This callback is used to not block WeeChat (handshake takes some time to
@@ -1598,7 +1643,7 @@ network_connect_gnutls_handshake_fd_cb (const void *pointer, void *data,
                                         int fd)
 {
     struct t_hook *hook_connect;
-    int rc, direction, flags, sock;
+    int rc, direction, flags, sock, cancelled;
 
     /* Make C compiler happy. */
     (void) data;
@@ -1606,7 +1651,9 @@ network_connect_gnutls_handshake_fd_cb (const void *pointer, void *data,
 
     hook_connect = (struct t_hook *)pointer;
 
-    rc = gnutls_handshake (*HOOK_CONNECT(hook_connect, gnutls_sess));
+    rc = network_connect_gnutls_handshake (hook_connect, &cancelled);
+    if (cancelled)
+        return WEECHAT_RC_OK;
 
     if ((rc == GNUTLS_E_AGAIN) || (rc == GNUTLS_E_INTERRUPTED))
     {
@@ -1703,7 +1750,7 @@ network_connect_child_read_cb (const void *pointer, void *data, int fd)
     struct t_hook *hook_connect;
     char buffer[1], buf_size[6], *cb_error, *cb_ip_address;
     long size_msg;
-    int rc, num_read, direction, sock, i;
+    int rc, num_read, direction, sock, i, cancelled;
     struct msghdr msg;
     struct cmsghdr *cmsg;
     char msg_buf[CMSG_SPACE(sizeof (sock))];
@@ -1813,7 +1860,13 @@ network_connect_child_read_cb (const void *pointer, void *data, int fd)
                     gnutls_dh_set_prime_bits (*HOOK_CONNECT(hook_connect, gnutls_sess),
                                               (unsigned int) HOOK_CONNECT(hook_connect, gnutls_dhkey_size));
                 }
-                rc = gnutls_handshake (*HOOK_CONNECT(hook_connect, gnutls_sess));
+                rc = network_connect_gnutls_handshake (hook_connect,
+                                                       &cancelled);
+                if (cancelled)
+                {
+                    free (cb_ip_address);
+                    return WEECHAT_RC_OK;
+                }
                 if ((rc == GNUTLS_E_AGAIN) || (rc == GNUTLS_E_INTERRUPTED))
                 {
                     /*

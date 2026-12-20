@@ -190,6 +190,7 @@ TEST(HookConnect, Connect)
     POINTERS_EQUAL(NULL, HOOK_CONNECT(ptr_hook, handshake_hook_timer));
     LONGS_EQUAL(0, HOOK_CONNECT(ptr_hook, handshake_fd_flags));
     POINTERS_EQUAL(NULL, HOOK_CONNECT(ptr_hook, handshake_ip_address));
+    LONGS_EQUAL(0, HOOK_CONNECT(ptr_hook, handshake_running));
 
     /* Description. */
     snprintf (str_desc, sizeof (str_desc),
@@ -236,6 +237,7 @@ TEST(HookConnect, Connect)
     POINTERS_EQUAL(NULL, infolist_pointer (infolist, "handshake_hook_timer"));
     LONGS_EQUAL(0, infolist_integer (infolist, "handshake_fd_flags"));
     POINTERS_EQUAL(NULL, infolist_string (infolist, "handshake_ip_address"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "handshake_running"));
     infolist_free (infolist);
 
     /* Log. */
@@ -306,6 +308,8 @@ TEST(HookConnect, HdataHookConnectCb)
     STRCMP_EQUAL("hook", hdata_get_var_hdata (hdata, "handshake_hook_timer"));
     LONGS_EQUAL(WEECHAT_HDATA_STRING,
                 hdata_get_var_type (hdata, "handshake_ip_address"));
+    LONGS_EQUAL(WEECHAT_HDATA_INTEGER,
+                hdata_get_var_type (hdata, "handshake_running"));
     LONGS_EQUAL(WEECHAT_HDATA_INTEGER, hdata_get_var_type (hdata, "sock_v4"));
     STRCMP_EQUAL("4", hdata_get_var_array_size_string (hdata, NULL, "sock_v4"));
     STRCMP_EQUAL("4", hdata_get_var_array_size_string (hdata, NULL, "sock_v6"));

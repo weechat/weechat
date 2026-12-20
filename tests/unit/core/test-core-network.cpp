@@ -93,6 +93,7 @@ int test_network_connect_cb_gnutls_rc = 0;
 int test_network_connect_cb_sock = -1;
 char test_network_connect_cb_error[1024];
 char test_network_connect_cb_ip_address[1024];
+struct t_hook *test_network_hook_to_remove = NULL;
 
 /*
  * Callback for connect hooks created in tests: save the arguments.
@@ -134,6 +135,31 @@ test_network_timer_cb (const void *pointer, void *data, int remaining_calls)
     (void) remaining_calls;
 
     return WEECHAT_RC_OK;
+}
+
+/*
+ * Remove the connect hook during the TLS handshake (GnuTLS handshake hook
+ * function), like a plugin or script disconnecting in a callback called
+ * during the handshake.
+ */
+
+int
+test_network_handshake_unhook_cb (gnutls_session_t session,
+                                  unsigned int htype, unsigned int when,
+                                  unsigned int incoming,
+                                  const gnutls_datum_t *msg)
+{
+    /* Make C++ compiler happy. */
+    (void) session;
+    (void) htype;
+    (void) when;
+    (void) incoming;
+    (void) msg;
+
+    unhook (test_network_hook_to_remove);
+    test_network_hook_to_remove = NULL;
+
+    return 0;
 }
 
 /*
@@ -1468,6 +1494,7 @@ TEST_GROUP(CoreNetworkConnect)
         test_network_connect_cb_sock = -1;
         test_network_connect_cb_error[0] = '\0';
         test_network_connect_cb_ip_address[0] = '\0';
+        test_network_hook_to_remove = NULL;
     }
 
     void teardown ()
@@ -1814,6 +1841,61 @@ TEST(CoreNetworkConnect, TlsHandshakeUnhook)
         LONGS_EQUAL(0, tls_server_read_until_closed ());
         tls_free ();
     }
+}
+
+/*
+ * Test functions:
+ *   network_connect_gnutls_handshake (hook removed in first step)
+ */
+
+TEST(CoreNetworkConnect, TlsHandshakeUnhookInFirstStep)
+{
+    tls_new ();
+    gnutls_handshake_set_hook_function (client_session,
+                                        GNUTLS_HANDSHAKE_CLIENT_HELLO,
+                                        GNUTLS_HOOK_POST,
+                                        &test_network_handshake_unhook_cb);
+    test_network_hook_to_remove = hook;
+    tls_child_connected ();
+
+    /* Hook removed after "client hello" sent: session and socket freed. */
+    network_connect_child_read_cb (hook, NULL, 0);
+    POINTERS_EQUAL(NULL, test_network_hook_to_remove);
+    LONGS_EQUAL(0, test_network_connect_cb_count);
+    CHECK(!hook_valid (hook));
+    POINTERS_EQUAL(NULL, client_session);
+    LONGS_EQUAL(0, tls_server_read_until_closed ());
+}
+
+/*
+ * Test functions:
+ *   network_connect_gnutls_handshake (hook removed in a later step)
+ */
+
+TEST(CoreNetworkConnect, TlsHandshakeUnhookInLaterStep)
+{
+    int sock;
+
+    tls_new ();
+    tls_child_connected ();
+    network_connect_child_read_cb (hook, NULL, 0);
+    LONGS_EQUAL(0, test_network_connect_cb_count);
+    sock = HOOK_CONNECT(hook, sock);
+    CHECK(sock >= 0);
+
+    /* Hook removed when the "server hello" is received. */
+    gnutls_handshake_set_hook_function (client_session,
+                                        GNUTLS_HANDSHAKE_SERVER_HELLO,
+                                        GNUTLS_HOOK_POST,
+                                        &test_network_handshake_unhook_cb);
+    test_network_hook_to_remove = hook;
+    gnutls_handshake (server_session);
+    network_connect_gnutls_handshake_fd_cb (hook, NULL, sock);
+    POINTERS_EQUAL(NULL, test_network_hook_to_remove);
+    LONGS_EQUAL(0, test_network_connect_cb_count);
+    CHECK(!hook_valid (hook));
+    POINTERS_EQUAL(NULL, client_session);
+    LONGS_EQUAL(0, tls_server_read_until_closed ());
 }
 
 /*

@@ -111,6 +111,7 @@ hook_connect (struct t_weechat_plugin *plugin, const char *proxy,
     new_hook_connect->handshake_hook_timer = NULL;
     new_hook_connect->handshake_fd_flags = 0;
     new_hook_connect->handshake_ip_address = NULL;
+    new_hook_connect->handshake_running = 0;
     if (!hook_socketpair_ok)
     {
         for (i = 0; i < HOOK_CONNECT_MAX_SOCKETS; i++)
@@ -264,8 +265,20 @@ hook_connect_free_data (struct t_hook *hook)
         HOOK_CONNECT(hook, handshake_ip_address) = NULL;
     }
     /*
+     * Hook removed during a step of the TLS handshake (by a callback called
+     * by GnuTLS): the TLS session and the socket are still used by GnuTLS,
+     * they are freed at the end of this step; the session is reset for the
+     * caller, which must not free it.
+     */
+    if (HOOK_CONNECT(hook, handshake_running))
+    {
+        if (HOOK_CONNECT(hook, gnutls_sess))
+            *(HOOK_CONNECT(hook, gnutls_sess)) = NULL;
+        HOOK_CONNECT(hook, sock) = -1;
+    }
+    /*
      * Close the socket if it has not been given to the callback (hook removed
-     * during the TLS handshake).
+     * between two steps of the TLS handshake).
      */
     if (HOOK_CONNECT(hook, sock) != -1)
     {
@@ -359,6 +372,7 @@ hook_connect_hdata_hook_connect_cb (const void *pointer, void *data,
         HDATA_VAR(struct t_hook_connect, handshake_hook_timer, POINTER, 0, NULL, "hook");
         HDATA_VAR(struct t_hook_connect, handshake_fd_flags, INTEGER, 0, NULL, NULL);
         HDATA_VAR(struct t_hook_connect, handshake_ip_address, STRING, 0, NULL, NULL);
+        HDATA_VAR(struct t_hook_connect, handshake_running, INTEGER, 0, NULL, NULL);
         HDATA_VAR(struct t_hook_connect, sock_v4, INTEGER, 0, TO_STR(HOOK_CONNECT_MAX_SOCKETS), NULL);
         HDATA_VAR(struct t_hook_connect, sock_v6, INTEGER, 0, TO_STR(HOOK_CONNECT_MAX_SOCKETS), NULL);
     }
@@ -426,6 +440,8 @@ hook_connect_add_to_infolist (struct t_infolist_item *item,
         return 0;
     if (!infolist_new_var_string (item, "handshake_ip_address", HOOK_CONNECT(hook, handshake_ip_address)))
         return 0;
+    if (!infolist_new_var_integer (item, "handshake_running", HOOK_CONNECT(hook, handshake_running)))
+        return 0;
 
     return 1;
 }
@@ -466,6 +482,7 @@ hook_connect_print_log (struct t_hook *hook)
     log_printf ("    handshake_hook_timer. : %p", HOOK_CONNECT(hook, handshake_hook_timer));
     log_printf ("    handshake_fd_flags. . : %d", HOOK_CONNECT(hook, handshake_fd_flags));
     log_printf ("    handshake_ip_address. : '%s'", HOOK_CONNECT(hook, handshake_ip_address));
+    log_printf ("    handshake_running . . : %d", HOOK_CONNECT(hook, handshake_running));
     if (!hook_socketpair_ok)
     {
         for (i = 0; i < HOOK_CONNECT_MAX_SOCKETS; i++)
