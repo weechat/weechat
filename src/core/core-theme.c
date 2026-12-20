@@ -866,7 +866,8 @@ struct t_theme *
 theme_file_parse (const char *path)
 {
     FILE *file;
-    char line[8192], *ptr, *end, *eq, *key, *value;
+    char *line, *ptr, *end, *eq, *key, *value;
+    size_t line_size;
     int line_number, in_options;
     struct t_theme *theme;
     struct t_theme_contribution *contribution;
@@ -908,7 +909,10 @@ theme_file_parse (const char *path)
 
     line_number = 0;
     in_options = 0;
-    while (fgets (line, sizeof (line) - 1, file))
+    /* Read whole lines, whatever their length (stop on EOF or error). */
+    line = NULL;
+    line_size = 0;
+    while (getline (&line, &line_size, file) >= 0)
     {
         line_number++;
 
@@ -1033,6 +1037,7 @@ theme_file_parse (const char *path)
             }
         }
     }
+    free (line);
     fclose (file);
 
     if (!theme->name)
@@ -1355,10 +1360,11 @@ theme_save (const char *name)
 int
 theme_rename (const char *old_name, const char *new_name)
 {
-    char *old_path, *new_path, line[2048];
+    char *old_path, *new_path, *line;
+    size_t line_size;
     FILE *fin, *fout;
     const char *trimmed;
-    int in_info, name_done, fd;
+    int in_info, name_done, fd, io_error;
 
     if (!old_name || !old_name[0] || !new_name || !new_name[0])
         return WEECHAT_RC_ERROR;
@@ -1462,7 +1468,10 @@ theme_rename (const char *old_name, const char *new_name)
 
     in_info = 0;
     name_done = 0;
-    while (fgets (line, sizeof (line), fin))
+    /* Read whole lines, whatever their length (stop on EOF or error). */
+    line = NULL;
+    line_size = 0;
+    while (getline (&line, &line_size, fin) >= 0)
     {
         trimmed = line;
         while (*trimmed == ' ' || *trimmed == '\t')
@@ -1484,8 +1493,18 @@ theme_rename (const char *old_name, const char *new_name)
         }
         fputs (line, fout);
     }
+    free (line);
+    /*
+     * Check read/write errors before removing the old file (the end of file
+     * must be reached, also if getline failed without setting the error
+     * indicator of the stream): on error, the new file (possibly truncated)
+     * is removed and the old one is kept.
+     */
+    io_error = (!feof (fin) || ferror (fin) || ferror (fout)) ? 1 : 0;
     fclose (fin);
-    if (fclose (fout) != 0 || unlink (old_path) != 0)
+    if (fclose (fout) != 0)
+        io_error = 1;
+    if (io_error || (unlink (old_path) != 0))
     {
         unlink (new_path);
         gui_chat_printf (NULL,

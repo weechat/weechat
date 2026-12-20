@@ -16,6 +16,7 @@ extern "C"
 #include <ctype.h>
 #include <dirent.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -1136,6 +1137,7 @@ TEST(CoreTheme, FileParse)
     const char *path = "/tmp/weechat_test_theme_parse.theme";
     FILE *file;
     struct t_theme *theme;
+    char *long_value;
 
     /* NULL and missing file => NULL */
     POINTERS_EQUAL(NULL, theme_file_parse (NULL));
@@ -1236,6 +1238,34 @@ TEST(CoreTheme, FileParse)
     POINTERS_EQUAL(NULL, theme_get_override (theme, "ignored"));
     theme_free (theme);
     unlink (path);
+
+    /*
+     * Line longer than 8 KB: it is read entirely (the end of the value must
+     * not be read as another line, here "irc.color.input_nick = red").
+     */
+    long_value = (char *)malloc (9000 + 1);
+    CHECK(long_value);
+    memset (long_value, 'a', 9000);
+    long_value[9000] = '\0';
+    memcpy (long_value + 8190 - strlen ("weechat.color.chat_nick_colors = \""),
+            "irc.color.input_nick = red",
+            strlen ("irc.color.input_nick = red"));
+    file = fopen (path, "w");
+    CHECK(file != NULL);
+    fprintf (file, "[info]\n");
+    fprintf (file, "name = \"long\"\n");
+    fprintf (file, "[options]\n");
+    fprintf (file, "weechat.color.chat_nick_colors = \"%s\"\n", long_value);
+    fclose (file);
+    theme = theme_file_parse (path);
+    CHECK(theme != NULL);
+    LONGS_EQUAL(1, theme_overrides_count (theme));
+    STRCMP_EQUAL(long_value,
+                 theme_get_override (theme, "weechat.color.chat_nick_colors"));
+    POINTERS_EQUAL(NULL, theme_get_override (theme, "irc.color.input_nick"));
+    theme_free (theme);
+    unlink (path);
+    free (long_value);
 }
 
 /*
@@ -1337,11 +1367,14 @@ TEST(CoreTheme, Delete)
 
 TEST(CoreTheme, Rename)
 {
-    char *src_path = NULL, *dst_path = NULL;
+    char *src_path = NULL, *dst_path = NULL, *long_path, *long_value;
+    char *src_long;
+    int rc, rc_stat_src, rc_stat_dst;
     struct stat st;
     FILE *file;
     char buf[2048];
     size_t len;
+    struct t_theme *theme;
 
     /* NULL / empty arguments => error */
     LONGS_EQUAL(WEECHAT_RC_ERROR, theme_rename (NULL, "dst"));
@@ -1413,10 +1446,62 @@ TEST(CoreTheme, Rename)
     LONGS_EQUAL(WEECHAT_RC_OK, theme_rename ("rn_active", "rn_moved"));
     STRCMP_EQUAL("rn_moved", CONFIG_STRING(config_look_theme));
 
+    /*
+     * Line longer than 2 KB in [info]: it is copied entirely (the end of the
+     * value must not be read as the line with the name).
+     */
+    long_value = (char *)malloc (3000 + 1);
+    CHECK(long_value);
+    memset (long_value, 'a', 3000);
+    long_value[3000] = '\0';
+    memcpy (long_value + 2047 - strlen ("description = \""),
+            "name = \"x\"", strlen ("name = \"x\""));
+    long_path = theme_user_file_path ("rn_long");
+    CHECK(long_path != NULL);
+    file = fopen (long_path, "w");
+    CHECK(file != NULL);
+    fprintf (file, "[info]\n");
+    fprintf (file, "description = \"%s\"\n", long_value);
+    fprintf (file, "name = \"rn_long\"\n");
+    fclose (file);
+    free (long_path);
+    LONGS_EQUAL(WEECHAT_RC_OK, theme_rename ("rn_long", "rn_long2"));
+    long_path = theme_user_file_path ("rn_long2");
+    CHECK(long_path != NULL);
+    theme = theme_file_parse (long_path);
+    CHECK(theme != NULL);
+    STRCMP_EQUAL("rn_long2", theme->name);
+    STRCMP_EQUAL(long_value, theme->description);
+    theme_free (theme);
+    free (long_path);
+    free (long_value);
+
+    /*
+     * Theme file is a directory: error, the old "file" is kept and the new
+     * file is not created (this checks only the result: a read error on a
+     * regular file cannot be easily triggered).
+     */
+    src_long = theme_user_file_path ("rn_dir");
+    CHECK(src_long != NULL);
+    long_path = theme_user_file_path ("rn_dir2");
+    CHECK(long_path != NULL);
+    LONGS_EQUAL(0, mkdir (src_long, 0700));
+    rc = theme_rename ("rn_dir", "rn_dir2");
+    rc_stat_src = stat (src_long, &st);
+    rc_stat_dst = stat (long_path, &st);
+    rmdir (src_long);
+    unlink (long_path);
+    free (src_long);
+    free (long_path);
+    LONGS_EQUAL(WEECHAT_RC_ERROR, rc);
+    LONGS_EQUAL(0, rc_stat_src);
+    LONGS_EQUAL(-1, rc_stat_dst);
+
     /* Cleanup */
     config_file_option_reset (config_look_theme, 1);
     theme_delete ("rn_dst");
     theme_delete ("rn_moved");
+    theme_delete ("rn_long2");
     free (src_path);
     free (dst_path);
 }
