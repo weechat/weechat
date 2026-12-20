@@ -1946,7 +1946,7 @@ config_weechat_update_cb (const void *pointer, void *data,
  * Return:
  *   WEECHAT_CONFIG_READ_OK: OK
  *   WEECHAT_CONFIG_READ_MEMORY_ERROR: not enough memory
- *   WEECHAT_CONFIG_READ_FILE_NOT_FOUND: file not found
+ *   WEECHAT_CONFIG_READ_FILE_NOT_FOUND: file not found or read error
  */
 
 int
@@ -5673,7 +5673,7 @@ config_weechat_init (void)
  * Return:
  *   WEECHAT_CONFIG_READ_OK: OK
  *   WEECHAT_CONFIG_READ_MEMORY_ERROR: not enough memory
- *   WEECHAT_CONFIG_READ_FILE_NOT_FOUND: file not found
+ *   WEECHAT_CONFIG_READ_FILE_NOT_FOUND: file not found or read error
  */
 
 int

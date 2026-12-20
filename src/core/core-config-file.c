@@ -3385,7 +3385,8 @@ config_file_parse_version (const char *version)
 }
 
 /*
- * Backup a configuration file if its version is unsupported and cannot be loaded.
+ * Backup a configuration file if its version is unsupported and cannot be
+ * loaded, or if a read error occurred.
  */
 
 void
@@ -3582,17 +3583,19 @@ config_file_update_data_read (struct t_config_file *config_file,
  * Return:
  *   WEECHAT_CONFIG_READ_OK: OK
  *   WEECHAT_CONFIG_READ_MEMORY_ERROR: not enough memory
- *   WEECHAT_CONFIG_READ_FILE_NOT_FOUND: file not found
+ *   WEECHAT_CONFIG_READ_FILE_NOT_FOUND: file not found or read error
  */
 
 int
 config_file_read_internal (struct t_config_file *config_file, int reload)
 {
     int line_number, rc, length, version, warning_update_displayed;
+    int read_rc, read_errno;
     char *filename, *section, *option, *value;
     struct t_config_section *ptr_section;
     struct t_config_option *ptr_option;
-    char line[16384], *ptr_line, *ptr_line2, *pos, *pos2;
+    char *line, *ptr_line, *ptr_line2, *pos, *pos2;
+    size_t line_size;
 
     if (!config_file)
         return WEECHAT_CONFIG_READ_FILE_NOT_FOUND;
@@ -3644,24 +3647,26 @@ config_file_read_internal (struct t_config_file *config_file, int reload)
     /* read all lines */
     ptr_section = NULL;
     line_number = 0;
-    while (!feof (config_file->file))
+    line = NULL;
+    line_size = 0;
+    read_rc = WEECHAT_CONFIG_READ_OK;
+    /* read whole lines, whatever their length (stop on EOF or error) */
+    while (getline (&line, &line_size, config_file->file) >= 0)
     {
         line_number++;
 
         option = NULL;
         value = NULL;
 
-        ptr_line = fgets (line, sizeof (line) - 1, config_file->file);
-        if (!ptr_line)
-            goto end_line;
-
         /* encode line to internal charset */
-        ptr_line2 = string_iconv_to_internal (NULL, ptr_line);
+        ptr_line2 = string_iconv_to_internal (NULL, line);
         if (ptr_line2)
         {
-            snprintf (line, sizeof (line), "%s", ptr_line2);
-            free (ptr_line2);
+            free (line);
+            line = ptr_line2;
+            line_size = strlen (line) + 1;
         }
+        ptr_line = line;
 
         /* skip spaces */
         while (ptr_line[0] == ' ')
@@ -3898,12 +3903,39 @@ config_file_read_internal (struct t_config_file *config_file, int reload)
         free (value);
     }
 
+    /*
+     * read error (the end of file is not reached, also if getline failed
+     * without setting the error indicator of the stream): the options not
+     * read keep their current value (or default value on reload), so the
+     * file is backed up before it is overwritten
+     */
+    if (!feof (config_file->file) || ferror (config_file->file))
+    {
+        read_errno = errno;
+        gui_chat_printf (NULL,
+                         _("%sWARNING: failed to read configuration file "
+                           "\"%s\" (%s)"),
+                         gui_chat_prefix[GUI_CHAT_PREFIX_ERROR],
+                         filename,
+                         strerror (read_errno));
+        gui_chat_printf (NULL,
+                         _("%sWARNING: file \"%s\" will be overwritten on exit "
+                           "with default values (it is HIGHLY recommended to "
+                           "backup this file now)"),
+                         gui_chat_prefix[GUI_CHAT_PREFIX_ERROR],
+                         filename);
+        config_file_backup (filename);
+        read_rc = (read_errno == ENOMEM) ?
+            WEECHAT_CONFIG_READ_MEMORY_ERROR : WEECHAT_CONFIG_READ_FILE_NOT_FOUND;
+    }
+
 end_file:
+    free (line);
     fclose (config_file->file);
     config_file->file = NULL;
     free (filename);
 
-    return WEECHAT_CONFIG_READ_OK;
+    return read_rc;
 }
 
 /*
@@ -3912,7 +3944,7 @@ end_file:
  * Return:
  *   WEECHAT_CONFIG_READ_OK: OK
  *   WEECHAT_CONFIG_READ_MEMORY_ERROR: not enough memory
- *   WEECHAT_CONFIG_READ_FILE_NOT_FOUND: file not found
+ *   WEECHAT_CONFIG_READ_FILE_NOT_FOUND: file not found or read error
  */
 
 int
@@ -3927,7 +3959,7 @@ config_file_read (struct t_config_file *config_file)
  * Return:
  *   WEECHAT_CONFIG_READ_OK: OK
  *   WEECHAT_CONFIG_READ_MEMORY_ERROR: not enough memory
- *   WEECHAT_CONFIG_READ_FILE_NOT_FOUND: file not found
+ *   WEECHAT_CONFIG_READ_FILE_NOT_FOUND: file not found or read error
  */
 
 int
