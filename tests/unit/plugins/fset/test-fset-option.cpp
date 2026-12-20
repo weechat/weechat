@@ -12,6 +12,7 @@
 
 extern "C"
 {
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -839,11 +840,18 @@ TEST(FsetOption, ChangeValue)
     LONGS_EQUAL(15, CONFIG_INTEGER(opt_int));
     fset_option_add_value (fopt_int, opt_int, -3);
     LONGS_EQUAL(12, CONFIG_INTEGER(opt_int));
+    fset_option_add_value (fopt_int, opt_int, INT_MAX);
+    LONGS_EQUAL(12, CONFIG_INTEGER(opt_int));
+    fset_option_add_value (fopt_int, opt_int, INT_MIN);
+    LONGS_EQUAL(12, CONFIG_INTEGER(opt_int));
     fset_option_add_value (fopt_enum, opt_enum, 1);
     LONGS_EQUAL(2, CONFIG_ENUM(opt_enum));
     color = CONFIG_COLOR(opt_col);
     fset_option_add_value (fopt_col, opt_col, 1);
     CHECK(CONFIG_COLOR(opt_col) != color);
+    color = CONFIG_COLOR(opt_col);
+    fset_option_add_value (fopt_col, opt_col, INT_MIN);
+    LONGS_EQUAL(color, CONFIG_COLOR(opt_col));
 
     /* Reset. */
     fset_option_reset_value (fopt_int, NULL);
