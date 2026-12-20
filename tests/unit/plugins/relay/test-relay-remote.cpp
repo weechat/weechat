@@ -41,6 +41,53 @@ extern void relay_remote_add (struct t_relay_remote *remote,
                               struct t_relay_remote **last_list_remote);
 }
 
+/*
+ * Callback for a timer used as a fake connection in progress (never called).
+ */
+
+int
+test_relay_remote_timer_cb (const void *pointer, void *data,
+                            int remaining_calls)
+{
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) remaining_calls;
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Fake function hook_url of the plugin API: return a timer hook as a URL
+ * transfer in progress (no transfer started).
+ */
+
+struct t_hook *
+test_relay_remote_hook_url (struct t_weechat_plugin *plugin,
+                            const char *url,
+                            struct t_hashtable *options,
+                            int timeout,
+                            int (*callback)(const void *pointer,
+                                            void *data,
+                                            const char *url,
+                                            struct t_hashtable *options,
+                                            struct t_hashtable *output),
+                            const void *callback_pointer,
+                            void *callback_data)
+{
+    /* Make C++ compiler happy. */
+    (void) plugin;
+    (void) url;
+    (void) options;
+    (void) timeout;
+    (void) callback;
+    (void) callback_pointer;
+    (void) callback_data;
+
+    return hook_timer (NULL, 60000, 0, 1, &test_relay_remote_timer_cb,
+                       NULL, NULL);
+}
+
 /* Option of a remote. */
 #define REMOTE_OPTION(__remote, __name)                                 \
     __remote->options[RELAY_REMOTE_OPTION_##__name]
@@ -600,6 +647,26 @@ TEST(RelayRemote, Disconnect)
     LONGS_EQUAL(1, relay_remote_disconnect (remote));
     LONGS_EQUAL(RELAY_STATUS_DISCONNECTED, remote->status);
     LONGS_EQUAL(-1, remote->sock);
+
+    /* Connection in progress (URL handshake): connection cancelled. */
+    remote->status = RELAY_STATUS_CONNECTING;
+    remote->hook_url_handshake = hook_timer (NULL, 60000, 0, 1,
+                                             &test_relay_remote_timer_cb,
+                                             NULL, NULL);
+    CHECK(remote->hook_url_handshake);
+    LONGS_EQUAL(1, relay_remote_disconnect (remote));
+    POINTERS_EQUAL(NULL, remote->hook_url_handshake);
+    LONGS_EQUAL(RELAY_STATUS_DISCONNECTED, remote->status);
+
+    /* Connection in progress (connection to remote): connection cancelled. */
+    remote->status = RELAY_STATUS_CONNECTING;
+    remote->hook_connect = hook_timer (NULL, 60000, 0, 1,
+                                       &test_relay_remote_timer_cb,
+                                       NULL, NULL);
+    CHECK(remote->hook_connect);
+    LONGS_EQUAL(1, relay_remote_disconnect (remote));
+    POINTERS_EQUAL(NULL, remote->hook_connect);
+    LONGS_EQUAL(RELAY_STATUS_DISCONNECTED, remote->status);
 }
 
 /*
@@ -674,7 +741,49 @@ TEST(RelayRemote, ReconnectSchedule)
 
 TEST(RelayRemote, Reconnect)
 {
+    struct t_relay_remote *remote;
+    struct t_hook *(*old_hook_url) (struct t_weechat_plugin *plugin,
+                                    const char *url,
+                                    struct t_hashtable *options,
+                                    int timeout,
+                                    int (*callback)(const void *pointer,
+                                                    void *data,
+                                                    const char *url,
+                                                    struct t_hashtable *options,
+                                                    struct t_hashtable *output),
+                                    const void *callback_pointer,
+                                    void *callback_data);
+
     LONGS_EQUAL(0, relay_remote_reconnect (NULL));
+
+    remote = new_remote ("test", "https://example.com");
+    CHECK(remote);
+    config_file_option_set (REMOTE_OPTION(remote, AUTORECONNECT_DELAY),
+                            "10", 1);
+
+    /*
+     * Connection in progress: cancelled, new connection started, and no
+     * reconnection scheduled (and no message about it).
+     */
+    remote->status = RELAY_STATUS_CONNECTING;
+    remote->hook_connect = hook_timer (NULL, 60000, 0, 1,
+                                       &test_relay_remote_timer_cb,
+                                       NULL, NULL);
+    CHECK(remote->hook_connect);
+    old_hook_url = weechat_relay_plugin->hook_url;
+    weechat_relay_plugin->hook_url = &test_relay_remote_hook_url;
+    record_start ();
+    LONGS_EQUAL(1, relay_remote_reconnect (remote));
+    record_stop ();
+    weechat_relay_plugin->hook_url = old_hook_url;
+    POINTERS_EQUAL(NULL, remote->hook_connect);
+    CHECK(remote->hook_url_handshake);
+    LONGS_EQUAL(RELAY_STATUS_CONNECTING, remote->status);
+    LONGS_EQUAL(0, remote->reconnect_start);
+    LONGS_EQUAL(0, remote->reconnect_delay);
+    RECORD_CHECK_MSG("core.weechat", "", "remote[test]: disconnected", NULL);
+    POINTERS_EQUAL(NULL, record_search_msg_regex ("core.weechat",
+                                                  "reconnecting to remote"));
 }
 
 /*

@@ -660,7 +660,7 @@ relay_remote_rename (struct t_relay_remote *remote, const char *name)
 }
 
 /*
- * Disconnect one remote.
+ * Disconnect one remote (connected, or with a connection in progress).
  *
  * Return:
  *   1: OK
@@ -673,8 +673,12 @@ relay_remote_disconnect (struct t_relay_remote *remote)
     if (!remote)
         return 0;
 
-    if (remote->sock >= 0)
+    if ((remote->sock >= 0)
+        || remote->hook_url_handshake
+        || remote->hook_connect)
+    {
         relay_remote_network_disconnect (remote);
+    }
     return 1;
 }
 
@@ -756,10 +760,17 @@ relay_remote_reconnect (struct t_relay_remote *remote)
     if (!remote)
         return 0;
 
+    /* Close connection, without scheduling a reconnection. */
+    if ((remote->sock >= 0)
+        || remote->hook_url_handshake
+        || remote->hook_connect)
+    {
+        relay_remote_network_close_connection (remote);
+        relay_remote_set_status (remote, RELAY_STATUS_DISCONNECTED);
+        weechat_printf (NULL, _("remote[%s]: disconnected"), remote->name);
+    }
     remote->reconnect_start = 0;
 
-    if (!relay_remote_disconnect (remote))
-        return 0;
     rc = relay_remote_network_connect (remote);
     if (!rc)
         relay_remote_reconnect_schedule (remote);
