@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-18 18:05+0100\n"
+"POT-Creation-Date: 2026-12-20 11:46+0100\n"
 "PO-Revision-Date: 2026-11-28 15:35+0100\n"
 "Last-Translator: Vasco Almeida <vascomalmeida@sapo.pt>\n"
 "Language-Team: Portuguese <weechat-dev@nongnu.org>\n"
@@ -14105,14 +14105,6 @@ msgstr "%s%s: a reconectar ao servidor..."
 msgid "%s%s: disconnected from server"
 msgstr "%s%s: desconectado do servidor"
 
-msgid "IRC (Internet Relay Chat) protocol"
-msgstr "Protocolo IRC (Internet Relay Chat)"
-
-#, fuzzy, c-format
-#| msgid "%s%s: failed to rename trigger \"%s\""
-msgid "%s%s: failed to save upgrade data"
-msgstr "%s%s: falha ao mudar o nome do acionador \"%s\""
-
 #, fuzzy, c-format
 #| msgid ""
 #| "%s%s: disconnecting from server because upgrade can't work for servers "
@@ -14123,6 +14115,14 @@ msgid ""
 msgstr ""
 "%s%s: a desconectar do servidor porque a atualização não funciona com "
 "servidores conectados via SSL"
+
+msgid "IRC (Internet Relay Chat) protocol"
+msgstr "Protocolo IRC (Internet Relay Chat)"
+
+#, fuzzy, c-format
+#| msgid "%s%s: failed to rename trigger \"%s\""
+msgid "%s%s: failed to save upgrade data"
+msgstr "%s%s: falha ao mudar o nome do acionador \"%s\""
 
 #, fuzzy, c-format
 msgid ""

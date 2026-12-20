@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-18 18:05+0100\n"
+"POT-Creation-Date: 2026-12-20 11:46+0100\n"
 "PO-Revision-Date: 2026-11-28 15:34+0100\n"
 "Last-Translator: Esteban I. Ruiz Moreno <exio4.com@gmail.com>\n"
 "Language-Team: Italian <weechat-dev@nongnu.org>\n"
@@ -13703,13 +13703,6 @@ msgstr "%s%s: riconnessione al server..."
 msgid "%s%s: disconnected from server"
 msgstr "%s%s: disconnesso dal server"
 
-msgid "IRC (Internet Relay Chat) protocol"
-msgstr "Protocollo IRC (Internet Relay Chat)"
-
-#, fuzzy, c-format
-msgid "%s%s: failed to save upgrade data"
-msgstr "%sErrore: creazione della barra \"%s\" fallita"
-
 #, fuzzy, c-format
 #| msgid ""
 #| "%s%s: disconnecting from server because upgrade can't work for servers "
@@ -13720,6 +13713,13 @@ msgid ""
 msgstr ""
 "%s%s; disconnesso dal server poiché l'upgrade non funziona per i server "
 "connessi via SSL"
+
+msgid "IRC (Internet Relay Chat) protocol"
+msgstr "Protocollo IRC (Internet Relay Chat)"
+
+#, fuzzy, c-format
+msgid "%s%s: failed to save upgrade data"
+msgstr "%sErrore: creazione della barra \"%s\" fallita"
 
 #, fuzzy, c-format
 msgid ""

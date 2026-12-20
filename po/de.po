@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-18 18:05+0100\n"
+"POT-Creation-Date: 2026-12-20 11:46+0100\n"
 "PO-Revision-Date: 2026-12-15 09:38+0100\n"
 "Last-Translator: Nils Görs <weechatter@arcor.de>\n"
 "Language-Team: German <weechatter@arcor.de>\n"
@@ -14753,13 +14753,6 @@ msgstr "%s%s: Neu verbinden zum Server..."
 msgid "%s%s: disconnected from server"
 msgstr "%s%s: vom Server getrennt"
 
-msgid "IRC (Internet Relay Chat) protocol"
-msgstr "IRC (Internet Relay Chat) Protokoll"
-
-#, c-format
-msgid "%s%s: failed to save upgrade data"
-msgstr "%s%s: Fehler beim Speichern der Upgrade-Daten"
-
 #, c-format
 msgid ""
 "%s%s: disconnecting from server because upgrade can't work for servers "
@@ -14767,6 +14760,13 @@ msgid ""
 msgstr ""
 "%s%s: Verbindung zum Server wird getrennt. Ein Upgrade ist bei einer "
 "bestehenden TLS-Verbindung nicht möglich"
+
+msgid "IRC (Internet Relay Chat) protocol"
+msgstr "IRC (Internet Relay Chat) Protokoll"
+
+#, c-format
+msgid "%s%s: failed to save upgrade data"
+msgstr "%s%s: Fehler beim Speichern der Upgrade-Daten"
 
 #, c-format
 msgid ""

@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-18 18:05+0100\n"
+"POT-Creation-Date: 2026-12-20 11:46+0100\n"
 "PO-Revision-Date: 2026-11-28 15:34+0100\n"
 "Last-Translator: Andras Voroskoi <voroskoi@frugalware.org>\n"
 "Language-Team: Hungarian <weechat-dev@nongnu.org>\n"
@@ -12776,18 +12776,18 @@ msgstr "%s: Újracsatlakozás a szerverhez...\n"
 msgid "%s%s: disconnected from server"
 msgstr "Lekapcsolódott a szerverről!\n"
 
+#, c-format
+msgid ""
+"%s%s: disconnecting from server because upgrade can't work for servers "
+"connected via TLS"
+msgstr ""
+
 msgid "IRC (Internet Relay Chat) protocol"
 msgstr ""
 
 #, fuzzy, c-format
 msgid "%s%s: failed to save upgrade data"
 msgstr "%s nem sikerült a modul opciókat elmenteni\n"
-
-#, c-format
-msgid ""
-"%s%s: disconnecting from server because upgrade can't work for servers "
-"connected via TLS"
-msgstr ""
 
 #, c-format
 msgid ""

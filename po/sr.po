@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-18 18:05+0100\n"
+"POT-Creation-Date: 2026-12-20 11:46+0100\n"
 "PO-Revision-Date: 2026-11-05 11:07+0400\n"
 "Last-Translator: Ivan Pešić <ivan.pesic@gmail.com>\n"
 "Language-Team: Serbian <ivan.pesic@gmail.com>\n"
@@ -14065,13 +14065,6 @@ msgstr "%s%s: поновно успостављање везе са сервер
 msgid "%s%s: disconnected from server"
 msgstr "%s%s: прекинута је веза са сервером"
 
-msgid "IRC (Internet Relay Chat) protocol"
-msgstr "IRC (Internet Relay Chat) протокол"
-
-#, c-format
-msgid "%s%s: failed to save upgrade data"
-msgstr "%s%s: није успело чување података о ажурирању"
-
 #, c-format
 msgid ""
 "%s%s: disconnecting from server because upgrade can't work for servers "
@@ -14079,6 +14072,13 @@ msgid ""
 msgstr ""
 "%s%s: веза са сервером се прекида јер ажурирање не функционише за сервере "
 "који су повезани преко TLS"
+
+msgid "IRC (Internet Relay Chat) protocol"
+msgstr "IRC (Internet Relay Chat) протокол"
+
+#, c-format
+msgid "%s%s: failed to save upgrade data"
+msgstr "%s%s: није успело чување података о ажурирању"
 
 #, c-format
 msgid ""

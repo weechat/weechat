@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-18 18:05+0100\n"
+"POT-Creation-Date: 2026-12-20 11:46+0100\n"
 "PO-Revision-Date: 2026-11-28 15:35+0100\n"
 "Last-Translator: AYANOKOUZI, Ryuunosuke <i38w7i3@yahoo.co.jp>\n"
 "Language-Team: Japanese <weechat-dev@nongnu.org>\n"
@@ -14176,14 +14176,6 @@ msgstr "%s%s: サーバに再接続中..."
 msgid "%s%s: disconnected from server"
 msgstr "%s%s: サーバから切断"
 
-msgid "IRC (Internet Relay Chat) protocol"
-msgstr "IRC (インターネットリレーチャット) プロトコル"
-
-#, fuzzy, c-format
-#| msgid "%s%s: failed to rename trigger \"%s\""
-msgid "%s%s: failed to save upgrade data"
-msgstr "%s%s: トリガ \"%s\" の名前変更に失敗しました"
-
 #, fuzzy, c-format
 #| msgid ""
 #| "%s%s: disconnecting from server because upgrade can't work for servers "
@@ -14193,6 +14185,14 @@ msgid ""
 "connected via TLS"
 msgstr ""
 "%s%s: SSL 接続サーバでは upgrade が利かないため、サーバとの接続を切断中"
+
+msgid "IRC (Internet Relay Chat) protocol"
+msgstr "IRC (インターネットリレーチャット) プロトコル"
+
+#, fuzzy, c-format
+#| msgid "%s%s: failed to rename trigger \"%s\""
+msgid "%s%s: failed to save upgrade data"
+msgstr "%s%s: トリガ \"%s\" の名前変更に失敗しました"
 
 #, fuzzy, c-format
 msgid ""

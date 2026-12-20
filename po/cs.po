@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-18 18:05+0100\n"
+"POT-Creation-Date: 2026-12-20 11:46+0100\n"
 "PO-Revision-Date: 2026-11-28 15:34+0100\n"
 "Last-Translator: Ondřej Súkup <mimi.vx@gmail.com>\n"
 "Language-Team: Czech <weechat-dev@nongnu.org>\n"
@@ -13369,13 +13369,6 @@ msgstr "%s%s: připojuji se znovu k serveru..."
 msgid "%s%s: disconnected from server"
 msgstr "%s%s: odpojen od serveru"
 
-msgid "IRC (Internet Relay Chat) protocol"
-msgstr "IRC (Internet Relay Chat) protokol"
-
-#, fuzzy, c-format
-msgid "%s%s: failed to save upgrade data"
-msgstr "%sChyba: nemohu přejmenovat filter \"%s\" na \"%s\""
-
 #, fuzzy, c-format
 #| msgid ""
 #| "%s%s: disconnecting from server because upgrade can't work for servers "
@@ -13386,6 +13379,13 @@ msgid ""
 msgstr ""
 "%s%s: odpojuji se od serveru, protože aktualizace nefunguje pro servery "
 "připojené přes SSL"
+
+msgid "IRC (Internet Relay Chat) protocol"
+msgstr "IRC (Internet Relay Chat) protokol"
+
+#, fuzzy, c-format
+msgid "%s%s: failed to save upgrade data"
+msgstr "%sChyba: nemohu přejmenovat filter \"%s\" na \"%s\""
 
 #, fuzzy, c-format
 msgid ""
