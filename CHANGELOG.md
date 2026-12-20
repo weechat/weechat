@@ -12,6 +12,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix crash when a connect hook is removed during TLS handshake
 - core: close socket when a connection is cancelled during TLS handshake
 - core: fix secured data written as plain text or lost in sec.conf when a secured data cannot be decrypted on startup
 - core: fix use after free when a callback removes a hook while all hooks are removed

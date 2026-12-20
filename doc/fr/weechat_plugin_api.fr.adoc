@@ -11731,7 +11731,7 @@ hook2 = weechat.hook_url("http://localhost:8080/", options, 20000, "my_url_cb", 
 
 ==== hook_connect
 
-_Mis à jour dans la 1.5, 2.0, 4.4.0._
+_Mis à jour dans la 1.5, 2.0, 4.4.0, 4.10.7._
 
 Accrocher une connexion (connexion à une machine distante en tâche de fond).
 
@@ -11772,7 +11772,11 @@ Paramètres :
 ** `WEECHAT_HOOK_CONNECT_IPV6_FORCE` ^(1)^ : forcer IPv6 (ne pas utiliser IPv4) _(WeeChat ≥ 4.4.0)_
 * _retry_ : numéro de nouvelle tentative, utilisé pour se rabattre sur les
   adresses IPv4 si la connexion IPv6 échoue
-* _gnutls_sess_ : session GnuTLS (optionnel)
+* _gnutls_sess_ : session GnuTLS (optionnel) ; si le hook est supprimé
+  avant que la fonction de rappel ne soit appelée, la session doit être libérée
+  par l'appelant, sauf si le hook est supprimé pendant une étape de la "poignée
+  de main" TLS (par une fonction de rappel appelée par GnuTLS) : la session est
+  alors libérée par WeeChat et le pointeur est mis à NULL _(WeeChat ≥ 4.10.7)_
 * _gnutls_cb_ : fonction de rappel pour GnuTLS (optionnelle)
 * _gnutls_dhkey_size_ : taille de clé utilisée pour l'échange de clé
   Diffie-Hellman (GnuTLS)
