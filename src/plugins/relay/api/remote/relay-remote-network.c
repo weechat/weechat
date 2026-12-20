@@ -95,11 +95,25 @@ relay_remote_network_close_connection (struct t_relay_remote *remote)
     {
         weechat_unhook (remote->hook_connect);
         remote->hook_connect = NULL;
+        /* free TLS session created for the connection in progress */
+        if (remote->gnutls_sess)
+        {
+            gnutls_deinit (remote->gnutls_sess);
+            remote->gnutls_sess = NULL;
+        }
     }
     if (remote->hook_fd)
     {
         weechat_unhook (remote->hook_fd);
         remote->hook_fd = NULL;
+    }
+    /* close TLS connection */
+    if (remote->gnutls_sess)
+    {
+        if (remote->sock != -1)
+            gnutls_bye (remote->gnutls_sess, GNUTLS_SHUT_WR);
+        gnutls_deinit (remote->gnutls_sess);
+        remote->gnutls_sess = NULL;
     }
     if (remote->sock != -1)
     {
@@ -110,7 +124,8 @@ relay_remote_network_close_connection (struct t_relay_remote *remote)
 #endif /* _WIN32 */
         remote->sock = -1;
     }
-    relay_websocket_deflate_reinit (remote->ws_deflate);
+    if (remote->ws_deflate)
+        relay_websocket_deflate_reinit (remote->ws_deflate);
     remote->version_ok = 0;
     remote->synced = 0;
     if (remote->partial_ws_frame)

@@ -29,6 +29,7 @@ extern int relay_remote_network_send (struct t_relay_remote *remote,
                                       const char *data, int data_size);
 extern int relay_remote_network_send_json (struct t_relay_remote *remote,
                                            cJSON *json);
+extern void relay_remote_network_close_connection (struct t_relay_remote *remote);
 extern int relay_remote_network_connect (struct t_relay_remote *remote);
 extern void relay_remote_network_disconnect (struct t_relay_remote *remote);
 
