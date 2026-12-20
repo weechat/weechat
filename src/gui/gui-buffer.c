@@ -4849,6 +4849,8 @@ gui_buffer_unmerge (struct t_gui_buffer *buffer, int number)
     int num_merged, moved_pending;
     struct t_gui_buffer *ptr_buffer, *ptr_new_active_buffer;
     struct t_gui_lines *ptr_mixed_lines;
+    struct t_gui_window *ptr_window;
+    struct t_gui_window_scroll *ptr_scroll;
 
     if (!buffer || !gui_buffer_valid (buffer))
         return;
@@ -4928,6 +4930,35 @@ gui_buffer_unmerge (struct t_gui_buffer *buffer, int number)
         gui_line_mixed_free_buffer (buffer);
         buffer->mixed_lines = NULL;
         buffer->lines = buffer->own_lines;
+        /*
+         * Reset scroll of buffer in windows if the start line (or the start
+         * line saved by text search) is a line of another buffer (from the
+         * mixed lines, still used by the other merged buffers).
+         */
+        for (ptr_window = gui_windows; ptr_window;
+             ptr_window = ptr_window->next_window)
+        {
+            for (ptr_scroll = ptr_window->scroll; ptr_scroll;
+                 ptr_scroll = ptr_scroll->next_scroll)
+            {
+                if (ptr_scroll->buffer != buffer)
+                    continue;
+                if (ptr_scroll->start_line
+                    && (ptr_scroll->start_line->data->buffer != buffer))
+                {
+                    ptr_scroll->first_line_displayed = 1;
+                    ptr_scroll->start_line = NULL;
+                    ptr_scroll->start_line_pos = 0;
+                    ptr_scroll->scrolling = 0;
+                    ptr_scroll->lines_after = 0;
+                }
+                if (ptr_scroll->text_search_start_line
+                    && (ptr_scroll->text_search_start_line->data->buffer != buffer))
+                {
+                    ptr_scroll->text_search_start_line = NULL;
+                }
+            }
+        }
     }
 
     /* Remove buffer from list. */

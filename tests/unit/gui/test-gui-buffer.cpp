@@ -3116,6 +3116,36 @@ TEST(GuiBuffer, Unmerge)
     CHECK((buffer2->active == 2) || (buffer3->active == 2));
     LONGS_EQUAL(1, buffer2->zoomed);
     LONGS_EQUAL(1, buffer3->zoomed);
+    gui_buffer_unmerge_all ();
+
+    /*
+     * Three merged buffers, window scrolled on a line of another buffer
+     * (also saved by text search), unmerge the displayed buffer: the scroll
+     * and the line saved by text search are reset.
+     */
+    gui_chat_printf_datetime_tags (buffer1, 1000, 0, NULL, "line 1");
+    gui_chat_printf_datetime_tags (buffer2, 2000, 0, NULL, "line 2");
+    gui_chat_printf_datetime_tags (buffer3, 3000, 0, NULL, "line 3");
+    gui_buffer_merge (buffer2, buffer1);
+    gui_buffer_merge (buffer3, buffer1);
+    gui_window_switch_to_buffer (gui_current_window, buffer1, 1);
+    gui_buffer_set_active_buffer (buffer1);
+    POINTERS_EQUAL(buffer1, gui_current_window->buffer);
+    POINTERS_EQUAL(buffer2,
+                   buffer1->mixed_lines->first_line->next_line->data->buffer);
+    gui_current_window->scroll->start_line =
+        buffer1->mixed_lines->first_line->next_line;
+    gui_current_window->scroll->first_line_displayed = 0;
+    gui_current_window->scroll->scrolling = 1;
+    gui_current_window->scroll->text_search_start_line =
+        buffer1->mixed_lines->first_line->next_line;
+    gui_buffer_unmerge (buffer1, -1);
+    POINTERS_EQUAL(buffer1, gui_current_window->buffer);
+    POINTERS_EQUAL(buffer1->own_lines, buffer1->lines);
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+    LONGS_EQUAL(1, gui_current_window->scroll->first_line_displayed);
+    LONGS_EQUAL(0, gui_current_window->scroll->scrolling);
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->text_search_start_line);
 
     gui_window_switch_to_buffer (gui_current_window, gui_buffers, 1);
     gui_buffer_close (buffer1);

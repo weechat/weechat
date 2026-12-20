@@ -148,6 +148,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix display of a buffer unmerged from three or more merged buffers when the window was scrolled
 - core: fix use after free when a buffer is closed by a signal callback during its unmerge
 - core: fix color of bar and plugin color options in function color and in evaluation of `${color:name}`
 - core: fix crash when a color option with null value is used as color
