@@ -11,6 +11,7 @@
 extern "C"
 {
 #include <limits.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "src/core/core-config-file.h"
@@ -24,6 +25,7 @@ extern "C"
 
 extern int gui_bar_window_coords_item_valid (struct t_gui_bar_window *bar_window,
                                              int item, int subitem);
+extern void gui_bar_window_remove_item_markers (char *string);
 extern int gui_bar_window_item_is_spacer (const char *item);
 extern int gui_bar_window_get_max_size_in_window (struct t_gui_bar_window *bar_window,
                                                   struct t_gui_window *window);
@@ -514,6 +516,74 @@ TEST(GuiBarWindow, ContentAlloc)
 TEST(GuiBarWindow, ContentFree)
 {
     /* TODO: write tests */
+}
+
+/*
+ * Test functions:
+ *   gui_bar_window_remove_item_markers
+ */
+
+TEST(GuiBarWindow, RemoveItemMarkers)
+{
+    char string[256], str_start_item[16], str_start_line_item[16];
+    char str_spacer[16], expected[256];
+
+    snprintf (str_start_item, sizeof (str_start_item), "%c%c%c",
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_BAR_CHAR,
+              GUI_COLOR_BAR_START_ITEM);
+    snprintf (str_start_line_item, sizeof (str_start_line_item), "%c%c%c",
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_BAR_CHAR,
+              GUI_COLOR_BAR_START_LINE_ITEM);
+    snprintf (str_spacer, sizeof (str_spacer), "%c%c%c",
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_BAR_CHAR,
+              GUI_COLOR_BAR_SPACER);
+
+    gui_bar_window_remove_item_markers (NULL);
+
+    string[0] = '\0';
+    gui_bar_window_remove_item_markers (string);
+    STRCMP_EQUAL("", string);
+
+    strcpy (string, "abc");
+    gui_bar_window_remove_item_markers (string);
+    STRCMP_EQUAL("abc", string);
+
+    /* Only markers. */
+    snprintf (string, sizeof (string), "%s%s%s",
+              str_start_item, str_start_line_item, str_start_item);
+    gui_bar_window_remove_item_markers (string);
+    STRCMP_EQUAL("", string);
+
+    /* Markers removed, other color codes and bar codes kept. */
+    snprintf (string, sizeof (string), "%sa%sb%s%s%sc%s",
+              str_start_item, str_start_line_item, gui_color_get_custom ("red"),
+              str_spacer, str_start_item, str_start_line_item);
+    snprintf (expected, sizeof (expected), "ab%s%sc",
+              gui_color_get_custom ("red"), str_spacer);
+    gui_bar_window_remove_item_markers (string);
+    STRCMP_EQUAL(expected, string);
+
+    /* Markers created by the removal of other markers: removed. */
+    snprintf (string, sizeof (string), "%c%sbi",
+              GUI_COLOR_COLOR_CHAR, str_start_item);
+    gui_bar_window_remove_item_markers (string);
+    STRCMP_EQUAL("", string);
+    snprintf (string, sizeof (string), "%c%c%si",
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_BAR_CHAR, str_start_item);
+    gui_bar_window_remove_item_markers (string);
+    STRCMP_EQUAL("", string);
+    snprintf (string, sizeof (string), "a%c%c%c%sbibibl",
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_COLOR_CHAR, GUI_COLOR_COLOR_CHAR,
+              str_start_line_item);
+    gui_bar_window_remove_item_markers (string);
+    STRCMP_EQUAL("a", string);
+
+    /* Incomplete marker at the end of string: kept. */
+    snprintf (string, sizeof (string), "a%c%c",
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_BAR_CHAR);
+    snprintf (expected, sizeof (expected), "%s", string);
+    gui_bar_window_remove_item_markers (string);
+    STRCMP_EQUAL(expected, string);
 }
 
 /*

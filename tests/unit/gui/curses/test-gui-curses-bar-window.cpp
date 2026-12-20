@@ -272,7 +272,7 @@ TEST(GuiCursesBarWindow, DrawSpacer)
 TEST(GuiCursesBarWindow, DrawBarMarkersInContent)
 {
     char content[256], str_start_item[16], str_start_line_item[16];
-    int i;
+    int i, x, y, index_item, index_subitem, index_line;
 
     snprintf (str_start_item, sizeof (str_start_item), "%c%c%c",
               GUI_COLOR_COLOR_CHAR, GUI_COLOR_BAR_CHAR,
@@ -281,23 +281,50 @@ TEST(GuiCursesBarWindow, DrawBarMarkersInContent)
               GUI_COLOR_COLOR_CHAR, GUI_COLOR_BAR_CHAR,
               GUI_COLOR_BAR_START_LINE_ITEM);
 
-    create_bar ("top", "horizontal", "1", "test_item");
+    create_bar ("top", "horizontal", "1", "test_item,test_item");
     CHECK(bar_window);
 
     /*
-     * Markers in content: indexes of items must stay in bar items (an
-     * out-of-bounds read of items_subcount while drawing is detected only
-     * with valgrind or a sanitizer).
+     * Markers in item content are removed: each item starts at the
+     * expected position.
      */
-    snprintf (content, sizeof (content), "a%s%s%s%sb%sc%s",
-              str_start_item, str_start_item, str_start_item, str_start_item,
-              str_start_line_item, str_start_item);
+    snprintf (content, sizeof (content), "a%s%sb%sc",
+              str_start_item, str_start_item, str_start_line_item);
     set_content (content);
     gui_bar_window_draw (bar_window, gui_current_window);
-    CHECK(bar_window->coords_count > 0);
+    LONGS_EQUAL(3, bar_window->coords_count);
     LONGS_EQUAL(0, bar_window->coords[0]->item);
     LONGS_EQUAL(0, bar_window->coords[0]->subitem);
-    for (i = 1; i < bar_window->coords_count; i++)
+    LONGS_EQUAL(0, bar_window->coords[0]->x);
+    LONGS_EQUAL(1, bar_window->coords[1]->item);
+    LONGS_EQUAL(0, bar_window->coords[1]->subitem);
+    LONGS_EQUAL(4, bar_window->coords[1]->x);
+    LONGS_EQUAL(-1, bar_window->coords[2]->item);
+    LONGS_EQUAL(-1, bar_window->coords[2]->subitem);
+
+    /*
+     * Extra markers in string displayed: indexes of items must stay in bar
+     * items (an out-of-bounds read of items_subcount is detected only with
+     * valgrind or a sanitizer).
+     */
+    gui_bar_window_coords_free (bar_window);
+    snprintf (content, sizeof (content), "%sa%s%s%s%s%sb%sc%s",
+              str_start_item, str_start_item, str_start_item, str_start_item,
+              str_start_item, str_start_item, str_start_line_item,
+              str_start_item);
+    x = 0;
+    y = 0;
+    index_item = -1;
+    index_subitem = -1;
+    index_line = 0;
+    gui_bar_window_print_string (bar_window, gui_current_window,
+                                 GUI_BAR_FILLING_HORIZONTAL,
+                                 &x, &y, content, 0, 0,
+                                 &index_item, &index_subitem, &index_line);
+    CHECK(bar_window->coords_count > 3);
+    LONGS_EQUAL(0, bar_window->coords[0]->item);
+    LONGS_EQUAL(1, bar_window->coords[1]->item);
+    for (i = 2; i < bar_window->coords_count; i++)
     {
         LONGS_EQUAL(-1, bar_window->coords[i]->item);
         LONGS_EQUAL(-1, bar_window->coords[i]->subitem);

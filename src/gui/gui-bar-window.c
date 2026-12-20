@@ -598,6 +598,42 @@ gui_bar_window_content_free (struct t_gui_bar_window *bar_window)
 }
 
 /*
+ * Remove bar markers "start item" and "start line item" from an item value
+ * (in place): these markers are added only between items when the content
+ * of the bar window is built.
+ *
+ * Markers are searched at the end of the string already written, so that a
+ * marker formed by the chars around a removed marker is removed too.
+ */
+
+void
+gui_bar_window_remove_item_markers (char *string)
+{
+    char *ptr_read, *ptr_write;
+
+    if (!string || !strchr (string, GUI_COLOR_COLOR_CHAR))
+        return;
+
+    ptr_read = string;
+    ptr_write = string;
+    while (ptr_read[0])
+    {
+        *ptr_write = *ptr_read;
+        ptr_read++;
+        ptr_write++;
+        if ((ptr_write - string >= 3)
+            && (ptr_write[-3] == GUI_COLOR_COLOR_CHAR)
+            && (ptr_write[-2] == GUI_COLOR_BAR_CHAR)
+            && ((ptr_write[-1] == GUI_COLOR_BAR_START_ITEM)
+                || (ptr_write[-1] == GUI_COLOR_BAR_START_LINE_ITEM)))
+        {
+            ptr_write -= 3;
+        }
+    }
+    *ptr_write = '\0';
+}
+
+/*
  * Build content of an item for a bar window.
  */
 
@@ -625,6 +661,8 @@ gui_bar_window_content_build_item (struct t_gui_bar_window *bar_window,
             bar_window->items_content[index_item][index_subitem] =
                 gui_bar_item_get_value (bar_window->bar, window,
                                         index_item, index_subitem);
+            gui_bar_window_remove_item_markers (
+                bar_window->items_content[index_item][index_subitem]);
             bar_window->items_num_lines[index_item][index_subitem] =
                 gui_bar_item_count_lines (bar_window->items_content[index_item][index_subitem]);
             bar_window->items_refresh_needed[index_item][index_subitem] = 0;
