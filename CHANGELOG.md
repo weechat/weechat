@@ -290,6 +290,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - exec: fix display of elapsed time greater than one hour in output of command `/exec -list`
 - fifo: ignore empty lines received in pipe
 - fifo: fix commands lost when lines ending with `\n` and `\r\n` are received together
+- fset: fix import of lines longer than 4 KB with command `/fset -import`
 - fset: fix integer overflow in `/fset -add -2147483648`
 - fset: fix value of variable "string_values" in infolist "fset_option"
 - fset: fix max length of field "parent_name", used to align options in fset buffer

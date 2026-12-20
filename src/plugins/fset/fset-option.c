@@ -8,6 +8,7 @@
 
 #include <stdlib.h>
 #include <stdio.h>
+#include <errno.h>
 #include <string.h>
 #include <sys/stat.h>
 
@@ -1392,18 +1393,23 @@ fset_option_export (const char *filename, int with_help)
 /*
  * Import options from a file: all lines starting with "/" are executed.
  *
+ * On read error, the commands of lines read before the error have already
+ * been executed.
+ *
  * Return:
  *     -2: not enough memory
- *     -1: file not found
+ *     -1: file not found or read error
  *   >= 0: number of commands executed in file
  */
 
 int
 fset_option_import (const char *filename)
 {
-    char *filename2, line[4096], *ptr_line;
+    char *filename2, *line, *ptr_line;
+    size_t line_size;
+    ssize_t length;
     FILE *file;
-    int length, count;
+    int count;
 
     count = 0;
 
@@ -1418,11 +1424,12 @@ fset_option_import (const char *filename)
         return -1;
     }
 
-    while (!feof (file))
+    /* Read whole lines, whatever their length (stop on EOF or error). */
+    line = NULL;
+    line_size = 0;
+    while ((length = getline (&line, &line_size, file)) >= 0)
     {
-        ptr_line = fgets (line, sizeof (line) - 1, file);
-        if (!ptr_line)
-            continue;
+        ptr_line = line;
         /* Ignore comments. */
         if (ptr_line[0] == '#')
             continue;
@@ -1430,7 +1437,7 @@ fset_option_import (const char *filename)
         if (!weechat_string_input_for_buffer (ptr_line))
         {
             /* Remove trailing '\r' and '\n'. */
-            length = strlen (line) - 1;
+            length--;
             while ((length >= 0)
                    && ((line[length] == '\n')
                        || (line[length] == '\r')))
@@ -1445,6 +1452,15 @@ fset_option_import (const char *filename)
             }
         }
     }
+
+    /*
+     * Read error: the end of file is not reached or the error indicator of
+     * the stream is set (getline may fail without setting it).
+     */
+    if (!feof (file) || ferror (file))
+        count = (errno == ENOMEM) ? -2 : -1;
+
+    free (line);
 
     fclose (file);
 

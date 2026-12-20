@@ -991,14 +991,15 @@ TEST(FsetOption, Mark)
 
 TEST(FsetOption, ExportImport)
 {
-    char *filename[3], *content, str_path[256];
+    char *filename[4], *content, str_path[256], *long_value, *long_line;
+    char *data_dir;
     int i;
 
     /*
      * A different file is used for each write: rewriting a file (truncated)
      * then removing it is slow on some filesystems.
      */
-    for (i = 0; i < 3; i++)
+    for (i = 0; i < 4; i++)
     {
         snprintf (str_path, sizeof (str_path),
                   "${weechat_data_dir}/test_fset%d.txt", i);
@@ -1048,7 +1049,38 @@ TEST(FsetOption, ExportImport)
     LONGS_EQUAL(42, CONFIG_INTEGER(opt_int));
     STRCMP_EQUAL("imported", CONFIG_STRING(opt_str));
 
-    for (i = 0; i < 3; i++)
+    /*
+     * Import of a line longer than 4 KB: it is read entirely, so only one
+     * command is executed (when the line was cut, the end of the value was
+     * executed as another command: "/mute /set test_fset.sect.int 99aaa...",
+     * which fails because the integer is invalid, so only the count of
+     * commands and the string value detect the problem).
+     */
+    long_value = (char *)malloc (5000 + 1);
+    CHECK(long_value);
+    memset (long_value, 'a', 5000);
+    long_value[5000] = '\0';
+    memcpy (long_value + 4094 - strlen ("/mute /set test_fset.sect.str \""),
+            "/mute /set test_fset.sect.int 99",
+            strlen ("/mute /set test_fset.sect.int 99"));
+    long_line = (char *)malloc (5000 + 64);
+    CHECK(long_line);
+    snprintf (long_line, 5000 + 64,
+              "/mute /set test_fset.sect.str \"%s\"\n", long_value);
+    write_file (filename[3], long_line);
+    LONGS_EQUAL(1, fset_option_import (filename[3]));
+    LONGS_EQUAL(42, CONFIG_INTEGER(opt_int));
+    STRCMP_EQUAL(long_value, CONFIG_STRING(opt_str));
+    free (long_line);
+    free (long_value);
+
+    /* Import of a directory: read error. */
+    data_dir = string_eval_path_home ("${weechat_data_dir}", NULL, NULL, NULL);
+    CHECK(data_dir);
+    LONGS_EQUAL(-1, fset_option_import (data_dir));
+    free (data_dir);
+
+    for (i = 0; i < 4; i++)
     {
         unlink (filename[i]);
         free (filename[i]);
