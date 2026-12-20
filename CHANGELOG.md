@@ -12,6 +12,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix read of long lines in theme files
 - core: create backup of configuration file with the permissions of the file
 - core: remove empty or partial backup of configuration file when the copy fails
 - core: check min and max of integer option set with `++N` or `--N`
