@@ -4430,7 +4430,11 @@ int weechat_file_copy (const char *from, const char *to);
 
 Повратна вредност:
 
+// TRANSLATION MISSING
 * 1 ако је копирање OK, 0 у случају грешке
+  (_WeeChat ≥ 4.10.7_: errno is set, the source must be a regular file, a
+  destination FIFO without reader is refused, and the destination file is
+  removed on error if it is a regular file)
 
 C пример:
 

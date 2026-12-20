@@ -12,6 +12,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: remove empty or partial backup of configuration file when the copy fails
 - core: check min and max of integer option set with `++N` or `--N`
 - core: fix crash when a connect hook is removed during TLS handshake
 - core: close socket when a connection is cancelled during TLS handshake
@@ -23,6 +24,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - core: fix crash in bar item "hotlist" when options weechat.look.hotlist_prefix or weechat.look.hotlist_buffer_separator are very long
 - core: fix conversion of value "number_desc" in option weechat.look.hotlist_sort when upgrading from WeeChat < 4.3.0
 - core: fix focus on the empty line after the last nick in bar item "buffer_nicklist"
+- api: remove destination file in function file_copy when the copy fails
 - api: fix data race in function hook_url when the hook is removed during a transfer
 - api: fix double free in function hook_connect when the hook is removed in the callback called with an error
 - api: fix pointer to a freed hook returned by function hook_url when the transfer thread can not be created

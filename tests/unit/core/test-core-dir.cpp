@@ -26,6 +26,7 @@
 extern "C"
 {
 #include <limits.h>
+#include <errno.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -51,6 +52,22 @@ test_dir_exec_on_files_cb (void *data, const char *filename)
     (void) filename;
 
     (*((int *)data))++;
+}
+
+/*
+ * Write a file with the given content.
+ */
+
+void
+test_dir_write_file (const char *filename, const char *content, int length)
+{
+    FILE *file;
+
+    file = fopen (filename, "wb");
+    CHECK(file);
+    if (length > 0)
+        LONGS_EQUAL(length, fwrite (content, 1, length, file));
+    fclose (file);
 }
 
 TEST_GROUP(CoreDir)
@@ -312,7 +329,7 @@ TEST(CoreDir, FileGetContentCopy)
 {
     char *path1, *path2, *content, *content_read1, *content_read2;
     const char *content_small = "line 1\nline 2\nend";
-    int length, i;
+    int length, i, rc, rc2, rc_access, rc_errno;
     FILE *f;
 
     /* file not found */
@@ -324,6 +341,71 @@ TEST(CoreDir, FileGetContentCopy)
                                    NULL, NULL, NULL);
     path2 = string_eval_path_home ("${weechat_data_dir}/test_content_file2.txt",
                                    NULL, NULL, NULL);
+
+    /*
+     * source is a directory: refused, the destination file is not created,
+     * and an existing destination file is unchanged (the directory is
+     * removed before checks, so that a failed check does not break the next
+     * runs)
+     */
+    LONGS_EQUAL(0, mkdir (path1, 0700));
+    errno = 0;
+    rc = dir_file_copy (path1, path2);
+    rc_errno = errno;
+    rc_access = access (path2, F_OK);
+    unlink (path2);
+    test_dir_write_file (path2, "test", 4);
+    rc2 = dir_file_copy (path1, path2);
+    rmdir (path1);
+    LONGS_EQUAL(0, rc);
+    LONGS_EQUAL(EISDIR, rc_errno);
+    LONGS_EQUAL(-1, rc_access);
+    LONGS_EQUAL(0, rc2);
+    content = dir_file_get_content (path2);
+    STRCMP_EQUAL("test", content);
+    free (content);
+    unlink (path2);
+
+    /*
+     * error on write (device "/dev/full", if available): error ENOSPC, the
+     * device is not removed
+     */
+    if (access ("/dev/full", W_OK) == 0)
+    {
+        test_dir_write_file (path1, "test", 4);
+        errno = 0;
+        rc = dir_file_copy (path1, "/dev/full");
+        rc_errno = errno;
+        unlink (path1);
+        LONGS_EQUAL(0, rc);
+        LONGS_EQUAL(ENOSPC, rc_errno);
+        LONGS_EQUAL(0, access ("/dev/full", F_OK));
+    }
+
+    /* destination is a FIFO without reader: refused (without blocking) */
+    test_dir_write_file (path1, "test", 4);
+    LONGS_EQUAL(0, mkfifo (path2, 0600));
+    errno = 0;
+    rc = dir_file_copy (path1, path2);
+    rc_errno = errno;
+    rc_access = access (path2, F_OK);
+    unlink (path1);
+    unlink (path2);
+    LONGS_EQUAL(0, rc);
+    LONGS_EQUAL(ENXIO, rc_errno);
+    LONGS_EQUAL(0, rc_access);
+
+    /* source is a FIFO: refused (without blocking) */
+    LONGS_EQUAL(0, mkfifo (path1, 0600));
+    errno = 0;
+    rc = dir_file_copy (path1, path2);
+    rc_errno = errno;
+    rc_access = access (path2, F_OK);
+    unlink (path1);
+    unlink (path2);
+    LONGS_EQUAL(0, rc);
+    LONGS_EQUAL(EINVAL, rc_errno);
+    LONGS_EQUAL(-1, rc_access);
 
     /* small file */
     length = strlen (content_small);
