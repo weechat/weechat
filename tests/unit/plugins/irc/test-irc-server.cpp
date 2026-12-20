@@ -37,8 +37,10 @@ extern "C"
 #include <gnutls/gnutls.h>
 #include <gnutls/x509.h>
 #include "src/core/core-config-file.h"
+#include "src/core/core-hook.h"
 #include "src/core/core-infolist.h"
 #include "src/core/core-string.h"
+#include "src/core/hook/hook-timer.h"
 #include "src/gui/gui-buffer.h"
 #include "src/plugins/plugin.h"
 #include "src/plugins/irc/irc-channel.h"
@@ -116,6 +118,22 @@ struct t_test_irc_tls
     gnutls_x509_privkey_t key;         /* key of server certificate         */
     gnutls_x509_crt_t cert;            /* server certificate (self-signed)  */
 };
+
+/*
+ * Callback for a timer used as a fake connection in progress (never called).
+ */
+
+int
+test_irc_server_timer_cb (const void *pointer, void *data,
+                          int remaining_calls)
+{
+    /* make C++ compiler happy */
+    (void) pointer;
+    (void) data;
+    (void) remaining_calls;
+
+    return WEECHAT_RC_OK;
+}
 
 /*
  * Push data to the in-memory pipe of a TLS test endpoint (transport function
@@ -2029,7 +2047,25 @@ TEST(IrcServer, TimerCb)
 
 TEST(IrcServer, CloseConnection)
 {
-    /* TODO: write tests */
+    struct t_irc_server *server;
+
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+
+    /* connection in progress with TLS: TLS session freed */
+    server->hook_connect = hook_timer (NULL, 60000, 0, 1,
+                                       &test_irc_server_timer_cb, NULL, NULL);
+    CHECK(server->hook_connect);
+    server->tls_connected = 1;
+    LONGS_EQUAL(GNUTLS_E_SUCCESS,
+                gnutls_init (&server->gnutls_sess, GNUTLS_CLIENT));
+    CHECK(server->gnutls_sess);
+    irc_server_close_connection (server);
+    POINTERS_EQUAL(NULL, server->hook_connect);
+    POINTERS_EQUAL(NULL, server->gnutls_sess);
+    LONGS_EQUAL(0, server->tls_connected);
+
+    irc_server_free (server);
 }
 
 /*
