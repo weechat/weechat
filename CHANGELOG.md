@@ -43,6 +43,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - logger: fix memory leak when displaying backlog
 - lua: fix crash when a table with keys which are not strings is converted to a hashtable
 - python: fix error when a dict with keys or values which are not strings is converted to a hashtable
+- relay: fix size of messages sent to remotes displayed in raw buffer
 - relay: fix memory leak of remotes when the relay plugin is unloaded
 - relay: fix memory leak of TLS session in remote relays
 - relay/api: do not return the previous request in the error sent for an invalid JSON request

@@ -39,11 +39,13 @@ extern "C"
 #include <cjson/cJSON.h>
 #include "src/core/core-config-file.h"
 #include "src/core/core-hook.h"
+#include "src/core/core-string.h"
 #include "src/core/hook/hook-timer.h"
 #include "src/plugins/weechat-plugin.h"
 #include "src/plugins/relay/relay.h"
 #include "src/plugins/relay/relay-auth.h"
 #include "src/plugins/relay/relay-config.h"
+#include "src/plugins/relay/relay-raw.h"
 #include "src/plugins/relay/relay-remote.h"
 #include "src/plugins/relay/api/remote/relay-remote-network.h"
 
@@ -294,7 +296,37 @@ TEST(RelayRemoteNetwork, SendData)
 
 TEST(RelayRemoteNetwork, Send)
 {
-    /* TODO: write tests */
+    struct t_relay_remote *remote;
+    char buffer[256], *dump;
+    int sv[2], length_message, length_dump;
+
+    LONGS_EQUAL(0, relay_remote_network_send (NULL, RELAY_MSG_STANDARD,
+                                              "abc", 3));
+
+    remote = relay_remote_new ("remotesend", "http://localhost:9000",
+                               NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(remote);
+    LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sv));
+    remote->sock = sv[0];
+
+    /* connected: data sent in a websocket frame */
+    relay_remote_set_status (remote, RELAY_STATUS_CONNECTED);
+    CHECK(relay_remote_network_send (remote, RELAY_MSG_PING, "abc", 3) > 3);
+    CHECK(recv (sv[1], buffer, sizeof (buffer), MSG_DONTWAIT) > 3);
+
+    /* raw message: the data sent (3 bytes), not the websocket frame */
+    CHECK(last_relay_raw_message);
+    dump = string_hex_dump ("abc", 3, 16, "  > ", NULL);
+    CHECK(dump);
+    length_message = strlen (last_relay_raw_message->message);
+    length_dump = strlen (dump);
+    CHECK(length_message >= length_dump);
+    STRCMP_EQUAL(dump,
+                 last_relay_raw_message->message + length_message - length_dump);
+    free (dump);
+
+    relay_remote_free (remote);
+    close (sv[1]);
 }
 
 /*
