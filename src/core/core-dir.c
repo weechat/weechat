@@ -29,6 +29,7 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <fcntl.h>
 #include <dirent.h>
 #include <ftw.h>
 #include <zlib.h>
@@ -1037,9 +1038,17 @@ error:
 /*
  * Copy a file to another location.
  *
+ * The source must be a regular file (for example a directory or a FIFO is
+ * refused, before the destination file is opened). A destination FIFO
+ * without reader is refused (error ENXIO) instead of blocking.
+ *
+ * On error, the destination file (empty or partially written) is removed
+ * if it is a regular file; if the destination is a symbolic link, the link
+ * is removed and its target is left empty or partially written.
+ *
  * Return:
  *   1: OK
- *   0: error
+ *   0: error (errno is set)
  */
 
 int
@@ -1047,27 +1056,70 @@ dir_file_copy (const char *from, const char *to)
 {
     FILE *src, *dst;
     char *buffer;
-    int rc;
+    int rc, dst_regular, saved_errno, fd, flags;
     size_t count;
+    struct stat st;
 
     rc = 0;
     buffer = NULL;
     src = NULL;
     dst = NULL;
+    dst_regular = 0;
 
     if (!from || !from[0] || !to || !to[0])
+    {
+        errno = EINVAL;
         goto end;
+    }
 
     buffer = malloc (65536);
     if (!buffer)
         goto end;
 
+    /*
+     * The source must be a regular file (not a directory, a device or a FIFO):
+     * checked before opening it (opening a FIFO without writer would block)
+     * and after (in case the file was replaced in the meantime).
+     */
+    if (stat (from, &st) != 0)
+        goto end;
+    if (!S_ISREG(st.st_mode))
+    {
+        errno = (S_ISDIR(st.st_mode)) ? EISDIR : EINVAL;
+        goto end;
+    }
     src = fopen (from, "rb");
     if (!src)
         goto end;
-    dst = fopen (to, "wb");
-    if (!dst)
+    if (fstat (fileno (src), &st) != 0)
         goto end;
+    if (!S_ISREG(st.st_mode))
+    {
+        errno = (S_ISDIR(st.st_mode)) ? EISDIR : EINVAL;
+        goto end;
+    }
+    /*
+     * Open the destination file in non-blocking mode (opening a FIFO without
+     * reader fails instead of blocking), then switch to blocking mode.
+     */
+    fd = open (to, O_WRONLY | O_CREAT | O_TRUNC | O_NONBLOCK, 0666);
+    if (fd < 0)
+        goto end;
+    dst_regular = ((fstat (fd, &st) == 0) && S_ISREG(st.st_mode)) ? 1 : 0;
+    flags = fcntl (fd, F_GETFL);
+    if ((flags < 0) || (fcntl (fd, F_SETFL, flags & ~O_NONBLOCK) < 0))
+        dst = NULL;
+    else
+        dst = fdopen (fd, "wb");
+    if (!dst)
+    {
+        saved_errno = errno;
+        close (fd);
+        if (dst_regular)
+            unlink (to);
+        errno = saved_errno;
+        goto end;
+    }
 
     while (1)
     {
@@ -1083,11 +1135,29 @@ dir_file_copy (const char *from, const char *to)
     rc = 1;
 
 end:
+    /* Keep errno of the error for the caller (cleanup may change it). */
+    saved_errno = errno;
     free (buffer);
     if (src)
         fclose (src);
     if (dst)
-        fclose (dst);
+    {
+        if (fclose (dst) != 0)
+        {
+            /* Error on close (for example data not written: disk full). */
+            if (rc)
+                saved_errno = errno;
+            rc = 0;
+        }
+        /*
+         * Remove the destination file (empty or partial) on error, only if
+         * it is a regular file (never a device like "/dev/null").
+         */
+        if (!rc && dst_regular)
+            unlink (to);
+    }
+    if (!rc)
+        errno = saved_errno;
     return rc;
 }
 

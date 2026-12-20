@@ -4663,6 +4663,9 @@ Arguments:
 Return value:
 
 * 1 if OK, 0 if error
+  (_WeeChat ≥ 5.0.0_: errno is set, the source must be a regular file, a
+  destination FIFO without reader is refused, and the destination file is
+  removed on error if it is a regular file)
 
 C example:
 
