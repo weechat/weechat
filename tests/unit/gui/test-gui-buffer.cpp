@@ -12,6 +12,8 @@
 
 extern "C"
 {
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "src/core/core-config.h"
 #include "src/core/core-hashtable.h"
@@ -40,6 +42,7 @@ extern int gui_buffer_user_close_cb (const void *pointer, void *data,
                                      struct t_gui_buffer *buffer);
 extern struct t_gui_hotlist *gui_hotlist_search (struct t_gui_hotlist *hotlist,
                                                  struct t_gui_buffer *buffer);
+extern int gui_buffer_move_depth;
 }
 
 #define TEST_BUFFER_NAME "test"
@@ -52,6 +55,67 @@ struct t_gui_buffer *signal_buffer_notify_changed_buffer = NULL;
 char signal_buffer_notify_changed_value[32];
 int signal_buffer_day_change_changed_count = 0;
 struct t_gui_buffer *signal_buffer_day_change_changed_buffer = NULL;
+int signal_buffer_moved_count = 0;
+struct t_gui_buffer *signal_buffer_moved_buffers[64];
+int signal_buffer_moved_numbers[64];
+int signal_buffer_moved_action = 0;
+struct t_gui_buffer *signal_buffer_moved_action_buffer1 = NULL;
+struct t_gui_buffer *signal_buffer_moved_action_buffer2 = NULL;
+struct t_gui_buffer *signal_buffer_moved_new_buffer = NULL;
+
+#define SIGNAL_BUFFER_MOVED_ACTION_MOVE_NEW 1
+#define SIGNAL_BUFFER_MOVED_ACTION_CLOSE    2
+#define SIGNAL_BUFFER_MOVED_ACTION_UNMERGE  3
+#define SIGNAL_BUFFER_MOVED_ACTION_SWAP     4
+
+/*
+ * Check signals "buffer_moved" received: for each valid buffer (except the
+ * one with index "no_signal_index"), the last signal received has its
+ * current number (if no signal was received, the number must be the initial
+ * one); no signal is received for the buffer with index "no_signal_index"
+ * (if >= 0) and for the new buffer created by the callback.
+ *
+ * Argument "context" is displayed if a check fails.
+ */
+
+void
+test_gui_buffer_check_signal_moved (const char *context,
+                                    struct t_gui_buffer **buffers,
+                                    int *initial_numbers, int count,
+                                    int no_signal_index)
+{
+    int i, j, number;
+
+    CHECK_TEXT(signal_buffer_moved_count <= 64, context);
+    LONGS_EQUAL_TEXT(0, gui_buffer_move_depth, context);
+
+    for (i = 0; i < count; i++)
+    {
+        if (!gui_buffer_valid (buffers[i]))
+            continue;
+        number = initial_numbers[i];
+        for (j = 0; j < signal_buffer_moved_count; j++)
+        {
+            if (signal_buffer_moved_buffers[j] == buffers[i])
+            {
+                CHECK_TEXT(i != no_signal_index, context);
+                number = signal_buffer_moved_numbers[j];
+            }
+        }
+        if (i != no_signal_index)
+            LONGS_EQUAL_TEXT(buffers[i]->number, number, context);
+    }
+
+    if (signal_buffer_moved_new_buffer)
+    {
+        for (j = 0; j < signal_buffer_moved_count; j++)
+        {
+            CHECK_TEXT(signal_buffer_moved_buffers[j]
+                       != signal_buffer_moved_new_buffer,
+                       context);
+        }
+    }
+}
 
 TEST_GROUP(GuiBuffer)
 {
@@ -195,6 +259,95 @@ TEST_GROUP(GuiBuffer)
         (void) type_data;
 
         gui_buffer_close (((struct t_gui_window *)signal_data)->buffer);
+        return WEECHAT_RC_OK;
+    }
+
+    static int signal_buffer_moved_close_cb (const void *pointer,
+                                             void *data,
+                                             const char *signal,
+                                             const char *type_data,
+                                             void *signal_data)
+    {
+        int *refresh_needed;
+
+        /* Make C++ compiler happy. */
+        (void) signal;
+        (void) type_data;
+        (void) signal_data;
+
+        /* Save refresh flag: set at the end of the unmerge operation. */
+        refresh_needed = (int *)data;
+        if (*refresh_needed < 0)
+            *refresh_needed = gui_window_refresh_needed;
+
+        if (gui_buffer_valid ((struct t_gui_buffer *)pointer))
+            gui_buffer_close ((struct t_gui_buffer *)pointer);
+        return WEECHAT_RC_OK;
+    }
+
+    static int signal_buffer_moved_record_cb (const void *pointer,
+                                              void *data,
+                                              const char *signal,
+                                              const char *type_data,
+                                              void *signal_data)
+    {
+        struct t_gui_buffer *ptr_buffer;
+
+        /* Make C++ compiler happy. */
+        (void) pointer;
+        (void) data;
+        (void) signal;
+        (void) type_data;
+
+        ptr_buffer = (struct t_gui_buffer *)signal_data;
+        if (signal_buffer_moved_count < 64)
+        {
+            signal_buffer_moved_buffers[signal_buffer_moved_count] = ptr_buffer;
+            signal_buffer_moved_numbers[signal_buffer_moved_count] =
+                ptr_buffer->number;
+        }
+        signal_buffer_moved_count++;
+
+        /* Do the action on first signal. */
+        if (signal_buffer_moved_count == 1)
+        {
+            switch (signal_buffer_moved_action)
+            {
+                case SIGNAL_BUFFER_MOVED_ACTION_MOVE_NEW:
+                    gui_buffer_move_to_number (
+                        signal_buffer_moved_action_buffer1, 1);
+                    signal_buffer_moved_new_buffer = gui_buffer_new (
+                        NULL, "test_new", NULL, NULL, NULL, NULL, NULL, NULL);
+                    break;
+                case SIGNAL_BUFFER_MOVED_ACTION_CLOSE:
+                    gui_buffer_close (ptr_buffer);
+                    break;
+                case SIGNAL_BUFFER_MOVED_ACTION_UNMERGE:
+                    gui_buffer_unmerge (signal_buffer_moved_action_buffer1, -1);
+                    break;
+                case SIGNAL_BUFFER_MOVED_ACTION_SWAP:
+                    gui_buffer_swap (
+                        signal_buffer_moved_action_buffer1->number,
+                        signal_buffer_moved_action_buffer2->number);
+                    break;
+            }
+        }
+        return WEECHAT_RC_OK;
+    }
+
+    static int signal_buffer_unmerged_count_cb (const void *pointer,
+                                                void *data,
+                                                const char *signal,
+                                                const char *type_data,
+                                                void *signal_data)
+    {
+        /* Make C++ compiler happy. */
+        (void) data;
+        (void) signal;
+        (void) type_data;
+        (void) signal_data;
+
+        (*((int *)pointer))++;
         return WEECHAT_RC_OK;
     }
 
@@ -2968,6 +3121,226 @@ TEST(GuiBuffer, Unmerge)
     gui_buffer_close (buffer1);
     gui_buffer_close (buffer2);
     gui_buffer_close (buffer3);
+}
+
+/*
+ * Test functions:
+ *   gui_buffer_unmerge (buffer closed by a callback of signal "buffer_moved")
+ */
+
+TEST(GuiBuffer, UnmergeBufferClosedOnMove)
+{
+    struct t_gui_buffer *buffer1, *buffer2, *buffer3;
+    struct t_hook *signal_moved, *signal_unmerged;
+    int count_unmerged, *refresh_needed;
+
+    buffer1 = gui_buffer_new (NULL, TEST_BUFFER_NAME,
+                              NULL, NULL, NULL,
+                              NULL, NULL, NULL);
+    CHECK(buffer1);
+    buffer2 = gui_buffer_new (NULL, TEST_BUFFER_NAME2,
+                              NULL, NULL, NULL,
+                              NULL, NULL, NULL);
+    CHECK(buffer2);
+    buffer3 = gui_buffer_new (NULL, "test3",
+                              NULL, NULL, NULL,
+                              NULL, NULL, NULL);
+    CHECK(buffer3);
+
+    /* Buffer 3 is moved when buffer 1 is unmerged. */
+    gui_buffer_merge (buffer2, buffer1);
+    LONGS_EQUAL(buffer1->number, buffer2->number);
+    LONGS_EQUAL(buffer1->number + 1, buffer3->number);
+
+    /*
+     * The data of the hook is freed by unhook: it receives the value of
+     * "gui_window_refresh_needed" when the first signal "buffer_moved" is
+     * sent (-1 if not sent).
+     */
+    refresh_needed = (int *)malloc (sizeof (*refresh_needed));
+    CHECK(refresh_needed);
+    *refresh_needed = -1;
+    gui_window_refresh_needed = 0;
+    count_unmerged = 0;
+    signal_moved = hook_signal (NULL, "buffer_moved",
+                                &signal_buffer_moved_close_cb,
+                                buffer1, refresh_needed);
+    signal_unmerged = hook_signal (NULL, "buffer_unmerged",
+                                   &signal_buffer_unmerged_count_cb,
+                                   &count_unmerged, NULL);
+    gui_buffer_unmerge (buffer1, -1);
+
+    /* Signal "buffer_moved" sent at the end of the unmerge operation. */
+    LONGS_EQUAL(1, *refresh_needed);
+    unhook (signal_moved);
+    unhook (signal_unmerged);
+
+    /*
+     * Buffer 1 closed: signal "buffer_unmerged" is not sent (if it was sent
+     * with the closed buffer, the read of the buffer would be detected only
+     * with valgrind or a sanitizer).
+     */
+    CHECK(!gui_buffer_valid (buffer1));
+    LONGS_EQUAL(0, count_unmerged);
+    LONGS_EQUAL(0, gui_buffer_move_depth);
+    CHECK(gui_buffer_valid (buffer2));
+    CHECK(gui_buffer_valid (buffer3));
+    LONGS_EQUAL(1, gui_buffer_count_merged_buffers (buffer2->number));
+    LONGS_EQUAL(buffer2->number + 1, buffer3->number);
+
+    gui_buffer_close (buffer2);
+    gui_buffer_close (buffer3);
+}
+
+/*
+ * Test functions:
+ *   gui_buffer_unmerge (buffers moved by a callback of signal "buffer_moved")
+ *   gui_buffer_save_old_numbers
+ *   gui_buffer_send_signal_buffer_moved
+ */
+
+TEST(GuiBuffer, UnmergeBufferMovedOnMove)
+{
+    struct t_gui_buffer *buffers[5], *ptr_buffer;
+    struct t_hook *signal_moved;
+    int i, initial_numbers[5];
+    char name[32];
+
+    for (i = 0; i < 5; i++)
+    {
+        snprintf (name, sizeof (name), "test%d", i + 1);
+        buffers[i] = gui_buffer_new (NULL, name,
+                                     NULL, NULL, NULL,
+                                     NULL, NULL, NULL);
+        CHECK(buffers[i]);
+    }
+    gui_buffer_merge (buffers[1], buffers[0]);
+    for (i = 0; i < 5; i++)
+    {
+        initial_numbers[i] = buffers[i]->number;
+    }
+
+    /*
+     * Unmerge buffer 2: buffers 3 to 5 are moved; on first signal, the
+     * callback moves buffer 1 to number 1 and creates a new buffer
+     * (buffer 2 is unmerged: it receives signal "buffer_unmerged" but not
+     * "buffer_moved").
+     */
+    signal_buffer_moved_count = 0;
+    signal_buffer_moved_action = SIGNAL_BUFFER_MOVED_ACTION_MOVE_NEW;
+    signal_buffer_moved_action_buffer1 = buffers[0];
+    signal_buffer_moved_new_buffer = NULL;
+    signal_moved = hook_signal (NULL, "buffer_moved",
+                                &signal_buffer_moved_record_cb,
+                                NULL, NULL);
+    gui_buffer_unmerge (buffers[1], -1);
+    unhook (signal_moved);
+    CHECK(signal_buffer_moved_new_buffer);
+    LONGS_EQUAL(1, buffers[0]->number);
+    test_gui_buffer_check_signal_moved ("unmerge", buffers, initial_numbers,
+                                        5, 1);
+
+    gui_buffer_close (signal_buffer_moved_new_buffer);
+    for (i = 0; i < 5; i++)
+    {
+        gui_buffer_close (buffers[i]);
+    }
+    signal_buffer_moved_action = 0;
+    signal_buffer_moved_action_buffer1 = NULL;
+    signal_buffer_moved_new_buffer = NULL;
+    ptr_buffer = gui_buffer_search_main ();
+    POINTERS_EQUAL(gui_buffers, ptr_buffer);
+    LONGS_EQUAL(1, ptr_buffer->number);
+}
+
+/*
+ * Test functions:
+ *   gui_buffer_move_to_number (buffers closed, unmerged or swapped by a
+ *                              callback of signal "buffer_moved")
+ *   gui_buffer_save_old_numbers
+ *   gui_buffer_send_signal_buffer_moved
+ */
+
+TEST(GuiBuffer, MoveToNumberSignalBufferMoved)
+{
+    struct t_gui_buffer *buffers[4], *ptr_buffer;
+    struct t_hook *signal_moved;
+    int action, i, initial_numbers[4];
+    char name[32];
+
+    for (action = SIGNAL_BUFFER_MOVED_ACTION_CLOSE;
+         action <= SIGNAL_BUFFER_MOVED_ACTION_SWAP; action++)
+    {
+        for (i = 0; i < 4; i++)
+        {
+            snprintf (name, sizeof (name), "test%d", i + 1);
+            buffers[i] = gui_buffer_new (NULL, name,
+                                         NULL, NULL, NULL,
+                                         NULL, NULL, NULL);
+            CHECK(buffers[i]);
+        }
+        gui_buffer_merge (buffers[1], buffers[0]);
+        for (i = 0; i < 4; i++)
+        {
+            initial_numbers[i] = buffers[i]->number;
+        }
+
+        /*
+         * Move buffer 4 to number 1: the first signal is sent for buffer 4,
+         * the callback closes it, unmerges buffer 2 or swaps buffers 1 and 3.
+         *
+         * With "close", a read of the closed buffer is detected only with
+         * valgrind or a sanitizer.
+         *
+         * With "unmerge" and "swap", the signals of the move done by the
+         * callback must be sent at the end of the first move: the signals
+         * sent by the swap itself do not reach the running callback (hooks
+         * are not called recursively).
+         */
+        signal_buffer_moved_count = 0;
+        signal_buffer_moved_action = action;
+        signal_buffer_moved_action_buffer1 =
+            (action == SIGNAL_BUFFER_MOVED_ACTION_UNMERGE) ?
+            buffers[1] : buffers[0];
+        signal_buffer_moved_action_buffer2 = buffers[2];
+        signal_buffer_moved_new_buffer = NULL;
+        signal_moved = hook_signal (NULL, "buffer_moved",
+                                    &signal_buffer_moved_record_cb,
+                                    NULL, NULL);
+        gui_buffer_move_to_number (buffers[3], 1);
+        unhook (signal_moved);
+        CHECK(signal_buffer_moved_count >= 1);
+        POINTERS_EQUAL(buffers[3], signal_buffer_moved_buffers[0]);
+        switch (action)
+        {
+            case SIGNAL_BUFFER_MOVED_ACTION_CLOSE:
+                CHECK(!gui_buffer_valid (buffers[3]));
+                break;
+            case SIGNAL_BUFFER_MOVED_ACTION_UNMERGE:
+                LONGS_EQUAL(buffers[0]->number + 1, buffers[1]->number);
+                break;
+            case SIGNAL_BUFFER_MOVED_ACTION_SWAP:
+                LONGS_EQUAL(buffers[2]->number + 1, buffers[0]->number);
+                break;
+        }
+        test_gui_buffer_check_signal_moved (
+            (action == SIGNAL_BUFFER_MOVED_ACTION_CLOSE) ? "close" :
+            ((action == SIGNAL_BUFFER_MOVED_ACTION_UNMERGE) ? "unmerge" : "swap"),
+            buffers, initial_numbers, 4, -1);
+
+        for (i = 0; i < 4; i++)
+        {
+            if (gui_buffer_valid (buffers[i]))
+                gui_buffer_close (buffers[i]);
+        }
+    }
+
+    signal_buffer_moved_action = 0;
+    signal_buffer_moved_action_buffer1 = NULL;
+    signal_buffer_moved_action_buffer2 = NULL;
+    ptr_buffer = gui_buffer_search_main ();
+    POINTERS_EQUAL(gui_buffers, ptr_buffer);
+    LONGS_EQUAL(1, ptr_buffer->number);
 }
 
 /*

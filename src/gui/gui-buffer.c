@@ -67,6 +67,7 @@ struct t_gui_buffer *gui_buffer_last_displayed = NULL; /* last b. displayed */
 struct t_hashtable *gui_buffer_by_id = NULL;    /* buffers by id            */
 struct t_hashtable *gui_buffer_pointers = NULL; /* buffer pointers (keys)   */
 long long gui_buffer_last_id_assigned = -1;     /* last id assigned         */
+int gui_buffer_move_depth = 0;                  /* depth of nested moves    */
 
 char *gui_buffer_reserved_names[] =
 { GUI_BUFFER_MAIN, SECURE_BUFFER_NAME, GUI_COLOR_BUFFER_NAME,
@@ -463,13 +464,86 @@ gui_buffer_find_pos (struct t_gui_buffer *buffer)
 }
 
 /*
- * Shift number of buffers (number + 1) until we find a gap (if auto renumber
- * is OFF), or until last buffer.
+ * Save the number of all buffers in "old_number", so that the signal
+ * "buffer_moved" can be sent for each buffer really moved, after a move
+ * operation (see function gui_buffer_send_signal_buffer_moved).
+ *
+ * Each call must be followed by a call to gui_buffer_send_signal_buffer_moved.
+ * For a move operation done during another one (for example by a callback of
+ * signal "buffer_moved"), the numbers are not saved again, so that the
+ * signals not yet sent by the first operation are not lost.
  */
 
 void
-gui_buffer_shift_numbers (struct t_gui_buffer *buffer,
-                          int send_signal_buffer_moved)
+gui_buffer_save_old_numbers (void)
+{
+    struct t_gui_buffer *ptr_buffer;
+
+    gui_buffer_move_depth++;
+    if (gui_buffer_move_depth > 1)
+        return;
+
+    for (ptr_buffer = gui_buffers; ptr_buffer;
+         ptr_buffer = ptr_buffer->next_buffer)
+    {
+        ptr_buffer->old_number = ptr_buffer->number;
+    }
+}
+
+/*
+ * Send signal "buffer_moved" for each buffer with a number different from
+ * "old_number" (saved before the move operation).
+ *
+ * The callbacks of the signal can close or move buffers, so the search
+ * restarts from the first buffer after each signal sent ("old_number" is
+ * updated before sending the signal, so it is sent only once per move).
+ *
+ * For a move operation done during another one, nothing is sent: the signals
+ * are sent by the first operation.
+ */
+
+void
+gui_buffer_send_signal_buffer_moved (void)
+{
+    struct t_gui_buffer *ptr_buffer;
+
+    if (gui_buffer_move_depth > 1)
+    {
+        gui_buffer_move_depth--;
+        return;
+    }
+
+    ptr_buffer = gui_buffers;
+    while (ptr_buffer)
+    {
+        if (ptr_buffer->number != ptr_buffer->old_number)
+        {
+            ptr_buffer->old_number = ptr_buffer->number;
+            (void) gui_buffer_send_signal (ptr_buffer,
+                                           "buffer_moved",
+                                           WEECHAT_HOOK_SIGNAL_POINTER,
+                                           ptr_buffer);
+            ptr_buffer = gui_buffers;
+        }
+        else
+        {
+            ptr_buffer = ptr_buffer->next_buffer;
+        }
+    }
+
+    gui_buffer_move_depth = 0;
+}
+
+/*
+ * Shift number of buffers (number + 1) until we find a gap (if auto renumber
+ * is OFF), or until last buffer.
+ *
+ * No signal is sent: the caller sends signal "buffer_moved" after the move
+ * operation (see function gui_buffer_send_signal_buffer_moved).
+ */
+
+void
+gui_buffer_shift_numbers (struct t_gui_buffer *buffer)
 {
     struct t_gui_buffer *ptr_buffer;
 
@@ -481,13 +555,6 @@ gui_buffer_shift_numbers (struct t_gui_buffer *buffer,
             break;
         }
         ptr_buffer->number++;
-        if (send_signal_buffer_moved)
-        {
-            (void) gui_buffer_send_signal (ptr_buffer,
-                                           "buffer_moved",
-                                           WEECHAT_HOOK_SIGNAL_POINTER,
-                                           ptr_buffer);
-        }
     }
 }
 
@@ -579,11 +646,13 @@ gui_buffer_insert (struct t_gui_buffer *buffer)
         else
             gui_buffers = buffer;
         pos_buffer->prev_buffer = buffer;
+        /* The new buffer is not considered as moved. */
+        buffer->old_number = buffer->number;
         if (buffer->number == pos_buffer->number)
         {
-            gui_buffer_shift_numbers (
-                pos_buffer,
-                1);  /* send_signal_buffer_moved */
+            gui_buffer_save_old_numbers ();
+            gui_buffer_shift_numbers (pos_buffer);
+            gui_buffer_send_signal_buffer_moved ();
         }
     }
     else
@@ -607,6 +676,8 @@ gui_buffer_insert (struct t_gui_buffer *buffer)
         else
             gui_buffers = buffer;
         last_gui_buffer = buffer;
+        /* The new buffer is not considered as moved. */
+        buffer->old_number = buffer->number;
     }
 
     if (merge_buffer)
@@ -4440,11 +4511,7 @@ gui_buffer_move_to_number (struct t_gui_buffer *buffer, int number)
      * Save old buffer numbers to send signal "buffer_moved" for each buffer
      * really moved, after the move operation.
      */
-    for (ptr_buffer = gui_buffers; ptr_buffer;
-         ptr_buffer = ptr_buffer->next_buffer)
-    {
-        ptr_buffer->old_number = ptr_buffer->number;
-    }
+    gui_buffer_save_old_numbers ();
 
     /* Remove buffer(s) from list. */
     if (ptr_first_buffer->prev_buffer)
@@ -4498,9 +4565,7 @@ gui_buffer_move_to_number (struct t_gui_buffer *buffer, int number)
         if (ptr_last_buffer->next_buffer
             && (ptr_last_buffer->next_buffer->number == number))
         {
-            gui_buffer_shift_numbers (
-                ptr_last_buffer->next_buffer,
-                0);  /* send_signal_buffer_moved */
+            gui_buffer_shift_numbers (ptr_last_buffer->next_buffer);
         }
     }
     else
@@ -4523,16 +4588,7 @@ gui_buffer_move_to_number (struct t_gui_buffer *buffer, int number)
         last_gui_buffer = ptr_last_buffer;
     }
 
-    for (ptr_buffer = gui_buffers; ptr_buffer;
-         ptr_buffer = ptr_buffer->next_buffer)
-    {
-        if (ptr_buffer->number != ptr_buffer->old_number)
-        {
-            (void) gui_buffer_send_signal (ptr_buffer,
-                                           "buffer_moved",
-                                           WEECHAT_HOOK_SIGNAL_POINTER, ptr_buffer);
-        }
-    }
+    gui_buffer_send_signal_buffer_moved ();
 }
 
 /*
@@ -4695,11 +4751,7 @@ gui_buffer_merge (struct t_gui_buffer *buffer,
      * Save old buffer numbers to send signal "buffer_moved" for each buffer
      * really moved, after the merge operation.
      */
-    for (ptr_buffer = gui_buffers; ptr_buffer;
-         ptr_buffer = ptr_buffer->next_buffer)
-    {
-        ptr_buffer->old_number = ptr_buffer->number;
-    }
+    gui_buffer_save_old_numbers ();
 
     /* Remove buffer(s) to merge from list. */
     if (ptr_first_buffer[0]->prev_buffer)
@@ -4778,16 +4830,7 @@ gui_buffer_merge (struct t_gui_buffer *buffer,
                                    "buffer_merged",
                                    WEECHAT_HOOK_SIGNAL_POINTER, buffer);
 
-    for (ptr_buffer = gui_buffers; ptr_buffer;
-         ptr_buffer = ptr_buffer->next_buffer)
-    {
-        if (ptr_buffer->number != ptr_buffer->old_number)
-        {
-            (void) gui_buffer_send_signal (ptr_buffer,
-                                           "buffer_moved",
-                                           WEECHAT_HOOK_SIGNAL_POINTER, ptr_buffer);
-        }
-    }
+    gui_buffer_send_signal_buffer_moved ();
 }
 
 /*
@@ -4803,7 +4846,7 @@ gui_buffer_merge (struct t_gui_buffer *buffer,
 void
 gui_buffer_unmerge (struct t_gui_buffer *buffer, int number)
 {
-    int num_merged;
+    int num_merged, moved_pending;
     struct t_gui_buffer *ptr_buffer, *ptr_new_active_buffer;
     struct t_gui_lines *ptr_mixed_lines;
 
@@ -4821,6 +4864,15 @@ gui_buffer_unmerge (struct t_gui_buffer *buffer, int number)
 
     ptr_new_active_buffer = NULL;
     ptr_mixed_lines = NULL;
+
+    /*
+     * Save old buffer numbers to send signal "buffer_moved" for each buffer
+     * really moved, after the unmerge operation; if this is done during
+     * another move operation, the buffer may have already been moved, and
+     * the signal "buffer_moved" must still be sent for it.
+     */
+    gui_buffer_save_old_numbers ();
+    moved_pending = (buffer->old_number != buffer->number);
 
     if (number > GUI_BUFFER_NUMBER_MAX)
         number = GUI_BUFFER_NUMBER_MAX;
@@ -4922,9 +4974,7 @@ gui_buffer_unmerge (struct t_gui_buffer *buffer, int number)
     if (buffer->next_buffer
         && (buffer->next_buffer->number == number))
     {
-        gui_buffer_shift_numbers (
-            buffer->next_buffer,
-            1);  /* send_signal_buffer_moved */
+        gui_buffer_shift_numbers (buffer->next_buffer);
     }
 
     gui_buffer_compute_num_displayed ();
@@ -4936,6 +4986,15 @@ gui_buffer_unmerge (struct t_gui_buffer *buffer, int number)
     }
 
     gui_window_ask_refresh (1);
+
+    /* The buffer itself is not considered as moved by the unmerge. */
+    if (!moved_pending)
+        buffer->old_number = buffer->number;
+    gui_buffer_send_signal_buffer_moved ();
+
+    /* The callbacks of signal "buffer_moved" can close the buffer. */
+    if (!gui_buffer_valid (buffer))
+        return;
 
     (void) gui_buffer_send_signal (buffer,
                                    "buffer_unmerged",
