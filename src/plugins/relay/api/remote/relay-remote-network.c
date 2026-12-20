@@ -1529,7 +1529,9 @@ relay_remote_network_connect (struct t_relay_remote *remote)
     if (!remote)
         return 0;
 
-    if (remote->sock != -1)
+    if ((remote->sock != -1)
+        || remote->hook_url_handshake
+        || remote->hook_connect)
     {
         weechat_printf (
             NULL,

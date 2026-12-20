@@ -28,6 +28,7 @@
 
 extern "C"
 {
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -81,6 +82,41 @@ test_relay_remote_network_timer_cb (const void *pointer, void *data,
     (void) remaining_calls;
 
     return WEECHAT_RC_OK;
+}
+
+/*
+ * Fake function hook_url of the plugin API: save the URL and return a timer
+ * hook as a URL transfer in progress (no transfer started).
+ */
+
+char test_relay_remote_network_url[256];
+
+struct t_hook *
+test_relay_remote_network_hook_url (struct t_weechat_plugin *plugin,
+                                    const char *url,
+                                    struct t_hashtable *options,
+                                    int timeout,
+                                    int (*callback)(const void *pointer,
+                                                    void *data,
+                                                    const char *url,
+                                                    struct t_hashtable *options,
+                                                    struct t_hashtable *output),
+                                    const void *callback_pointer,
+                                    void *callback_data)
+{
+    /* make C++ compiler happy */
+    (void) plugin;
+    (void) options;
+    (void) timeout;
+    (void) callback;
+    (void) callback_pointer;
+    (void) callback_data;
+
+    snprintf (test_relay_remote_network_url,
+              sizeof (test_relay_remote_network_url), "%s", url);
+
+    return hook_timer (NULL, 60000, 0, 1, &test_relay_remote_network_timer_cb,
+                       NULL, NULL);
 }
 
 TEST_GROUP(RelayRemoteNetwork)
@@ -553,5 +589,63 @@ TEST(RelayRemoteNetwork, GetHandshakeRequest)
 
 TEST(RelayRemoteNetwork, Connect)
 {
-    /* TODO: write tests */
+    struct t_relay_remote *remote;
+    struct t_hook *ptr_hook;
+    struct t_hook *(*old_hook_url) (struct t_weechat_plugin *plugin,
+                                    const char *url,
+                                    struct t_hashtable *options,
+                                    int timeout,
+                                    int (*callback)(const void *pointer,
+                                                    void *data,
+                                                    const char *url,
+                                                    struct t_hashtable *options,
+                                                    struct t_hashtable *output),
+                                    const void *callback_pointer,
+                                    void *callback_data);
+    int sv[2];
+
+    LONGS_EQUAL(0, relay_remote_network_connect (NULL));
+
+    remote = relay_remote_new ("remoteconnect", "http://localhost:1",
+                               NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(remote);
+
+    /* already connected */
+    LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sv));
+    remote->sock = sv[0];
+    LONGS_EQUAL(0, relay_remote_network_connect (remote));
+    POINTERS_EQUAL(NULL, remote->hook_url_handshake);
+
+    /* handshake started with the URL */
+    remote->sock = -1;
+    test_relay_remote_network_url[0] = '\0';
+    old_hook_url = weechat_relay_plugin->hook_url;
+    weechat_relay_plugin->hook_url = &test_relay_remote_network_hook_url;
+    LONGS_EQUAL(1, relay_remote_network_connect (remote));
+    weechat_relay_plugin->hook_url = old_hook_url;
+    LONGS_EQUAL(RELAY_STATUS_CONNECTING, remote->status);
+    CHECK(remote->hook_url_handshake);
+    STRCMP_EQUAL("http://localhost:1/api/handshake",
+                 test_relay_remote_network_url);
+
+    /* URL handshake in progress: no new connection */
+    ptr_hook = remote->hook_url_handshake;
+    LONGS_EQUAL(0, relay_remote_network_connect (remote));
+    POINTERS_EQUAL(ptr_hook, remote->hook_url_handshake);
+
+    /* connection to remote in progress: no new connection */
+    remote->hook_url_handshake = NULL;
+    remote->hook_connect = hook_timer (NULL, 60000, 0, 1,
+                                       &test_relay_remote_network_timer_cb,
+                                       NULL, NULL);
+    CHECK(remote->hook_connect);
+    LONGS_EQUAL(0, relay_remote_network_connect (remote));
+    POINTERS_EQUAL(NULL, remote->hook_url_handshake);
+    unhook (remote->hook_connect);
+    remote->hook_connect = NULL;
+    remote->hook_url_handshake = ptr_hook;
+
+    remote->sock = sv[0];
+    relay_remote_free (remote);
+    close (sv[1]);
 }
