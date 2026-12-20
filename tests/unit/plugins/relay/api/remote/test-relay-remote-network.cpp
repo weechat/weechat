@@ -14,6 +14,7 @@
 extern "C"
 {
 #include <errno.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <fcntl.h>
@@ -31,6 +32,7 @@ extern "C"
 #include "src/plugins/relay/relay-auth.h"
 #include "src/plugins/relay/relay-config.h"
 #include "src/plugins/relay/relay-json.h"
+#include "src/plugins/relay/relay-raw.h"
 #include "src/plugins/relay/relay-remote.h"
 #include "src/plugins/relay/relay-websocket.h"
 #include "src/plugins/relay/api/relay-api.h"
@@ -632,7 +634,8 @@ TEST(RelayRemoteNetworkWithSocket, SendData)
 
 TEST(RelayRemoteNetworkWithSocket, Send)
 {
-    char payload[256];
+    char payload[256], *dump;
+    int length_message, length_dump;
 
     /* Not connected: data sent as-is (HTTP request). */
     LONGS_EQUAL(4, relay_remote_network_send (remote, RELAY_MSG_STANDARD,
@@ -651,6 +654,17 @@ TEST(RelayRemoteNetworkWithSocket, Send)
                                               "abc", 3));
     LONGS_EQUAL(0x9, peer_recv_frame (payload, sizeof (payload)));
     STRCMP_EQUAL("abc", payload);
+
+    /* Raw message: the data sent (3 bytes), not the websocket frame. */
+    CHECK(last_relay_raw_message);
+    dump = string_hex_dump ("abc", 3, 16, "  > ", NULL);
+    CHECK(dump);
+    length_message = strlen (last_relay_raw_message->message);
+    length_dump = strlen (dump);
+    CHECK(length_message >= length_dump);
+    STRCMP_EQUAL(dump,
+                 last_relay_raw_message->message + length_message - length_dump);
+    free (dump);
 
     relay_remote_network_send (remote, RELAY_MSG_PONG, "abc", 3);
     LONGS_EQUAL(0xA, peer_recv_frame (payload, sizeof (payload)));

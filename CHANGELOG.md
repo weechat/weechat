@@ -366,6 +366,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - python: fix crash when a script loads another script during its initialization
 - python: do not call sys.excepthook and do not exit WeeChat on SystemExit when an error is displayed (for example when a script calls sys.exit)
 - python: add functions config_option_get_string and config_option_get_pointer in stub (weechat.pyi) and plugin API reference
+- relay: fix size of messages sent to remotes displayed in raw buffer
 - relay: fix memory leak of remotes when the relay plugin is unloaded
 - relay: fix memory leak of TLS session in remote relays
 - relay/api: do not return the previous request in the error sent for an invalid JSON request

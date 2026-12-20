@@ -307,12 +307,13 @@ relay_remote_network_send (struct t_relay_remote *remote,
     const char *ptr_data;
     char *websocket_frame;
     unsigned long long length_frame;
-    int opcode, flags, num_sent;
+    int opcode, flags, num_sent, size_to_send;
 
     if (!remote)
         return 0;
 
     ptr_data = data;
+    size_to_send = data_size;
     websocket_frame = NULL;
 
     if (remote->status == RELAY_STATUS_CONNECTED)
@@ -338,11 +339,11 @@ relay_remote_network_send (struct t_relay_remote *remote,
         if (websocket_frame)
         {
             ptr_data = websocket_frame;
-            data_size = length_frame;
+            size_to_send = length_frame;
         }
     }
 
-    num_sent = relay_remote_network_send_data (remote, ptr_data, data_size);
+    num_sent = relay_remote_network_send_data (remote, ptr_data, size_to_send);
 
     free (websocket_frame);
 
