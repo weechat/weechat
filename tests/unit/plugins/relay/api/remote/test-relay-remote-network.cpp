@@ -1282,6 +1282,7 @@ TEST(RelayRemoteNetworkWithSocket, UrlHandshakeCb)
 
 TEST(RelayRemoteNetworkWithSocket, Connect)
 {
+    struct t_hook *ptr_hook;
     int sock;
 
     LONGS_EQUAL(0, relay_remote_network_connect (NULL));
@@ -1298,5 +1299,23 @@ TEST(RelayRemoteNetworkWithSocket, Connect)
     CHECK(remote->hook_url_handshake);
     STRCMP_EQUAL("http://localhost:1/api/handshake",
                  HOOK_URL(remote->hook_url_handshake, url));
+
+    /* URL handshake in progress: no new connection. */
+    ptr_hook = remote->hook_url_handshake;
+    LONGS_EQUAL(0, relay_remote_network_connect (remote));
+    POINTERS_EQUAL(ptr_hook, remote->hook_url_handshake);
+
+    /* Connection to remote in progress: no new connection. */
+    remote->hook_url_handshake = NULL;
+    remote->hook_connect = hook_timer (NULL, 60000, 0, 1,
+                                       &test_relay_remote_network_timer_cb,
+                                       NULL, NULL);
+    CHECK(remote->hook_connect);
+    LONGS_EQUAL(0, relay_remote_network_connect (remote));
+    POINTERS_EQUAL(NULL, remote->hook_url_handshake);
+    unhook (remote->hook_connect);
+    remote->hook_connect = NULL;
+    remote->hook_url_handshake = ptr_hook;
+
     remote->sock = sock;
 }
