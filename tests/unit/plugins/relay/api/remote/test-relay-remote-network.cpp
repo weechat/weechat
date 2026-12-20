@@ -18,6 +18,7 @@ extern "C"
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/socket.h>
+#include <gnutls/gnutls.h>
 #include "src/core/core-config-file.h"
 #include "src/core/core-hashtable.h"
 #include "src/core/core-hook.h"
@@ -36,7 +37,6 @@ extern "C"
 extern char *relay_remote_network_get_url_resource (struct t_relay_remote *remote,
                                                     const char *resource);
 extern char *relay_remote_network_get_handshake_request ();
-extern void relay_remote_network_close_connection (struct t_relay_remote *remote);
 extern int relay_remote_network_check_auth (struct t_relay_remote *remote,
                                             const char *buffer);
 extern int relay_remote_network_send_data (struct t_relay_remote *remote,
@@ -63,6 +63,22 @@ extern int relay_remote_network_url_handshake_cb (const void *pointer,
 
 struct t_relay_remote *ptr_relay_remote = NULL;
 struct t_relay_remote *ptr_relay_remote2 = NULL;
+
+/*
+ * Callback for a timer used as a fake connection in progress (never called).
+ */
+
+int
+test_relay_remote_network_timer_cb (const void *pointer, void *data,
+                                    int remaining_calls)
+{
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) remaining_calls;
+
+    return WEECHAT_RC_OK;
+}
 
 /*
  * Read a websocket frame sent by the remote (client side: masked frame,
@@ -177,6 +193,7 @@ TEST(RelayRemoteNetwork, CloseConnection)
 {
     struct t_relay_remote *remote;
     int sv[2];
+    char buffer[256];
 
     relay_remote_network_close_connection (NULL);
 
@@ -210,7 +227,52 @@ TEST(RelayRemoteNetwork, CloseConnection)
     relay_remote_network_close_connection (remote);
     LONGS_EQUAL(-1, remote->sock);
 
+    /* Connection in progress with TLS: TLS session freed. */
+    remote->hook_connect = hook_timer (NULL, 60000, 0, 1,
+                                       &test_relay_remote_network_timer_cb,
+                                       NULL, NULL);
+    CHECK(remote->hook_connect);
+    LONGS_EQUAL(GNUTLS_E_SUCCESS,
+                gnutls_init (&remote->gnutls_sess, GNUTLS_CLIENT));
+    relay_remote_network_close_connection (remote);
+    POINTERS_EQUAL(NULL, remote->hook_connect);
+    POINTERS_EQUAL(NULL, remote->gnutls_sess);
+
+    /* Connected with TLS: TLS session freed and socket closed. */
+    LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sv));
+    remote->sock = sv[0];
+    LONGS_EQUAL(GNUTLS_E_SUCCESS,
+                gnutls_init (&remote->gnutls_sess, GNUTLS_CLIENT));
+    LONGS_EQUAL(GNUTLS_E_SUCCESS,
+                gnutls_set_default_priority (remote->gnutls_sess));
+    gnutls_transport_set_int (remote->gnutls_sess, remote->sock);
+    relay_remote_network_close_connection (remote);
+    LONGS_EQUAL(-1, remote->sock);
+    POINTERS_EQUAL(NULL, remote->gnutls_sess);
+    close (sv[1]);
+
     relay_remote_free (remote);
+
+    /* Remote freed while connected with TLS: connection closed. */
+    remote = relay_remote_new ("remoteclose", "https://localhost:9000",
+                               NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(remote);
+    LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sv));
+    remote->sock = sv[0];
+    LONGS_EQUAL(GNUTLS_E_SUCCESS,
+                gnutls_init (&remote->gnutls_sess, GNUTLS_CLIENT));
+    LONGS_EQUAL(GNUTLS_E_SUCCESS,
+                gnutls_set_default_priority (remote->gnutls_sess));
+    gnutls_transport_set_int (remote->gnutls_sess, remote->sock);
+    relay_remote_free (remote);
+    /*
+     * The other end of the socket receives the TLS alert "close notify",
+     * then sees the connection closed.
+     */
+    LONGS_EQUAL(0, fcntl (sv[1], F_SETFL, O_NONBLOCK));
+    CHECK(recv (sv[1], buffer, sizeof (buffer), 0) > 0);
+    LONGS_EQUAL(0, recv (sv[1], buffer, sizeof (buffer), 0));
+    close (sv[1]);
 }
 
 /*

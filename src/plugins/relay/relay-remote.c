@@ -853,6 +853,9 @@ relay_remote_free (struct t_relay_remote *remote)
     if (last_relay_remote == remote)
         last_relay_remote = remote->prev_remote;
 
+    /* Close connection (socket and TLS session). */
+    relay_remote_network_close_connection (remote);
+
     /* Free data. */
     free (remote->name);
     for (i = 0; i < RELAY_REMOTE_NUM_OPTIONS; i++)
@@ -861,9 +864,6 @@ relay_remote_free (struct t_relay_remote *remote)
     }
     free (remote->address);
     free (remote->websocket_key);
-    weechat_unhook (remote->hook_url_handshake);
-    weechat_unhook (remote->hook_connect);
-    weechat_unhook (remote->hook_fd);
     relay_websocket_deflate_free (remote->ws_deflate);
     free (remote->partial_ws_frame);
     weechat_hashtable_free (remote->buffers_empty_lines);

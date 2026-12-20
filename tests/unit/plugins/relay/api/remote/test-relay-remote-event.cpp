@@ -82,7 +82,6 @@ extern void relay_remote_event_request_buffers_refresh (struct t_relay_remote *r
 extern void relay_remote_event_buffers_refresh (struct t_relay_remote_event *event);
 extern void relay_remote_event_clear_buffers (struct t_relay_remote *remote);
 extern void relay_remote_event_sync_with_remote (struct t_relay_remote *remote);
-extern void relay_remote_network_close_connection (struct t_relay_remote *remote);
 extern int relay_remote_event_cb_typing (struct t_relay_remote_event *event);
 extern int relay_remote_event_cb_typing_reset (struct t_relay_remote_event *event);
 extern int relay_signal_typing_self_cb (const void *pointer, void *data,
