@@ -22,6 +22,8 @@ extern "C"
 #include "src/gui/gui-color.h"
 #include "src/gui/gui-window.h"
 
+extern int gui_bar_window_coords_item_valid (struct t_gui_bar_window *bar_window,
+                                             int item, int subitem);
 extern int gui_bar_window_item_is_spacer (const char *item);
 extern int gui_bar_window_get_max_size_in_window (struct t_gui_bar_window *bar_window,
                                                   struct t_gui_window *window);
@@ -191,6 +193,37 @@ TEST(GuiBarWindow, SearchBar)
 
 /*
  * Test functions:
+ *   gui_bar_window_coords_item_valid
+ */
+
+TEST(GuiBarWindow, CoordsItemValid)
+{
+    struct t_gui_bar *bar;
+    struct t_gui_bar_window *bar_window;
+
+    bar = test_gui_bar_window_bar_new ("top", "horizontal", "1",
+                                   "time,buffer_name+buffer_number");
+    CHECK(bar);
+    bar_window = gui_bar_window_search_bar (gui_current_window, bar);
+    CHECK(bar_window);
+
+    LONGS_EQUAL(0, gui_bar_window_coords_item_valid (bar_window, -1, -1));
+    LONGS_EQUAL(0, gui_bar_window_coords_item_valid (bar_window, -1, 0));
+    LONGS_EQUAL(0, gui_bar_window_coords_item_valid (bar_window, 0, -1));
+    LONGS_EQUAL(0, gui_bar_window_coords_item_valid (bar_window, 0, 1));
+    LONGS_EQUAL(0, gui_bar_window_coords_item_valid (bar_window, 1, 2));
+    LONGS_EQUAL(0, gui_bar_window_coords_item_valid (bar_window, 2, 0));
+    LONGS_EQUAL(0, gui_bar_window_coords_item_valid (bar_window, 100, 0));
+
+    LONGS_EQUAL(1, gui_bar_window_coords_item_valid (bar_window, 0, 0));
+    LONGS_EQUAL(1, gui_bar_window_coords_item_valid (bar_window, 1, 0));
+    LONGS_EQUAL(1, gui_bar_window_coords_item_valid (bar_window, 1, 1));
+
+    gui_bar_free (bar);
+}
+
+/*
+ * Test functions:
  *   gui_bar_window_search_by_xy
  */
 
@@ -236,6 +269,29 @@ TEST(GuiBarWindow, SearchByXy)
     POINTERS_EQUAL(gui_buffer_search_main (), buffer);
     WEE_SEARCH_BY_XY(x + 50, y);
     POINTERS_EQUAL(bar_window, ptr_bar_window);
+    POINTERS_EQUAL(NULL, bar_item);
+
+    /* Horizontal filling: invalid item/sub-item indexes in coordinates. */
+    gui_bar_window_coords_free (bar_window);
+    gui_bar_window_coords_add (bar_window, 5, 0, 0, x, y);
+    gui_bar_window_coords_add (bar_window, 0, 3, 0, x + 2, y);
+    gui_bar_window_coords_add (bar_window, -1, -1, 0, x + 4, y);
+    gui_bar_window_coords_add (bar_window, 1, 0, 0, x + 6, y);
+    gui_bar_window_coords_add (bar_window, 7, 7, 0, x + 8, y);
+    WEE_SEARCH_BY_XY(x + 1, y);
+    POINTERS_EQUAL(bar_window, ptr_bar_window);
+    POINTERS_EQUAL(NULL, bar_item);
+    POINTERS_EQUAL(NULL, buffer);
+    WEE_SEARCH_BY_XY(x + 3, y);
+    POINTERS_EQUAL(NULL, bar_item);
+    POINTERS_EQUAL(NULL, buffer);
+    WEE_SEARCH_BY_XY(x + 5, y);
+    POINTERS_EQUAL(NULL, bar_item);
+    POINTERS_EQUAL(NULL, buffer);
+    WEE_SEARCH_BY_XY(x + 7, y);
+    STRCMP_EQUAL("test_bw_item2", bar_item);
+    POINTERS_EQUAL(gui_buffer_search_main (), buffer);
+    WEE_SEARCH_BY_XY(x + 9, y);
     POINTERS_EQUAL(NULL, bar_item);
     gui_bar_free (bar);
 

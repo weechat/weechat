@@ -269,6 +269,41 @@ TEST(GuiCursesBarWindow, DrawSpacer)
     LONGS_EQUAL(77, bar_window->coords[bar_window->coords_count - 2]->x);
 }
 
+TEST(GuiCursesBarWindow, DrawBarMarkersInContent)
+{
+    char content[256], str_start_item[16], str_start_line_item[16];
+    int i;
+
+    snprintf (str_start_item, sizeof (str_start_item), "%c%c%c",
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_BAR_CHAR,
+              GUI_COLOR_BAR_START_ITEM);
+    snprintf (str_start_line_item, sizeof (str_start_line_item), "%c%c%c",
+              GUI_COLOR_COLOR_CHAR, GUI_COLOR_BAR_CHAR,
+              GUI_COLOR_BAR_START_LINE_ITEM);
+
+    create_bar ("top", "horizontal", "1", "test_item");
+    CHECK(bar_window);
+
+    /*
+     * Markers in content: indexes of items must stay in bar items (an
+     * out-of-bounds read of items_subcount while drawing is detected only
+     * with valgrind or a sanitizer).
+     */
+    snprintf (content, sizeof (content), "a%s%s%s%sb%sc%s",
+              str_start_item, str_start_item, str_start_item, str_start_item,
+              str_start_line_item, str_start_item);
+    set_content (content);
+    gui_bar_window_draw (bar_window, gui_current_window);
+    CHECK(bar_window->coords_count > 0);
+    LONGS_EQUAL(0, bar_window->coords[0]->item);
+    LONGS_EQUAL(0, bar_window->coords[0]->subitem);
+    for (i = 1; i < bar_window->coords_count; i++)
+    {
+        LONGS_EQUAL(-1, bar_window->coords[i]->item);
+        LONGS_EQUAL(-1, bar_window->coords[i]->subitem);
+    }
+}
+
 TEST(GuiCursesBarWindow, DrawInput)
 {
     char content[512], str_start_input[16], str_cursor[16];
