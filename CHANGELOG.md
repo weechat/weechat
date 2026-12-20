@@ -148,6 +148,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: check min and max of integer option set with `++N` or `--N`
 - core: fix crash when a connect hook is removed during TLS handshake
 - core: close socket when a connection is cancelled during TLS handshake
 - core: fix secured data written as plain text or lost in sec.conf when a secured data cannot be decrypted on startup

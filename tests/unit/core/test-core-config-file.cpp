@@ -1874,6 +1874,41 @@ TEST(CoreConfigFileWithNewOptions, OptionSetReset)
                 config_file_option_set (ptr_option_int, "--3", 1));
     LONGS_EQUAL(62, CONFIG_INTEGER(ptr_option_int));
     LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set (ptr_option_int, "++-12", 1));
+    LONGS_EQUAL(50, CONFIG_INTEGER(ptr_option_int));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set (ptr_option_int, "---12", 1));
+    LONGS_EQUAL(62, CONFIG_INTEGER(ptr_option_int));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_ERROR,
+                config_file_option_set (ptr_option_int, "++-63", 1));
+    LONGS_EQUAL(62, CONFIG_INTEGER(ptr_option_int));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set (ptr_option_int, "++-62", 1));
+    LONGS_EQUAL(0, CONFIG_INTEGER(ptr_option_int));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set (ptr_option_int, "++62", 1));
+    LONGS_EQUAL(62, CONFIG_INTEGER(ptr_option_int));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_ERROR,
+                config_file_option_set (ptr_option_int, "---123395", 1));
+    LONGS_EQUAL(62, CONFIG_INTEGER(ptr_option_int));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set (ptr_option_int, "---123394", 1));
+    LONGS_EQUAL(123456, CONFIG_INTEGER(ptr_option_int));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set (ptr_option_int, "--123394", 1));
+    LONGS_EQUAL(62, CONFIG_INTEGER(ptr_option_int));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_ERROR,
+                config_file_option_set (ptr_option_int, "++-100", 1));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_ERROR,
+                config_file_option_set (ptr_option_int, "---200000", 1));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_ERROR,
+                config_file_option_set (ptr_option_int, "++2147483647", 1));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_ERROR,
+                config_file_option_set (ptr_option_int, "++-2147483648", 1));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_ERROR,
+                config_file_option_set (ptr_option_int, "---2147483648", 1));
+    LONGS_EQUAL(62, CONFIG_INTEGER(ptr_option_int));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
                 config_file_option_reset (ptr_option_int, 1));
     LONGS_EQUAL(100, CONFIG_INTEGER(ptr_option_int));
 
@@ -1912,6 +1947,26 @@ TEST(CoreConfigFileWithNewOptions, OptionSetReset)
     LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
                 config_file_option_set (ptr_option_col, "--3", 1));
     LONGS_EQUAL(5, CONFIG_COLOR(ptr_option_col));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_ERROR,
+                config_file_option_set (ptr_option_col, "---2147483648", 1));
+    LONGS_EQUAL(5, CONFIG_COLOR(ptr_option_col));
+    /*
+     * Color list: 17 WeeChat colors + 256 terminal colors (blue = index 5);
+     * the diff is reduced modulo 274 (list size + 1): 2147483647 -> +153
+     * (index 158 = color 141), -2147483648 -> -154 (index 124 = color 107).
+     */
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set (ptr_option_col, "++2147483647", 1));
+    LONGS_EQUAL(141 | GUI_COLOR_EXTENDED_FLAG, CONFIG_COLOR(ptr_option_col));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set (ptr_option_col, "--2147483647", 1));
+    LONGS_EQUAL(5, CONFIG_COLOR(ptr_option_col));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set (ptr_option_col, "++-2147483648", 1));
+    LONGS_EQUAL(107 | GUI_COLOR_EXTENDED_FLAG, CONFIG_COLOR(ptr_option_col));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set (ptr_option_col, "---2147483647", 1));
+    LONGS_EQUAL(3, CONFIG_COLOR(ptr_option_col));
     LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
                 config_file_option_set (ptr_option_col, "%red", 1));
     LONGS_EQUAL(3 | GUI_COLOR_EXTENDED_BLINK_FLAG, CONFIG_COLOR(ptr_option_col));
@@ -2436,6 +2491,41 @@ TEST(CoreConfigFileWithNewOptions, OptionSetDefault)
     LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
                 config_file_option_set_default (ptr_option_int, "--3", 1));
     LONGS_EQUAL(62, CONFIG_INTEGER_DEFAULT(ptr_option_int));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set_default (ptr_option_int, "++-12", 1));
+    LONGS_EQUAL(50, CONFIG_INTEGER_DEFAULT(ptr_option_int));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set_default (ptr_option_int, "---12", 1));
+    LONGS_EQUAL(62, CONFIG_INTEGER_DEFAULT(ptr_option_int));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_ERROR,
+                config_file_option_set_default (ptr_option_int, "++-63", 1));
+    LONGS_EQUAL(62, CONFIG_INTEGER_DEFAULT(ptr_option_int));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set_default (ptr_option_int, "++-62", 1));
+    LONGS_EQUAL(0, CONFIG_INTEGER_DEFAULT(ptr_option_int));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set_default (ptr_option_int, "++62", 1));
+    LONGS_EQUAL(62, CONFIG_INTEGER_DEFAULT(ptr_option_int));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_ERROR,
+                config_file_option_set_default (ptr_option_int, "---123395", 1));
+    LONGS_EQUAL(62, CONFIG_INTEGER_DEFAULT(ptr_option_int));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set_default (ptr_option_int, "---123394", 1));
+    LONGS_EQUAL(123456, CONFIG_INTEGER_DEFAULT(ptr_option_int));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set_default (ptr_option_int, "--123394", 1));
+    LONGS_EQUAL(62, CONFIG_INTEGER_DEFAULT(ptr_option_int));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_ERROR,
+                config_file_option_set_default (ptr_option_int, "++-100", 1));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_ERROR,
+                config_file_option_set_default (ptr_option_int, "---200000", 1));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_ERROR,
+                config_file_option_set_default (ptr_option_int, "++2147483647", 1));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_ERROR,
+                config_file_option_set_default (ptr_option_int, "++-2147483648", 1));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_ERROR,
+                config_file_option_set_default (ptr_option_int, "---2147483648", 1));
+    LONGS_EQUAL(62, CONFIG_INTEGER_DEFAULT(ptr_option_int));
 
     /* Integer with string values (enum with WeeChat >= 4.1.0) */
     LONGS_EQUAL(1, CONFIG_INTEGER_DEFAULT(ptr_option_int_str));
@@ -2468,6 +2558,26 @@ TEST(CoreConfigFileWithNewOptions, OptionSetDefault)
     LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
                 config_file_option_set_default (ptr_option_col, "--3", 1));
     LONGS_EQUAL(5, CONFIG_COLOR_DEFAULT(ptr_option_col));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_ERROR,
+                config_file_option_set_default (ptr_option_col, "---2147483648", 1));
+    LONGS_EQUAL(5, CONFIG_COLOR_DEFAULT(ptr_option_col));
+    /*
+     * Color list: 17 WeeChat colors + 256 terminal colors (blue = index 5);
+     * the diff is reduced modulo 274 (list size + 1): 2147483647 -> +153
+     * (index 158 = color 141), -2147483648 -> -154 (index 124 = color 107).
+     */
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set_default (ptr_option_col, "++2147483647", 1));
+    LONGS_EQUAL(141 | GUI_COLOR_EXTENDED_FLAG, CONFIG_COLOR_DEFAULT(ptr_option_col));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set_default (ptr_option_col, "--2147483647", 1));
+    LONGS_EQUAL(5, CONFIG_COLOR_DEFAULT(ptr_option_col));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set_default (ptr_option_col, "++-2147483648", 1));
+    LONGS_EQUAL(107 | GUI_COLOR_EXTENDED_FLAG, CONFIG_COLOR_DEFAULT(ptr_option_col));
+    LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
+                config_file_option_set_default (ptr_option_col, "---2147483647", 1));
+    LONGS_EQUAL(3, CONFIG_COLOR_DEFAULT(ptr_option_col));
     LONGS_EQUAL(WEECHAT_CONFIG_OPTION_SET_OK_CHANGED,
                 config_file_option_set_default (ptr_option_col, "%red", 1));
     LONGS_EQUAL(3 | GUI_COLOR_EXTENDED_BLINK_FLAG, CONFIG_COLOR_DEFAULT(ptr_option_col));
