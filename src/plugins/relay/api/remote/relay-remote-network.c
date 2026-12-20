@@ -45,6 +45,10 @@
 #include "relay-remote-event.h"
 
 
+/* remote with its connection being closed (URL handshake hook removed) */
+struct t_relay_remote *relay_remote_network_remote_closing = NULL;
+
+
 /*
  * Get URL to an API resource.
  *
@@ -83,13 +87,24 @@ relay_remote_network_get_url_resource (struct t_relay_remote *remote,
 void
 relay_remote_network_close_connection (struct t_relay_remote *remote)
 {
+    struct t_hook *ptr_hook;
+    struct t_relay_remote *old_remote_closing;
+
     if (!remote)
         return;
 
     if (remote->hook_url_handshake)
     {
-        weechat_unhook (remote->hook_url_handshake);
+        /*
+         * if the transfer is in progress, the callback is called when the
+         * hook is removed: it must ignore this call
+         */
+        ptr_hook = remote->hook_url_handshake;
         remote->hook_url_handshake = NULL;
+        old_remote_closing = relay_remote_network_remote_closing;
+        relay_remote_network_remote_closing = remote;
+        weechat_unhook (ptr_hook);
+        relay_remote_network_remote_closing = old_remote_closing;
     }
     if (remote->hook_connect)
     {
@@ -1199,6 +1214,10 @@ relay_remote_network_url_handshake_cb (const void *pointer,
     (void) options;
 
     remote = (struct t_relay_remote *)pointer;
+
+    /* handshake cancelled: the connection is being closed */
+    if (remote == relay_remote_network_remote_closing)
+        return WEECHAT_RC_OK;
 
     remote->hook_url_handshake = NULL;
 

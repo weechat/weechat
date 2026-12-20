@@ -31,6 +31,8 @@ extern "C"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+#include <sys/socket.h>
 #include "src/core/core-config-file.h"
 #include "src/core/core-string.h"
 #include "src/plugins/weechat-plugin.h"
@@ -345,7 +347,36 @@ TEST(RelayRemote, Free)
 
 TEST(RelayRemote, FreeAll)
 {
-    /* TODO: write tests */
+    struct t_relay_remote *remote;
+#ifdef HAVE_CJSON
+    char buffer[16];
+    int sv[2];
+#endif /* HAVE_CJSON */
+
+    relay_remote_free_all ();
+
+    CHECK(relay_remote_new ("test1", "https://example.com",
+                            NULL, NULL, NULL, NULL, NULL, NULL));
+    remote = relay_remote_new ("test2", "https://example.com",
+                               NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(remote);
+
+#ifdef HAVE_CJSON
+    /* remote connected: connection closed when the remote is freed */
+    LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sv));
+    remote->sock = sv[0];
+#endif /* HAVE_CJSON */
+
+    relay_remote_free_all ();
+    POINTERS_EQUAL(NULL, relay_remotes);
+    POINTERS_EQUAL(NULL, last_relay_remote);
+    LONGS_EQUAL(0, relay_remotes_count);
+
+#ifdef HAVE_CJSON
+    /* the other end of the socket sees the connection closed */
+    LONGS_EQUAL(0, recv (sv[1], buffer, sizeof (buffer), MSG_DONTWAIT));
+    close (sv[1]);
+#endif /* HAVE_CJSON */
 }
 
 /*

@@ -24,6 +24,7 @@
 #include "CppUTest/TestHarness.h"
 
 #include "tests.h"
+#include "tests-record.h"
 
 extern "C"
 {
@@ -32,6 +33,8 @@ extern "C"
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 #include <gnutls/gnutls.h>
 #include <cjson/cJSON.h>
 #include "src/core/core-config-file.h"
@@ -47,6 +50,7 @@ extern "C"
 extern char *relay_remote_network_get_url_resource (struct t_relay_remote *remote,
                                                     const char *resource);
 extern char *relay_remote_network_get_handshake_request ();
+extern struct t_relay_remote *relay_remote_network_remote_closing;
 }
 
 struct t_relay_remote *ptr_relay_remote = NULL;
@@ -200,6 +204,57 @@ TEST(RelayRemoteNetwork, CloseConnection)
     CHECK(recv (sv[1], buffer, sizeof (buffer), 0) > 0);
     LONGS_EQUAL(0, recv (sv[1], buffer, sizeof (buffer), 0));
     close (sv[1]);
+}
+
+/*
+ * Test functions:
+ *   relay_remote_network_close_connection (URL handshake in progress)
+ *   relay_remote_network_url_handshake_cb
+ */
+
+TEST(RelayRemoteNetwork, CloseConnectionUrlHandshake)
+{
+    struct t_relay_remote *remote;
+    struct sockaddr_in addr;
+    socklen_t length;
+    char url[128];
+    int sock_listen;
+
+    /* local server which never answers: the URL transfer stays in progress */
+    sock_listen = socket (AF_INET, SOCK_STREAM, 0);
+    CHECK(sock_listen >= 0);
+    memset (&addr, 0, sizeof (addr));
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl (INADDR_LOOPBACK);
+    addr.sin_port = 0;
+    LONGS_EQUAL(0, bind (sock_listen, (struct sockaddr *)&addr, sizeof (addr)));
+    LONGS_EQUAL(0, listen (sock_listen, 1));
+    length = sizeof (addr);
+    LONGS_EQUAL(0, getsockname (sock_listen, (struct sockaddr *)&addr, &length));
+    snprintf (url, sizeof (url), "http://127.0.0.1:%d", ntohs (addr.sin_port));
+
+    remote = relay_remote_new ("remoteurl", url,
+                               NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(remote);
+    LONGS_EQUAL(1, relay_remote_network_connect (remote));
+    CHECK(remote->hook_url_handshake);
+
+    /*
+     * connection closed: the URL callback, called with error "transfer
+     * stopped", is ignored (no error, no disconnection, no reconnection)
+     */
+    record_start ();
+    relay_remote_network_close_connection (remote);
+    record_stop ();
+    POINTERS_EQUAL(NULL, remote->hook_url_handshake);
+    POINTERS_EQUAL(NULL, record_search_msg_regex ("core.weechat",
+                                                  "handshake failed"));
+    LONGS_EQUAL(RELAY_STATUS_CONNECTING, remote->status);
+    LONGS_EQUAL(0, remote->reconnect_start);
+    POINTERS_EQUAL(NULL, relay_remote_network_remote_closing);
+
+    relay_remote_free (remote);
+    close (sock_listen);
 }
 
 /*
