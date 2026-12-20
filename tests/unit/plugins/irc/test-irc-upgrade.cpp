@@ -27,6 +27,7 @@ extern "C"
 #include "src/core/core-infolist.h"
 #include "src/core/core-list.h"
 #include "src/core/core-string.h"
+#include "src/core/hook/hook-timer.h"
 #include "src/gui/gui-buffer.h"
 #include "src/plugins/plugin.h"
 #include "src/plugins/irc/irc-channel.h"
@@ -630,7 +631,10 @@ TEST(IrcUpgrade, ReadSocketWithoutTls)
     struct t_infolist *infolist;
     struct t_infolist_item *item;
 
-    /* Socket opened without TLS (server registering): socket restored. */
+    /*
+     * Socket opened without TLS (server registering): socket restored, and
+     * connection timer created again.
+     */
     recreate_server ();
     LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sock_pair));
     infolist = infolist_new (NULL);
@@ -650,6 +654,31 @@ TEST(IrcUpgrade, ReadSocketWithoutTls)
     CHECK(server->hook_fd);
     LONGS_EQUAL(0, server->tls_connected);
     LONGS_EQUAL(0, server->disconnected);
+    /* Default value of option irc.server_default.connection_timeout. */
+    CHECK(server->hook_timer_connection);
+    LONGS_EQUAL(60 * 1000,
+                HOOK_TIMER(server->hook_timer_connection, interval));
+    sock_pair_free ();
+
+    /* Socket opened without TLS (server registered): no connection timer. */
+    recreate_server ();
+    LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sock_pair));
+    infolist = infolist_new (NULL);
+    item = infolist_new_item (infolist);
+    infolist_new_var_string (item, "name", IRC_FAKE_SERVER);
+    infolist_new_var_string (item, "buffer_name", "server." IRC_FAKE_SERVER);
+    infolist_new_var_integer (item, "sock", sock_pair[0]);
+    infolist_new_var_integer (item, "is_connected", 1);
+    infolist_new_var_integer (item, "tls_connected", 0);
+    infolist_new_var_integer (item, "disconnected", 0);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                irc_upgrade_read_cb (NULL, NULL, NULL,
+                                     IRC_UPGRADE_TYPE_SERVER, infolist));
+    infolist_free (infolist);
+    LONGS_EQUAL(sock_pair[0], server->sock);
+    CHECK(server->hook_fd);
+    POINTERS_EQUAL(NULL, server->hook_timer_connection);
+    server->is_connected = 0;
     sock_pair_free ();
 
     /*
