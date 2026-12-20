@@ -25,15 +25,27 @@
 
 extern "C"
 {
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include "src/core/core-config.h"
+#include "src/core/core-config-file.h"
 #include "src/gui/gui-bar.h"
 #include "src/gui/gui-bar-item.h"
+#include "src/gui/gui-buffer.h"
+#include "src/gui/gui-color.h"
+#include "src/gui/gui-nicklist.h"
 
 extern char *gui_bar_item_buffer_name_cb (const void *pointer, void *data,
                                           struct t_gui_bar_item *item,
                                           struct t_gui_window *window,
                                           struct t_gui_buffer *buffer,
                                           struct t_hashtable *extra_info);
+extern char *gui_bar_item_buffer_nicklist_cb (const void *pointer, void *data,
+                                              struct t_gui_bar_item *item,
+                                              struct t_gui_window *window,
+                                              struct t_gui_buffer *buffer,
+                                              struct t_hashtable *extra_info);
 }
 
 TEST_GROUP(GuiBarItem)
@@ -432,6 +444,80 @@ TEST(GuiBarItem, BufferTitleCb)
 TEST(GuiBarItem, BufferNicklistCb)
 {
     /* TODO: write tests */
+}
+
+/*
+ * Test functions:
+ *   gui_bar_item_buffer_nicklist_cb (colors from options)
+ */
+
+TEST(GuiBarItem, BufferNicklistCbColorOptions)
+{
+    struct t_gui_buffer *buffer;
+    struct t_gui_nick_group *group;
+    struct t_gui_nick *nick;
+    struct t_config_option *ptr_option;
+    char *str, str_expected[256];
+
+    buffer = gui_buffer_new (NULL, "test", NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(buffer);
+    gui_buffer_set (buffer, "nicklist_display_groups", "1");
+
+    /* color option: its color is used */
+    group = gui_nicklist_add_group (buffer, NULL, "group",
+                                    "weechat.color.chat_nick", 1);
+    CHECK(group);
+    nick = gui_nicklist_add_nick (buffer, group, "alice",
+                                  "weechat.color.chat_nick",
+                                  "@", "weechat.color.chat_nick", 1);
+    CHECK(nick);
+    str = gui_bar_item_buffer_nicklist_cb (NULL, NULL, NULL, NULL, buffer,
+                                           NULL);
+    snprintf (str_expected, sizeof (str_expected),
+              "%sgroup\n %s@%salice",
+              gui_color_get_custom (
+                  gui_color_get_name (CONFIG_COLOR(config_color_chat_nick))),
+              gui_color_get_custom (
+                  gui_color_get_name (CONFIG_COLOR(config_color_chat_nick))),
+              gui_color_get_custom (
+                  gui_color_get_name (CONFIG_COLOR(config_color_chat_nick))));
+    STRCMP_EQUAL(str_expected, str);
+    free (str);
+
+    /* options which are not colors: ignored */
+    gui_nicklist_group_set (buffer, group, "color",
+                            "weechat.look.buffer_time_format");
+    gui_nicklist_nick_set (buffer, nick, "color",
+                           "weechat.look.buffer_time_format");
+    gui_nicklist_nick_set (buffer, nick, "prefix_color",
+                           "weechat.history.max_buffer_lines_number");
+    str = gui_bar_item_buffer_nicklist_cb (NULL, NULL, NULL, NULL, buffer,
+                                           NULL);
+    STRCMP_EQUAL("group\n @alice", str);
+    free (str);
+
+    /* color option with null value: ignored */
+    ptr_option = config_file_new_option (
+        weechat_config_file, weechat_config_section_color,
+        "test_null_color", "color", "", NULL, 0, 0, NULL, NULL, 1,
+        NULL, NULL, NULL,
+        NULL, NULL, NULL,
+        NULL, NULL, NULL);
+    CHECK(ptr_option);
+    POINTERS_EQUAL(NULL, ptr_option->value);
+    gui_nicklist_group_set (buffer, group, "color",
+                            "weechat.color.test_null_color");
+    gui_nicklist_nick_set (buffer, nick, "color",
+                           "weechat.color.test_null_color");
+    gui_nicklist_nick_set (buffer, nick, "prefix_color",
+                           "weechat.color.test_null_color");
+    str = gui_bar_item_buffer_nicklist_cb (NULL, NULL, NULL, NULL, buffer,
+                                           NULL);
+    STRCMP_EQUAL("group\n @alice", str);
+    free (str);
+    config_file_option_free (ptr_option, 0);
+
+    gui_buffer_close (buffer);
 }
 
 /*
