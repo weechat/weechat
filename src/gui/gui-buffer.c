@@ -1724,6 +1724,10 @@ gui_buffer_set_short_name (struct t_gui_buffer *buffer, const char *short_name)
 
 /*
  * Set buffer type.
+ *
+ * A buffer with free content cannot be merged, so the buffer is first
+ * unmerged if it is merged with other buffers; the type is not changed if
+ * the buffer is still merged after that.
  */
 
 void
@@ -1732,7 +1736,33 @@ gui_buffer_set_type (struct t_gui_buffer *buffer, enum t_gui_buffer_type type)
     if (!buffer || (buffer->type == type))
         return;
 
+    if ((type == GUI_BUFFER_TYPE_FREE)
+        && (gui_buffer_count_merged_buffers (buffer->number) > 1))
+    {
+        gui_buffer_unmerge (buffer, -1);
+        /*
+         * the callbacks of signals "buffer_moved" and "buffer_unmerged" can
+         * close the buffer or merge it again
+         */
+        if (!gui_buffer_valid (buffer)
+            || (gui_buffer_count_merged_buffers (buffer->number) > 1))
+        {
+            return;
+        }
+    }
+
     gui_line_free_all (buffer);
+
+    /*
+     * the callbacks of signal "window_scrolled" can close or merge the
+     * buffer
+     */
+    if (!gui_buffer_valid (buffer)
+        || ((type == GUI_BUFFER_TYPE_FREE)
+            && (gui_buffer_count_merged_buffers (buffer->number) > 1)))
+    {
+        return;
+    }
 
     buffer->type = type;
 

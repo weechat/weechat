@@ -32,11 +32,13 @@ extern "C"
 #include "src/core/core-input.h"
 #include "src/core/core-list.h"
 #include "src/gui/gui-buffer.h"
+#include "src/gui/gui-chat.h"
 #include "src/gui/gui-completion.h"
 #include "src/gui/gui-hotlist.h"
 #include "src/gui/gui-key.h"
 #include "src/gui/gui-line.h"
 #include "src/gui/gui-nicklist.h"
+#include "src/gui/gui-window.h"
 #include "src/plugins/plugin.h"
 
 extern void gui_buffer_local_var_remove_all (struct t_gui_buffer *buffer);
@@ -112,6 +114,70 @@ TEST_GROUP(GuiBuffer)
 
         signal_buffer_user_closing = 1;
         return WEECHAT_RC_OK_EAT;
+    }
+
+    static int signal_buffer_unmerged_merge_cb (const void *pointer,
+                                                void *data,
+                                                const char *signal,
+                                                const char *type_data,
+                                                void *signal_data)
+    {
+        /* make C++ compiler happy */
+        (void) data;
+        (void) signal;
+        (void) type_data;
+
+        gui_buffer_merge ((struct t_gui_buffer *)signal_data,
+                          (struct t_gui_buffer *)pointer);
+        return WEECHAT_RC_OK;
+    }
+
+    static int signal_buffer_unmerged_close_cb (const void *pointer,
+                                                void *data,
+                                                const char *signal,
+                                                const char *type_data,
+                                                void *signal_data)
+    {
+        /* make C++ compiler happy */
+        (void) pointer;
+        (void) data;
+        (void) signal;
+        (void) type_data;
+
+        gui_buffer_close ((struct t_gui_buffer *)signal_data);
+        return WEECHAT_RC_OK;
+    }
+
+    static int signal_window_scrolled_merge_cb (const void *pointer,
+                                                void *data,
+                                                const char *signal,
+                                                const char *type_data,
+                                                void *signal_data)
+    {
+        /* make C++ compiler happy */
+        (void) data;
+        (void) signal;
+        (void) type_data;
+
+        gui_buffer_merge (((struct t_gui_window *)signal_data)->buffer,
+                          (struct t_gui_buffer *)pointer);
+        return WEECHAT_RC_OK;
+    }
+
+    static int signal_window_scrolled_close_cb (const void *pointer,
+                                                void *data,
+                                                const char *signal,
+                                                const char *type_data,
+                                                void *signal_data)
+    {
+        /* make C++ compiler happy */
+        (void) pointer;
+        (void) data;
+        (void) signal;
+        (void) type_data;
+
+        gui_buffer_close (((struct t_gui_window *)signal_data)->buffer);
+        return WEECHAT_RC_OK;
     }
 };
 
@@ -958,7 +1024,8 @@ TEST(GuiBuffer, AskChatRefresh)
 
 TEST(GuiBuffer, Set)
 {
-    struct t_gui_buffer *buffer;
+    struct t_gui_buffer *buffer, *buffer2, *old_buffer;
+    struct t_hook *signal_unmerged, *signal_scrolled;
     int notify, old_notify;
     char str_notify[32];
 
@@ -1088,6 +1155,115 @@ TEST(GuiBuffer, Set)
     LONGS_EQUAL(GUI_BUFFER_TYPE_FORMATTED, buffer->type);
     gui_buffer_set (buffer, "type", "xxx");
     LONGS_EQUAL(GUI_BUFFER_TYPE_FORMATTED, buffer->type);
+
+    /* type: a merged buffer is unmerged when it becomes a free buffer */
+    buffer2 = gui_buffer_new (NULL, TEST_BUFFER_NAME2,
+                              NULL, NULL, NULL,
+                              NULL, NULL, NULL);
+    CHECK(buffer2);
+    gui_chat_printf_datetime_tags (buffer, 1000, 0, NULL, "line 1");
+    gui_chat_printf_datetime_tags (buffer2, 2000, 0, NULL, "line 2");
+    gui_buffer_merge (buffer, buffer2);
+    LONGS_EQUAL(buffer2->number, buffer->number);
+    POINTERS_EQUAL(buffer2->mixed_lines, buffer->mixed_lines);
+    gui_buffer_set (buffer, "type", "free");
+    LONGS_EQUAL(GUI_BUFFER_TYPE_FREE, buffer->type);
+    LONGS_EQUAL(buffer2->number + 1, buffer->number);
+    LONGS_EQUAL(1, gui_buffer_count_merged_buffers (buffer->number));
+    LONGS_EQUAL(1, gui_buffer_count_merged_buffers (buffer2->number));
+    POINTERS_EQUAL(NULL, buffer->mixed_lines);
+    POINTERS_EQUAL(buffer->own_lines, buffer->lines);
+    POINTERS_EQUAL(NULL, buffer->lines->first_line);
+    POINTERS_EQUAL(NULL, buffer2->mixed_lines);
+    POINTERS_EQUAL(buffer2->own_lines, buffer2->lines);
+    LONGS_EQUAL(1, buffer2->lines->lines_count);
+    gui_buffer_close (buffer2);
+    gui_buffer_set (buffer, "type", "formatted");
+    LONGS_EQUAL(GUI_BUFFER_TYPE_FORMATTED, buffer->type);
+
+    /* type: buffer merged again by a callback of signal "buffer_unmerged" */
+    buffer2 = gui_buffer_new (NULL, TEST_BUFFER_NAME2,
+                              NULL, NULL, NULL,
+                              NULL, NULL, NULL);
+    CHECK(buffer2);
+    gui_chat_printf_datetime_tags (buffer, 1000, 0, NULL, "line 1");
+    gui_chat_printf_datetime_tags (buffer2, 2000, 0, NULL, "line 2");
+    gui_buffer_merge (buffer, buffer2);
+    LONGS_EQUAL(buffer2->number, buffer->number);
+    signal_unmerged = hook_signal (NULL, "buffer_unmerged",
+                                   &signal_buffer_unmerged_merge_cb,
+                                   buffer2, NULL);
+    gui_buffer_set (buffer, "type", "free");
+    unhook (signal_unmerged);
+    LONGS_EQUAL(GUI_BUFFER_TYPE_FORMATTED, buffer->type);
+    LONGS_EQUAL(buffer2->number, buffer->number);
+    LONGS_EQUAL(2, gui_buffer_count_merged_buffers (buffer->number));
+    CHECK(buffer->mixed_lines);
+    POINTERS_EQUAL(buffer->mixed_lines, buffer->lines);
+    POINTERS_EQUAL(buffer2->mixed_lines, buffer->mixed_lines);
+    LONGS_EQUAL(1, buffer->own_lines->lines_count);
+    LONGS_EQUAL(1, buffer2->own_lines->lines_count);
+    gui_buffer_unmerge (buffer, -1);
+    LONGS_EQUAL(1, gui_buffer_count_merged_buffers (buffer->number));
+    gui_line_free_all (buffer);
+
+    /* type: buffer closed by a callback of signal "buffer_unmerged" */
+    gui_buffer_merge (buffer2, buffer);
+    LONGS_EQUAL(buffer->number, buffer2->number);
+    signal_unmerged = hook_signal (NULL, "buffer_unmerged",
+                                   &signal_buffer_unmerged_close_cb,
+                                   NULL, NULL);
+    gui_buffer_set (buffer2, "type", "free");
+    unhook (signal_unmerged);
+    CHECK(!gui_buffer_valid (buffer2));
+    LONGS_EQUAL(GUI_BUFFER_TYPE_FORMATTED, buffer->type);
+    LONGS_EQUAL(1, gui_buffer_count_merged_buffers (buffer->number));
+    POINTERS_EQUAL(NULL, buffer->mixed_lines);
+    POINTERS_EQUAL(buffer->own_lines, buffer->lines);
+
+    /*
+     * type: buffer merged by a callback of signal "window_scrolled", sent
+     * when the lines are freed
+     */
+    old_buffer = gui_current_window->buffer;
+    buffer2 = gui_buffer_new (NULL, TEST_BUFFER_NAME2,
+                              NULL, NULL, NULL,
+                              NULL, NULL, NULL);
+    CHECK(buffer2);
+    gui_chat_printf_datetime_tags (buffer, 1000, 0, NULL, "line 1");
+    gui_window_switch_to_buffer (gui_current_window, buffer, 1);
+    gui_current_window->scroll->start_line = buffer->lines->first_line;
+    signal_scrolled = hook_signal (NULL, "window_scrolled",
+                                   &signal_window_scrolled_merge_cb,
+                                   buffer2, NULL);
+    gui_buffer_set (buffer, "type", "free");
+    unhook (signal_scrolled);
+    LONGS_EQUAL(GUI_BUFFER_TYPE_FORMATTED, buffer->type);
+    LONGS_EQUAL(buffer2->number, buffer->number);
+    LONGS_EQUAL(2, gui_buffer_count_merged_buffers (buffer->number));
+    POINTERS_EQUAL(NULL, buffer->own_lines->first_line);
+    gui_buffer_unmerge (buffer, -1);
+    LONGS_EQUAL(1, gui_buffer_count_merged_buffers (buffer->number));
+    gui_buffer_close (buffer2);
+
+    /*
+     * type: buffer closed by a callback of signal "window_scrolled", sent
+     * when the lines are freed
+     */
+    buffer2 = gui_buffer_new (NULL, TEST_BUFFER_NAME2,
+                              NULL, NULL, NULL,
+                              NULL, NULL, NULL);
+    CHECK(buffer2);
+    gui_chat_printf_datetime_tags (buffer2, 1000, 0, NULL, "line 1");
+    gui_window_switch_to_buffer (gui_current_window, buffer2, 1);
+    gui_current_window->scroll->start_line = buffer2->lines->first_line;
+    signal_scrolled = hook_signal (NULL, "window_scrolled",
+                                   &signal_window_scrolled_close_cb,
+                                   NULL, NULL);
+    gui_buffer_set (buffer2, "type", "free");
+    unhook (signal_scrolled);
+    CHECK(!gui_buffer_valid (buffer2));
+    gui_window_switch_to_buffer (gui_current_window, old_buffer, 1);
 
     /* notify */
     old_notify = buffer->notify;
