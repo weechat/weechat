@@ -1872,7 +1872,9 @@ gui_bar_item_buffer_nicklist_cb (const void *pointer, void *data,
                         config_file_search_with_string (
                             ptr_nick->prefix_color,
                             NULL, NULL, &ptr_option, NULL);
-                        if (ptr_option)
+                        if (ptr_option
+                            && (ptr_option->type == CONFIG_OPTION_TYPE_COLOR)
+                            && ptr_option->value)
                         {
                             snprintf (str_prefix_color,
                                       sizeof (str_prefix_color),
@@ -1913,7 +1915,9 @@ gui_bar_item_buffer_nicklist_cb (const void *pointer, void *data,
                         config_file_search_with_string (
                             ptr_nick->color,
                             NULL, NULL, &ptr_option, NULL);
-                        if (ptr_option)
+                        if (ptr_option
+                            && (ptr_option->type == CONFIG_OPTION_TYPE_COLOR)
+                            && ptr_option->value)
                         {
                             string_dyn_concat (
                                 nicklist,
@@ -1946,7 +1950,9 @@ gui_bar_item_buffer_nicklist_cb (const void *pointer, void *data,
                         config_file_search_with_string (
                             ptr_group->color,
                             NULL, NULL, &ptr_option, NULL);
-                        if (ptr_option)
+                        if (ptr_option
+                            && (ptr_option->type == CONFIG_OPTION_TYPE_COLOR)
+                            && ptr_option->value)
                         {
                             string_dyn_concat (
                                 nicklist,
