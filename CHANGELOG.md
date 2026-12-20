@@ -36,6 +36,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - guile: fix script name displayed in error when another script with the same name is already registered
 - guile: fix memory leaks in API functions when the conversion of a string fails
 - guile: fix conversion of alist with pairs like `(("key" . "value"))` to hashtable in API functions and callbacks ([#1490](https://github.com/weechat/weechat/issues/1490))
+- irc: fix crash when the server is deleted during the check of the TLS certificate
 - irc: fix memory leak of TLS session when a connection is cancelled
 - irc: restore connection timeout of unregistered servers after `/upgrade`
 - irc: fix upgrade of servers connected but not yet registered
@@ -43,6 +44,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - logger: fix memory leak when displaying backlog
 - lua: fix crash when a table with keys which are not strings is converted to a hashtable
 - python: fix error when a dict with keys or values which are not strings is converted to a hashtable
+- relay: fix crash when the remote is deleted during the check of the TLS certificate
 - relay: fix command `/remote disconnect` when a connection is in progress
 - relay: fix size of messages sent to remotes displayed in raw buffer
 - relay: fix memory leak of remotes when the relay plugin is unloaded

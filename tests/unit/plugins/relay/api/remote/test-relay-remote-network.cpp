@@ -40,6 +40,7 @@ extern "C"
 #include "src/core/core-config-file.h"
 #include "src/core/core-hook.h"
 #include "src/core/core-string.h"
+#include "src/core/hook/hook-print.h"
 #include "src/core/hook/hook-timer.h"
 #include "src/plugins/weechat-plugin.h"
 #include "src/plugins/relay/relay.h"
@@ -52,6 +53,14 @@ extern "C"
 extern char *relay_remote_network_get_url_resource (struct t_relay_remote *remote,
                                                     const char *resource);
 extern char *relay_remote_network_get_handshake_request ();
+extern int relay_remote_network_gnutls_callback (const void *pointer, void *data,
+                                                 gnutls_session_t tls_session,
+                                                 const gnutls_datum_t *req_ca,
+                                                 int nreq,
+                                                 const gnutls_pk_algorithm_t *pk_algos,
+                                                 int pk_algos_len,
+                                                 gnutls_retr2_st *answer,
+                                                 int action);
 extern struct t_relay_remote *relay_remote_network_remote_closing;
 }
 
@@ -206,6 +215,115 @@ TEST(RelayRemoteNetwork, CloseConnection)
     CHECK(recv (sv[1], buffer, sizeof (buffer), 0) > 0);
     LONGS_EQUAL(0, recv (sv[1], buffer, sizeof (buffer), 0));
     close (sv[1]);
+}
+
+/*
+ * Callback for a print hook: delete the remote given as pointer (only the
+ * first time it is called).
+ */
+
+int
+test_relay_remote_network_print_free_cb (const void *pointer, void *data,
+                                         struct t_gui_buffer *buffer,
+                                         time_t date, int date_usec,
+                                         int tags_count, const char **tags,
+                                         int displayed, int highlight,
+                                         const char *prefix,
+                                         const char *message)
+{
+    struct t_relay_remote **ptr_remote;
+
+    /* make C++ compiler happy */
+    (void) data;
+    (void) buffer;
+    (void) date;
+    (void) date_usec;
+    (void) tags_count;
+    (void) tags;
+    (void) displayed;
+    (void) highlight;
+    (void) prefix;
+    (void) message;
+
+    ptr_remote = (struct t_relay_remote **)pointer;
+    if (*ptr_remote)
+    {
+        relay_remote_free (*ptr_remote);
+        *ptr_remote = NULL;
+    }
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   relay_remote_network_gnutls_callback
+ */
+
+TEST(RelayRemoteNetwork, GnutlsCallback)
+{
+    struct t_relay_remote *remote, *remote_to_free;
+    struct t_hook *ptr_hook;
+    gnutls_session_t session;
+    gnutls_certificate_credentials_t credentials;
+    gnutls_retr2_st answer;
+
+    memset (&answer, 0, sizeof (answer));
+
+    LONGS_EQUAL(-1,
+                relay_remote_network_gnutls_callback (
+                    NULL, NULL, NULL, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_VERIFY_CERT));
+
+    remote = relay_remote_new ("remotetls", "https://localhost:9000",
+                               NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(remote);
+
+    /* set certificate: nothing to do */
+    LONGS_EQUAL(0,
+                relay_remote_network_gnutls_callback (
+                    remote, NULL, NULL, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_SET_CERT));
+
+    /* verify certificate: no certificate received (no handshake done) */
+    LONGS_EQUAL(0, gnutls_init (&session, GNUTLS_CLIENT));
+    LONGS_EQUAL(0, gnutls_certificate_allocate_credentials (&credentials));
+    LONGS_EQUAL(0, gnutls_credentials_set (session, GNUTLS_CRD_CERTIFICATE,
+                                           credentials));
+
+    /* TLS verification enabled: error */
+    LONGS_EQUAL(-1,
+                relay_remote_network_gnutls_callback (
+                    remote, NULL, session, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_VERIFY_CERT));
+
+    /* TLS verification disabled: OK */
+    config_file_option_set (remote->options[RELAY_REMOTE_OPTION_TLS_VERIFY],
+                            "off", 1);
+    LONGS_EQUAL(0,
+                relay_remote_network_gnutls_callback (
+                    remote, NULL, session, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_VERIFY_CERT));
+
+    /*
+     * TLS verification disabled, remote deleted on first message: error
+     * (the remote is not used any more)
+     */
+    remote_to_free = remote;
+    ptr_hook = hook_print (NULL, NULL, "tls", NULL, 0,
+                           &test_relay_remote_network_print_free_cb,
+                           &remote_to_free, NULL);
+    CHECK(ptr_hook);
+    LONGS_EQUAL(-1,
+                relay_remote_network_gnutls_callback (
+                    remote, NULL, session, NULL, 0, NULL, 0, &answer,
+                    WEECHAT_HOOK_CONNECT_GNUTLS_CB_VERIFY_CERT));
+    POINTERS_EQUAL(NULL, remote_to_free);
+    POINTERS_EQUAL(NULL, relay_remote_search ("remotetls"));
+    unhook (ptr_hook);
+
+    gnutls_deinit (session);
+    gnutls_certificate_free_credentials (credentials);
 }
 
 /*
