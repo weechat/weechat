@@ -114,6 +114,24 @@ gui_bar_window_search_bar (struct t_gui_window *window, struct t_gui_bar *bar)
 }
 
 /*
+ * Check if item and sub-item indexes of coordinates are valid in the bar.
+ *
+ * Return:
+ *   1: indexes are valid
+ *   0: indexes are invalid
+ */
+
+int
+gui_bar_window_coords_item_valid (struct t_gui_bar_window *bar_window,
+                                  int item, int subitem)
+{
+    return ((item >= 0)
+            && (item < bar_window->bar->items_count)
+            && (subitem >= 0)
+            && (subitem < bar_window->bar->items_subcount[item])) ? 1 : 0;
+}
+
+/*
  * Get bar_window pointer displayed at (x,y).
  *
  * If window is not NULL, search in bar windows of window.
@@ -131,6 +149,7 @@ gui_bar_window_search_by_xy (struct t_gui_window *window, int x, int y,
     struct t_gui_bar_window *ptr_bar_window;
     int filling, position, num_cols, column, lines, lines_old, i, j;
     int coord_x, coord_y, item, subitem;
+    const char *ptr_buffer_name;
 
     *bar_window = NULL;
     *bar_item = NULL;
@@ -222,7 +241,8 @@ gui_bar_window_search_by_xy (struct t_gui_window *window, int x, int y,
                 {
                     item = (*bar_window)->coords[i]->item;
                     subitem = (*bar_window)->coords[i]->subitem;
-                    if ((item >= 0) && (subitem >= 0))
+                    if (gui_bar_window_coords_item_valid (*bar_window,
+                                                          item, subitem))
                     {
                         *bar_item = (*bar_window)->bar->items_name[item][subitem];
                         *bar_item_line = (*bar_window)->coords[i]->line;
@@ -236,11 +256,21 @@ gui_bar_window_search_by_xy (struct t_gui_window *window, int x, int y,
                 {
                     item = (*bar_window)->coords[i]->item;
                     subitem = (*bar_window)->coords[i]->subitem;
-                    *bar_item = (*bar_window)->bar->items_name[item][subitem];
-                    *bar_item_line = (*bar_window)->coords[i]->line;
-                    *bar_item_col = x - (*bar_window)->coords[i]->x;
-                    if ((*bar_window)->bar->items_buffer[item][subitem])
-                        *buffer = gui_buffer_search_by_full_name ((*bar_window)->bar->items_buffer[item][subitem]);
+                    if (gui_bar_window_coords_item_valid (*bar_window,
+                                                          item, subitem))
+                    {
+                        *bar_item =
+                            (*bar_window)->bar->items_name[item][subitem];
+                        *bar_item_line = (*bar_window)->coords[i]->line;
+                        *bar_item_col = x - (*bar_window)->coords[i]->x;
+                        ptr_buffer_name =
+                            (*bar_window)->bar->items_buffer[item][subitem];
+                        if (ptr_buffer_name)
+                        {
+                            *buffer = gui_buffer_search_by_full_name (
+                                ptr_buffer_name);
+                        }
+                    }
                     break;
                 }
                 i++;

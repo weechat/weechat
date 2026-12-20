@@ -279,7 +279,7 @@ gui_bar_window_print_string (struct t_gui_bar_window *bar_window,
                                     *index_item = 0;
                                     *index_subitem = 0;
                                 }
-                                else
+                                else if (*index_item < bar_window->items_count)
                                 {
                                     (*index_subitem)++;
                                     if (*index_subitem >= bar_window->items_subcount[*index_item])
@@ -299,12 +299,15 @@ gui_bar_window_print_string (struct t_gui_bar_window *bar_window,
                             case GUI_COLOR_BAR_START_LINE_ITEM:
                                 string += 2;
                                 (*index_line)++;
-                                gui_bar_window_coords_add (bar_window,
-                                                           *index_item,
-                                                           *index_subitem,
-                                                           *index_line,
-                                                           *x + bar_window->x,
-                                                           *y + bar_window->y);
+                                gui_bar_window_coords_add (
+                                    bar_window,
+                                    (*index_item >= bar_window->items_count) ?
+                                    -1 : *index_item,
+                                    (*index_item >= bar_window->items_count) ?
+                                    -1 : *index_subitem,
+                                    *index_line,
+                                    *x + bar_window->x,
+                                    *y + bar_window->y);
                                 break;
                             case GUI_COLOR_BAR_SPACER:
                                 string += 2;

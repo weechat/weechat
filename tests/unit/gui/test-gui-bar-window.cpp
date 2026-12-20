@@ -30,6 +30,8 @@ extern "C"
 #include "src/gui/gui-color.h"
 #include "src/gui/gui-window.h"
 
+extern int gui_bar_window_coords_item_valid (struct t_gui_bar_window *bar_window,
+                                             int item, int subitem);
 extern int gui_bar_window_item_is_spacer (const char *item);
 }
 
@@ -60,6 +62,37 @@ TEST(GuiBarWindow, Valid)
 TEST(GuiBarWindow, SearchBar)
 {
     /* TODO: write tests */
+}
+
+/*
+ * Test functions:
+ *   gui_bar_window_coords_item_valid
+ */
+
+TEST(GuiBarWindow, CoordsItemValid)
+{
+    struct t_gui_bar bar;
+    struct t_gui_bar_window bar_window;
+    int items_subcount[2] = { 1, 2 };
+
+    /* bar with 2 items: first with 1 sub-item, second with 2 sub-items */
+    memset (&bar, 0, sizeof (bar));
+    memset (&bar_window, 0, sizeof (bar_window));
+    bar.items_count = 2;
+    bar.items_subcount = items_subcount;
+    bar_window.bar = &bar;
+
+    LONGS_EQUAL(0, gui_bar_window_coords_item_valid (&bar_window, -1, -1));
+    LONGS_EQUAL(0, gui_bar_window_coords_item_valid (&bar_window, -1, 0));
+    LONGS_EQUAL(0, gui_bar_window_coords_item_valid (&bar_window, 0, -1));
+    LONGS_EQUAL(0, gui_bar_window_coords_item_valid (&bar_window, 0, 1));
+    LONGS_EQUAL(0, gui_bar_window_coords_item_valid (&bar_window, 1, 2));
+    LONGS_EQUAL(0, gui_bar_window_coords_item_valid (&bar_window, 2, 0));
+    LONGS_EQUAL(0, gui_bar_window_coords_item_valid (&bar_window, 100, 0));
+
+    LONGS_EQUAL(1, gui_bar_window_coords_item_valid (&bar_window, 0, 0));
+    LONGS_EQUAL(1, gui_bar_window_coords_item_valid (&bar_window, 1, 0));
+    LONGS_EQUAL(1, gui_bar_window_coords_item_valid (&bar_window, 1, 1));
 }
 
 /*
