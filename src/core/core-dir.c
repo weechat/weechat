@@ -1059,6 +1059,11 @@ error:
  * refused, before the destination file is opened). A destination FIFO
  * without reader is refused (error ENXIO) instead of blocking.
  *
+ * If the destination file does not exist, it is created with the permissions
+ * of the source file, with the umask applied (for example 0600 is kept, so that
+ * the copy of a private file is not readable by other users; a read-only
+ * source gives a read-only copy, which cannot be overwritten by another copy).
+ *
  * On error, the destination file (empty or partially written) is removed
  * if it is a regular file; if the destination is a symbolic link, the link
  * is removed and its target is left empty or partially written.
@@ -1076,6 +1081,7 @@ dir_file_copy (const char *from, const char *to)
     int rc, dst_regular, saved_errno, fd, flags;
     size_t count;
     struct stat st;
+    mode_t src_mode;
 
     rc = 0;
     buffer = NULL;
@@ -1115,11 +1121,13 @@ dir_file_copy (const char *from, const char *to)
         errno = (S_ISDIR(st.st_mode)) ? EISDIR : EINVAL;
         goto end;
     }
+    src_mode = st.st_mode & 0777;
     /*
-     * open the destination file in non-blocking mode (opening a FIFO without
-     * reader fails instead of blocking), then switch to blocking mode
+     * create the destination file with the permissions of the source, in
+     * non-blocking mode (opening a FIFO without reader fails instead of
+     * blocking), then switch to blocking mode
      */
-    fd = open (to, O_WRONLY | O_CREAT | O_TRUNC | O_NONBLOCK, 0666);
+    fd = open (to, O_WRONLY | O_CREAT | O_TRUNC | O_NONBLOCK, src_mode);
     if (fd < 0)
         goto end;
     dst_regular = ((fstat (fd, &st) == 0) && S_ISREG(st.st_mode)) ? 1 : 0;

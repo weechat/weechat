@@ -4778,9 +4778,11 @@ Valore restituito:
 
 // TRANSLATION MISSING
 * 1 if OK, 0 if error
-  (_WeeChat ≥ 4.10.7_: errno is set, the source must be a regular file, a
-  destination FIFO without reader is refused, and the destination file is
-  removed on error if it is a regular file)
+  (_WeeChat ≥ 4.10.7_: errno is set, the source must be a regular file, a new
+  destination file is created with the permissions of the source file and the
+  umask applied (so a read-only source gives a read-only copy), a destination
+  FIFO without reader is refused, and the destination file is removed on error
+  if it is a regular file)
 
 Esempio in C:
 
