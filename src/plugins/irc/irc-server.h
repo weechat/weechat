@@ -456,6 +456,8 @@ extern int irc_server_connect (struct t_irc_server *server);
 extern void irc_server_auto_connect (int auto_connect);
 extern void irc_server_autojoin_channels (struct t_irc_server *server);
 extern int irc_server_recv_cb (const void *pointer, void *data, int fd);
+extern int irc_server_timer_connection_cb (const void *pointer, void *data,
+                                           int remaining_calls);
 extern int irc_server_timer_sasl_cb (const void *pointer, void *data,
                                      int remaining_calls);
 extern int irc_server_timer_cb (const void *pointer, void *data,

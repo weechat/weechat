@@ -466,6 +466,23 @@ irc_upgrade_read_cb (const void *pointer, void *data,
                         0 : weechat_infolist_integer (infolist, "is_connected");
                     irc_upgrade_current_server->tls_connected = (disconnect_tls) ?
                         0 : tls_connected;
+                    /*
+                     * server registering (socket restored, message 001 not
+                     * received yet): the connection timer is not saved, so
+                     * it is created again, with the full timeout
+                     */
+                    if ((irc_upgrade_current_server->sock >= 0)
+                        && !irc_upgrade_current_server->is_connected)
+                    {
+                        weechat_unhook (irc_upgrade_current_server->hook_timer_connection);
+                        irc_upgrade_current_server->hook_timer_connection = weechat_hook_timer (
+                            IRC_SERVER_OPTION_INTEGER(
+                                irc_upgrade_current_server,
+                                IRC_SERVER_OPTION_CONNECTION_TIMEOUT) * 1000,
+                            0, 1,
+                            &irc_server_timer_connection_cb,
+                            irc_upgrade_current_server, NULL);
+                    }
                     irc_upgrade_current_server->disconnected = weechat_infolist_integer (infolist, "disconnected");
                     str = weechat_infolist_string (infolist, "unterminated_message");
                     if (str)

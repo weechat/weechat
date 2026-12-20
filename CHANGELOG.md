@@ -34,6 +34,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - guile: fix script name displayed in error when another script with the same name is already registered
 - guile: fix memory leaks in API functions when the conversion of a string fails
 - guile: fix conversion of alist with pairs like `(("key" . "value"))` to hashtable in API functions and callbacks ([#1490](https://github.com/weechat/weechat/issues/1490))
+- irc: restore connection timeout of unregistered servers after `/upgrade`
 - irc: fix upgrade of servers connected but not yet registered
 - logger: fix out-of-bounds read when option logger.file.path is empty
 - logger: fix memory leak when displaying backlog
