@@ -41,6 +41,7 @@
 #include "relay-network.h"
 #include "relay-remote.h"
 #include "relay-server.h"
+#include "relay-websocket.h"
 #include "irc/relay-irc.h"
 
 
@@ -1269,6 +1270,8 @@ relay_config_use_temp_remotes (void)
         next_temp_remote = relay_remotes_temp->next_remote;
 
         free (relay_remotes_temp->name);
+        relay_websocket_deflate_free (relay_remotes_temp->ws_deflate);
+        weechat_hashtable_free (relay_remotes_temp->buffers_empty_lines);
         free (relay_remotes_temp);
 
         relay_remotes_temp = next_temp_remote;
