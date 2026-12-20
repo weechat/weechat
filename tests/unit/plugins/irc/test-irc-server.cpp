@@ -37,6 +37,7 @@ extern "C"
 #include <gnutls/gnutls.h>
 #include <gnutls/x509.h>
 #include "src/core/core-config-file.h"
+#include "src/core/core-infolist.h"
 #include "src/core/core-string.h"
 #include "src/gui/gui-buffer.h"
 #include "src/plugins/plugin.h"
@@ -2534,7 +2535,49 @@ TEST(IrcServer, HdataServerCb)
 
 TEST(IrcServer, AddToInfolist)
 {
-    /* TODO: write tests */
+    struct t_irc_server *server;
+    struct t_infolist *infolist;
+    time_t time_now, time_after;
+
+    infolist = infolist_new (NULL);
+    CHECK(infolist);
+
+    LONGS_EQUAL(0, irc_server_add_to_infolist (NULL, NULL, 0));
+    LONGS_EQUAL(0, irc_server_add_to_infolist (infolist, NULL, 0));
+    POINTERS_EQUAL(NULL, infolist->items);
+    infolist_free (infolist);
+
+    server = irc_server_alloc ("test_infolist");
+    CHECK(server);
+    config_file_option_set (
+        server->options[IRC_SERVER_OPTION_AUTORECONNECT_DELAY], "42", 1);
+
+    /*
+     * server registering (socket opened, message 001 not received yet),
+     * forced disconnected state (used by /upgrade): socket not saved
+     */
+    server->sock = 1000;
+    server->tls_connected = 1;
+    infolist = infolist_new (NULL);
+    CHECK(infolist);
+    time_now = time (NULL);
+    LONGS_EQUAL(1, irc_server_add_to_infolist (infolist, server, 1));
+    time_after = time (NULL);
+    server->sock = -1;
+    server->tls_connected = 0;
+    infolist_reset_item_cursor (infolist);
+    CHECK(infolist_next (infolist));
+    STRCMP_EQUAL("test_infolist", infolist_string (infolist, "name"));
+    LONGS_EQUAL(-1, infolist_integer (infolist, "sock"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "is_connected"));
+    LONGS_EQUAL(0, infolist_integer (infolist, "tls_connected"));
+    LONGS_EQUAL(1, infolist_integer (infolist, "disconnected"));
+    LONGS_EQUAL(42, infolist_integer (infolist, "reconnect_delay"));
+    CHECK(infolist_time (infolist, "reconnect_start") >= time_now - 43);
+    CHECK(infolist_time (infolist, "reconnect_start") <= time_after - 43);
+    infolist_free (infolist);
+
+    irc_server_free (server);
 }
 
 /*

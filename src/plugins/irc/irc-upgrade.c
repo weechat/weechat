@@ -24,6 +24,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "../weechat-plugin.h"
 #include "irc.h"
@@ -356,7 +357,8 @@ irc_upgrade_read_cb (const void *pointer, void *data,
                      int object_id,
                      struct t_infolist *infolist)
 {
-    int flags, sock, size, i, index, nicks_count, num_items, number, utf8mapping;
+    int flags, sock, tls_connected, disconnect_tls, size, i, index;
+    int nicks_count, num_items, number, utf8mapping;
     long long number_longlong;
     time_t join_time;
     char *buf, option_name[64], **nicks, *nick_join, *pos, **items;
@@ -415,7 +417,28 @@ irc_upgrade_read_cb (const void *pointer, void *data,
                     if (str)
                         irc_upgrade_current_server->current_ip = strdup (str);
                     sock = weechat_infolist_integer (infolist, "sock");
-                    if (sock >= 0)
+                    /* "tls_connected" replaces "ssl_connected" in WeeChat 4.0.0 */
+                    if (weechat_infolist_search_var (infolist, "tls_connected"))
+                        tls_connected = weechat_infolist_integer (infolist, "tls_connected");
+                    else
+                        tls_connected = weechat_infolist_integer (infolist, "ssl_connected");
+                    /*
+                     * a TLS session cannot be restored after upgrade: if the
+                     * server was saved with TLS and a socket (WeeChat < 4.10.7
+                     * did it for a server not yet registered, message 001 not
+                     * received), or with TLS and a connection in progress
+                     * (no socket, not connected, and not a fake server),
+                     * the socket is not used and the server is disconnected;
+                     * the socket is not closed: after /upgrade -quit or
+                     * /upgrade -save, this number may be used by something
+                     * else (after a plain /upgrade, the socket inherited
+                     * stays open)
+                     */
+                    disconnect_tls = tls_connected
+                        && ((sock >= 0)
+                            || (!weechat_infolist_integer (infolist, "is_connected")
+                                && !irc_upgrade_current_server->fake_server));
+                    if ((sock >= 0) && !disconnect_tls)
                     {
                         irc_upgrade_current_server->sock = sock;
                         irc_upgrade_current_server->hook_fd = weechat_hook_fd (
@@ -439,12 +462,10 @@ irc_upgrade_read_cb (const void *pointer, void *data,
                         irc_upgrade_current_server->authentication_method = IRC_SERVER_AUTH_METHOD_NONE;
                         irc_upgrade_current_server->sasl_mechanism_used = -1;
                     }
-                    irc_upgrade_current_server->is_connected = weechat_infolist_integer (infolist, "is_connected");
-                    /* "tls_connected" replaces "ssl_connected" in WeeChat 4.0.0 */
-                    if (weechat_infolist_search_var (infolist, "tls_connected"))
-                        irc_upgrade_current_server->tls_connected = weechat_infolist_integer (infolist, "tls_connected");
-                    else
-                        irc_upgrade_current_server->tls_connected = weechat_infolist_integer (infolist, "ssl_connected");
+                    irc_upgrade_current_server->is_connected = (disconnect_tls) ?
+                        0 : weechat_infolist_integer (infolist, "is_connected");
+                    irc_upgrade_current_server->tls_connected = (disconnect_tls) ?
+                        0 : tls_connected;
                     irc_upgrade_current_server->disconnected = weechat_infolist_integer (infolist, "disconnected");
                     str = weechat_infolist_string (infolist, "unterminated_message");
                     if (str)
@@ -655,6 +676,24 @@ irc_upgrade_read_cb (const void *pointer, void *data,
                     irc_upgrade_current_server->lag_last_refresh = weechat_infolist_time (infolist, "lag_last_refresh");
                     irc_upgrade_current_server->last_away_check = weechat_infolist_time (infolist, "last_away_check");
                     irc_upgrade_current_server->last_data_purge = weechat_infolist_time (infolist, "last_data_purge");
+                    if (disconnect_tls)
+                    {
+                        weechat_printf (
+                            irc_upgrade_current_server->buffer,
+                            _("%s%s: disconnecting from server because upgrade "
+                              "can't work for servers connected via TLS"),
+                            weechat_prefix ("error"), IRC_PLUGIN_NAME);
+                        irc_server_disconnect (irc_upgrade_current_server, 0, 0);
+                        /*
+                         * schedule reconnection: WeeChat will reconnect to
+                         * this server
+                         */
+                        irc_upgrade_current_server->reconnect_delay = IRC_SERVER_OPTION_INTEGER(
+                            irc_upgrade_current_server,
+                            IRC_SERVER_OPTION_AUTORECONNECT_DELAY);
+                        irc_upgrade_current_server->reconnect_start = time (NULL) -
+                            irc_upgrade_current_server->reconnect_delay - 1;
+                    }
                 }
                 break;
             case IRC_UPGRADE_TYPE_CHANNEL:
