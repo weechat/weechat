@@ -293,6 +293,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - guile: fix crash when a script loads another script during its initialization
 - guile, php, python: display error in core buffer instead of returning it in info "xxx_eval" ([#1362](https://github.com/weechat/weechat/issues/1362))
 - guile: fix return value of functions mkdir_home, mkdir and mkdir_parents when the directory cannot be created
+- irc: fix memory leak of TLS session when a connection is cancelled
 - irc: restore connection timeout of unregistered servers after `/upgrade`
 - irc: fix upgrade of servers connected but not yet registered
 - irc: fix command name in error displayed by `/autojoin del` in a buffer which is not a channel

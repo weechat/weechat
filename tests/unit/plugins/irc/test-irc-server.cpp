@@ -183,6 +183,22 @@ test_irc_server_signal_reset ()
 }
 
 /*
+ * Callback for a timer used as a fake connection in progress (never called).
+ */
+
+int
+test_irc_server_timer_cb (const void *pointer, void *data,
+                          int remaining_calls)
+{
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) remaining_calls;
+
+    return WEECHAT_RC_OK;
+}
+
+/*
  * Callback for IRC signals: store the last signal and its data, and the
  * list of commands (the part after the last "_" in signal name).
  */
@@ -5332,6 +5348,19 @@ TEST(IrcServerCallbacks, CloseConnection)
     }
     POINTERS_EQUAL(NULL, server->hook_timer_connection);
     POINTERS_EQUAL(NULL, server->hook_fd);
+
+    /* Connection in progress with TLS: TLS session freed. */
+    server->hook_connect = hook_timer (NULL, 60000, 0, 1,
+                                       &test_irc_server_timer_cb, NULL, NULL);
+    CHECK(server->hook_connect);
+    server->tls_connected = 1;
+    LONGS_EQUAL(GNUTLS_E_SUCCESS,
+                gnutls_init (&server->gnutls_sess, GNUTLS_CLIENT));
+    CHECK(server->gnutls_sess);
+    irc_server_close_connection (server);
+    POINTERS_EQUAL(NULL, server->hook_connect);
+    POINTERS_EQUAL(NULL, server->gnutls_sess);
+    LONGS_EQUAL(0, server->tls_connected);
 }
 
 /*

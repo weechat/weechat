@@ -4674,6 +4674,12 @@ irc_server_close_connection (struct t_irc_server *server)
     {
         weechat_unhook (server->hook_connect);
         server->hook_connect = NULL;
+        /* Free TLS session created for the connection in progress. */
+        if (server->gnutls_sess)
+        {
+            gnutls_deinit (server->gnutls_sess);
+            server->gnutls_sess = NULL;
+        }
     }
     else
     {
