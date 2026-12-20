@@ -486,6 +486,8 @@ weechat_plugin_end (struct t_weechat_plugin *plugin)
 
     relay_client_free_all ();
 
+    relay_remote_free_all ();
+
     relay_network_end ();
 
     relay_config_free ();

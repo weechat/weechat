@@ -18,6 +18,8 @@ extern "C"
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
+#include <sys/socket.h>
 #include "src/core/core-config-file.h"
 #include "src/core/core-hook.h"
 #include "src/core/core-string.h"
@@ -768,14 +770,28 @@ TEST(RelayRemote, Free)
 
 TEST(RelayRemote, FreeAll)
 {
+    struct t_relay_remote *remote;
+    char buffer[16];
+    int sv[2];
+
     relay_remote_free_all ();
 
     CHECK(new_remote ("test1", "https://example.com"));
-    CHECK(new_remote ("test2", "https://example.com"));
+    remote = new_remote ("test2", "https://example.com");
+    CHECK(remote);
+
+    /* Remote connected: connection closed when the remote is freed. */
+    LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sv));
+    remote->sock = sv[0];
+
     relay_remote_free_all ();
     POINTERS_EQUAL(NULL, relay_remotes);
     POINTERS_EQUAL(NULL, last_relay_remote);
     LONGS_EQUAL(0, relay_remotes_count);
+
+    /* The other end of the socket sees the connection closed. */
+    LONGS_EQUAL(0, recv (sv[1], buffer, sizeof (buffer), MSG_DONTWAIT));
+    close (sv[1]);
 }
 
 /*
