@@ -21,6 +21,7 @@ extern "C"
 #include <unistd.h>
 #include <sys/socket.h>
 #include "src/core/core-config-file.h"
+#include "src/core/core-hashtable.h"
 #include "src/core/core-hook.h"
 #include "src/core/core-string.h"
 #include "src/plugins/plugin.h"
@@ -161,6 +162,7 @@ TEST_GROUP(RelayRemote)
     {
         free (remote->name);
         relay_websocket_deflate_free (remote->ws_deflate);
+        hashtable_free (remote->buffers_empty_lines);
         free (remote);
     }
 };
