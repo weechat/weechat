@@ -1120,10 +1120,11 @@ fset_option_add_value (struct t_fset_option *fset_option,
             && (fset_option->type != FSET_OPTION_TYPE_ENUM)))
         return;
 
+    /* absolute value computed with long long: -1 * INT_MIN overflows an int */
     snprintf (str_value, sizeof (str_value),
-              "%s%d",
+              "%s%lld",
               (value > 0) ? "++" : "--",
-              (value > 0) ? value : value * -1);
+              (value > 0) ? (long long)value : -(long long)value);
     weechat_config_option_set (option, str_value, 1);
 }
 

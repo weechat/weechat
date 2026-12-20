@@ -33,6 +33,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - api: fix integer overflow with a big negative line number in functions printf_y*
 - api: fix crash in function hashtable_get_string with properties "keys_sorted" and "keys_values_sorted" when keys are not strings
 - api: fix value of variable "items_count" in infolist "bar_window"
+- fset: fix integer overflow in `/fset -add -2147483648`
 - guile: fix error when a hashtable with a NULL value is converted to an alist
 - guile: fix script name displayed in error when another script with the same name is already registered
 - guile: fix memory leaks in API functions when the conversion of a string fails
