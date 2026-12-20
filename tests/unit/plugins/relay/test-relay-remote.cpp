@@ -34,7 +34,9 @@ extern "C"
 #include <unistd.h>
 #include <sys/socket.h>
 #include "src/core/core-config-file.h"
+#include "src/core/core-hook.h"
 #include "src/core/core-string.h"
+#include "src/core/hook/hook-timer.h"
 #include "src/plugins/weechat-plugin.h"
 #include "src/plugins/relay/relay.h"
 #include "src/plugins/relay/relay-config.h"
@@ -49,6 +51,55 @@ extern int relay_config_remote_read_cb (const void *pointer, void *data,
                                         const char *value);
 extern void relay_config_use_temp_remotes (void);
 }
+
+#ifdef HAVE_CJSON
+/*
+ * Callback for a timer used as a fake connection in progress (never called).
+ */
+
+int
+test_relay_remote_timer_cb (const void *pointer, void *data,
+                            int remaining_calls)
+{
+    /* make C++ compiler happy */
+    (void) pointer;
+    (void) data;
+    (void) remaining_calls;
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Fake function hook_url of the plugin API: return a timer hook as a URL
+ * transfer in progress (no transfer started).
+ */
+
+struct t_hook *
+test_relay_remote_hook_url (struct t_weechat_plugin *plugin,
+                            const char *url,
+                            struct t_hashtable *options,
+                            int timeout,
+                            int (*callback)(const void *pointer,
+                                            void *data,
+                                            const char *url,
+                                            struct t_hashtable *options,
+                                            struct t_hashtable *output),
+                            const void *callback_pointer,
+                            void *callback_data)
+{
+    /* make C++ compiler happy */
+    (void) plugin;
+    (void) url;
+    (void) options;
+    (void) timeout;
+    (void) callback;
+    (void) callback_pointer;
+    (void) callback_data;
+
+    return hook_timer (NULL, 60000, 0, 1, &test_relay_remote_timer_cb,
+                       NULL, NULL);
+}
+#endif /* HAVE_CJSON */
 
 #define WEE_CHECK_PARSE_URL(__result, __result_tls, __result_address,   \
                             __result_port, __url)                       \
@@ -287,7 +338,41 @@ TEST(RelayRemote, Rename)
 
 TEST(RelayRemote, Disconnect)
 {
-    /* TODO: write tests */
+#ifdef HAVE_CJSON
+    struct t_relay_remote *remote;
+#endif /* HAVE_CJSON */
+
+    LONGS_EQUAL(0, relay_remote_disconnect (NULL));
+
+#ifdef HAVE_CJSON
+    remote = relay_remote_new ("test", "https://example.com",
+                               NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(remote);
+    config_file_option_set (remote->options[RELAY_REMOTE_OPTION_AUTORECONNECT_DELAY],
+                            "0", 1);
+
+    /* connection in progress (URL handshake): connection cancelled */
+    remote->status = RELAY_STATUS_CONNECTING;
+    remote->hook_url_handshake = hook_timer (NULL, 60000, 0, 1,
+                                             &test_relay_remote_timer_cb,
+                                             NULL, NULL);
+    CHECK(remote->hook_url_handshake);
+    LONGS_EQUAL(1, relay_remote_disconnect (remote));
+    POINTERS_EQUAL(NULL, remote->hook_url_handshake);
+    LONGS_EQUAL(RELAY_STATUS_DISCONNECTED, remote->status);
+
+    /* connection in progress (connection to remote): connection cancelled */
+    remote->status = RELAY_STATUS_CONNECTING;
+    remote->hook_connect = hook_timer (NULL, 60000, 0, 1,
+                                       &test_relay_remote_timer_cb,
+                                       NULL, NULL);
+    CHECK(remote->hook_connect);
+    LONGS_EQUAL(1, relay_remote_disconnect (remote));
+    POINTERS_EQUAL(NULL, remote->hook_connect);
+    LONGS_EQUAL(RELAY_STATUS_DISCONNECTED, remote->status);
+
+    relay_remote_free (remote);
+#endif /* HAVE_CJSON */
 }
 
 /*
@@ -307,7 +392,56 @@ TEST(RelayRemote, ReconnectSchedule)
 
 TEST(RelayRemote, Reconnect)
 {
-    /* TODO: write tests */
+#ifdef HAVE_CJSON
+    struct t_relay_remote *remote;
+    struct t_hook *(*old_hook_url) (struct t_weechat_plugin *plugin,
+                                    const char *url,
+                                    struct t_hashtable *options,
+                                    int timeout,
+                                    int (*callback)(const void *pointer,
+                                                    void *data,
+                                                    const char *url,
+                                                    struct t_hashtable *options,
+                                                    struct t_hashtable *output),
+                                    const void *callback_pointer,
+                                    void *callback_data);
+#endif /* HAVE_CJSON */
+
+    LONGS_EQUAL(0, relay_remote_reconnect (NULL));
+
+#ifdef HAVE_CJSON
+    remote = relay_remote_new ("test", "https://example.com",
+                               NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(remote);
+    config_file_option_set (remote->options[RELAY_REMOTE_OPTION_AUTORECONNECT_DELAY],
+                            "10", 1);
+
+    /*
+     * connection in progress: cancelled, new connection started, and no
+     * reconnection scheduled (and no message about it)
+     */
+    remote->status = RELAY_STATUS_CONNECTING;
+    remote->hook_connect = hook_timer (NULL, 60000, 0, 1,
+                                       &test_relay_remote_timer_cb,
+                                       NULL, NULL);
+    CHECK(remote->hook_connect);
+    old_hook_url = weechat_relay_plugin->hook_url;
+    weechat_relay_plugin->hook_url = &test_relay_remote_hook_url;
+    record_start ();
+    LONGS_EQUAL(1, relay_remote_reconnect (remote));
+    record_stop ();
+    weechat_relay_plugin->hook_url = old_hook_url;
+    POINTERS_EQUAL(NULL, remote->hook_connect);
+    CHECK(remote->hook_url_handshake);
+    LONGS_EQUAL(RELAY_STATUS_CONNECTING, remote->status);
+    LONGS_EQUAL(0, remote->reconnect_start);
+    LONGS_EQUAL(0, remote->reconnect_delay);
+    RECORD_CHECK_MSG("core.weechat", "", "remote[test]: disconnected", NULL);
+    POINTERS_EQUAL(NULL, record_search_msg_regex ("core.weechat",
+                                                  "reconnecting to remote"));
+
+    relay_remote_free (remote);
+#endif /* HAVE_CJSON */
 }
 
 /*
