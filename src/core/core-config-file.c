@@ -1517,7 +1517,8 @@ config_file_option_set (struct t_config_option *option, const char *value,
                     if (strncmp (value, "++", 2) == 0)
                     {
                         if (util_parse_int (value + 2, 10, &number)
-                            && ((long)old_value + (long)number <= (long)(option->max)))
+                            && ((long long)old_value + number >= option->min)
+                            && ((long long)old_value + number <= option->max))
                         {
                             value_int = old_value + number;
                             new_value_ok = 1;
@@ -1526,7 +1527,8 @@ config_file_option_set (struct t_config_option *option, const char *value,
                     else if (strncmp (value, "--", 2) == 0)
                     {
                         if (util_parse_int (value + 2, 10, &number)
-                            && ((long)old_value - (long)number >= (long)(option->min)))
+                            && ((long long)old_value - number >= option->min)
+                            && ((long long)old_value - number <= option->max))
                         {
                             value_int = old_value - number;
                             new_value_ok = 1;
@@ -1597,7 +1599,8 @@ config_file_option_set (struct t_config_option *option, const char *value,
                     }
                     else if (strncmp (value, "--", 2) == 0)
                     {
-                        if (util_parse_int (value + 2, 10, &number))
+                        if (util_parse_int (value + 2, 10, &number)
+                            && (number != INT_MIN))
                         {
                             if (gui_color_assign_by_diff (&value_int,
                                                           gui_color_get_name (old_value),
@@ -1969,7 +1972,8 @@ config_file_option_set_default (struct t_config_option *option,
                     if (strncmp (value, "++", 2) == 0)
                     {
                         if (util_parse_int (value + 2, 10, &number)
-                            && ((long)old_value + (long)number <= (long)(option->max)))
+                            && ((long long)old_value + number >= option->min)
+                            && ((long long)old_value + number <= option->max))
                         {
                             value_int = old_value + number;
                             new_value_ok = 1;
@@ -1978,7 +1982,8 @@ config_file_option_set_default (struct t_config_option *option,
                     else if (strncmp (value, "--", 2) == 0)
                     {
                         if (util_parse_int (value + 2, 10, &number)
-                            && ((long)old_value - (long)number >= (long)(option->min)))
+                            && ((long long)old_value - number >= option->min)
+                            && ((long long)old_value - number <= option->max))
                         {
                             value_int = old_value - number;
                             new_value_ok = 1;
@@ -2049,7 +2054,8 @@ config_file_option_set_default (struct t_config_option *option,
                     }
                     else if (strncmp (value, "--", 2) == 0)
                     {
-                        if (util_parse_int (value + 2, 10, &number))
+                        if (util_parse_int (value + 2, 10, &number)
+                            && (number != INT_MIN))
                         {
                             if (gui_color_assign_by_diff (&value_int,
                                                           gui_color_get_name (old_value),
