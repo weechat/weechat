@@ -9471,7 +9471,9 @@ int weechat_config_read (struct t_config_file *config_file);
 
 * 設定ファイルを読み込んだ場合は _WEECHAT_CONFIG_READ_OK_
 * メモリ不足の場合は _WEECHAT_CONFIG_READ_MEMORY_ERROR_
+// TRANSLATION MISSING
 * ファイルが見つからない場合は _WEECHAT_CONFIG_READ_FILE_NOT_FOUND_
+  (_WeeChat ≥ 5.0.0_: or if there was a read error)
 
 C 言語での使用例:
 
@@ -9527,7 +9529,9 @@ int weechat_config_reload (struct t_config_file *config_file);
 
 * 設定をリロードした場合は _WEECHAT_CONFIG_READ_OK_
 * メモリ不足の合は _WEECHAT_CONFIG_READ_MEMORY_ERROR_
+// TRANSLATION MISSING
 * ファイルが見つからない場合は _WEECHAT_CONFIG_READ_FILE_NOT_FOUND_
+  (_WeeChat ≥ 5.0.0_: or if there was a read error)
 
 C 言語での使用例:
 

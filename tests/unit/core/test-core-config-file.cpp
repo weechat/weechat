@@ -15,6 +15,7 @@ extern "C"
 {
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <sys/stat.h>
@@ -4358,7 +4359,8 @@ TEST(CoreConfigFileWithTestConfig, Read)
     struct t_config_section *section_cb;
     struct t_config_option *opt_bool, *opt_int, *opt_str, *opt_str_null;
     struct t_config_option *opt_col, *opt_enum, *opt_escaped;
-    char *path;
+    char *path, *long_value, *content;
+    int rc;
 
     LONGS_EQUAL(WEECHAT_CONFIG_READ_FILE_NOT_FOUND, config_file_read (NULL));
     LONGS_EQUAL(WEECHAT_CONFIG_READ_FILE_NOT_FOUND,
@@ -4469,6 +4471,53 @@ TEST(CoreConfigFileWithTestConfig, Read)
                          "foo = bar$");
     TEST_CHECK_MSG_REGEX("line 20: invalid syntax, missing");
     LONGS_EQUAL(6, record_count_messages ());
+
+    /*
+     * Line longer than 16 KB: it is read entirely (the end of the value must
+     * not be read as another line, here "int = "789"").
+     */
+    long_value = (char *)malloc (16375 + 10 + 1);
+    CHECK(long_value);
+    memset (long_value, 'a', 16375);
+    strcpy (long_value + 16375, "int = \"789");
+    LONGS_EQUAL(16385, strlen (long_value));
+    string_asprintf (&content,
+                     "[sec]\n"
+                     "int = 456\n"
+                     "str = \"%s\"\n",
+                     long_value);
+    CHECK(content);
+    test_config_write_file (TEST_CONFIG_NAME ".conf", content);
+    record_start ();
+    LONGS_EQUAL(WEECHAT_CONFIG_READ_OK, config_file_read (config_test));
+    record_stop ();
+    LONGS_EQUAL(456, CONFIG_INTEGER(opt_int));
+    STRCMP_EQUAL(long_value, CONFIG_STRING(opt_str));
+    LONGS_EQUAL(0, record_count_messages ());
+    free (content);
+    free (long_value);
+
+    /*
+     * Read error (the file is a directory): the read stops with a warning,
+     * the options keep their value and the backup of the file fails (no
+     * backup file left); the directory is removed before checks, so that a
+     * failed check does not break the next tests.
+     */
+    path = test_config_get_path (TEST_CONFIG_NAME ".conf");
+    CHECK(path);
+    unlink (path);
+    LONGS_EQUAL(0, mkdir (path, 0700));
+    record_start ();
+    rc = config_file_read (config_test);
+    record_stop ();
+    LONGS_EQUAL(0, rmdir (path));
+    free (path);
+    LONGS_EQUAL(WEECHAT_CONFIG_READ_FILE_NOT_FOUND, rc);
+    TEST_CHECK_MSG_REGEX("WARNING: failed to read configuration file ");
+    TEST_CHECK_MSG_REGEX("WARNING: file .* will be overwritten on exit");
+    TEST_CHECK_MSG_REGEX("Error: unable to backup file ");
+    LONGS_EQUAL(456, CONFIG_INTEGER(opt_int));
+    LONGS_EQUAL(0, test_config_remove_backup_files (TEST_CONFIG_NAME ".conf"));
 
     /* Version read is newer than supported version: rest of file ignored */
     config_file_option_reset (opt_int, 1);

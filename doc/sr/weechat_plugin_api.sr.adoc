@@ -9066,7 +9066,9 @@ int weechat_config_read (struct t_config_file *config_file);
 
 * _WEECHAT_CONFIG_READ_OK_ ако је конфигурација учитана
 * _WEECHAT_CONFIG_READ_MEMORY_ERROR_ ако није било довољно слободне меморије
+// TRANSLATION MISSING
 * _WEECHAT_CONFIG_READ_FILE_NOT_FOUND_ ако фајл није пронађен
+  (_WeeChat ≥ 5.0.0_: or if there was a read error)
 
 C пример:
 
@@ -9122,7 +9124,9 @@ int weechat_config_reload (struct t_config_file *config_file);
 
 * _WEECHAT_CONFIG_READ_OK_ ако је конфигурација поново учитана
 * _WEECHAT_CONFIG_READ_MEMORY_ERROR_ ако није било довољно слободне меморије
+// TRANSLATION MISSING
 * _WEECHAT_CONFIG_READ_FILE_NOT_FOUND_ ако фајл није пронађен
+  (_WeeChat ≥ 5.0.0_: or if there was a read error)
 
 C пример:
 

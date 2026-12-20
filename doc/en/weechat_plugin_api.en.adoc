@@ -9292,6 +9292,7 @@ Return value:
 * _WEECHAT_CONFIG_READ_OK_ if configuration was loaded
 * _WEECHAT_CONFIG_READ_MEMORY_ERROR_ if there was not enough memory
 * _WEECHAT_CONFIG_READ_FILE_NOT_FOUND_ if file was not found
+  (_WeeChat ≥ 5.0.0_: or if there was a read error)
 
 C example:
 
@@ -9348,6 +9349,7 @@ Return value:
 * _WEECHAT_CONFIG_READ_OK_ if configuration was reloaded
 * _WEECHAT_CONFIG_READ_MEMORY_ERROR_ if there was not enough memory
 * _WEECHAT_CONFIG_READ_FILE_NOT_FOUND_ if file was not found
+  (_WeeChat ≥ 5.0.0_: or if there was a read error)
 
 C example:
 

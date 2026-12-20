@@ -158,7 +158,7 @@ secure_config_get_passphrase_from_command (const char *command)
  * Return:
  *   WEECHAT_CONFIG_READ_OK: OK
  *   WEECHAT_CONFIG_READ_MEMORY_ERROR: not enough memory
- *   WEECHAT_CONFIG_READ_FILE_NOT_FOUND: file not found
+ *   WEECHAT_CONFIG_READ_FILE_NOT_FOUND: file not found or read error
  */
 
 int
@@ -671,7 +671,7 @@ secure_config_init_options (void)
  * Return:
  *   WEECHAT_CONFIG_READ_OK: OK
  *   WEECHAT_CONFIG_READ_MEMORY_ERROR: not enough memory
- *   WEECHAT_CONFIG_READ_FILE_NOT_FOUND: file not found
+ *   WEECHAT_CONFIG_READ_FILE_NOT_FOUND: file not found or read error
  */
 
 int
