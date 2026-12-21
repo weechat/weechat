@@ -1816,47 +1816,60 @@ gui_window_search_restart (struct t_gui_window *window)
 /*
  * Stop search in a buffer, at current position if stop_here == 1 or reset
  * scroll to the initial value if stop_here == 0.
+ *
+ * The buffer (or the window) can be closed by the callbacks of signals sent
+ * when the buffer is removed from hotlist or when the input is changed: the
+ * caller must not use the window and must check that the buffer is still
+ * valid before using it.
  */
 
 void
 gui_window_search_stop (struct t_gui_window *window, int stop_here)
 {
-    const char *ptr_new_input;
+    struct t_gui_buffer *ptr_buffer;
+    char *new_input;
     int search;
+    long long buffer_id;
 
     if (!window)
         return;
 
-    search = window->buffer->text_search;
+    ptr_buffer = window->buffer;
+    buffer_id = ptr_buffer->id;
 
-    ptr_new_input = (stop_here
-                     && (window->buffer->text_search == GUI_BUFFER_SEARCH_HISTORY)
-                     && window->buffer->text_search_ptr_history
-                     && window->buffer->text_search_ptr_history->text) ?
-        window->buffer->text_search_ptr_history->text : window->buffer->text_search_input;
+    search = ptr_buffer->text_search;
 
-    window->buffer->text_search = GUI_BUFFER_SEARCH_DISABLED;
-    window->buffer->text_search_direction = GUI_BUFFER_SEARCH_DIR_BACKWARD;
-    if (window->buffer->text_search_regex_compiled)
+    /*
+     * Copy the new input: the history entry can be removed by the callbacks
+     * of signals sent when the input is changed.
+     */
+    if (stop_here
+        && (ptr_buffer->text_search == GUI_BUFFER_SEARCH_HISTORY)
+        && ptr_buffer->text_search_ptr_history
+        && ptr_buffer->text_search_ptr_history->text)
     {
-        regfree (window->buffer->text_search_regex_compiled);
-        free (window->buffer->text_search_regex_compiled);
-        window->buffer->text_search_regex_compiled = NULL;
+        new_input = strdup (ptr_buffer->text_search_ptr_history->text);
     }
-    gui_input_delete_line (window->buffer);
-    if (ptr_new_input)
+    else
     {
-        gui_input_insert_string (window->buffer, ptr_new_input);
-        gui_input_text_changed_modifier_and_signal (window->buffer,
-                                                    0, /* save undo */
-                                                    1); /* stop completion */
+        new_input = (ptr_buffer->text_search_input) ?
+            strdup (ptr_buffer->text_search_input) : NULL;
     }
-    if (window->buffer->text_search_input)
+
+    ptr_buffer->text_search = GUI_BUFFER_SEARCH_DISABLED;
+    ptr_buffer->text_search_direction = GUI_BUFFER_SEARCH_DIR_BACKWARD;
+    if (ptr_buffer->text_search_regex_compiled)
     {
-        free (window->buffer->text_search_input);
-        window->buffer->text_search_input = NULL;
+        regfree (ptr_buffer->text_search_regex_compiled);
+        free (ptr_buffer->text_search_regex_compiled);
+        ptr_buffer->text_search_regex_compiled = NULL;
     }
-    window->buffer->text_search_ptr_history = NULL;
+    if (ptr_buffer->text_search_input)
+    {
+        free (ptr_buffer->text_search_input);
+        ptr_buffer->text_search_input = NULL;
+    }
+    ptr_buffer->text_search_ptr_history = NULL;
 
     if (search == GUI_BUFFER_SEARCH_LINES)
     {
@@ -1864,10 +1877,40 @@ gui_window_search_stop (struct t_gui_window *window, int stop_here)
         {
             window->scroll->start_line = window->scroll->text_search_start_line;
             window->scroll->start_line_pos = 0;
-            gui_hotlist_remove_buffer (window->buffer, 0);
         }
         window->scroll->text_search_start_line = NULL;
-        gui_buffer_ask_chat_refresh (window->buffer, 2);
+        gui_buffer_ask_chat_refresh (ptr_buffer, 2);
+        /*
+         * The callbacks of signal "hotlist_changed" can close the buffer
+         * (another buffer can then be created at the same address).
+         */
+        if (!stop_here)
+        {
+            gui_hotlist_remove_buffer (ptr_buffer, 0);
+            if (!gui_buffer_valid (ptr_buffer) || (ptr_buffer->id != buffer_id))
+            {
+                free (new_input);
+                return;
+            }
+        }
+    }
+
+    /*
+     * Change the input at the end: the callbacks of signals sent can close
+     * the buffer (another buffer can then be created at the same address).
+     */
+    gui_input_delete_line (ptr_buffer);
+    if (new_input)
+    {
+        if (gui_buffer_valid (ptr_buffer) && (ptr_buffer->id == buffer_id))
+        {
+            gui_input_insert_string (ptr_buffer, new_input);
+            gui_input_text_changed_modifier_and_signal (
+                ptr_buffer,
+                0, /* save undo */
+                1); /* stop completion */
+        }
+        free (new_input);
     }
 }
 
