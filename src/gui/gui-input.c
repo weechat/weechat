@@ -358,7 +358,9 @@ gui_input_return (struct t_gui_buffer *buffer)
 }
 
 /*
- * Split input on newlines then sends each line to buffer.
+ * Split input on newlines then send each line to buffer.
+ *
+ * Lines are not sent any more if the buffer is closed by a line sent.
  */
 
 void
@@ -366,10 +368,12 @@ gui_input_split_return (struct t_gui_buffer *buffer)
 {
     char **lines;
     int i, num_lines;
+    long long buffer_id;
 
     if (buffer->input
         && (buffer->input_get_empty || (buffer->input_buffer_size > 0)))
     {
+        buffer_id = buffer->id;
         buffer->input_buffer[buffer->input_buffer_size] = '\0';
         lines = string_split (buffer->input_buffer, "\n", NULL, 0, 0, &num_lines);
         if (gui_input_optimize_size (buffer, 0, 0))
@@ -382,6 +386,12 @@ gui_input_split_return (struct t_gui_buffer *buffer)
         {
             for (i = 0; i < num_lines; i++)
             {
+                /*
+                 * A line sent can close the buffer (another buffer can then
+                 * be created at the same address): stop sending lines.
+                 */
+                if (!gui_buffer_valid (buffer) || (buffer->id != buffer_id))
+                    break;
                 gui_input_send_data_to_buffer (buffer, lines[i]);
             }
             string_free_split (lines);
