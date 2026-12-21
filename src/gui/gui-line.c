@@ -2571,6 +2571,12 @@ gui_line_mix_buffers (struct t_gui_buffer *buffer)
     new_lines->buffer_max_length_refresh = 1;
 
     /* Free old mixed lines. */
+    if (buffer->mixed_lines
+        && (buffer->mixed_lines != ptr_buffer_found->mixed_lines))
+    {
+        gui_line_mixed_free_all (buffer);
+        free (buffer->mixed_lines);
+    }
     if (ptr_buffer_found->mixed_lines)
     {
         gui_line_mixed_free_all (ptr_buffer_found);
