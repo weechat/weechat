@@ -786,10 +786,13 @@ void
 gui_input_search_stop_here (struct t_gui_buffer *buffer)
 {
     struct t_gui_window *window;
+    long long buffer_id;
 
     window = gui_window_search_with_buffer (buffer);
     if (!window)
         return;
+
+    buffer_id = buffer->id;
 
     switch (window->buffer->text_search)
     {
@@ -798,7 +801,8 @@ gui_input_search_stop_here (struct t_gui_buffer *buffer)
         case GUI_BUFFER_SEARCH_LINES:
         case GUI_BUFFER_SEARCH_HISTORY:
             gui_window_search_stop (window, 1);
-            gui_input_search_signal (buffer);
+            if (gui_buffer_valid (buffer) && (buffer->id == buffer_id))
+                gui_input_search_signal (buffer);
             break;
         case GUI_BUFFER_NUM_SEARCH:
             break;
@@ -813,10 +817,13 @@ void
 gui_input_search_stop (struct t_gui_buffer *buffer)
 {
     struct t_gui_window *window;
+    long long buffer_id;
 
     window = gui_window_search_with_buffer (buffer);
     if (!window)
         return;
+
+    buffer_id = buffer->id;
 
     switch (window->buffer->text_search)
     {
@@ -825,7 +832,8 @@ gui_input_search_stop (struct t_gui_buffer *buffer)
         case GUI_BUFFER_SEARCH_LINES:
         case GUI_BUFFER_SEARCH_HISTORY:
             gui_window_search_stop (window, 0);
-            gui_input_search_signal (buffer);
+            if (gui_buffer_valid (buffer) && (buffer->id == buffer_id))
+                gui_input_search_signal (buffer);
             break;
         case GUI_BUFFER_NUM_SEARCH:
             break;

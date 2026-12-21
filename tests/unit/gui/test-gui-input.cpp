@@ -31,6 +31,7 @@ extern "C"
 #include "src/core/core-hook.h"
 #include "src/gui/gui-buffer.h"
 #include "src/gui/gui-history.h"
+#include "src/gui/gui-hotlist.h"
 #include "src/gui/gui-input.h"
 #include "src/gui/gui-window.h"
 #include "src/plugins/weechat-plugin.h"
@@ -1067,6 +1068,12 @@ char test_input_signal[128];
 /* buffer created by the command "/test_close_new" */
 struct t_gui_buffer *test_input_new_buffer = NULL;
 
+/* input closing the second test buffer, when signal "input_text_changed" */
+const char *test_input_close_input = "cmd1";
+
+/* number of signals "input_search" received with an invalid buffer */
+int test_input_signal_search_invalid = 0;
+
 TEST_GROUP(GuiInputWithBuffer)
 {
     struct t_gui_buffer *buffer;
@@ -1101,7 +1108,8 @@ TEST_GROUP(GuiInputWithBuffer)
     }
 
     /*
-     * Callback for signals "input_*": count signals received.
+     * Callback for signals "input_*": count signals received, and signals
+     * "input_search" received with an invalid buffer.
      */
 
     static int
@@ -1112,7 +1120,12 @@ TEST_GROUP(GuiInputWithBuffer)
         (void) pointer;
         (void) data;
         (void) type_data;
-        (void) signal_data;
+
+        if ((strcmp (signal, "input_search") == 0)
+            && !gui_buffer_valid ((struct t_gui_buffer *)signal_data))
+        {
+            test_input_signal_search_invalid++;
+        }
 
         test_input_signal_count++;
         snprintf (test_input_signal, sizeof (test_input_signal),
@@ -1149,9 +1162,9 @@ TEST_GROUP(GuiInputWithBuffer)
 
     /*
      * Callback for signal "input_text_changed": close the buffer if it is the
-     * second test buffer and if its input is "cmd1"; if pointer is not NULL,
-     * create a new buffer (which may be allocated at the address of the
-     * closed buffer), with "test" in input.
+     * second test buffer and if its input is test_input_close_input ("cmd1"
+     * by default); if pointer is not NULL, create a new buffer (which may be
+     * allocated at the address of the closed buffer), with "test" in input.
      */
 
     static int
@@ -1171,7 +1184,8 @@ TEST_GROUP(GuiInputWithBuffer)
         if (ptr_buffer
             && (strcmp (ptr_buffer->full_name, TEST_BUFFER_FULL_NAME2) == 0)
             && ptr_buffer->input_buffer
-            && (strcmp (ptr_buffer->input_buffer, "cmd1") == 0))
+            && (strcmp (ptr_buffer->input_buffer,
+                        test_input_close_input) == 0))
         {
             gui_buffer_close (ptr_buffer);
             if (pointer)
@@ -1188,12 +1202,72 @@ TEST_GROUP(GuiInputWithBuffer)
         return WEECHAT_RC_OK;
     }
 
+    /*
+     * Callback for signal "input_text_changed": clear the local history of
+     * the buffer if it is the second test buffer and if its input is empty.
+     */
+
+    static int
+    signal_input_text_changed_clear_history_cb (const void *pointer,
+                                                void *data,
+                                                const char *signal,
+                                                const char *type_data,
+                                                void *signal_data)
+    {
+        struct t_gui_buffer *ptr_buffer;
+
+        /* make C++ compiler happy */
+        (void) pointer;
+        (void) data;
+        (void) signal;
+        (void) type_data;
+
+        ptr_buffer = (struct t_gui_buffer *)signal_data;
+        if (ptr_buffer
+            && (strcmp (ptr_buffer->full_name, TEST_BUFFER_FULL_NAME2) == 0)
+            && ptr_buffer->input_buffer
+            && !ptr_buffer->input_buffer[0])
+        {
+            gui_history_buffer_free (ptr_buffer);
+        }
+
+        return WEECHAT_RC_OK;
+    }
+
+    /*
+     * Callback for signal "hotlist_changed": close the second test buffer.
+     */
+
+    static int
+    signal_hotlist_changed_close_cb (const void *pointer, void *data,
+                                     const char *signal,
+                                     const char *type_data,
+                                     void *signal_data)
+    {
+        struct t_gui_buffer *ptr_buffer;
+
+        /* make C++ compiler happy */
+        (void) pointer;
+        (void) data;
+        (void) signal;
+        (void) type_data;
+        (void) signal_data;
+
+        ptr_buffer = gui_buffer_search_by_full_name (TEST_BUFFER_FULL_NAME2);
+        if (ptr_buffer)
+            gui_buffer_close (ptr_buffer);
+
+        return WEECHAT_RC_OK;
+    }
+
     void reset ()
     {
         test_input_data_received[0] = '\0';
         test_input_data_count = 0;
         test_input_signal_count = 0;
         test_input_signal[0] = '\0';
+        test_input_close_input = "cmd1";
+        test_input_signal_search_invalid = 0;
     }
 
     /*
@@ -1289,6 +1363,135 @@ TEST(GuiInputWithBuffer, SplitReturnBufferClosed)
     gui_buffer_close (test_input_new_buffer);
     test_input_new_buffer = NULL;
     gui_history_global_free ();
+}
+
+/*
+ * Test functions:
+ *   gui_input_search_stop_here (buffer closed when the input is changed)
+ *   gui_input_search_stop (buffer closed when the input is changed)
+ */
+
+TEST(GuiInputWithBuffer, SearchStopBufferClosed)
+{
+    struct t_gui_buffer *buffer2;
+    struct t_hook *hook_changed;
+    int i;
+
+    for (i = 0; i < 4; i++)
+    {
+        buffer2 = gui_buffer_new (NULL, TEST_BUFFER_NAME "2",
+                                  NULL, NULL, NULL,
+                                  NULL, NULL, NULL);
+        CHECK(buffer2);
+        gui_window_switch_to_buffer (gui_windows, buffer2, 0);
+        POINTERS_EQUAL(buffer2, gui_windows->buffer);
+        gui_history_add (buffer2, "cmd1");
+        gui_input_insert_string (buffer2, "initial");
+
+        if (i == 3)
+        {
+            /*
+             * search in lines, then stop search: the buffer is closed by a
+             * callback of signal "hotlist_changed", sent when the buffer is
+             * removed from hotlist
+             */
+            CHECK(gui_hotlist_add (buffer2, GUI_HOTLIST_MESSAGE, NULL, 0));
+            gui_input_search_text_here (buffer2);
+            LONGS_EQUAL(GUI_BUFFER_SEARCH_LINES, buffer2->text_search);
+            STRCMP_EQUAL("initial", buffer2->text_search_input);
+            gui_input_insert_string (buffer2, "test");
+            test_input_signal_search_invalid = 0;
+            hook_changed = hook_signal (NULL, "hotlist_changed",
+                                        &signal_hotlist_changed_close_cb,
+                                        NULL, NULL);
+            gui_input_search_stop (buffer2);
+            unhook (hook_changed);
+            POINTERS_EQUAL(
+                NULL,
+                gui_buffer_search_by_full_name (TEST_BUFFER_FULL_NAME2));
+            LONGS_EQUAL(0, test_input_signal_search_invalid);
+            STRCMP_EQUAL("", gui_windows->buffer->input_buffer);
+            continue;
+        }
+
+        /*
+         * search "cmd" in local history, "cmd1" found, then stop search:
+         * the buffer is closed by a callback of signal "input_text_changed":
+         *   0: stop here, when the search input is deleted
+         *   1: stop here, when "cmd1" is inserted in input
+         *   2: stop, when the initial input is restored
+         * (a use of the closed buffer can crash, or is detected with valgrind
+         * or a sanitizer)
+         */
+        gui_input_search_history (buffer2);
+        LONGS_EQUAL(GUI_BUFFER_SEARCH_HISTORY, buffer2->text_search);
+        STRCMP_EQUAL("initial", buffer2->text_search_input);
+        buffer2->text_search_history = GUI_BUFFER_SEARCH_HISTORY_LOCAL;
+        gui_input_insert_string (buffer2, "cmd");
+        buffer2->text_search_ptr_history = buffer2->history;
+        STRCMP_EQUAL("cmd1", buffer2->text_search_ptr_history->text);
+        if (i == 0)
+            test_input_close_input = "";
+        else if (i == 1)
+            test_input_close_input = "cmd1";
+        else
+            test_input_close_input = "initial";
+        test_input_signal_search_invalid = 0;
+        hook_changed = hook_signal (NULL, "input_text_changed",
+                                    &signal_input_text_changed_close_cb,
+                                    NULL, NULL);
+        if (i < 2)
+            gui_input_search_stop_here (buffer2);
+        else
+            gui_input_search_stop (buffer2);
+        unhook (hook_changed);
+        POINTERS_EQUAL(NULL,
+                       gui_buffer_search_by_full_name (TEST_BUFFER_FULL_NAME2));
+        LONGS_EQUAL(0, test_input_signal_search_invalid);
+        STRCMP_EQUAL("", gui_windows->buffer->input_buffer);
+    }
+}
+
+/*
+ * Test functions:
+ *   gui_input_search_stop_here (history cleared when the input is changed)
+ */
+
+TEST(GuiInputWithBuffer, SearchStopHistoryCleared)
+{
+    struct t_gui_buffer *buffer2;
+    struct t_hook *hook_changed;
+
+    buffer2 = gui_buffer_new (NULL, TEST_BUFFER_NAME "2",
+                              NULL, NULL, NULL,
+                              NULL, NULL, NULL);
+    CHECK(buffer2);
+    gui_window_switch_to_buffer (gui_windows, buffer2, 0);
+    POINTERS_EQUAL(buffer2, gui_windows->buffer);
+    gui_history_add (buffer2, "cmd1");
+
+    /*
+     * search "cmd" in local history, "cmd1" found, then stop here: the
+     * history is cleared by a callback of signal "input_text_changed" when
+     * the search input is deleted, and "cmd1" is inserted in input (a read
+     * of the cleared history is detected with valgrind or a sanitizer)
+     */
+    gui_input_search_history (buffer2);
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_HISTORY, buffer2->text_search);
+    buffer2->text_search_history = GUI_BUFFER_SEARCH_HISTORY_LOCAL;
+    gui_input_insert_string (buffer2, "cmd");
+    buffer2->text_search_ptr_history = buffer2->history;
+    STRCMP_EQUAL("cmd1", buffer2->text_search_ptr_history->text);
+    hook_changed = hook_signal (NULL, "input_text_changed",
+                                &signal_input_text_changed_clear_history_cb,
+                                NULL, NULL);
+    gui_input_search_stop_here (buffer2);
+    unhook (hook_changed);
+    POINTERS_EQUAL(NULL, buffer2->history);
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_DISABLED, buffer2->text_search);
+    STRCMP_EQUAL("cmd1", buffer2->input_buffer);
+
+    gui_buffer_close (buffer2);
 }
 
 /*
