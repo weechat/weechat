@@ -12,6 +12,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix use after free in command `/input split_return` when a line closes the buffer
 - core: fix use after free with key `Ctrl`+`o` (`/input history_use_get_next`)
 - core: fix display of a buffer unmerged from three or more merged buffers when the window was scrolled
 - core: fix use after free when a buffer is closed by a signal callback during its unmerge

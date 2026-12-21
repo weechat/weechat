@@ -1243,6 +1243,56 @@ TEST_GROUP(GuiInputWithBuffer)
 
 /*
  * Test functions:
+ *   gui_input_split_return (buffer closed by a line sent)
+ */
+
+TEST(GuiInputWithBuffer, SplitReturnBufferClosed)
+{
+    struct t_gui_buffer *buffer2;
+    struct t_hook *hook_cmd;
+
+    /*
+     * buffer closed by the first line: other lines are not sent (a use of
+     * the closed buffer can crash, or is detected with valgrind or a
+     * sanitizer)
+     */
+    buffer2 = gui_buffer_new (NULL, TEST_BUFFER_NAME "2",
+                              NULL, NULL, NULL,
+                              NULL, NULL, NULL);
+    CHECK(buffer2);
+    gui_input_replace_input (buffer2, "/buffer close\nline2\nline3");
+    gui_input_split_return (buffer2);
+    POINTERS_EQUAL(NULL,
+                   gui_buffer_search_by_full_name (TEST_BUFFER_FULL_NAME2));
+
+    /*
+     * buffer closed by the first line and a new buffer created, maybe at the
+     * same address: other lines are not sent to the new buffer
+     */
+    buffer2 = gui_buffer_new (NULL, TEST_BUFFER_NAME "2",
+                              NULL, NULL, NULL,
+                              NULL, NULL, NULL);
+    CHECK(buffer2);
+    gui_input_replace_input (buffer2, "/test_close_new\nline2\nline3");
+    test_input_new_buffer = NULL;
+    hook_cmd = hook_command (NULL, "test_close_new", "", "", "", "",
+                             &command_close_new_cb, NULL, NULL);
+    CHECK(hook_cmd);
+    gui_input_split_return (buffer2);
+    unhook (hook_cmd);
+    POINTERS_EQUAL(NULL,
+                   gui_buffer_search_by_full_name (TEST_BUFFER_FULL_NAME2));
+    CHECK(test_input_new_buffer);
+    LONGS_EQUAL(0, test_input_new_buffer->num_history);
+    POINTERS_EQUAL(NULL, test_input_new_buffer->history);
+
+    gui_buffer_close (test_input_new_buffer);
+    test_input_new_buffer = NULL;
+    gui_history_global_free ();
+}
+
+/*
+ * Test functions:
  *   gui_input_history_use_get_next (recalled entry removed from history)
  */
 
