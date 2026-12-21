@@ -2213,7 +2213,108 @@ TEST(GuiBuffer, Swap)
 
 TEST(GuiBuffer, Merge)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *buffer1, *buffer2, *buffer3, *buffer4;
+
+    buffer1 = gui_buffer_new (NULL, TEST_BUFFER_NAME,
+                              NULL, NULL, NULL,
+                              NULL, NULL, NULL);
+    CHECK(buffer1);
+    buffer2 = gui_buffer_new (NULL, TEST_BUFFER_NAME2,
+                              NULL, NULL, NULL,
+                              NULL, NULL, NULL);
+    CHECK(buffer2);
+    buffer3 = gui_buffer_new (NULL, "test3",
+                              NULL, NULL, NULL,
+                              NULL, NULL, NULL);
+    CHECK(buffer3);
+    buffer4 = gui_buffer_new (NULL, "test4",
+                              NULL, NULL, NULL,
+                              NULL, NULL, NULL);
+    CHECK(buffer4);
+    gui_chat_printf_datetime_tags (buffer1, 1000, 0, NULL, "line 1");
+    gui_chat_printf_datetime_tags (buffer2, 2000, 0, NULL, "line 2");
+    gui_chat_printf_datetime_tags (buffer3, 3000, 0, NULL, "line 3");
+    gui_chat_printf_datetime_tags (buffer4, 4000, 0, NULL, "line 4");
+
+    /*
+     * merge a group of merged buffers into a buffer: the old mixed lines of
+     * the group are freed and a window scrolled in the group does not point
+     * to these lines any more
+     */
+    gui_window_switch_to_buffer (gui_current_window, buffer2, 1);
+    gui_buffer_merge (buffer3, buffer2);
+    POINTERS_EQUAL(buffer2, gui_current_window->scroll->buffer);
+    LONGS_EQUAL(2, buffer2->mixed_lines->lines_count);
+    gui_current_window->scroll->start_line = buffer2->mixed_lines->first_line;
+    gui_current_window->scroll->scrolling = 1;
+    gui_buffer_merge (buffer2, buffer1);
+    LONGS_EQUAL(buffer1->number, buffer2->number);
+    LONGS_EQUAL(buffer1->number, buffer3->number);
+    POINTERS_EQUAL(buffer2, gui_current_window->scroll->buffer);
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+    LONGS_EQUAL(0, gui_current_window->scroll->scrolling);
+    POINTERS_EQUAL(buffer1->mixed_lines, buffer2->mixed_lines);
+    POINTERS_EQUAL(buffer1->mixed_lines, buffer3->mixed_lines);
+    LONGS_EQUAL(3, buffer1->mixed_lines->lines_count);
+    gui_buffer_unmerge_all ();
+
+    /*
+     * merge a group of two merged buffers into another group of two merged
+     * buffers: the old mixed lines of both groups are freed and a window
+     * scrolled in the group does not point to these lines any more
+     */
+    gui_buffer_merge (buffer2, buffer1);
+    gui_window_switch_to_buffer (gui_current_window, buffer3, 1);
+    gui_buffer_merge (buffer4, buffer3);
+    POINTERS_EQUAL(buffer3, gui_current_window->scroll->buffer);
+    LONGS_EQUAL(2, buffer1->mixed_lines->lines_count);
+    LONGS_EQUAL(2, buffer3->mixed_lines->lines_count);
+    gui_current_window->scroll->start_line = buffer3->mixed_lines->first_line;
+    gui_current_window->scroll->scrolling = 1;
+    gui_buffer_merge (buffer3, buffer1);
+    LONGS_EQUAL(buffer1->number, buffer2->number);
+    LONGS_EQUAL(buffer1->number, buffer3->number);
+    LONGS_EQUAL(buffer1->number, buffer4->number);
+    POINTERS_EQUAL(buffer3, gui_current_window->scroll->buffer);
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+    LONGS_EQUAL(0, gui_current_window->scroll->scrolling);
+    POINTERS_EQUAL(buffer1->mixed_lines, buffer2->mixed_lines);
+    POINTERS_EQUAL(buffer1->mixed_lines, buffer3->mixed_lines);
+    POINTERS_EQUAL(buffer1->mixed_lines, buffer4->mixed_lines);
+    LONGS_EQUAL(4, buffer1->mixed_lines->lines_count);
+    gui_buffer_unmerge_all ();
+
+    /*
+     * merge a group of three merged buffers into a buffer: the old mixed
+     * lines of the group are freed and a window scrolled in the group does
+     * not point to these lines any more
+     */
+    gui_window_switch_to_buffer (gui_current_window, buffer2, 1);
+    gui_buffer_merge (buffer3, buffer2);
+    gui_buffer_merge (buffer4, buffer2);
+    POINTERS_EQUAL(buffer2, gui_current_window->scroll->buffer);
+    LONGS_EQUAL(3, buffer2->mixed_lines->lines_count);
+    gui_current_window->scroll->start_line =
+        buffer2->mixed_lines->last_line;
+    gui_current_window->scroll->scrolling = 1;
+    gui_buffer_merge (buffer2, buffer1);
+    LONGS_EQUAL(buffer1->number, buffer2->number);
+    LONGS_EQUAL(buffer1->number, buffer3->number);
+    LONGS_EQUAL(buffer1->number, buffer4->number);
+    POINTERS_EQUAL(buffer2, gui_current_window->scroll->buffer);
+    POINTERS_EQUAL(NULL, gui_current_window->scroll->start_line);
+    LONGS_EQUAL(0, gui_current_window->scroll->scrolling);
+    POINTERS_EQUAL(buffer1->mixed_lines, buffer2->mixed_lines);
+    POINTERS_EQUAL(buffer1->mixed_lines, buffer3->mixed_lines);
+    POINTERS_EQUAL(buffer1->mixed_lines, buffer4->mixed_lines);
+    LONGS_EQUAL(4, buffer1->mixed_lines->lines_count);
+    gui_buffer_unmerge_all ();
+
+    gui_window_switch_to_buffer (gui_current_window, gui_buffers, 1);
+    gui_buffer_close (buffer1);
+    gui_buffer_close (buffer2);
+    gui_buffer_close (buffer3);
+    gui_buffer_close (buffer4);
 }
 
 /*
