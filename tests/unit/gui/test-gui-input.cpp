@@ -26,9 +26,16 @@
 extern "C"
 {
 #include <string.h>
+#include "src/core/core-config.h"
+#include "src/core/core-config-file.h"
+#include "src/core/core-hook.h"
 #include "src/gui/gui-buffer.h"
+#include "src/gui/gui-history.h"
 #include "src/gui/gui-input.h"
+#include "src/gui/gui-window.h"
+#include "src/plugins/weechat-plugin.h"
 
+extern int num_gui_history;
 extern void gui_input_clipboard_copy (const char *buffer, int size);
 extern void gui_input_delete_range (struct t_gui_buffer *buffer,
                                     char *start, char *end);
@@ -1044,4 +1051,501 @@ TEST(GuiInput, Undo)
 TEST(GuiInput, Redo)
 {
     /* TODO: write tests */
+}
+
+#define TEST_BUFFER_NAME "test_input"
+#define TEST_BUFFER_FULL_NAME2 "core." TEST_BUFFER_NAME "2"
+
+/* data received by the input callback of the test buffer */
+char test_input_data_received[4096];
+int test_input_data_count = 0;
+
+/* number of signals received, and name of last signal */
+int test_input_signal_count = 0;
+char test_input_signal[128];
+
+/* buffer created by the command "/test_close_new" */
+struct t_gui_buffer *test_input_new_buffer = NULL;
+
+TEST_GROUP(GuiInputWithBuffer)
+{
+    struct t_gui_buffer *buffer;
+    struct t_gui_buffer *old_buffer;
+    struct t_hook *hook_signal_input;
+
+    /*
+     * Input callback of the test buffer: store data received.
+     */
+
+    static int
+    input_cb (const void *pointer, void *data,
+              struct t_gui_buffer *buffer, const char *input_data)
+    {
+        /* make C++ compiler happy */
+        (void) pointer;
+        (void) data;
+        (void) buffer;
+
+        if (test_input_data_received[0])
+        {
+            strncat (test_input_data_received, "|",
+                     sizeof (test_input_data_received)
+                     - strlen (test_input_data_received) - 1);
+        }
+        strncat (test_input_data_received, input_data,
+                 sizeof (test_input_data_received)
+                 - strlen (test_input_data_received) - 1);
+        test_input_data_count++;
+
+        return WEECHAT_RC_OK;
+    }
+
+    /*
+     * Callback for signals "input_*": count signals received.
+     */
+
+    static int
+    signal_cb (const void *pointer, void *data, const char *signal,
+               const char *type_data, void *signal_data)
+    {
+        /* make C++ compiler happy */
+        (void) pointer;
+        (void) data;
+        (void) type_data;
+        (void) signal_data;
+
+        test_input_signal_count++;
+        snprintf (test_input_signal, sizeof (test_input_signal),
+                  "%s", signal);
+
+        return WEECHAT_RC_OK;
+    }
+
+    /*
+     * Callback for command "/test_close_new": close the buffer and create a
+     * new buffer (which may be allocated at the address of the closed
+     * buffer).
+     */
+
+    static int
+    command_close_new_cb (const void *pointer, void *data,
+                          struct t_gui_buffer *buffer, int argc,
+                          char **argv, char **argv_eol)
+    {
+        /* make C++ compiler happy */
+        (void) pointer;
+        (void) data;
+        (void) argc;
+        (void) argv;
+        (void) argv_eol;
+
+        gui_buffer_close (buffer);
+        test_input_new_buffer = gui_buffer_new (NULL, TEST_BUFFER_NAME "3",
+                                                NULL, NULL, NULL,
+                                                NULL, NULL, NULL);
+
+        return WEECHAT_RC_OK;
+    }
+
+    /*
+     * Callback for signal "input_text_changed": close the buffer if it is the
+     * second test buffer and if its input is "cmd1"; if pointer is not NULL,
+     * create a new buffer (which may be allocated at the address of the
+     * closed buffer), with "test" in input.
+     */
+
+    static int
+    signal_input_text_changed_close_cb (const void *pointer, void *data,
+                                        const char *signal,
+                                        const char *type_data,
+                                        void *signal_data)
+    {
+        struct t_gui_buffer *ptr_buffer;
+
+        /* make C++ compiler happy */
+        (void) data;
+        (void) signal;
+        (void) type_data;
+
+        ptr_buffer = (struct t_gui_buffer *)signal_data;
+        if (ptr_buffer
+            && (strcmp (ptr_buffer->full_name, TEST_BUFFER_FULL_NAME2) == 0)
+            && ptr_buffer->input_buffer
+            && (strcmp (ptr_buffer->input_buffer, "cmd1") == 0))
+        {
+            gui_buffer_close (ptr_buffer);
+            if (pointer)
+            {
+                test_input_new_buffer = gui_buffer_new (
+                    NULL, TEST_BUFFER_NAME "3",
+                    NULL, NULL, NULL,
+                    NULL, NULL, NULL);
+                if (test_input_new_buffer)
+                    gui_input_insert_string (test_input_new_buffer, "test");
+            }
+        }
+
+        return WEECHAT_RC_OK;
+    }
+
+    void reset ()
+    {
+        test_input_data_received[0] = '\0';
+        test_input_data_count = 0;
+        test_input_signal_count = 0;
+        test_input_signal[0] = '\0';
+    }
+
+    /*
+     * Set input content and cursor position, then reset counters.
+     */
+
+    void set_input (const char *input, int pos)
+    {
+        gui_input_replace_input (buffer, input);
+        buffer->input_buffer_pos = pos;
+        reset ();
+    }
+
+    void setup ()
+    {
+        reset ();
+        old_buffer = gui_windows->buffer;
+        buffer = gui_buffer_new (NULL, TEST_BUFFER_NAME,
+                                 &input_cb, NULL, NULL,
+                                 NULL, NULL, NULL);
+        CHECK(buffer);
+        gui_window_switch_to_buffer (gui_windows, buffer, 0);
+        POINTERS_EQUAL(buffer, gui_windows->buffer);
+        hook_signal_input = hook_signal (NULL, "input_*", &signal_cb,
+                                         NULL, NULL);
+    }
+
+    void teardown ()
+    {
+        struct t_gui_buffer *ptr_buffer;
+
+        unhook (hook_signal_input);
+        gui_window_switch_to_buffer (gui_windows, old_buffer, 0);
+        gui_buffer_close (buffer);
+
+        /* clean up what a test may leave if a check fails */
+        if (test_input_new_buffer && gui_buffer_valid (test_input_new_buffer))
+            gui_buffer_close (test_input_new_buffer);
+        test_input_new_buffer = NULL;
+        ptr_buffer = gui_buffer_search_by_full_name (TEST_BUFFER_FULL_NAME2);
+        if (ptr_buffer)
+            gui_buffer_close (ptr_buffer);
+        config_file_option_reset (config_history_max_commands, 1);
+        gui_history_global_free ();
+    }
+};
+
+/*
+ * Test functions:
+ *   gui_input_history_use_get_next (recalled entry removed from history)
+ */
+
+TEST(GuiInputWithBuffer, HistoryUseGetNextEntryRemoved)
+{
+    config_file_option_set (config_history_max_commands, "3", 1);
+
+    gui_history_add (buffer, "cmd1");
+    gui_history_add (buffer, "cmd2");
+    gui_history_add (buffer, "cmd3");
+    set_input ("", 0);
+    buffer->ptr_history = NULL;
+    gui_history_ptr = NULL;
+
+    /*
+     * recall the oldest entry, which is removed when it is sent: the next
+     * entry must be read before sending
+     */
+    gui_input_history_local_previous (buffer);
+    gui_input_history_local_previous (buffer);
+    gui_input_history_local_previous (buffer);
+    STRCMP_EQUAL("cmd1", buffer->input_buffer);
+    reset ();
+    gui_input_history_use_get_next (buffer);
+    STRCMP_EQUAL("cmd1", test_input_data_received);
+    LONGS_EQUAL(3, buffer->num_history);
+    STRCMP_EQUAL("cmd2", buffer->input_buffer);
+    POINTERS_EQUAL(buffer->last_history, buffer->ptr_history);
+
+    config_file_option_reset (config_history_max_commands, 1);
+    gui_history_global_free ();
+}
+
+/*
+ * Test functions:
+ *   gui_input_history_use_get_next (recalled entry removed from global
+ *                                   history)
+ */
+
+TEST(GuiInputWithBuffer, HistoryUseGetNextGlobalEntryRemoved)
+{
+    gui_history_global_free ();
+    config_file_option_set (config_history_max_commands, "3", 1);
+
+    gui_history_add (buffer, "cmd1");
+    gui_history_add (buffer, "cmd2");
+    gui_history_add (buffer, "cmd3");
+    LONGS_EQUAL(3, num_gui_history);
+    set_input ("", 0);
+    buffer->ptr_history = NULL;
+    gui_history_ptr = NULL;
+
+    /*
+     * recall the oldest global entry, which is removed when it is sent: the
+     * next entry must be read before sending (a read of the removed entry is
+     * detected only with valgrind or a sanitizer)
+     */
+    gui_input_history_global_previous (buffer);
+    gui_input_history_global_previous (buffer);
+    gui_input_history_global_previous (buffer);
+    STRCMP_EQUAL("cmd1", buffer->input_buffer);
+    reset ();
+    gui_input_history_use_get_next (buffer);
+    STRCMP_EQUAL("cmd1", test_input_data_received);
+    LONGS_EQUAL(3, num_gui_history);
+    STRCMP_EQUAL("cmd2", buffer->input_buffer);
+    POINTERS_EQUAL(last_gui_history, gui_history_ptr);
+
+    config_file_option_reset (config_history_max_commands, 1);
+    gui_history_global_free ();
+}
+
+/*
+ * Test functions:
+ *   gui_input_history_use_get_next (most recent entry edited)
+ */
+
+TEST(GuiInputWithBuffer, HistoryUseGetNextMostRecentEdited)
+{
+    gui_history_add (buffer, "cmd1");
+    gui_history_add (buffer, "cmd2");
+    set_input ("", 0);
+    buffer->ptr_history = NULL;
+    gui_history_ptr = NULL;
+
+    /*
+     * recall the most recent entry and edit it: the command is sent and
+     * nothing is inserted (there is no next entry)
+     */
+    gui_input_history_local_previous (buffer);
+    STRCMP_EQUAL("cmd2", buffer->input_buffer);
+    gui_input_insert_string (buffer, "x");
+    reset ();
+    gui_input_history_use_get_next (buffer);
+    STRCMP_EQUAL("cmd2x", test_input_data_received);
+    STRCMP_EQUAL("", buffer->input_buffer);
+
+    gui_history_global_free ();
+}
+
+/*
+ * Test functions:
+ *   gui_input_history_use_get_next (buffer closed by the command sent)
+ */
+
+TEST(GuiInputWithBuffer, HistoryUseGetNextBufferClosed)
+{
+    struct t_gui_buffer *buffer2;
+
+    buffer2 = gui_buffer_new (NULL, TEST_BUFFER_NAME "2",
+                              NULL, NULL, NULL,
+                              NULL, NULL, NULL);
+    CHECK(buffer2);
+    gui_window_switch_to_buffer (gui_windows, buffer2, 0);
+    POINTERS_EQUAL(buffer2, gui_windows->buffer);
+
+    gui_history_add (buffer2, "/buffer close");
+    gui_history_add (buffer2, "/print test");
+    buffer2->ptr_history = NULL;
+    gui_history_ptr = NULL;
+
+    /*
+     * recall "/buffer close" and send it: the buffer is closed (a use of the
+     * closed buffer or of its history can crash, or is detected with valgrind
+     * or a sanitizer)
+     */
+    gui_input_history_local_previous (buffer2);
+    gui_input_history_local_previous (buffer2);
+    STRCMP_EQUAL("/buffer close", buffer2->input_buffer);
+    gui_input_history_use_get_next (buffer2);
+    POINTERS_EQUAL(NULL,
+                   gui_buffer_search_by_full_name (TEST_BUFFER_FULL_NAME2));
+
+    gui_history_global_free ();
+}
+
+/*
+ * Test functions:
+ *   gui_input_history_use_get_next (buffer closed and new buffer created by
+ *                                   the command sent)
+ */
+
+TEST(GuiInputWithBuffer, HistoryUseGetNextBufferClosedNewBuffer)
+{
+    struct t_gui_buffer *buffer2;
+    struct t_hook *hook_cmd;
+
+    buffer2 = gui_buffer_new (NULL, TEST_BUFFER_NAME "2",
+                              NULL, NULL, NULL,
+                              NULL, NULL, NULL);
+    CHECK(buffer2);
+    gui_window_switch_to_buffer (gui_windows, buffer2, 0);
+    POINTERS_EQUAL(buffer2, gui_windows->buffer);
+
+    gui_history_global_free ();
+    gui_history_global_add ("/test_close_new");
+    gui_history_global_add ("/print test");
+    buffer2->ptr_history = NULL;
+    gui_history_ptr = NULL;
+
+    /*
+     * recall "/test_close_new" from global history and send it: the buffer
+     * is closed and a new buffer is created, maybe at the same address:
+     * nothing is inserted in the input of the new buffer
+     */
+    gui_input_history_global_previous (buffer2);
+    gui_input_history_global_previous (buffer2);
+    STRCMP_EQUAL("/test_close_new", buffer2->input_buffer);
+    test_input_new_buffer = NULL;
+    hook_cmd = hook_command (NULL, "test_close_new", "", "", "", "",
+                             &command_close_new_cb, NULL, NULL);
+    CHECK(hook_cmd);
+    gui_input_history_use_get_next (buffer2);
+    unhook (hook_cmd);
+    POINTERS_EQUAL(NULL,
+                   gui_buffer_search_by_full_name (TEST_BUFFER_FULL_NAME2));
+    CHECK(test_input_new_buffer);
+    STRCMP_EQUAL("", test_input_new_buffer->input_buffer);
+    POINTERS_EQUAL(NULL, gui_history_ptr);
+
+    gui_buffer_close (test_input_new_buffer);
+    test_input_new_buffer = NULL;
+    gui_history_global_free ();
+}
+
+/*
+ * Test functions:
+ *   gui_input_history_use_get_next (buffer closed when the search in history
+ *                                   is stopped)
+ */
+
+TEST(GuiInputWithBuffer, HistoryUseGetNextSearchBufferClosed)
+{
+    struct t_gui_buffer *buffer2;
+    struct t_hook *hook_changed;
+
+    buffer2 = gui_buffer_new (NULL, TEST_BUFFER_NAME "2",
+                              NULL, NULL, NULL,
+                              NULL, NULL, NULL);
+    CHECK(buffer2);
+    gui_window_switch_to_buffer (gui_windows, buffer2, 0);
+    POINTERS_EQUAL(buffer2, gui_windows->buffer);
+
+    gui_history_add (buffer2, "cmd1");
+    gui_history_add (buffer2, "cmd2");
+
+    /*
+     * search in local history, "cmd1" found: the buffer is closed by a
+     * callback of signal "input_text_changed" sent when the search is
+     * stopped, after "cmd1" is inserted in input (a use of the closed buffer
+     * can crash, or is detected with valgrind or a sanitizer)
+     */
+    gui_input_search_history (buffer2);
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_HISTORY, buffer2->text_search);
+    buffer2->text_search_history = GUI_BUFFER_SEARCH_HISTORY_LOCAL;
+    buffer2->text_search_ptr_history = buffer2->last_history;
+    STRCMP_EQUAL("cmd1", buffer2->text_search_ptr_history->text);
+    hook_changed = hook_signal (NULL, "input_text_changed",
+                                &signal_input_text_changed_close_cb,
+                                NULL, NULL);
+    gui_input_history_use_get_next (buffer2);
+    unhook (hook_changed);
+    POINTERS_EQUAL(NULL,
+                   gui_buffer_search_by_full_name (TEST_BUFFER_FULL_NAME2));
+
+    gui_history_global_free ();
+}
+
+/*
+ * Test functions:
+ *   gui_input_history_use_get_next (buffer closed and new buffer created
+ *                                   when the search in history is stopped)
+ */
+
+TEST(GuiInputWithBuffer, HistoryUseGetNextSearchBufferClosedNewBuffer)
+{
+    struct t_gui_buffer *buffer2;
+    struct t_hook *hook_changed;
+
+    buffer2 = gui_buffer_new (NULL, TEST_BUFFER_NAME "2",
+                              NULL, NULL, NULL,
+                              NULL, NULL, NULL);
+    CHECK(buffer2);
+    gui_window_switch_to_buffer (gui_windows, buffer2, 0);
+    POINTERS_EQUAL(buffer2, gui_windows->buffer);
+
+    gui_history_add (buffer2, "cmd1");
+    gui_history_add (buffer2, "cmd2");
+
+    /*
+     * search in local history, "cmd1" found: the buffer is closed by a
+     * callback of signal "input_text_changed" sent when the search is
+     * stopped, and a new buffer is created, maybe at the same address:
+     * the input of the new buffer is not sent
+     */
+    gui_input_search_history (buffer2);
+    LONGS_EQUAL(GUI_BUFFER_SEARCH_HISTORY, buffer2->text_search);
+    buffer2->text_search_history = GUI_BUFFER_SEARCH_HISTORY_LOCAL;
+    buffer2->text_search_ptr_history = buffer2->last_history;
+    STRCMP_EQUAL("cmd1", buffer2->text_search_ptr_history->text);
+    test_input_new_buffer = NULL;
+    hook_changed = hook_signal (NULL, "input_text_changed",
+                                &signal_input_text_changed_close_cb,
+                                (void *)1, NULL);
+    gui_input_history_use_get_next (buffer2);
+    unhook (hook_changed);
+    POINTERS_EQUAL(NULL,
+                   gui_buffer_search_by_full_name (TEST_BUFFER_FULL_NAME2));
+    CHECK(test_input_new_buffer);
+    STRCMP_EQUAL("test", test_input_new_buffer->input_buffer);
+    LONGS_EQUAL(0, test_input_new_buffer->num_history);
+
+    gui_buffer_close (test_input_new_buffer);
+    test_input_new_buffer = NULL;
+}
+
+/*
+ * Test functions:
+ *   gui_input_history_use_get_next (history cleared by the command sent)
+ */
+
+TEST(GuiInputWithBuffer, HistoryUseGetNextHistoryCleared)
+{
+    gui_history_add (buffer, "/history clear");
+    gui_history_add (buffer, "cmd2");
+    set_input ("", 0);
+    buffer->ptr_history = NULL;
+    gui_history_ptr = NULL;
+
+    /*
+     * recall "/history clear" and send it: the history of the buffer is
+     * cleared, so the next entry ("cmd2") is not inserted (a use of the
+     * cleared history can crash, or is detected with valgrind or a
+     * sanitizer)
+     */
+    gui_input_history_local_previous (buffer);
+    gui_input_history_local_previous (buffer);
+    STRCMP_EQUAL("/history clear", buffer->input_buffer);
+    gui_input_history_use_get_next (buffer);
+    LONGS_EQUAL(0, buffer->num_history);
+    POINTERS_EQUAL(NULL, buffer->history);
+    STRCMP_EQUAL("", buffer->input_buffer);
+    POINTERS_EQUAL(NULL, buffer->ptr_history);
+
+    gui_history_global_free ();
 }
