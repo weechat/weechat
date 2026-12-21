@@ -6,7 +6,7 @@ msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
 "POT-Creation-Date: 2026-12-20 11:46+0100\n"
-"PO-Revision-Date: 2026-12-21 12:29+0000\n"
+"PO-Revision-Date: 2026-12-21 16:25+0000\n"
 "Last-Translator: Claes Norin <claes@norin.media>\n"
 "Language-Team: Swedish <claes@norin.media>\n"
 "Language: sv\n"
@@ -59,7 +59,7 @@ msgstr "visa licensen för WeeChat och avsluta"
 
 #. TRANSLATORS: command line option "-p", "--no-plugin".
 msgid "don't load any plugin at startup"
-msgstr "läs inte in någon insticksmodul vid start"
+msgstr "ladda inte någon insticksmodul vid start"
 
 #. TRANSLATORS: only "<plugins>" may be translated.
 msgid "-P, --plugins <plugins>"
@@ -68,7 +68,7 @@ msgstr "-P, --plugins <moduler>"
 #. TRANSLATORS: command line option "-P", "--plugins <plugins>".
 msgid "load only these plugins at startup (see /help weechat.plugin.autoload)"
 msgstr ""
-"läs endast in dessa insticksmoduler vid start (se /help "
+"ladda endast dessa insticksmoduler vid start (se /help "
 "weechat.plugin.autoload)"
 
 #. TRANSLATORS: only "<cmd>" may be translated (please keep it short).
@@ -85,7 +85,7 @@ msgstr ""
 
 #. TRANSLATORS: command line option "-s", "--no-script".
 msgid "don't load any script at startup"
-msgstr "läs inte in något skript vid start"
+msgstr "ladda inte något skript vid start"
 
 #. TRANSLATORS: command line option "--upgrade".
 msgid "upgrade WeeChat using session files (see /help upgrade in WeeChat)"
@@ -190,7 +190,7 @@ msgid "Error: missing argument for \"%s\" option\n"
 msgstr "Fel: argument saknas för alternativet \"%s\"\n"
 
 msgid "List of bars:"
-msgstr "Lista över lister:"
+msgstr "Lista över fält:"
 
 #. TRANSLATORS: the last thing displayed is "width:" or "height:" with its value.
 #, c-format
@@ -222,17 +222,17 @@ msgid ", with separator"
 msgstr ", med avgränsare"
 
 msgid "No bar defined"
-msgstr "Ingen list definierad"
+msgstr "Inget fält definierat"
 
 msgid "List of bar items:"
-msgstr "Lista över listobjekt:"
+msgstr "Lista över fältobjekt:"
 
 #, c-format
 msgid "  %s (plugin: %s)"
 msgstr "  %s (insticksmodul: %s)"
 
 msgid "No bar item defined"
-msgstr "Inget listobjekt definierat"
+msgstr "Inget fältobjekt definierat"
 
 #, c-format
 msgid "%sNot enough memory (%s)"
@@ -240,15 +240,15 @@ msgstr "%sInte tillräckligt med minne (%s)"
 
 #, c-format
 msgid "%sInvalid type \"%s\" for bar \"%s\""
-msgstr "%sOgiltig typ \"%s\" för listen \"%s\""
+msgstr "%sOgiltig typ \"%s\" för fältet \"%s\""
 
 #, c-format
 msgid "%sInvalid position \"%s\" for bar \"%s\""
-msgstr "%sOgiltig position \"%s\" för listen \"%s\""
+msgstr "%sOgiltig position \"%s\" för fältet \"%s\""
 
 #, c-format
 msgid "%sInvalid size \"%s\" for bar \"%s\""
-msgstr "%sOgiltig storlek \"%s\" för listen \"%s\""
+msgstr "%sOgiltig storlek \"%s\" för fältet \"%s\""
 
 #, c-format
 msgid "%sBar \"%s\" already exists"
@@ -256,15 +256,15 @@ msgstr "%sListen \"%s\" finns redan"
 
 #, c-format
 msgid "Bar \"%s\" updated"
-msgstr "Listen \"%s\" uppdaterad"
+msgstr "Fältet \"%s\" uppdaterat"
 
 #, c-format
 msgid "Bar \"%s\" created"
-msgstr "Listen \"%s\" skapad"
+msgstr "Fältet \"%s\" skapat"
 
 #, c-format
 msgid "%sFailed to create bar \"%s\""
-msgstr "%sKunde inte skapa listen \"%s\""
+msgstr "%sKunde inte skapa fältet \"%s\""
 
 #, c-format
 msgid "%sBar \"%s\" not found"
@@ -276,15 +276,15 @@ msgstr "%sListen \"%s\" finns redan för kommandot \"%s\""
 
 #, c-format
 msgid "Bar \"%s\" renamed to \"%s\""
-msgstr "Listen \"%s\" omdöpt till \"%s\""
+msgstr "Fältet \"%s\" omdöpt till \"%s\""
 
 #, c-format
 msgid "Bar \"%s\" deleted"
-msgstr "Listen \"%s\" borttagen"
+msgstr "Fältet \"%s\" borttaget"
 
 #, c-format
 msgid "%sUnable to set option \"%s\" for bar \"%s\""
-msgstr "%sKunde inte ställa in alternativet \"%s\" för listen \"%s\""
+msgstr "%sKunde inte ställa in alternativet \"%s\" för fältet \"%s\""
 
 #, c-format
 msgid "%sWindow not found for \"%s\" command"
@@ -292,7 +292,7 @@ msgstr "%sFönster hittades inte för kommandot \"%s\""
 
 #, c-format
 msgid "%sUnable to scroll bar \"%s\""
-msgstr "%sKunde inte rulla listen \"%s\""
+msgstr "%sKunde inte rulla fältet \"%s\""
 
 #, c-format
 msgid "%sBuffer number %d is out of range (it must be between 1 and %d)"
@@ -528,7 +528,7 @@ msgid "Buffer command history:"
 msgstr "Kommandohistorik för bufferten:"
 
 msgid "Custom bar items:"
-msgstr "Anpassade listobjekt:"
+msgstr "Anpassade fältobjekt:"
 
 #, c-format
 msgid "    conditions: %s\"%s%s%s\"%s"
@@ -539,36 +539,36 @@ msgid "    content: %s\"%s%s%s\"%s"
 msgstr "    innehåll: %s\"%s%s%s\"%s"
 
 msgid "No custom bar item defined"
-msgstr "Inget anpassat listobjekt definierat"
+msgstr "Inget anpassat fältobjekt definierat"
 
 #, c-format
 msgid "Custom bar item \"%s\" updated"
-msgstr "Anpassat listobjekt \"%s\" uppdaterat"
+msgstr "Anpassat fältobjekt \"%s\" uppdaterat"
 
 #, c-format
 msgid "Custom bar item \"%s\" added"
-msgstr "Anpassat listobjekt \"%s\" tillagt"
+msgstr "Anpassat fältobjekt \"%s\" tillagt"
 
 #, c-format
 msgid "%sUnable to add custom bar item \"%s\""
-msgstr "%sKunde inte lägga till det anpassade listobjektet \"%s\""
+msgstr "%sKunde inte lägga till det anpassade fältobjektet \"%s\""
 
 #, c-format
 msgid "%sCustom bar item \"%s\" not found"
-msgstr "%sAnpassat listobjekt \"%s\" hittades inte"
+msgstr "%sAnpassat fältobjekt \"%s\" hittades inte"
 
 #, c-format
 msgid "Custom bar item \"%s\" renamed to \"%s\""
-msgstr "Anpassat listobjekt \"%s\" omdöpt till \"%s\""
+msgstr "Anpassat fältobjekt \"%s\" omdöpt till \"%s\""
 
 #, c-format
 msgid "%sUnable to rename custom bar item \"%s\" to \"%s\""
 msgstr ""
-"%sKunde inte byta namn på det anpassade listobjektet \"%s\" till \"%s\""
+"%sKunde inte byta namn på det anpassade fältobjektet \"%s\" till \"%s\""
 
 #, c-format
 msgid "Custom bar item \"%s\" deleted"
-msgstr "Anpassat listobjekt \"%s\" borttaget"
+msgstr "Anpassat fältobjekt \"%s\" borttaget"
 
 msgid "default command:"
 msgstr "standardkommando:"
@@ -717,7 +717,7 @@ msgid "%sCommand /pipe can only use buffers with formatted content"
 msgstr "%sKommandot /pipe kan endast använda buffertar med formaterat innehåll"
 
 msgid "Plugins loaded:"
-msgstr "Inlästa insticksmoduler:"
+msgstr "Laddade insticksmoduler:"
 
 #, c-format
 msgid "  written by \"%s\", license: %s"
@@ -730,7 +730,7 @@ msgid "  (no plugin)"
 msgstr "  (ingen insticksmodul)"
 
 msgid "No plugins loaded"
-msgstr "Inga insticksmoduler inlästa"
+msgstr "Inga insticksmoduler laddade"
 
 msgid "List of proxies:"
 msgstr "Lista över proxyer:"
@@ -799,11 +799,11 @@ msgstr ""
 
 #, c-format
 msgid "Options reloaded from %s"
-msgstr "Alternativ inlästa på nytt från %s"
+msgstr "Alternativ omladdade från %s"
 
 #, c-format
 msgid "%sFailed to reload options from %s"
-msgstr "%sKunde inte läsa in alternativ på nytt från %s"
+msgstr "%sKunde inte ladda om alternativ från %s"
 
 #, c-format
 msgid "Unknown configuration file \"%s\""
@@ -837,10 +837,10 @@ msgid "%sFailed to save options to %s"
 msgstr "%sKunde inte spara alternativ till %s"
 
 msgid "There is no encrypted data"
-msgstr "Det finns ingen krypterad data"
+msgstr "Det finns inga krypterade data"
 
 msgid "All encrypted data has been deleted"
-msgstr "All krypterad data har tagits bort"
+msgstr "Alla krypterade data har tagits bort"
 
 #, c-format
 msgid ""
@@ -863,15 +863,15 @@ msgid "%sFailed to decrypt data: wrong passphrase?"
 msgstr "%sKunde inte dekryptera data: fel lösenfras?"
 
 msgid "Encrypted data has been successfully decrypted"
-msgstr "Krypterad data har dekrypterats"
+msgstr "Krypterade data har dekrypterats"
 
 #, c-format
 msgid ""
 "%sYou must decrypt data still encrypted before doing any operation on "
 "secured data or passphrase"
 msgstr ""
-"%sDu måste dekryptera data som fortfarande är krypterad innan du utför någon "
-"åtgärd på säkrad data eller lösenfrasen"
+"%sDu måste dekryptera data som fortfarande är krypterade innan du utför "
+"någon åtgärd på säkrade data eller lösenfrasen"
 
 #, c-format
 msgid "%sPassphrase is too long (max length: %d)"
@@ -900,15 +900,15 @@ msgstr ""
 
 #, c-format
 msgid "Secured data \"%s\" set"
-msgstr "Säkrad data \"%s\" angiven"
+msgstr "Säkrad datapost \"%s\" angiven"
 
 #, c-format
 msgid "Secured data \"%s\" deleted"
-msgstr "Säkrad data \"%s\" borttagen"
+msgstr "Säkrad datapost \"%s\" borttagen"
 
 #, c-format
 msgid "%sSecured data \"%s\" not found"
-msgstr "%sSäkrad data \"%s\" hittades inte"
+msgstr "%sSäkrad datapost \"%s\" hittades inte"
 
 msgid "default if null: "
 msgstr "standard om null: "
@@ -1031,7 +1031,7 @@ msgstr "  åsidosättningar: %d"
 
 #, c-format
 msgid "%sFailed to unset option \"%s\""
-msgstr "%sKunde inte återställa/ta bort alternativet \"%s\""
+msgstr "%sKunde inte återställa eller ta bort alternativet \"%s\""
 
 #, c-format
 msgid "Option removed: %s"
@@ -1182,7 +1182,7 @@ msgstr ""
 "referensen för insticksmoduler\", funktionen \"hook_command_run\")."
 
 msgid "manage bars"
-msgstr "hantera lister"
+msgstr "hantera fält"
 
 #. TRANSLATORS: only text between angle brackets (eg: "<name>") may be translated.
 msgid ""
@@ -1199,25 +1199,25 @@ msgstr ""
 "<namn> <fönster> <rullningsvärde>"
 
 msgid "raw[list]: list all bars"
-msgstr "raw[list]: visa alla lister"
+msgstr "raw[list]: visa alla fält"
 
 msgid "raw[listfull]: list all bars (verbose)"
-msgstr "raw[listfull]: visa alla lister (utförligt)"
+msgstr "raw[listfull]: visa alla fält (utförligt)"
 
 msgid "raw[listitems]: list all bar items"
-msgstr "raw[listitems]: visa alla listobjekt"
+msgstr "raw[listitems]: visa alla fältobjekt"
 
 msgid "raw[add]: add a new bar"
-msgstr "raw[add]: lägg till en ny list"
+msgstr "raw[add]: lägg till ett nytt fält"
 
 msgid "raw[addreplace]: add or replace an existing bar"
-msgstr "raw[addreplace]: lägg till eller ersätt en befintlig list"
+msgstr "raw[addreplace]: lägg till eller ersätt ett befintligt fält"
 
 msgid "name: name of bar (must be unique)"
-msgstr "namn: namn på listen (måste vara unikt)"
+msgstr "namn: namn på fältet (måste vara unikt)"
 
 msgid "type: type of bar:"
-msgstr "typ: typ av list:"
+msgstr "typ: typ av fält:"
 
 msgid "> raw[root]: outside windows"
 msgstr "> raw[root]: utanför fönster"
@@ -1229,7 +1229,7 @@ msgid ""
 "conditions: the conditions to display the bar (without conditions, the bar "
 "is always displayed):"
 msgstr ""
-"villkor: villkor för att visa listen (utan villkor visas listen alltid):"
+"villkor: villkor för att visa fältet (utan villkor visas fältet alltid):"
 
 msgid "> raw[active]: on active window"
 msgstr "> raw[active]: i aktivt fönster"
@@ -1248,7 +1248,7 @@ msgstr ""
 "position: bottom (nederst), top (överst), left (vänster) eller right (höger)"
 
 msgid "size: size of bar (in chars)"
-msgstr "storlek: storlek på listen (i tecken)"
+msgstr "storlek: storlek på fältet (i tecken)"
 
 msgid ""
 "separator: 1 for using separator (line), 0 or nothing means no separator"
@@ -1260,52 +1260,51 @@ msgid ""
 "item1,...: items for this bar (items can be separated by comma (space "
 "between items) or \"+\" (glued items))"
 msgstr ""
-"objekt1,...: objekt för denna list (objekt kan avgränsas med komma "
+"objekt1,...: objekt för detta fält (objekt kan avgränsas med komma "
 "(mellanslag mellan objekt) eller \"+\" (sammanfogade objekt))"
 
 msgid ""
 "raw[default]: create a default bar (all default bars if no bar name is given)"
 msgstr ""
-"raw[default]: skapa en standardlist (alla standardlister om inget listnamn "
+"raw[default]: skapa ett standardfält (alla standardfält om inget fältnamn "
 "anges)"
 
 msgid "raw[rename]: rename a bar"
-msgstr "raw[rename]: byt namn på en list"
+msgstr "raw[rename]: byt namn på ett fält"
 
 msgid "raw[del]: delete bars"
-msgstr "raw[del]: ta bort lister"
+msgstr "raw[del]: ta bort fält"
 
 msgid "mask: name where wildcard \"*\" is allowed"
 msgstr "mask: namn där jokertecknet \"*\" tillåts"
 
 msgid "raw[set]: set a value for a bar property"
-msgstr "raw[set]: ange ett värde för en listegenskap"
+msgstr "raw[set]: ange ett värde för en fältegenskap"
 
 msgid ""
 "option: option to change (for options list, look at /set weechat.bar."
 "<bar_name>.*)"
 msgstr ""
 "alternativ: alternativ att ändra (för lista över alternativ, se /set "
-"weechat.bar.<listnamn>.*)"
+"weechat.bar.<fältnamn>.*)"
 
 msgid "value: new value for option"
 msgstr "värde: nytt värde för alternativet"
 
 msgid "raw[hide]: hide a bar"
-msgstr "raw[hide]: dölj en list"
+msgstr "raw[hide]: dölj ett fält"
 
 msgid "raw[show]: show an hidden bar"
-msgstr "raw[show]: visa en dold list"
+msgstr "raw[show]: visa ett dolt fält"
 
 msgid "raw[toggle]: hide/show a bar"
-msgstr "raw[toggle]: dölj/visa en list"
+msgstr "raw[toggle]: dölj/visa ett fält"
 
 msgid "raw[scroll]: scroll bar"
-msgstr "raw[scroll]: rulla list"
+msgstr "raw[scroll]: rulla fält"
 
 msgid "window: window number (\"*\" for current window or for root bars)"
-msgstr ""
-"fönster: fönsternummer (\"*\" för aktuellt fönster eller för rotlister)"
+msgstr "fönster: fönsternummer (\"*\" för aktuellt fönster eller för rotfält)"
 
 msgid ""
 "scroll_value: value for scroll: \"x\" or \"y\" (optional), followed by \"+"
@@ -1321,7 +1320,7 @@ msgid "Examples:"
 msgstr "Exempel:"
 
 msgid "  create a bar with time, buffer number + name, and completion:"
-msgstr "  skapa en list med tid, buffertnummer + namn samt komplettering:"
+msgstr "  skapa ett fält med tid, buffertnummer + namn samt komplettering:"
 
 msgid "  scroll nicklist 10 lines down on current buffer:"
 msgstr "  rulla smeknamnslistan 10 rader nedåt i aktuell buffert:"
@@ -1653,16 +1652,16 @@ msgid ""
 "edge_bottom|edge_left|edge_right|area_up|area_down|area_left|area_right || "
 "stop"
 msgstr ""
-"go chat|<list> [top_left|top_right|bottom_left|bottom_right] || go <x>,<y> "
-"|| move up|down|left|right|top_left|top_right|bottom_left|bottom_right|"
-"edge_top|edge_bottom|edge_left|edge_right|area_up|area_down|area_left|"
-"area_right || stop"
+"go chat|<fält> [top_left|top_right|bottom_left|bottom_right] || go <x>,<y> "
+"|| move "
+"up|down|left|right|top_left|top_right|bottom_left|bottom_right|edge_top|edge_bottom|edge_left|edge_right|area_up|area_down|area_left|area_right "
+"|| stop"
 
 msgid ""
 "raw[go]: move cursor to chat area, a bar (using bar name) or coordinates "
 "\"x,y\""
 msgstr ""
-"raw[go]: flytta markören till chattområdet (\"chat\"), en list (med listens "
+"raw[go]: flytta markören till chattområdet (\"chat\"), ett fält (med fältets "
 "namn) eller koordinaterna \"x,y\""
 
 msgid "raw[move]: move cursor with direction"
@@ -1699,10 +1698,10 @@ msgid ""
 "|| hdata [free] || time <command> || unicode <string> || whitespace"
 msgstr ""
 "list || set <insticksmodul> <nivå> || dump [<insticksmodul>] || hooks "
-"[<insticksmodulsmask> [<hooktyp>...]] || buffer|certs|color|dirs|infolists|"
-"key|libs|memory|tags|term|url|windows || callbacks <varaktighet>[<enhet>] || "
-"mouse|cursor [verbose] || hdata [free] || time <kommando> || unicode "
-"<sträng> || whitespace"
+"[<insticksmodulsmask> [<hook-typ>...]] || "
+"buffer|certs|color|dirs|infolists|key|libs|memory|tags|term|url|windows || "
+"callbacks <varaktighet>[<enhet>] || mouse|cursor [verbose] || hdata [free] "
+"|| time <kommando> || unicode <sträng> || whitespace"
 
 msgid "raw[list]: list plugins with debug levels"
 msgstr "raw[list]: visa insticksmoduler med felsökningsnivåer"
@@ -1735,7 +1734,7 @@ msgstr ""
 "insticksmodulsmask: mask för insticksmoduler, \"*\" för alla insticksmoduler"
 
 msgid "hook_type: hook type"
-msgstr "hooktyp: typ av hook"
+msgstr "hook-typ: typ av hook"
 
 msgid ""
 "raw[buffer]: dump buffer content with hexadecimal values in WeeChat log file"
@@ -1748,7 +1747,7 @@ msgid ""
 "\"duration\" in the WeeChat log file (0 = disable), where optional unit is "
 "one of:"
 msgstr ""
-"raw[callbacks]: skriv återanrop för hooks och listobjekt som tog längre tid "
+"raw[callbacks]: skriv återanrop för hooks och fältobjekt som tog längre tid "
 "än \"varaktighet\" till WeeChat-loggfilen (0 = inaktivera), där den valfria "
 "enheten är en av:"
 
@@ -1830,7 +1829,7 @@ msgid ""
 "weechat.look.tab_whitespace_char)"
 msgstr ""
 "raw[whitespace]: växla blankstegsläge: gör mellanslag och tabulatorer "
-"synliga i buffertar och lister (se alternativen weechat.look.whitespace_char "
+"synliga i buffertar och fält (se alternativen weechat.look.whitespace_char "
 "och weechat.look.tab_whitespace_char)"
 
 msgid "evaluate expression"
@@ -2138,7 +2137,7 @@ msgstr ""
 "  - ${hdata_count:namn[pekare]}: antal element i denna hdata med pekare"
 
 msgid "  - ${sec.data.xxx}: the value of the secured data \"xxx\""
-msgstr "  - ${sec.data.xxx}: värdet på säkrad data \"xxx\""
+msgstr "  - ${sec.data.xxx}: värdet på säkrade data \"xxx\""
 
 msgid "  - ${file.section.option}: the value of the config option"
 msgstr "  - ${fil.sektion.alternativ}: värdet på konfigurationsalternativet"
@@ -2339,7 +2338,7 @@ msgid "raw[del]: delete filters"
 msgstr "raw[del]: ta bort filter"
 
 msgid "buffer: comma separated list of buffers where filter is active:"
-msgstr "buffert: kommaavgränsad lista över buffertar där filtret är aktivt:"
+msgstr "buffert: kommaseparerad lista över buffertar där filtret är aktivt:"
 
 msgid ""
 "> - this is full name including plugin (example: \"irc.libera.#weechat\" or "
@@ -2361,7 +2360,7 @@ msgid ""
 "tags: comma separated list of tags (for example "
 "\"irc_join,irc_part,irc_quit\"):"
 msgstr ""
-"taggar: kommaavgränsad lista över taggar (till exempel "
+"taggar: kommaseparerad lista över taggar (till exempel "
 "\"irc_join,irc_part,irc_quit\"):"
 
 msgid ""
@@ -2716,16 +2715,16 @@ msgid ""
 "> raw[grab_key]: grab a key (optional argument: delay for end of grab, "
 "default is 500 milliseconds)"
 msgstr ""
-"> raw[grab_key]: fånga en tangent (valfritt argument: fördröjning innan "
-"fångsten avslutas, standardvärdet är 500 millisekunder)"
+"> raw[grab_key]: fånga upp en tangent (valfritt argument: fördröjning innan "
+"uppfångningen avslutas, standardvärdet är 500 millisekunder)"
 
 msgid ""
 "> raw[grab_key_command]: grab a key with its associated command (optional "
 "argument: delay for end of grab, default is 500 milliseconds)"
 msgstr ""
-"> raw[grab_key_command]: fånga en tangent med dess tillhörande kommando "
-"(valfritt argument: fördröjning innan fångsten avslutas, standardvärdet är "
-"500 millisekunder)"
+"> raw[grab_key_command]: fånga upp en tangent med dess tillhörande kommando "
+"(valfritt argument: fördröjning innan uppfångningen avslutas, standardvärdet "
+"är 500 millisekunder)"
 
 msgid "> raw[grab_mouse]: grab mouse event code"
 msgstr "> raw[grab_mouse]: fånga kod för mushändelse"
@@ -2757,7 +2756,7 @@ msgid "This command is used by key bindings or plugins."
 msgstr "Detta kommando används av tangentbindningar eller insticksmoduler."
 
 msgid "manage custom bar items"
-msgstr "hantera anpassade listobjekt"
+msgstr "hantera anpassade fältobjekt"
 
 #. TRANSLATORS: only text between angle brackets (eg: "<name>") may be translated.
 msgid ""
@@ -2770,47 +2769,47 @@ msgstr ""
 "<mask>..."
 
 msgid "raw[list]: list all custom bar items"
-msgstr "raw[list]: lista alla anpassade listobjekt"
+msgstr "raw[list]: lista alla anpassade fältobjekt"
 
 msgid "raw[add]: add a custom bar item"
-msgstr "raw[add]: lägg till ett anpassat listobjekt"
+msgstr "raw[add]: lägg till ett anpassat fältobjekt"
 
 msgid "raw[addreplace]: add or replace an existing custom bar item"
 msgstr ""
-"raw[addreplace]: lägg till eller ersätt ett befintligt anpassat listobjekt"
+"raw[addreplace]: lägg till eller ersätt ett befintligt anpassat fältobjekt"
 
 msgid "name: custom bar item name"
-msgstr "namn: namn på anpassat listobjekt"
+msgstr "namn: namn på anpassat fältobjekt"
 
 msgid ""
 "conditions: evaluated conditions to display the bar item (for example to "
 "display the bar item only in specific buffers)"
 msgstr ""
-"villkor: utvärderade villkor för att visa listobjektet (till exempel för att "
-"endast visa listobjektet i vissa buffertar)"
+"villkor: utvärderade villkor för att visa fältobjektet (till exempel för att "
+"endast visa fältobjektet i vissa buffertar)"
 
 msgid "content: content (evaluated, see /help eval)"
 msgstr "innehåll: innehåll (utvärderas, se /help eval)"
 
 msgid "raw[rename]: rename a custom bar item"
-msgstr "raw[rename]: byt namn på ett anpassat listobjekt"
+msgstr "raw[rename]: byt namn på ett anpassat fältobjekt"
 
 msgid ""
 "raw[refresh]: update content of item in all bars where the item is "
 "displayed; any item can be refreshed: default/plugin/custom bar items"
 msgstr ""
-"raw[refresh]: uppdatera innehållet i objektet i alla lister där det visas; "
+"raw[refresh]: uppdatera innehållet i objektet i alla fält där det visas; "
 "alla objekt kan uppdateras: standard-, insticksmoduls- eller anpassade "
-"listobjekt"
+"fältobjekt"
 
 msgid ""
 "raw[recreate]: set input with the command used to edit the custom bar item"
 msgstr ""
 "raw[recreate]: fyll inmatningsraden med kommandot för att redigera det "
-"anpassade listobjektet"
+"anpassade fältobjektet"
 
 msgid "raw[del]: delete custom bar items"
-msgstr "raw[del]: ta bort anpassade listobjekt"
+msgstr "raw[del]: ta bort anpassade fältobjekt"
 
 msgid ""
 "  add item with terminal size, displayed only in buffers with number = 1:"
@@ -2996,16 +2995,16 @@ msgstr ""
 "namn inklusive insticksmodul)"
 
 msgid "  raw[bar(*)]: any bar"
-msgstr "  raw[bar(*)]: valfri list"
+msgstr "  raw[bar(*)]: valfritt fält"
 
 msgid "  raw[bar(xxx)]: bar \"xxx\""
-msgstr "  raw[bar(xxx)]: listen \"xxx\""
+msgstr "  raw[bar(xxx)]: fältet \"xxx\""
 
 msgid "  raw[item(*)]: any bar item"
-msgstr "  raw[item(*)]: valfritt listobjekt"
+msgstr "  raw[item(*)]: valfritt fältobjekt"
 
 msgid "  raw[item(xxx)]: bar item \"xxx\""
-msgstr "  raw[item(xxx)]: listobjektet \"xxx\""
+msgstr "  raw[item(xxx)]: fältobjektet \"xxx\""
 
 msgid "Wildcard \"*\" is allowed in key to match many mouse events."
 msgstr ""
@@ -3301,7 +3300,7 @@ msgid "name: a plugin name"
 msgstr "namn: namn på en insticksmodul"
 
 msgid "raw[listfull]: list loaded plugins (verbose)"
-msgstr "raw[listfull]: lista laddade insticksmoduler (utförlig)"
+msgstr "raw[listfull]: lista laddade insticksmoduler (utförligt)"
 
 msgid "raw[load]: load a plugin"
 msgstr "raw[load]: ladda en insticksmodul"
@@ -3676,7 +3675,8 @@ msgstr ""
 msgid ""
 "manage secured data (passwords or private data encrypted in file sec.conf)"
 msgstr ""
-"hantera säkrad data (lösenord eller privat data krypterad i filen sec.conf)"
+"hantera säkrade data (lösenord eller privata data krypterade i filen "
+"sec.conf)"
 
 #. TRANSLATORS: only text between angle brackets (eg: "<name>") may be translated.
 msgid ""
@@ -3700,23 +3700,23 @@ msgid ""
 "raw[decrypt]: decrypt data still encrypted (it happens only if passphrase "
 "was not given on startup)"
 msgstr ""
-"raw[decrypt]: dekryptera data som fortfarande är krypterad (sker bara om "
+"raw[decrypt]: dekryptera data som fortfarande är krypterade (sker bara om "
 "lösenfrasen inte angavs vid start)"
 
 msgid "raw[-discard]: discard all data still encrypted"
-msgstr "raw[-discard]: förkasta all data som fortfarande är krypterad"
+msgstr "raw[-discard]: förkasta alla data som fortfarande är krypterade"
 
 msgid "raw[set]: add or change secured data"
-msgstr "raw[set]: lägg till eller ändra säkrad data"
+msgstr "raw[set]: lägg till eller ändra säkrade data"
 
 msgid "raw[del]: delete secured data"
-msgstr "raw[del]: ta bort säkrad data"
+msgstr "raw[del]: ta bort säkrade data"
 
 msgid "Without argument, this command displays secured data in a new buffer."
-msgstr "Utan argument visar det här kommandot säkrad data i en ny buffert."
+msgstr "Utan argument visar det här kommandot säkrade data i en ny buffert."
 
 msgid "Keys on secure buffer:"
-msgstr "Tangenter i bufferten för säkrad data:"
+msgstr "Tangenter i bufferten för säkrade data:"
 
 msgid "  alt+v  toggle values"
 msgstr "  alt+v  växla visning av värden"
@@ -3725,7 +3725,8 @@ msgid ""
 "When a passphrase is used (data encrypted), it is asked by WeeChat on "
 "startup."
 msgstr ""
-"När en lösenfras används (krypterad data) frågar WeeChat efter den vid start."
+"När en lösenfras används (krypterade data) frågar WeeChat efter den vid "
+"start."
 
 msgid ""
 "It is possible to set environment variable \"WEECHAT_PASSPHRASE\" to prevent "
@@ -3741,7 +3742,7 @@ msgstr ""
 "sec.crypt.passphrase_command)."
 
 msgid "Secured data with format ${sec.data.xxx} can be used in:"
-msgstr "Säkrad data med formatet ${sec.data.xxx} kan användas i:"
+msgstr "Säkrade data med formatet ${sec.data.xxx} kan användas i:"
 
 msgid "  - command /eval"
 msgstr "  - kommandot /eval"
@@ -3757,8 +3758,8 @@ msgid ""
 "proxy, irc server and relay); see /help on the options to check if they are "
 "evaluated."
 msgstr ""
-"  - andra alternativ som kan innehålla ett lösenord eller känslig data (till "
-"exempel proxy, IRC-server och relä); se /help för alternativen för att "
+"  - andra alternativ som kan innehålla ett lösenord eller känsliga data "
+"(till exempel proxy, IRC-server och relä); se /help för alternativen för att "
 "kontrollera om de utvärderas."
 
 msgid "  set a passphrase:"
@@ -4576,25 +4577,25 @@ msgstr ""
 "lägga till före kommandona"
 
 msgid "names of bars"
-msgstr "namn på lister"
+msgstr "namn på fält"
 
 msgid "names of bar items"
-msgstr "namn på listobjekt"
+msgstr "namn på fältobjekt"
 
 msgid "names of custom bar items"
-msgstr "namn på anpassade listobjekt"
+msgstr "namn på anpassade fältobjekt"
 
 msgid "conditions for custom bar item"
-msgstr "villkor för anpassat listobjekt"
+msgstr "villkor för anpassat fältobjekt"
 
 msgid "contents for custom bar item"
-msgstr "innehåll för anpassat listobjekt"
+msgstr "innehåll för anpassat fältobjekt"
 
 msgid ""
 "arguments for command that adds a custom bar item: item name, conditions, "
 "content"
 msgstr ""
-"argument för kommando som lägger till ett anpassat listobjekt: objektnamn, "
+"argument för kommando som lägger till ett anpassat fältobjekt: objektnamn, "
 "villkor, innehåll"
 
 msgid "values for a configuration option"
@@ -4611,7 +4612,7 @@ msgid "options for proxies"
 msgstr "alternativ för proxyer"
 
 msgid "options for bars"
-msgstr "alternativ för lister"
+msgstr "alternativ för fält"
 
 #. TRANSLATORS: "key" means "key on the keyboard".
 msgid "key contexts"
@@ -4628,7 +4629,7 @@ msgstr ""
 "tangenter)"
 
 msgid "areas (\"chat\" or bar name) for free cursor movement"
-msgstr "områden (\"chat\" eller listnamn) för fri markörförflyttning"
+msgstr "områden (\"chat\" eller fältnamn) för fri markörförflyttning"
 
 msgid "names of layouts"
 msgstr "namn på layouter"
@@ -4644,7 +4645,7 @@ msgstr ""
 "namn på temafiler på disk (användarfiler + säkerhetskopior, inga inbyggda)"
 
 msgid "names of secured data (file sec.conf, section data)"
-msgstr "namn på säkrad data (filen sec.conf, sektionen data)"
+msgstr "namn på säkrade data (filen sec.conf, sektionen data)"
 
 msgid "environment variables"
 msgstr "miljövariabler"
@@ -4810,7 +4811,7 @@ msgstr "%sPalettalternativet måste vara numeriskt"
 
 #, c-format
 msgid "%sWarning: unknown option for section \"%s\": %s (value: \"%s\")"
-msgstr "%sVarning: okänt alternativ för avsnittet \"%s\": %s (värde: \"%s\")"
+msgstr "%sVarning: okänt alternativ för sektionen \"%s\": %s (värde: \"%s\")"
 
 #, c-format
 msgid ""
@@ -4890,28 +4891,28 @@ msgid ""
 "string displayed when bar can be scrolled down (for bars with filling "
 "different from \"horizontal\")"
 msgstr ""
-"sträng som visas när en list kan rullas nedåt (för lister med annan fyllning "
+"sträng som visas när ett fält kan rullas nedåt (för fält med annan fyllning "
 "än \"horizontal\")"
 
 msgid ""
 "string displayed when bar can be scrolled to the left (for bars with filling "
 "\"horizontal\")"
 msgstr ""
-"sträng som visas när en list kan rullas åt vänster (för lister med "
-"fyllningen \"horizontal\")"
+"sträng som visas när ett fält kan rullas åt vänster (för fält med fyllningen "
+"\"horizontal\")"
 
 msgid ""
 "string displayed when bar can be scrolled to the right (for bars with "
 "filling \"horizontal\")"
 msgstr ""
-"sträng som visas när en list kan rullas åt höger (för lister med fyllningen "
+"sträng som visas när ett fält kan rullas åt höger (för fält med fyllningen "
 "\"horizontal\")"
 
 msgid ""
 "string displayed when bar can be scrolled up (for bars with filling "
 "different from \"horizontal\")"
 msgstr ""
-"sträng som visas när en list kan rullas uppåt (för lister med annan fyllning "
+"sträng som visas när ett fält kan rullas uppåt (för fält med annan fyllning "
 "än \"horizontal\")"
 
 msgid "exit the bare display mode on any changes in input"
@@ -5033,7 +5034,7 @@ msgid ""
 "keep a space on the right side of chat area if there is a bar displayed on "
 "the right (for both text and read marker)"
 msgstr ""
-"behåll ett mellanslag på höger sida av chattområdet om en list visas till "
+"behåll ett mellanslag på höger sida av chattområdet om ett fält visas till "
 "höger (för både text och läsmarkör)"
 
 msgid ""
@@ -5429,21 +5430,21 @@ msgstr ""
 "inaktiverat)"
 
 msgid "display server away message in away bar item"
-msgstr "visa serverns frånvaromeddelande i listobjektet för frånvaro"
+msgstr "visa serverns frånvaromeddelande i fältobjektet för frånvaro"
 
 msgid ""
 "string used to show that some lines are filtered in current buffer (bar item "
 "\"buffer_filter\")"
 msgstr ""
 "sträng som visar att vissa rader är filtrerade i aktuell buffert "
-"(listobjektet \"buffer_filter\")"
+"(fältobjektet \"buffer_filter\")"
 
 msgid "string used to show zoom on merged buffer (bar item \"buffer_zoom\")"
 msgstr ""
-"sträng som visar zoom på ihopslagen buffert (listobjektet \"buffer_zoom\")"
+"sträng som visar zoom på ihopslagen buffert (fältobjektet \"buffer_zoom\")"
 
 msgid "string used to show if mouse is enabled (bar item \"mouse_status\")"
-msgstr "sträng som visar om musen är aktiverad (listobjektet \"mouse_status\")"
+msgstr "sträng som visar om musen är aktiverad (fältobjektet \"mouse_status\")"
 
 msgid ""
 "time format for \"time\" bar item (see man strftime for date/time "
@@ -5451,10 +5452,11 @@ msgid ""
 "Plugin API reference) (note: content is evaluated, so you can use colors "
 "with format \"${color:xxx}\", see /help eval)"
 msgstr ""
-"tidsformat för listobjektet \"time\" (se man strftime för datum-/"
-"tidsspecificerare, extra specificerare stöds, se funktionen util_strftimeval "
-"i API-referensen för insticksmoduler) (obs: innehållet utvärderas, så du kan "
-"använda färger med formatet \"${color:xxx}\", se /help eval)"
+"tidsformat för fältobjektet \"time\" (se man strftime för "
+"datum-/tidsspecificerare, extra specificerare stöds, se funktionen "
+"util_strftimeval i API-referensen för insticksmoduler) (obs: innehållet "
+"utvärderas, så du kan använda färger med formatet \"${color:xxx}\", se /help "
+"eval)"
 
 msgid ""
 "jump to previous buffer displayed when jumping to current buffer number "
@@ -5576,8 +5578,8 @@ msgid ""
 "in at least one bar (by default it is used in \"input\" bar)"
 msgstr ""
 "maximalt antal rader att klistra in utan att fråga användaren (-1 = "
-"inaktivera funktionen); detta alternativ används endast om listobjektet "
-"\"input_paste\" används i minst en list (som standard används det i listen "
+"inaktivera funktionen); detta alternativ används endast om fältobjektet "
+"\"input_paste\" används i minst ett fält (som standard används det i fältet "
 "\"input\")"
 
 #. TRANSLATORS: string "${color:xxx}" must NOT be translated.
@@ -5734,9 +5736,9 @@ msgid ""
 msgstr ""
 "spara endast alternativ vars värde skiljer sig från standardvärdet; ett "
 "alternativ som har sitt standardvärde sparas inte och följer framtida "
-"ändringar av standardvärdet; alla alternativ sparas alltid i avsnitt med "
-"dynamiska alternativ (till exempel alias, lister, tangenter, proxyer, "
-"servrar, utlösare och skriptalternativ i plugins.var.*)"
+"ändringar av standardvärdet; alla alternativ sparas alltid i sektioner med "
+"dynamiska alternativ (till exempel alias, fält, tangenter, proxyer, servrar, "
+"utlösare och skriptalternativ i plugins.var.*)"
 
 msgid "save configuration file on exit"
 msgstr "spara konfigurationsfilen vid avslut"
@@ -5780,7 +5782,7 @@ msgid ""
 "will draw a real line with ncurses, but may cause bugs with URL selection "
 "under some terminals); width on screen must be exactly one char"
 msgstr ""
-"tecken som används för att rita vågräta avgränsare runt lister och fönster "
+"tecken som används för att rita vågräta avgränsare runt fält och fönster "
 "(ett tomt värde ritar en riktig linje med ncurses, men kan orsaka fel vid "
 "markering av URL:er i vissa terminaler); bredden på skärmen måste vara exakt "
 "ett tecken"
@@ -5789,7 +5791,7 @@ msgid ""
 "char used to draw vertical separators around bars and windows (empty value "
 "will draw a real line with ncurses); width on screen must be exactly one char"
 msgstr ""
-"tecken som används för att rita lodräta avgränsare runt lister och fönster "
+"tecken som används för att rita lodräta avgränsare runt fält och fönster "
 "(ett tomt värde ritar en riktig linje med ncurses); bredden på skärmen måste "
 "vara exakt ett tecken"
 
@@ -5822,9 +5824,9 @@ msgid ""
 "\"themes\" inside the WeeChat configuration directory and can be restored "
 "with the command: `/theme apply backup-<timestamp>`"
 msgstr ""
-"skapa en säkerhetskopia av temat med nuvarande temaalternativ innan ett tema "
-"tillämpas med kommandot /theme; om säkerhetskopian inte kan skrivas avbryts "
-"tillämpningen (inget alternativ ändras); säkerhetskopian skrivs till "
+"skapa en säkerhetskopia av temat med nuvarande temastyrda alternativ innan "
+"ett tema tillämpas med kommandot /theme; om säkerhetskopian inte kan skrivas "
+"avbryts tillämpningen (inget alternativ ändras); säkerhetskopian skrivs till "
 "katalogen \"themes\" i konfigurationskatalogen för WeeChat och kan "
 "återställas med kommandot: `/theme apply backup-<tidsstämpel>`"
 
@@ -5905,7 +5907,7 @@ msgstr ""
 "hårt mellanslag (se /help print för format som stöds)"
 
 msgid "text color for \"+\" when scrolling bars"
-msgstr "textfärg för \"+\" vid rullning av lister"
+msgstr "textfärg för \"+\" vid rullning av fält"
 
 msgid "text color for chat"
 msgstr "textfärg för chatt"
@@ -5944,7 +5946,7 @@ msgstr ""
 msgid ""
 "text color for chat when window is inactive (not current selected window)"
 msgstr ""
-"textfärg för chatt när fönstret är inaktivt (inte det aktuellt valda "
+"textfärg för chatt när fönstret är inaktivt (inte det för närvarande valda "
 "fönstret)"
 
 msgid ""
@@ -6035,10 +6037,10 @@ msgid "text color for suffix (after prefix)"
 msgstr "textfärg för suffix (efter prefixet)"
 
 msgid "text color for unread data marker"
-msgstr "textfärg för markör för oläst data"
+msgstr "textfärg för markör för olästa data"
 
 msgid "background color for unread data marker"
-msgstr "bakgrundsfärg för markör för oläst data"
+msgstr "bakgrundsfärg för markör för olästa data"
 
 msgid "text color for server names"
 msgstr "textfärg för servernamn"
@@ -6118,71 +6120,71 @@ msgid ""
 "color for window separators (when split) and separators beside bars (like "
 "nicklist)"
 msgstr ""
-"färg för fönsteravgränsare (vid delning) och avgränsare bredvid lister (som "
+"färg för fönsteravgränsare (vid delning) och avgränsare bredvid fält (som "
 "smeknamnslistan)"
 
 msgid "text color for count of highlight messages in hotlist (status bar)"
 msgstr ""
-"textfärg för antal framhävda meddelanden i aktivitetslistan (statuslist)"
+"textfärg för antal framhävda meddelanden i aktivitetslistan (statusfält)"
 
 msgid "text color for count of messages in hotlist (status bar)"
-msgstr "textfärg för antal meddelanden i aktivitetslistan (statuslist)"
+msgstr "textfärg för antal meddelanden i aktivitetslistan (statusfält)"
 
 msgid "text color for count of other messages in hotlist (status bar)"
-msgstr "textfärg för antal övriga meddelanden i aktivitetslistan (statuslist)"
+msgstr "textfärg för antal övriga meddelanden i aktivitetslistan (statusfält)"
 
 msgid "text color for count of private messages in hotlist (status bar)"
-msgstr "textfärg för antal privata meddelanden i aktivitetslistan (statuslist)"
+msgstr "textfärg för antal privata meddelanden i aktivitetslistan (statusfält)"
 
 msgid "text color for buffer with highlight (status bar)"
-msgstr "textfärg för buffert med framhävning (statuslist)"
+msgstr "textfärg för buffert med framhävning (statusfält)"
 
 msgid "text color for buffer with new messages (status bar)"
-msgstr "textfärg för buffert med nya meddelanden (statuslist)"
+msgstr "textfärg för buffert med nya meddelanden (statusfält)"
 
 msgid "text color for buffer with new data (not messages) (status bar)"
-msgstr "textfärg för buffert med ny data (inte meddelanden) (statuslist)"
+msgstr "textfärg för buffert med nya data (inte meddelanden) (statusfält)"
 
 msgid "text color for buffer with private message (status bar)"
-msgstr "textfärg för buffert med privat meddelande (statuslist)"
+msgstr "textfärg för buffert med privat meddelande (statusfält)"
 
 msgid "text color for filter indicator in status bar"
-msgstr "textfärg för filterindikator i statuslisten"
+msgstr "textfärg för filterindikator i statusfältet"
 
 msgid "text color for buffer modes in status bar"
-msgstr "textfärg för buffertlägen i statuslisten"
+msgstr "textfärg för buffertlägen i statusfältet"
 
 msgid "text color for buffer with new data (status bar)"
-msgstr "textfärg för buffert med ny data (statuslist)"
+msgstr "textfärg för buffert med nya data (statusfält)"
 
 msgid "text color for mouse indicator in status bar"
-msgstr "textfärg för musindikator i statuslisten"
+msgstr "textfärg för musindikator i statusfältet"
 
 msgid "text color for current buffer name in status bar"
-msgstr "textfärg för aktuellt buffertnamn i statuslisten"
+msgstr "textfärg för aktuellt buffertnamn i statusfältet"
 
 msgid ""
 "text color for current buffer name in status bar, if data are exchanged and "
 "not secured with a protocol like TLS"
 msgstr ""
-"textfärg för aktuellt buffertnamn i statuslisten om data utbyts utan att "
+"textfärg för aktuellt buffertnamn i statusfältet om data utbyts utan att "
 "skyddas med ett protokoll som TLS"
 
 msgid ""
 "text color for current buffer name in status bar, if data are exchanged and "
 "secured with a protocol like TLS"
 msgstr ""
-"textfärg för aktuellt buffertnamn i statuslisten om data utbyts och skyddas "
+"textfärg för aktuellt buffertnamn i statusfältet om data utbyts och skyddas "
 "med ett protokoll som TLS"
 
 msgid "text color for number of nicks in nicklist (status bar)"
-msgstr "textfärg för antal smeknamn i smeknamnslistan (statuslist)"
+msgstr "textfärg för antal smeknamn i smeknamnslistan (statusfält)"
 
 msgid "text color for current buffer number in status bar"
-msgstr "textfärg för aktuellt buffertnummer i statuslisten"
+msgstr "textfärg för aktuellt buffertnummer i statusfältet"
 
 msgid "text color for time (status bar)"
-msgstr "textfärg för tid (statuslist)"
+msgstr "textfärg för tid (statusfält)"
 
 msgid ""
 "if enabled, the base word to complete ends at char before cursor; otherwise "
@@ -6278,7 +6280,7 @@ msgstr ""
 "börjar med samma prefix)"
 
 msgid "display count for each partial completion in bar item"
-msgstr "visa antal för varje partiell komplettering i listobjektet"
+msgstr "visa antal för varje partiell komplettering i fältobjektet"
 
 msgid ""
 "partially complete outside commands (stop when many words found begin with "
@@ -6337,16 +6339,16 @@ msgid ""
 "process)"
 msgstr ""
 "tidsgräns (i sekunder) för anslutning till en fjärrvärd (utförs i en "
-"barnprocess)"
+"underprocess)"
 
 msgid ""
 "load system's default trusted certificate authorities on startup; this can "
 "be turned off to save some memory only if you are not using TLS connections "
 "at all"
 msgstr ""
-"ladda systemets betrodda standardcertifikatutfärdare vid start; detta kan "
-"stängas av för att spara lite minne endast om du inte använder TLS-"
-"anslutningar alls"
+"läs in systemets betrodda standardcertifikatutfärdare vid start; detta kan "
+"stängas av för att spara lite minne endast om du inte använder "
+"TLS-anslutningar alls"
 
 msgid ""
 "extra file(s) with certificate authorities; multiple files must be separated "
@@ -6629,7 +6631,7 @@ msgstr[0] "%d certifikat rensat"
 msgstr[1] "%d certifikat rensade"
 
 msgid "set server name indication (SNI) failed"
-msgstr "kunde inte ange indikering av servernamn (SNI)"
+msgstr "kunde inte ange Server Name Indication (SNI)"
 
 msgid "invalid priorities"
 msgstr "ogiltiga prioriteringar"
@@ -6655,7 +6657,8 @@ msgstr "lösenord för proxyserver (obs: innehållet utvärderas, se /help eval)
 
 msgid "WeeChat secured data (sec.conf) | Keys: [alt-v] Toggle values"
 msgstr ""
-"Säkrad data i WeeChat (sec.conf) | Tangenter: [alt-v] Växla visning av värden"
+"Säkrade data i WeeChat (sec.conf) | Tangenter: [alt-v] Växla visning av "
+"värden"
 
 #. TRANSLATORS: "hash algorithm not supported".
 msgid "not supported"
@@ -6671,14 +6674,15 @@ msgid "Passphrase is set"
 msgstr "Lösenfras är angiven"
 
 msgid "Secured data:"
-msgstr "Säkrad data:"
+msgstr "Säkrade data:"
 
 msgid "Secured data STILL ENCRYPTED: (use /secure decrypt, see /help secure)"
 msgstr ""
-"Säkrad data FORTFARANDE KRYPTERAD: (använd /secure decrypt, se /help secure)"
+"Säkrade data FORTFARANDE KRYPTERADE: (använd /secure decrypt, se /help "
+"secure)"
 
 msgid "No secured data set"
-msgstr "Ingen säkrad data angiven"
+msgstr "Inga säkrade data angivna"
 
 msgid "Please enter your passphrase to decrypt the data secured by WeeChat:"
 msgstr "Ange din lösenfras för att dekryptera data som säkrats av WeeChat:"
@@ -6688,7 +6692,7 @@ msgid ""
 "secured data!)"
 msgstr ""
 "(ange bara ett mellanslag för att hoppa över lösenfrasen, men detta "
-"INAKTIVERAR all säkrad data!)"
+"INAKTIVERAR alla säkrade data!)"
 
 msgid "(press ctrl-c to exit WeeChat now)"
 msgstr "(tryck på ctrl-c för att avsluta WeeChat nu)"
@@ -6696,7 +6700,7 @@ msgstr "(tryck på ctrl-c för att avsluta WeeChat nu)"
 msgid ""
 "To recover your secured data, you can use /secure decrypt (see /help secure)"
 msgstr ""
-"För att återfå din säkrade data kan du använda /secure decrypt (se /help "
+"För att återfå dina säkrade data kan du använda /secure decrypt (se /help "
 "secure)"
 
 #, c-format
@@ -6704,15 +6708,15 @@ msgid ""
 "%sUnable to reload file sec.conf because there is still encrypted data (use /"
 "secure decrypt, see /help secure)"
 msgstr ""
-"%sKunde inte läsa om filen sec.conf eftersom det fortfarande finns krypterad "
-"data (använd /secure decrypt, se /help secure)"
+"%sKunde inte ladda om filen sec.conf eftersom det fortfarande finns "
+"krypterade data (använd /secure decrypt, se /help secure)"
 
 #, c-format
 msgid ""
 "%sOption %s.%s.%s cannot be changed because there are still encrypted data"
 msgstr ""
 "%sAlternativet %s.%s.%s kan inte ändras eftersom det fortfarande finns "
-"krypterad data"
+"krypterade data"
 
 #, c-format
 msgid "%sPassphrase is not set, unable to decrypt data \"%s\""
@@ -6774,7 +6778,7 @@ msgid ""
 "specific libgcrypt version: sha3-*: libgcrypt >= 1.7.0, blake2*: libgcrypt "
 ">= 1.8.0, sha512-*: libgcrypt >= 1.9.4"
 msgstr ""
-"hashalgoritm som används för att kontrollera dekrypterad data; vissa kräver "
+"hashalgoritm som används för att kontrollera dekrypterade data; vissa kräver "
 "en särskild version av libgcrypt: sha3-*: libgcrypt >= 1.7.0, blake2*: "
 "libgcrypt >= 1.8.0, sha512-*: libgcrypt >= 1.9.4"
 
@@ -6802,7 +6806,7 @@ msgid ""
 msgstr ""
 "använd salt vid generering av nyckeln för kryptering (rekommenderas för "
 "maximal säkerhet); när alternativet är aktiverat blir innehållet för "
-"krypterad data i filen sec.conf olika varje gång filen skrivs; om du lägger "
+"krypterade data i filen sec.conf olika varje gång filen skrivs; om du lägger "
 "filen sec.conf i ett versionshanteringssystem kan du inaktivera detta "
 "alternativ för att alltid få samma innehåll i filen"
 
@@ -7163,7 +7167,7 @@ msgid "End of URL transfer '%s', transfer stopped"
 msgstr "Slut på URL-överföring '%s', överföring stoppad"
 
 msgid "WeeChat is running in headless mode (ctrl-c to quit)."
-msgstr "WeeChat körs i huvudlöst läge (ctrl-c för att avsluta)."
+msgstr "WeeChat körs i läge utan gränssnitt (ctrl-c för att avsluta)."
 
 msgid "Welcome to WeeChat!"
 msgstr "Välkommen till WeeChat!"
@@ -7223,7 +7227,7 @@ msgid ""
 "%sWarning: cannot set the locale; make sure $LANG and $LC_* variables are "
 "correct"
 msgstr ""
-"%sVarning: kan inte ställa in lokalinställningen; kontrollera att "
+"%sVarning: kan inte ställa in språkinställningen; kontrollera att "
 "variablerna $LANG och $LC_* är korrekta"
 
 #, c-format
@@ -7298,15 +7302,15 @@ msgid "  TERM='%s', size: %dx%d"
 msgstr "  TERM='%s', storlek: %dx%d"
 
 msgid "condition(s) to display the bar item (evaluated, see /help eval)"
-msgstr "villkor för att visa listobjektet (utvärderas, se /help eval)"
+msgstr "villkor för att visa fältobjektet (utvärderas, se /help eval)"
 
 msgid "content of bar item (evaluated, see /help eval)"
-msgstr "innehåll i listobjektet (utvärderas, se /help eval)"
+msgstr "innehåll i fältobjektet (utvärderas, se /help eval)"
 
 #, c-format
 msgid "debug: long callback: bar: %s, item: %s, plugin: %s, time elapsed: %s"
 msgstr ""
-"felsökning: långt återanrop: list: %s, listobjekt: %s, insticksmodul: %s, "
+"felsökning: långt återanrop: fält: %s, objekt: %s, insticksmodul: %s, "
 "förfluten tid: %s"
 
 #, c-format
@@ -7348,17 +7352,17 @@ msgid ""
 "%sUnable to change bar type: you must delete bar and create another to do "
 "that"
 msgstr ""
-"%sKunde inte ändra listtyp: du måste ta bort listen och skapa en ny för att "
-"göra det"
+"%sKunde inte ändra fälttyp: du måste ta bort fältet och skapa ett nytt för "
+"att göra det"
 
 msgid "true if bar is hidden, false if it is displayed"
-msgstr "sant om listen är dold, falskt om den visas"
+msgstr "sant om fältet är dolt, falskt om det visas"
 
 msgid "bar priority (high number means bar displayed first)"
-msgstr "listprioritet (högt tal innebär att listen visas först)"
+msgstr "fältprioritet (högt tal innebär att fältet visas först)"
 
 msgid "bar type (root, window, window_active, window_inactive)"
-msgstr "listtyp (root, window, window_active, window_inactive)"
+msgstr "fälttyp (root, window, window_active, window_inactive)"
 
 msgid ""
 "conditions to display the bar: a simple condition: \"active\", \"inactive\", "
@@ -7367,7 +7371,7 @@ msgid ""
 "{info:term_width} > 100\" (local variables for expression are ${active}, $"
 "{inactive} and ${nicklist})"
 msgstr ""
-"villkor för att visa listen: ett enkelt villkor: \"active\", \"inactive\", "
+"villkor för att visa fältet: ett enkelt villkor: \"active\", \"inactive\", "
 "\"nicklist\" (fönstret måste vara aktivt/inaktivt, bufferten måste ha en "
 "smeknamnslista), eller ett uttryck med villkor (se /help eval), till "
 "exempel: \"${nicklist} && ${info:term_width} > 100\" (lokala variabler för "
@@ -7375,65 +7379,64 @@ msgstr ""
 
 msgid "bar position (bottom, top, left, right)"
 msgstr ""
-"listposition (bottom (nederst), top (överst), left (vänster), right (höger))"
+"fältposition (bottom (nederst), top (överst), left (vänster), right (höger))"
 
 msgid ""
 "bar filling direction (\"horizontal\" (from left to right) or \"vertical\" "
 "(from top to bottom)) when bar position is top or bottom"
 msgstr ""
-"fyllnadsriktning för listen (\"horizontal\" (från vänster till höger) eller "
-"\"vertical\" (uppifrån och ned)) när listpositionen är överst eller nederst"
+"fyllningsriktning för fältet (\"horizontal\" (från vänster till höger) eller "
+"\"vertical\" (uppifrån och ned)) när fältpositionen är överst eller nederst"
 
 msgid ""
 "bar filling direction (\"horizontal\" (from left to right) or \"vertical\" "
 "(from top to bottom)) when bar position is left or right"
 msgstr ""
-"fyllnadsriktning för listen (\"horizontal\" (från vänster till höger) eller "
-"\"vertical\" (uppifrån och ned)) när listpositionen är till vänster eller "
+"fyllningsriktning för fältet (\"horizontal\" (från vänster till höger) eller "
+"\"vertical\" (uppifrån och ned)) när fältpositionen är till vänster eller "
 "höger"
 
 msgid ""
 "bar size in chars (left/right bars) or lines (top/bottom bars) (0 = auto "
 "size)"
 msgstr ""
-"liststorlek i tecken (lister till vänster/höger) eller rader (lister överst/"
-"nederst) (0 = automatisk storlek)"
+"fältstorlek i tecken (fält till vänster/höger) eller rader (fält "
+"överst/nederst) (0 = automatisk storlek)"
 
 msgid ""
 "max bar size in chars (left/right bars) or lines (top/bottom bars) (0 = no "
 "limit)"
 msgstr ""
-"maximal liststorlek i tecken (lister till vänster/höger) eller rader (lister "
+"maximal fältstorlek i tecken (fält till vänster/höger) eller rader (fält "
 "överst/nederst) (0 = ingen gräns)"
 
 msgid "default text color for bar"
-msgstr "standardfärg för text i listen"
+msgstr "standardfärg för text i fältet"
 
 msgid "default delimiter color for bar"
-msgstr "standardfärg för avgränsare i listen"
+msgstr "standardfärg för avgränsare i fältet"
 
 msgid "default background color for bar"
-msgstr "standardfärg för bakgrund i listen"
+msgstr "standardfärg för bakgrund i fältet"
 
 msgid ""
 "background color for a bar with type \"window\" which is not displayed in "
 "the active window"
 msgstr ""
-"bakgrundsfärg för en list av typen \"window\" som inte visas i det aktiva "
+"bakgrundsfärg för ett fält av typen \"window\" som inte visas i det aktiva "
 "fönstret"
 
 msgid "separator line between bar and other bars/windows"
-msgstr "avgränsningslinje mellan listen och andra lister/fönster"
+msgstr "avgränsningslinje mellan fältet och andra fält/fönster"
 
 msgid ""
 "items of bar, they can be separated by comma (space between items) or \"+\" "
 "(glued items); special syntax \"@buffer:item\" can be used to force buffer "
 "used when displaying the bar item"
 msgstr ""
-"listobjekt i listen; de kan avgränsas med kommatecken (mellanslag mellan "
-"objekt) eller \"+\" (hopfogade objekt); den särskilda syntaxen "
-"\"@buffert:objekt\" kan användas för att tvinga vilken buffert som används "
-"när listobjektet visas"
+"objekt i fältet; de kan avgränsas med komma (mellanslag mellan objekt) eller "
+"\"+\" (sammanfogade objekt); den särskilda syntaxen \"@buffert:objekt\" kan "
+"användas för att tvinga vilken buffert som används när fältobjektet visas"
 
 #, c-format
 msgid "Notify changed for \"%s%s%s\": \"%s%s%s\" to \"%s%s%s\""
@@ -7728,7 +7731,7 @@ msgid "%s%s: error, circular reference when calling alias \"%s\""
 msgstr "%s%s: fel, cirkulär referens vid anrop av alias \"%s\""
 
 msgid "bar item with list of buffers"
-msgstr "listobjekt med lista över buffertar"
+msgstr "fältobjekt med lista över buffertar"
 
 msgid "raw[enable]: enable buflist"
 msgstr "raw[enable]: aktivera buflist"
@@ -7740,14 +7743,14 @@ msgid "raw[toggle]: toggle buflist"
 msgstr "raw[toggle]: växla buflist"
 
 msgid "raw[bar]: add the \"buflist\" bar"
-msgstr "raw[bar]: lägg till listen \"buflist\""
+msgstr "raw[bar]: lägg till fältet \"buflist\""
 
 msgid ""
 "raw[refresh]: force the refresh of some bar items (if no item is given, all "
 "bar items used are refreshed, according to option buflist.look.use_items)"
 msgstr ""
-"raw[refresh]: tvinga uppdatering av vissa listobjekt (om inget objekt anges "
-"uppdateras alla listobjekt som används, enligt alternativet "
+"raw[refresh]: tvinga uppdatering av vissa fältobjekt (om inget objekt anges "
+"uppdateras alla fältobjekt som används, enligt alternativet "
 "buflist.look.use_items)"
 
 msgid ""
@@ -7778,14 +7781,14 @@ msgid ""
 "  - bar item data (see hdata \"bar_item\" in API doc for a complete list), "
 "for example:"
 msgstr ""
-"  - listobjektdata (se hdata \"bar_item\" i API-dokumentationen för en "
+"  - fältobjektdata (se hdata \"bar_item\" i API-dokumentationen för en "
 "fullständig lista), till exempel:"
 
 msgid ""
 "  - window data, where the bar item is displayed (there's no window in root "
 "bars, see hdata \"window\" in API doc for a complete list), for example:"
 msgstr ""
-"  - fönsterdata där listobjektet visas (det finns inget fönster i rotlister, "
+"  - fönsterdata där fältobjektet visas (det finns inget fönster i rotfält, "
 "se hdata \"window\" i API-dokumentationen för en fullständig lista), till "
 "exempel:"
 
@@ -7932,7 +7935,7 @@ msgstr ""
 "alternativet buflist.format.hotlist)"
 
 msgid "    - ${hotlist}: the raw hotlist"
-msgstr "    - ${hotlist}: den råa aktivitetslistan"
+msgstr "    - ${hotlist}: aktivitetslistan i råformat"
 
 msgid ""
 "    - ${hotlist_priority}: \"none\", \"low\", \"message\", \"private\" or "
@@ -7967,16 +7970,16 @@ msgid ""
 "0, only buffers displayed increment this index, see option "
 "buflist.look.display_conditions)"
 msgstr ""
-"    - ${index_displayed}: index för raden som visas i listobjektet (börjar "
+"    - ${index_displayed}: index för raden som visas i fältobjektet (börjar "
 "på 0, endast buffertar som visas ökar detta index, se alternativet "
 "buflist.look.display_conditions)"
 
 msgid "buflist bar items"
-msgstr "listobjekt för buflist"
+msgstr "fältobjekt för buflist"
 
 msgid "buflist bar items used (according to option buflist.look.use_items)"
 msgstr ""
-"listobjekt för buflist som används (enligt alternativet "
+"fältobjekt för buflist som används (enligt alternativet "
 "buflist.look.use_items)"
 
 #, c-format
@@ -8000,12 +8003,12 @@ msgid ""
 "that after a scroll, the current buffer is at the middle of bar, 0 means on "
 "top of bar, 100 means at bottom of bar"
 msgstr ""
-"rulla automatiskt listen buflist så att aktuell buffert alltid syns "
-"(fungerar endast med en list på vänster/höger sida med fyllningen "
+"rulla automatiskt fältet buflist så att aktuell buffert alltid syns "
+"(fungerar endast med ett fält på vänster/höger sida med fyllningen "
 "\"vertical\"); detta värde anger procentandelen rader som visas före aktuell "
 "buffert vid rullning (-1 = inaktivera rullning); till exempel innebär 50 att "
-"aktuell buffert hamnar mitt i listen efter rullning, 0 innebär överst i "
-"listen och 100 innebär nederst i listen"
+"aktuell buffert hamnar mitt i fältet efter rullning, 0 innebär överst i "
+"fältet och 100 innebär nederst i fältet"
 
 msgid ""
 "conditions to display a buffer (note: content is evaluated, see /help "
@@ -8025,8 +8028,8 @@ msgid ""
 "toggle\" or use the default key alt+shift+b"
 msgstr ""
 "aktivera buflist; det rekommenderas att använda detta alternativ i stället "
-"för att bara dölja listen eftersom det även tar bort interna hooks som inte "
-"längre behövs när listen är dold; du kan även använda kommandot \"/buflist "
+"för att bara dölja fältet eftersom det även tar bort interna hooks som inte "
+"längre behövs när fältet är dolt; du kan även använda kommandot \"/buflist "
 "toggle\" eller standardtangenten alt+shift+b"
 
 msgid ""
@@ -8068,7 +8071,7 @@ msgid ""
 "refresh of buffers list; this can be useful if some custom variables are "
 "used in formats and need specific refresh"
 msgstr ""
-"kommaavgränsad lista över extra signaler som kopplas och utlöser uppdatering "
+"kommaseparerad lista över extra signaler som kopplas och utlöser uppdatering "
 "av buffertlistan; detta kan vara användbart om anpassade variabler används i "
 "format och kräver särskild uppdatering"
 
@@ -8085,27 +8088,27 @@ msgid ""
 "\"bar_item\" is the only variable that can be used, to distinguish between "
 "different buflist items, for example \"${bar_item.name}\")"
 msgstr ""
-"kommaavgränsad lista över fält för att sortera buffertar; varje fält är en "
+"kommaseparerad lista över fält för att sortera buffertar; varje fält är en "
 "hdata-variabel för buffert (\"var\"), en hdata-variabel för IRC-server "
 "(\"irc_server.var\") eller en hdata-variabel för IRC-kanal "
 "(\"irc_channel.var\"); tecknet \"-\" kan användas före fältet för att vända "
 "ordningen, tecknet \"~\" kan användas för skiftlägesokänslig jämförelse; "
 "exempel: \"-~short_name\" för skiftlägesokänslig omvänd sortering på "
-"buffertens kortnamn, \"-"
-"hotlist.priority,hotlist.time,hotlist.time_usec,number,-active\" för "
+"buffertens kortnamn, "
+"\"-hotlist.priority,hotlist.time,hotlist.time_usec,number,-active\" för "
 "sortering som aktivitetslistan och sedan efter buffertnummer för buffertar "
 "utan aktivitet (obs: innehållet utvärderas innan det delas upp i fält, men "
 "då är \"bar_item\" den enda variabel som kan användas för att särskilja "
-"olika listobjekt för buflist, till exempel \"${bar_item.name}\")"
+"olika fältobjekt för buflist, till exempel \"${bar_item.name}\")"
 
 msgid ""
 "number of buflist bar items that can be used; the item names are: "
 "\"buflist\", \"buflist2\", \"buflist3\", \"buflist4\" and \"buflist5\"; be "
 "careful, using more than one bar item slows down the display of buffers list"
 msgstr ""
-"antal listobjekt för buflist som kan användas; objektnamnen är: \"buflist\", "
+"antal fältobjekt för buflist som kan användas; objektnamnen är: \"buflist\", "
 "\"buflist2\", \"buflist3\", \"buflist4\" och \"buflist5\"; var försiktig, "
-"att använda fler än ett listobjekt gör visningen av buffertlistan långsammare"
+"att använda fler än ett fältobjekt gör visningen av buffertlistan långsammare"
 
 msgid ""
 "format of each line with a buffer (note: content is evaluated, see /help "
@@ -8115,10 +8118,10 @@ msgid ""
 "{format_nick_prefix}${color_hotlist}${format_name}:[${number}]}\""
 msgstr ""
 "format för varje rad med en buffert (obs: innehållet utvärderas, se /help "
-"buflist); exempel: standardformat för listobjektet \"buflist\" och endast "
-"buffertnumret inom hakparenteser för övriga listobjekt (\"buflist2\" till "
-"\"buflist5\"): \"${if:${bar_item.name}==buflist?${format_number}${indent}$"
-"{format_nick_prefix}${color_hotlist}${format_name}:[${number}]}\""
+"buflist); exempel: standardformat för fältobjektet \"buflist\" och endast "
+"buffertnumret inom hakparenteser för övriga fältobjekt (\"buflist2\" till "
+"\"buflist5\"): "
+"\"${if:${bar_item.name}==buflist?${format_number}${indent}${format_nick_prefix}${color_hotlist}${format_name}:[${number}]}\""
 
 msgid ""
 "format for the line with current buffer (note: content is evaluated, see /"
@@ -8212,13 +8215,13 @@ msgstr ""
 "se /help buflist)"
 
 msgid "number of buflist bar items"
-msgstr "antal listobjekt för buflist"
+msgstr "antal fältobjekt för buflist"
 
 msgid "list of buffers in a buflist bar item"
-msgstr "lista över buffertar i ett listobjekt för buflist"
+msgstr "lista över buffertar i ett fältobjekt för buflist"
 
 msgid "buflist bar item name (optional)"
-msgstr "namn på listobjekt för buflist (valfritt)"
+msgstr "namn på fältobjekt för buflist (valfritt)"
 
 msgid "Buffers list"
 msgstr "Buffertlista"
@@ -8230,8 +8233,8 @@ msgid ""
 "script buffers.pl (/script remove buffers.pl) or disable/unload the buflist "
 "plugin; see WeeChat release notes for more information"
 msgstr ""
-"%s%s: varning: skriptet buffers.pl är inläst och tillhandahåller en list med "
-"en lista över buffertar liknande insticksmodulen buflist; du kanske vill "
+"%s%s: varning: skriptet buffers.pl är laddat och tillhandahåller ett fält "
+"med en lista över buffertar liknande insticksmodulen buflist; du kanske vill "
 "avinstallera skriptet buffers.pl (/script remove buffers.pl) eller "
 "inaktivera/ladda ur insticksmodulen buflist; se versionsinformationen för "
 "WeeChat för mer information"
@@ -8398,7 +8401,7 @@ msgid ""
 "another user) (default)"
 msgstr ""
 "raw[-nosh]: använd inte skalet för att köra kommandot (krävs om kommandot "
-"innehåller osäker data, till exempel innehållet i ett meddelande från en "
+"innehåller osäkra data, till exempel innehållet i ett meddelande från en "
 "annan användare) (standard)"
 
 msgid ""
@@ -8580,7 +8583,7 @@ msgid "raw[-kill]: alias of \"-signal <id> kill\""
 msgstr "raw[-kill]: alias för \"-signal <id> kill\""
 
 msgid "raw[-killall]: kill all running processes"
-msgstr "raw[-killall]: döda alla processer som körs"
+msgstr "raw[-killall]: tvinga avslut av alla processer som körs"
 
 msgid ""
 "raw[-set]: set a hook property (see function hook_set in plugin API "
@@ -8780,7 +8783,7 @@ msgstr ""
 "shift+down=markera och flytta ned, shift+up=flytta upp och markera, "
 "($)=uppdatera, ($$)=avmarkera/uppdatera, (m)=markera matchande alternativ, "
 "(u)=avmarkera matchande alternativ, alt+p(p)=växla beskrivningar för "
-"insticksmoduler, alt+v(v)=växla hjälplist, ctrl+x(x)=byt format, (q)=stäng "
+"insticksmoduler, alt+v(v)=växla hjälpfält, ctrl+x(x)=byt format, (q)=stäng "
 "buffert"
 
 #, c-format
@@ -8817,7 +8820,7 @@ msgstr ""
 "|| -import <filnamn> || <filter>"
 
 msgid "raw[-bar]: add the help bar"
-msgstr "raw[-bar]: lägg till hjälplisten"
+msgstr "raw[-bar]: lägg till hjälpfältet"
 
 msgid ""
 "raw[-refresh]: refresh list of options, then whole screen (command: /window "
@@ -8861,7 +8864,7 @@ msgid "raw[-reset]: reset the value of option"
 msgstr "raw[-reset]: återställ alternativets värde"
 
 msgid "raw[-unset]: unset the option"
-msgstr "raw[-unset]: ta bort/nollställ alternativet"
+msgstr "raw[-unset]: ta bort eller återställ alternativet"
 
 msgid ""
 "raw[-set]: add the /set command in input to edit the value of option (move "
@@ -9333,13 +9336,13 @@ msgid "color for file on the selected line"
 msgstr "färg för fil på den valda raden"
 
 msgid "color for default value in help bar"
-msgstr "färg för standardvärde i hjälplisten"
+msgstr "färg för standardvärde i hjälpfältet"
 
 msgid "color for description in help bar"
-msgstr "färg för beskrivning i hjälplisten"
+msgstr "färg för beskrivning i hjälpfältet"
 
 msgid "color for name in help bar"
-msgstr "färg för namn i hjälplisten"
+msgstr "färg för namn i hjälpfältet"
 
 msgid "color for quotes around string values"
 msgstr "färg för citattecken runt strängvärden"
@@ -9567,7 +9570,7 @@ msgstr "%s%s: skriptet \"%s\" hittades inte"
 
 #, c-format
 msgid "%s: loading script \"%s\""
-msgstr "%s: läser in skriptet \"%s\""
+msgstr "%s: laddar skriptet \"%s\""
 
 #, c-format
 msgid "%s%s: function \"register\" not found (or failed) in file \"%s\""
@@ -9585,7 +9588,7 @@ msgstr "%s: skriptet \"%s\" laddades ur"
 
 #, c-format
 msgid "%s%s: script \"%s\" not loaded"
-msgstr "%s%s: skriptet \"%s\" är inte inläst"
+msgstr "%s%s: skriptet \"%s\" är inte laddat"
 
 msgid "server"
 msgstr "server"
@@ -9702,7 +9705,7 @@ msgid ""
 "%s%s: unable to create DCC, please check that the \"xfer\" plugin is loaded"
 msgstr ""
 "%s%s: kunde inte skapa DCC, kontrollera att insticksmodulen \"xfer\" är "
-"inläst"
+"laddad"
 
 #, c-format
 msgid "%s%s: not connected to server \"%s\"!"
@@ -9978,7 +9981,7 @@ msgid "%s%s: you are not on channel \"%s\""
 msgstr "%s%s: du är inte i kanalen \"%s\""
 
 msgid "send a CTCP action to a nick or channel"
-msgstr "skicka en CTCP-åtgärd till ett smeknamn eller en kanal"
+msgstr "skicka en CTCP-handling till ett smeknamn eller en kanal"
 
 #. TRANSLATORS: only text between angle brackets (eg: "<name>") may be translated.
 msgid "[-server <server>] <target>[,<target>...] <text>"
@@ -9994,7 +9997,7 @@ msgid "text: text to send"
 msgstr "text: text som ska skickas"
 
 msgid "find information about the administrator of the server"
-msgstr "hitta information om serverns administratör"
+msgstr "hämta information om serverns administratör"
 
 #. TRANSLATORS: only text between angle brackets (eg: "<name>") may be translated.
 msgid "[<target>]"
@@ -10281,31 +10284,31 @@ msgstr ""
 "kanalen."
 
 msgid "client capability negotiation"
-msgstr "förhandling av klientförmågor"
+msgstr "förhandling av klientfunktioner"
 
 #. TRANSLATORS: only text between angle brackets (eg: "<name>") may be translated.
 msgid "ls || list || req|ack [<capability>...] || end"
-msgstr "ls || list || req|ack [<förmåga>...] || end"
+msgstr "ls || list || req|ack [<funktion>...] || end"
 
 msgid "raw[ls]: list the capabilities supported by the server"
-msgstr "raw[ls]: visa förmågor som stöds av servern"
+msgstr "raw[ls]: visa funktioner som stöds av servern"
 
 msgid "raw[list]: list the capabilities currently enabled"
-msgstr "raw[list]: visa förmågor som för närvarande är aktiverade"
+msgstr "raw[list]: visa funktioner som för närvarande är aktiverade"
 
 msgid ""
 "raw[req]: request a new capability or remove a capability (if starting with "
 "\"-\", for example: \"-multi-prefix\")"
 msgstr ""
-"raw[req]: begär en ny förmåga eller ta bort en förmåga (om den börjar med \"-"
-"\", till exempel: \"-multi-prefix\")"
+"raw[req]: begär en ny funktion eller ta bort en funktion (om den börjar med "
+"\"-\", till exempel: \"-multi-prefix\")"
 
 msgid ""
 "raw[ack]: acknowledge capabilities which require client-side acknowledgment"
-msgstr "raw[ack]: bekräfta förmågor som kräver bekräftelse från klientsidan"
+msgstr "raw[ack]: bekräfta funktioner som kräver bekräftelse från klientsidan"
 
 msgid "raw[end]: end the capability negotiation"
-msgstr "raw[end]: avsluta förmågeförhandlingen"
+msgstr "raw[end]: avsluta funktionsförhandlingen"
 
 msgid "Without argument, \"ls\" and \"list\" are sent."
 msgstr "Utan argument skickas \"ls\" och \"list\"."
@@ -10316,31 +10319,31 @@ msgid ""
 "join, invite-notify, message-tags, multi-prefix, server-time, setname, "
 "userhost-in-names."
 msgstr ""
-"Förmågor som stöds av WeeChat är: account-notify, account-tag, away-notify, "
-"batch, cap-notify, chghost, draft/multiline, echo-message, extended-join, "
-"invite-notify, message-tags, multi-prefix, server-time, setname, userhost-in-"
-"names."
+"Funktioner som stöds av WeeChat är: account-notify, account-tag, "
+"away-notify, batch, cap-notify, chghost, draft/multiline, echo-message, "
+"extended-join, invite-notify, message-tags, multi-prefix, server-time, "
+"setname, userhost-in-names."
 
 msgid ""
 "The capabilities to automatically enable on servers can be set in option "
 "irc.server_default.capabilities (or by server in option "
 "irc.server.xxx.capabilities)."
 msgstr ""
-"Förmågor som ska aktiveras automatiskt på servrar kan anges i alternativet "
+"Funktioner som ska aktiveras automatiskt på servrar kan anges i alternativet "
 "irc.server_default.capabilities (eller per server i alternativet "
 "irc.server.xxx.capabilities)."
 
 msgid "  display supported and enabled capabilities:"
-msgstr "  visa förmågor som stöds och är aktiverade:"
+msgstr "  visa funktioner som stöds och är aktiverade:"
 
 msgid "  request capabilities multi-prefix and away-notify:"
-msgstr "  begär förmågorna multi-prefix och away-notify:"
+msgstr "  begär funktionerna multi-prefix och away-notify:"
 
 msgid "  request capability extended-join, remove capability multi-prefix:"
-msgstr "  begär förmågan extended-join, ta bort förmågan multi-prefix:"
+msgstr "  begär funktionen extended-join, ta bort funktionen multi-prefix:"
 
 msgid "  remove capability away-notify:"
-msgstr "  ta bort förmågan away-notify:"
+msgstr "  ta bort funktionen away-notify:"
 
 msgid "connect to IRC server(s)"
 msgstr "anslut till en eller flera IRC-servrar"
@@ -10774,7 +10777,7 @@ msgid "show a graphical map of the IRC network"
 msgstr "visa en grafisk karta över IRC-nätverket"
 
 msgid "send a CTCP action to the current channel"
-msgstr "skicka en CTCP-åtgärd till den aktuella kanalen"
+msgstr "skicka en CTCP-handling till den aktuella kanalen"
 
 #. TRANSLATORS: only text between angle brackets (eg: "<name>") may be translated.
 msgid "<message>"
@@ -11185,14 +11188,14 @@ msgid "raw[jump]: jump to server buffer"
 msgstr "raw[jump]: hoppa till serverbufferten"
 
 msgid "raw[raw]: open buffer with raw IRC data"
-msgstr "raw[raw]: öppna buffert med rå IRC-data"
+msgstr "raw[raw]: öppna buffert med råa IRC-data"
 
 msgid ""
 "filter: set a new filter to see only matching messages (this filter can be "
 "used as input in raw IRC data buffer as well); allowed formats are:"
 msgstr ""
 "filter: ange ett nytt filter för att endast visa matchande meddelanden (det "
-"här filtret kan även användas som inmatning i bufferten för rå IRC-data); "
+"här filtret kan även användas som inmatning i bufferten för råa IRC-data); "
 "tillåtna format är:"
 
 msgid "> `*`: show all messages (no filter)"
@@ -11514,7 +11517,7 @@ msgid "nicks in notify list"
 msgstr "smeknamn i aviseringslistan"
 
 msgid "filters for irc raw buffer"
-msgstr "filter för bufferten med rå IRC-data"
+msgstr "filter för bufferten med råa IRC-data"
 
 #, c-format
 msgid ""
@@ -11562,7 +11565,7 @@ msgid ""
 "%s%s: warning: server \"%s\" not found in configuration file, not deleted in "
 "memory because it's currently used"
 msgstr ""
-"%s%s: varning: servern \"%s\" hittades inte i inställningsfilen, tas inte "
+"%s%s: varning: servern \"%s\" hittades inte i konfigurationsfilen, tas inte "
 "bort ur minnet eftersom den används just nu"
 
 msgid "buffer used to display message received from IRC server"
@@ -11705,12 +11708,12 @@ msgid ""
 "WeeChat); wildcard \"*\" is allowed; a capability beginning with \"!\" is "
 "excluded (example: \"*,!account-*,!extended-join\")"
 msgstr ""
-"kommaseparerad lista över klientförmågor (\"client capabilities\") att "
+"kommaseparerad lista över klientfunktioner (\"client capabilities\") att "
 "aktivera för servern om de är tillgängliga (se /help cap för en lista över "
-"förmågor som stöds av WeeChat); \"*\" aktiverar alla förmågor som standard "
-"(som stöds av både servern och WeeChat); jokertecknet \"*\" är tillåtet; en "
-"förmåga som börjar med \"!\" utesluts (exempel: \"*,!account-*,!extended-"
-"join\")"
+"funktioner som stöds av WeeChat); \"*\" aktiverar alla funktioner som "
+"standard (som stöds av både servern och WeeChat); jokertecknet \"*\" är "
+"tillåtet; en funktion som börjar med \"!\" utesluts (exempel: "
+"\"*,!account-*,!extended-join\")"
 
 msgid ""
 "mechanism for SASL authentication: \"plain\" for plain text password, "
@@ -11790,7 +11793,7 @@ msgid ""
 msgstr ""
 "smeknamn att använda på servern (separerade med kommatecken) (obs: "
 "innehållet utvärderas, se /help eval; ${username} ersätts med systemets "
-"användarnamn (faller tillbaka på \"weechat\" om det inte hittas), "
+"användarnamn (annars används \"weechat\" om det inte hittas), "
 "serveralternativ utvärderas med ${irc_server.xxx} och ${server} ersätts med "
 "servernamnet)"
 
@@ -11812,9 +11815,9 @@ msgid ""
 "replaced by the server name)"
 msgstr ""
 "användarnamn att använda på servern (obs: innehållet utvärderas, se /help "
-"eval; ${username} ersätts med systemets användarnamn (faller tillbaka på "
-"\"weechat\" om det inte hittas), serveralternativ utvärderas med $"
-"{irc_server.xxx} och ${server} ersätts med servernamnet)"
+"eval; ${username} ersätts med systemets användarnamn (annars används "
+"\"weechat\" om det inte hittas), serveralternativ utvärderas med "
+"${irc_server.xxx} och ${server} ersätts med servernamnet)"
 
 msgid ""
 "real name to use on server (note: content is evaluated, see /help eval; "
@@ -12033,7 +12036,7 @@ msgstr "IRC-alternativ omdöpt: \"irc.%s.%s\" => \"irc.%s.%s\""
 
 #, c-format
 msgid "IRC CTCP format converted for \"%s\": \"%s\" => \"%s\""
-msgstr "IRC CTCP-format konverterat för \"%s\": \"%s\" => \"%s\""
+msgstr "CTCP-format för IRC konverterat för \"%s\": \"%s\" => \"%s\""
 
 msgid ""
 "open channel buffer before the JOIN is received from server when it is auto "
@@ -12098,7 +12101,7 @@ msgstr ""
 msgid ""
 "display ACCOUNT messages received when capability account-notify is enabled"
 msgstr ""
-"visa ACCOUNT-meddelanden som tas emot när förmågan account-notify är "
+"visa ACCOUNT-meddelanden som tas emot när klientfunktionen account-notify är "
 "aktiverad"
 
 msgid ""
@@ -12115,14 +12118,14 @@ msgid "display CTCP reply sent by WeeChat"
 msgstr "visa CTCP-svar som skickats av WeeChat"
 
 msgid "display CTCP message even if it is unknown CTCP"
-msgstr "visa CTCP-meddelande även om det är ett okänt CTCP"
+msgstr "visa CTCP-meddelande även om det är ett okänt CTCP-meddelande"
 
 msgid ""
 "display extra information in the JOIN messages: account name and real name "
 "(capability extended-join must be enabled)"
 msgstr ""
 "visa extra information i JOIN-meddelanden: kontonamn och riktigt namn "
-"(förmågan extended-join måste vara aktiverad)"
+"(klientfunktionen extended-join måste vara aktiverad)"
 
 msgid "display host in join messages"
 msgstr "visa värd i join-meddelanden"
@@ -12169,10 +12172,10 @@ msgid ""
 "causing this warning to be displayed when it is not expected (the address of "
 "remote nick changes multiple times on login)"
 msgstr ""
-"visa en varning i privat buffert om adressen för fjärrsmeknamnet har "
+"visa en varning i privat buffert om adressen för motpartens smeknamn har "
 "ändrats; detta alternativ är inaktiverat som standard eftersom servrar som "
 "bitlbee gör att varningen visas när det inte förväntas (adressen för "
-"fjärrsmeknamnet ändras flera gånger vid inloggning)"
+"motpartens smeknamn ändras flera gånger vid inloggning)"
 
 msgid ""
 "comma separated list of words to highlight in channel buffers (case-"
@@ -12257,13 +12260,13 @@ msgstr ""
 "eller \"f\" finns bland kanallägena"
 
 msgid "name of bar item where IRC server is displayed (for status bar)"
-msgstr "namn på listobjektet där IRC-servern visas (för statuslisten)"
+msgstr "namn på fältobjektet där IRC-servern visas (för statusfältet)"
 
 msgid "display nick modes in bar item \"input_prompt\""
-msgstr "visa smeknamnslägen i listobjektet \"input_prompt\""
+msgstr "visa smeknamnslägen i fältobjektet \"input_prompt\""
 
 msgid "display nick prefix in bar item \"input_prompt\""
-msgstr "visa smeknamnsprefix i listobjektet \"input_prompt\""
+msgstr "visa smeknamnsprefix i fältobjektet \"input_prompt\""
 
 msgid ""
 "automatically add channel type in front of channel name on command /join if "
@@ -12316,24 +12319,25 @@ msgid ""
 "disabled, only the highest prefix is displayed)"
 msgstr ""
 "visa alla smeknamnsprefix i utdata från /names (eller i listan över smeknamn "
-"som visas när du går med i en kanal) när förmågan \"multi-prefix\" är "
-"aktiverad (om inaktiverad visas bara det högsta prefixet)"
+"som visas när du går med i en kanal) när klientfunktionen \"multi-prefix\" "
+"är aktiverad (om den är inaktiverad visas bara det högsta prefixet)"
 
 msgid ""
 "display all nick prefixes in nicklist when capability \"multi-prefix\" is "
 "enabled (if disabled, only the highest prefix is displayed)"
 msgstr ""
-"visa alla smeknamnsprefix i smeknamnslistan när förmågan \"multi-prefix\" är "
-"aktiverad (om inaktiverad visas bara det högsta prefixet)"
+"visa alla smeknamnsprefix i smeknamnslistan när klientfunktionen "
+"\"multi-prefix\" är aktiverad (om den är inaktiverad visas bara det högsta "
+"prefixet)"
 
 msgid ""
 "display all nick prefixes in bar items \"input_prompt\" and "
 "\"irc_nick_prefix\" when capability \"multi-prefix\" is enabled (if "
 "disabled, only the highest prefix is displayed)"
 msgstr ""
-"visa alla smeknamnsprefix i listobjekten \"input_prompt\" och "
-"\"irc_nick_prefix\" när förmågan \"multi-prefix\" är aktiverad (om "
-"inaktiverad visas bara det högsta prefixet)"
+"visa alla smeknamnsprefix i fältobjekten \"input_prompt\" och "
+"\"irc_nick_prefix\" när klientfunktionen \"multi-prefix\" är aktiverad (om "
+"den är inaktiverad visas bara det högsta prefixet)"
 
 msgid ""
 "force position of new channel in list of buffers (none = default position "
@@ -12471,8 +12475,8 @@ msgstr ""
 msgid ""
 "open a private buffer on self message when capability echo-message is enabled"
 msgstr ""
-"öppna en privat buffert vid egna meddelanden när förmågan echo-message är "
-"aktiverad"
+"öppna en privat buffert vid egna meddelanden när klientfunktionen "
+"echo-message är aktiverad"
 
 msgid "close buffer when /part is issued on a channel"
 msgstr "stäng bufferten när /part körs i en kanal"
@@ -12499,9 +12503,9 @@ msgid ""
 "typing.look.enabled_nicks must be enabled and capability \"message-tags\" "
 "must be enabled on the server)"
 msgstr ""
-"visa smeknamn som skriver i kanalen i listobjektet \"typing\" (alternativet "
-"typing.look.enabled_nicks måste vara aktiverat och förmågan \"message-tags\" "
-"måste vara aktiverad på servern)"
+"visa smeknamn som skriver i kanalen i fältobjektet \"typing\" (alternativet "
+"typing.look.enabled_nicks måste vara aktiverat och klientfunktionen "
+"\"message-tags\" måste vara aktiverad på servern)"
 
 msgid ""
 "send self typing status to channels so that other users see when you are "
@@ -12510,7 +12514,8 @@ msgid ""
 msgstr ""
 "skicka egen skrivstatus till kanaler så att andra användare ser när du "
 "skriver ett meddelande (alternativet typing.look.enabled_self måste vara "
-"aktiverat och förmågan \"message-tags\" måste vara aktiverad på servern)"
+"aktiverat och klientfunktionen \"message-tags\" måste vara aktiverad på "
+"servern)"
 
 msgid ""
 "merge server buffers; this option has no effect if a layout is saved and is "
@@ -12559,8 +12564,8 @@ msgstr ""
 "\"irc_smart_filter\" (i minuter): om ett smeknamn gick med för högst N "
 "minuter sedan och sedan skriver något i kanalen (meddelande, notis eller "
 "uppdatering av ämne) visas join-meddelandet igen, liksom smeknamnsbyten "
-"efter detta join (0 = inaktivera: visa aldrig ett filtrerat join-meddelande "
-"igen)"
+"efter detta join-meddelande (0 = inaktivera: visa aldrig ett filtrerat "
+"join-meddelande igen)"
 
 #. TRANSLATORS: please do not translate "mode".
 msgid ""
@@ -12592,7 +12597,7 @@ msgid "strip colors in topic (used only when displaying buffer title)"
 msgstr "ta bort färger i ämnet (används endast vid visning av bufferttiteln)"
 
 msgid "color for nick in input bar"
-msgstr "färg för smeknamn i inmatningslisten"
+msgstr "färg för smeknamn i inmatningsfältet"
 
 msgid ""
 "color for lag indicator, when counting (pong not received from server, lag "
@@ -12605,14 +12610,14 @@ msgid "color for lag indicator, when pong has been received from server"
 msgstr "färg för fördröjningsindikatorn när pong har tagits emot från servern"
 
 msgid "color for nick modes in bar item \"input_prompt\""
-msgstr "färg för smeknamnslägen i listobjektet \"input_prompt\""
+msgstr "färg för smeknamnslägen i fältobjektet \"input_prompt\""
 
 msgid ""
 "color for acceptable TLS security in bar items: deprecated TLS version in "
 "\"tls_version\", key exchange group which is not post-quantum in "
 "\"tls_group\""
 msgstr ""
-"färg för acceptabel TLS-säkerhet i listobjekt: utfasad TLS-version i "
+"färg för acceptabel TLS-säkerhet i fältobjekt: utfasad TLS-version i "
 "\"tls_version\", nyckelutbytesgrupp som inte är postkvantumsäker i "
 "\"tls_group\""
 
@@ -12621,7 +12626,7 @@ msgid ""
 "connection without TLS in \"tls_version\", key exchange without forward "
 "secrecy (no key exchange group) in \"tls_group\""
 msgstr ""
-"färg för osäker TLS-säkerhet i listobjekt: osäker TLS-version eller "
+"färg för osäker TLS-säkerhet i fältobjekt: osäker TLS-version eller "
 "anslutning utan TLS i \"tls_version\", nyckelutbyte utan framåtsekretess "
 "(ingen nyckelutbytesgrupp) i \"tls_group\""
 
@@ -12629,7 +12634,7 @@ msgid ""
 "color for modern TLS security in bar items: highest supported TLS version in "
 "\"tls_version\", post-quantum key exchange group in \"tls_group\""
 msgstr ""
-"färg för modern TLS-säkerhet i listobjekt: högsta TLS-version som stöds i "
+"färg för modern TLS-säkerhet i fältobjekt: högsta TLS-version som stöds i "
 "\"tls_version\", postkvantumsäker nyckelutbytesgrupp i \"tls_group\""
 
 msgid "color for selected line on /list buffer"
@@ -12807,7 +12812,7 @@ msgid ""
 "interval between two refreshes of lag item, when lag is increasing (in "
 "seconds)"
 msgstr ""
-"intervall mellan två uppdateringar av listobjektet för fördröjning när "
+"intervall mellan två uppdateringar av fältobjektet för fördröjning när "
 "fördröjningen ökar (i sekunder)"
 
 msgid ""
@@ -12960,13 +12965,13 @@ msgstr ""
 "värde för funktionen, om den stöds av servern (från IRC-meddelande 005)"
 
 msgid "1 if capability is enabled in server"
-msgstr "1 om förmågan är aktiverad på servern"
+msgstr "1 om klientfunktionen (capability) är aktiverad på servern"
 
 msgid "server,capability"
-msgstr "server,förmåga"
+msgstr "server,klientfunktion"
 
 msgid "value of capability, if enabled in server"
-msgstr "värde för förmågan, om den är aktiverad på servern"
+msgstr "värde för klientfunktionen (capability), om den är aktiverad på servern"
 
 msgid "1 if the nick is ignored (message is not displayed)"
 msgstr "1 om smeknamnet är ignorerat (meddelandet visas inte)"
@@ -13281,7 +13286,7 @@ msgid "%s%s%s%s (%s%s%s)%s has changed host to %s%s"
 msgstr "%s%s%s%s (%s%s%s)%s har bytt värd till %s%s"
 
 msgid "Failure:"
-msgstr "Misslyckande:"
+msgstr "Misslyckades:"
 
 #, c-format
 msgid "%sYou have been invited to %s%s%s by %s%s%s"
@@ -13309,11 +13314,11 @@ msgstr "%s%s%s%s har sparkat ut %s%s%s"
 
 #, c-format
 msgid "%s%sYou were killed by %s%s%s %s(%s%s%s)"
-msgstr "%s%sDu dödades av %s%s%s %s(%s%s%s)"
+msgstr "%s%sDu tvångsfrånkopplades (KILL) av %s%s%s %s(%s%s%s)"
 
 #, c-format
 msgid "%s%sYou were killed by %s%s%s"
-msgstr "%s%sDu dödades av %s%s%s"
+msgstr "%s%sDu tvångsfrånkopplades (KILL) av %s%s%s"
 
 #, c-format
 msgid "%sMode %s%s %s[%s%s%s%s%s]%s by %s%s"
@@ -13435,12 +13440,12 @@ msgstr "%sURL för %s%s%s: %s"
 #. TRANSLATORS: "%s" after "created on" is a date.
 #, c-format
 msgid "%sChannel created on %s"
-msgstr "%sKanal skapad den %s"
+msgstr "%sKanal skapad %s"
 
 #. TRANSLATORS: "%s" after "created on" is a date.
 #, c-format
 msgid "%sChannel %s%s%s created on %s"
-msgstr "%sKanal %s%s%s skapad den %s"
+msgstr "%sKanal %s%s%s skapad %s"
 
 #, c-format
 msgid "%sNo topic set for channel %s%s"
@@ -13453,22 +13458,22 @@ msgstr "%sÄmne för %s%s%s är \"%s%s%s\""
 #. TRANSLATORS: "%s" after "on" is a date.
 #, c-format
 msgid "%sTopic set by %s%s%s%s%s%s%s%s%s on %s"
-msgstr "%sÄmne satt av %s%s%s%s%s%s%s%s%s den %s"
+msgstr "%sÄmne satt av %s%s%s%s%s%s%s%s%s, %s"
 
 #. TRANSLATORS: "%s" after "on" is a date.
 #, c-format
 msgid "%sTopic set on %s"
-msgstr "%sÄmne satt den %s"
+msgstr "%sÄmne satt %s"
 
 #. TRANSLATORS: "%s" after "on" is a date.
 #, c-format
 msgid "%sTopic for %s%s%s set by %s%s%s%s%s%s%s%s%s on %s"
-msgstr "%sÄmne för %s%s%s satt av %s%s%s%s%s%s%s%s%s den %s"
+msgstr "%sÄmne för %s%s%s satt av %s%s%s%s%s%s%s%s%s, %s"
 
 #. TRANSLATORS: "%s" after "on" is a date.
 #, c-format
 msgid "%sTopic for %s%s%s set on %s"
-msgstr "%sÄmne för %s%s%s satt den %s"
+msgstr "%sÄmne för %s%s%s satt %s"
 
 #, c-format
 msgid "%sChannel reop %s%s%s: %s%s"
@@ -13477,7 +13482,7 @@ msgstr "%sKanal-reop %s%s%s: %s%s"
 #. TRANSLATORS: "%s" after "on" is a date.
 #, c-format
 msgid "%s%s[%s%s%s] %s%s%s%s invited by %s on %s"
-msgstr "%s%s[%s%s%s] %s%s%s%s inbjuden av %s den %s"
+msgstr "%s%s[%s%s%s] %s%s%s%s inbjuden av %s, %s"
 
 #, c-format
 msgid "%s%s[%s%s%s] %s%s%s%s invited by %s"
@@ -13490,7 +13495,7 @@ msgstr "%s%s[%s%s%s] %s%s%s%s inbjuden"
 #. TRANSLATORS: "%s" after "on" is a date.
 #, c-format
 msgid "%s%s[%s%s%s]%s%s exception %s%s%s by %s on %s"
-msgstr "%s%s[%s%s%s]%s%s undantag %s%s%s av %s den %s"
+msgstr "%s%s[%s%s%s]%s%s undantag %s%s%s av %s, %s"
 
 #, c-format
 msgid "%s%s[%s%s%s]%s%s exception %s%s%s by %s"
@@ -13558,7 +13563,7 @@ msgstr[1] "smeknamn"
 #. TRANSLATORS: "%s" after "on" is a date.
 #, c-format
 msgid "%s%s[%s%s%s] %s%s%s%s banned by %s on %s"
-msgstr "%s%s[%s%s%s] %s%s%s%s bannlyst av %s den %s"
+msgstr "%s%s[%s%s%s] %s%s%s%s bannlyst av %s, %s"
 
 #, c-format
 msgid "%s%s[%s%s%s] %s%s%s%s banned by %s"
@@ -13601,7 +13606,7 @@ msgstr "har bett om en inbjudan"
 #. TRANSLATORS: "%s" after "on" is a date.
 #, c-format
 msgid "%s%s[%s%s%s] %s%s%s%s quieted by %s on %s"
-msgstr "%s%s[%s%s%s] %s%s%s%s tystad av %s den %s"
+msgstr "%s%s[%s%s%s] %s%s%s%s tystad av %s, %s"
 
 #, c-format
 msgid "%s%s[%s%s%s] %s%s%s%s quieted by %s"
@@ -13716,7 +13721,7 @@ msgstr "kunde inte importera den privata nyckeln: fel %d %s"
 
 #, c-format
 msgid "unable to sign the hashed data: error %d %s"
-msgstr "kunde inte signera hashad data: fel %d %s"
+msgstr "kunde inte signera hashade data: fel %d %s"
 
 #, c-format
 msgid "%s%s: the evaluated fingerprint for server \"%s\" must not be empty"
@@ -14237,7 +14242,7 @@ msgid ""
 "off"
 msgstr ""
 "färg på historikrader, används endast om alternativet "
-"logger.file.color_lines är off"
+"logger.file.color_lines är inaktiverat (off)"
 
 msgid ""
 "automatically save content of buffers to files (unless a buffer disables "
@@ -14553,7 +14558,7 @@ msgid "The last message was resent."
 msgstr "Det senaste meddelandet skickades igen."
 
 msgid "Received encrypted data but no OTR session is established."
-msgstr "Tog emot krypterad data men ingen OTR-session är upprättad."
+msgstr "Tog emot krypterade data men ingen OTR-session är upprättad."
 
 msgid "Received an unreadable encrypted message."
 msgstr "Tog emot ett oläsbart krypterat meddelande."
@@ -14593,7 +14598,9 @@ msgid "verified"
 msgstr "verifierat"
 
 msgid "OTR is disabled by policy (allow_v2 and allow_v3 are both off)."
-msgstr "OTR är inaktiverat enligt policy (både allow_v2 och allow_v3 är off)."
+msgstr ""
+"OTR är inaktiverat enligt policy (både allow_v2 och allow_v3 är "
+"inaktiverade)."
 
 msgid ""
 "Sending OTR query... Please wait for the OTR session to start before sending "
@@ -14842,7 +14849,7 @@ msgid ""
 "(in the default value of option weechat.bar.status.items); use /set otr.* to "
 "customize the item and the colors."
 msgstr ""
-"Obs: OTR-tillståndet visas i statuslisten av listobjektet \"otr\" (i "
+"Obs: OTR-tillståndet visas i statusfältet av fältobjektet \"otr\" (i "
 "standardvärdet för alternativet weechat.bar.status.items); använd /set otr.* "
 "för att anpassa objektet och färgerna."
 
@@ -14892,25 +14899,25 @@ msgid "OTR policies"
 msgstr "OTR-policyer"
 
 msgid "default text color for bar item \"otr\""
-msgstr "standardtextfärg för listobjektet \"otr\""
+msgstr "standardtextfärg för fältobjektet \"otr\""
 
 msgid "text color for encrypted indicator in status bar"
-msgstr "textfärg för indikatorn för krypterad konversation i statuslisten"
+msgstr "textfärg för indikatorn för krypterad konversation i statusfältet"
 
 msgid "text color for unencrypted indicator in status bar"
-msgstr "textfärg för indikatorn för okrypterad konversation i statuslisten"
+msgstr "textfärg för indikatorn för okrypterad konversation i statusfältet"
 
 msgid "text color for authenticated indicator in status bar"
-msgstr "textfärg för indikatorn för autentiserad motpart i statuslisten"
+msgstr "textfärg för indikatorn för autentiserad motpart i statusfältet"
 
 msgid "text color for unauthenticated indicator in status bar"
-msgstr "textfärg för indikatorn för oautentiserad motpart i statuslisten"
+msgstr "textfärg för indikatorn för oautentiserad motpart i statusfältet"
 
 msgid "text color for logged indicator in status bar"
-msgstr "textfärg för indikatorn för loggad konversation i statuslisten"
+msgstr "textfärg för indikatorn för loggad konversation i statusfältet"
 
 msgid "text color for not logged indicator in status bar"
-msgstr "textfärg för indikatorn för ej loggad konversation i statuslisten"
+msgstr "textfärg för indikatorn för ej loggad konversation i statusfältet"
 
 msgid "text color for hints"
 msgstr "textfärg för tips"
@@ -14928,28 +14935,28 @@ msgid "text color for errors"
 msgstr "textfärg för fel"
 
 msgid "prefix for bar item \"otr\""
-msgstr "prefix för listobjektet \"otr\""
+msgstr "prefix för fältobjektet \"otr\""
 
 msgid "shown in status bar when the conversation is encrypted"
-msgstr "visas i statuslisten när konversationen är krypterad"
+msgstr "visas i statusfältet när konversationen är krypterad"
 
 msgid "shown in status bar when the conversation is not encrypted"
-msgstr "visas i statuslisten när konversationen inte är krypterad"
+msgstr "visas i statusfältet när konversationen inte är krypterad"
 
 msgid "shown in status bar when the peer is authenticated"
-msgstr "visas i statuslisten när motparten är autentiserad"
+msgstr "visas i statusfältet när motparten är autentiserad"
 
 msgid "shown in status bar when the peer is not authenticated"
-msgstr "visas i statuslisten när motparten inte är autentiserad"
+msgstr "visas i statusfältet när motparten inte är autentiserad"
 
 msgid "shown in status bar when the conversation is being logged to disk"
-msgstr "visas i statuslisten när konversationen loggas till disk"
+msgstr "visas i statusfältet när konversationen loggas till disk"
 
 msgid "shown in status bar when the conversation is not being logged to disk"
-msgstr "visas i statuslisten när konversationen inte loggas till disk"
+msgstr "visas i statusfältet när konversationen inte loggas till disk"
 
 msgid "separator for states in status bar"
-msgstr "avgränsare för tillstånd i statuslisten"
+msgstr "avgränsare för tillstånd i statusfältet"
 
 msgid ""
 "prefix used for messages from OTR (note: content is evaluated, see /help "
@@ -14977,8 +14984,8 @@ msgid ""
 "keep logging enabled during OTR sessions (if off, logging is disabled for "
 "the session and restored when it ends)"
 msgstr ""
-"behåll loggning aktiverad under OTR-sessioner (om off inaktiveras loggning "
-"under sessionen och återställs när den avslutas)"
+"behåll loggning aktiverad under OTR-sessioner (om inaktiverat (off) stängs "
+"loggning av under sessionen och återställs när den avslutas)"
 
 msgid ""
 "advertise your OTR support with a whitespace tag added to your messages, so "
@@ -15023,8 +15030,8 @@ msgid ""
 "the session and restored when it ends) (default value, options otr.policy.* "
 "can override this value)"
 msgstr ""
-"behåll loggning aktiverad under OTR-sessioner (om off inaktiveras loggning "
-"under sessionen och återställs när den avslutas) (standardvärde, "
+"behåll loggning aktiverad under OTR-sessioner (om inaktiverat (off) stängs "
+"loggning av under sessionen och återställs när den avslutas) (standardvärde, "
 "alternativen otr.policy.* kan åsidosätta detta värde)"
 
 msgid ""
@@ -15223,8 +15230,8 @@ msgstr "WeeChat-version (som tal)"
 msgid ""
 "version (optional, by default the version of the running WeeChat is returned)"
 msgstr ""
-"version (valfritt, som standard returneras versionen för den körande WeeChat-"
-"instansen)"
+"version (valfritt, som standard returneras versionen för den WeeChat-instans "
+"som körs)"
 
 msgid ""
 "WeeChat git version (output of command \"git describe\" for a development "
@@ -15478,38 +15485,38 @@ msgid "see function \"hook_focus\" in Plugin API reference"
 msgstr "se funktionen \"hook_focus\" i API-referensen för insticksmoduler"
 
 msgid "secured data"
-msgstr "säkrad data"
+msgstr "säkrade data"
 
 msgid ""
 "secured data: names and values (be careful: the values are sensitive data: "
 "do NOT print/log them anywhere)"
 msgstr ""
-"säkrad data: namn och värden (var försiktig: värdena är känslig data: skriv "
-"INTE ut eller logga dem någonstans)"
+"säkrade data: namn och värden (var försiktig: värdena är känsliga data: "
+"skriv INTE ut eller logga dem någonstans)"
 
 msgid "list of bars"
-msgstr "lista över lister"
+msgstr "lista över fält"
 
 msgid "bar pointer (optional)"
-msgstr "pekare till list (valfritt)"
+msgstr "pekare till fält (valfritt)"
 
 msgid "bar name (wildcard \"*\" is allowed) (optional)"
-msgstr "listnamn (jokertecknet \"*\" är tillåtet) (valfritt)"
+msgstr "fältnamn (jokertecknet \"*\" är tillåtet) (valfritt)"
 
 msgid "list of bar items"
-msgstr "lista över listobjekt"
+msgstr "lista över fältobjekt"
 
 msgid "bar item pointer (optional)"
-msgstr "pekare till listobjekt (valfritt)"
+msgstr "pekare till fältobjekt (valfritt)"
 
 msgid "bar item name (wildcard \"*\" is allowed) (optional)"
-msgstr "namn på listobjekt (jokertecknet \"*\" är tillåtet) (valfritt)"
+msgstr "namn på fältobjekt (jokertecknet \"*\" är tillåtet) (valfritt)"
 
 msgid "list of bar windows"
-msgstr "lista över listfönster"
+msgstr "lista över fältfönster"
 
 msgid "bar window pointer (optional)"
-msgstr "pekare till listfönster (valfritt)"
+msgstr "pekare till fältfönster (valfritt)"
 
 msgid "list of buffers"
 msgstr "lista över buffertar"
@@ -15603,13 +15610,13 @@ msgid "\"current\" for current window or a window number (optional)"
 msgstr "\"current\" för aktuellt fönster eller ett fönsternummer (valfritt)"
 
 msgid "bar"
-msgstr "list"
+msgstr "fält"
 
 msgid "bar item"
-msgstr "listobjekt"
+msgstr "fältobjekt"
 
 msgid "bar window"
-msgstr "listfönster"
+msgstr "fältfönster"
 
 msgid "buffer"
 msgstr "buffert"
@@ -15784,7 +15791,7 @@ msgid "raw[list]: list loaded scripts"
 msgstr "raw[list]: lista laddade skript"
 
 msgid "raw[listfull]: list loaded scripts (verbose)"
-msgstr "raw[listfull]: lista laddade skript (utförlig)"
+msgstr "raw[listfull]: lista laddade skript (utförligt)"
 
 msgid "raw[load]: load a script"
 msgstr "raw[load]: ladda ett skript"
@@ -16049,11 +16056,11 @@ msgstr ""
 
 #, c-format
 msgid "%s%s: failed to execute route \"%s %s\" for client %s%s%s"
-msgstr "%s%s: kunde inte köra rutten \"%s %s\" för klienten %s%s%s"
+msgstr "%s%s: kunde inte köra API-rutten \"%s %s\" för klienten %s%s%s"
 
 #, c-format
 msgid "%s%s: invalid data received from client %s%s%s"
-msgstr "%s%s: ogiltig data togs emot från klienten %s%s%s"
+msgstr "%s%s: ogiltiga data togs emot från klienten %s%s%s"
 
 #, c-format
 msgid "%sremote[%s]: unable to send data, disconnecting"
@@ -16073,7 +16080,7 @@ msgstr ""
 
 #, c-format
 msgid "%sremote[%s]: invalid data received from remote relay: \"%s\""
-msgstr "%sremote[%s]: ogiltig data togs emot från fjärr-reläet: \"%s\""
+msgstr "%sremote[%s]: ogiltiga data togs emot från fjärr-reläet: \"%s\""
 
 #, c-format
 msgid "%sremote[%s]: callback failed for body type \"%s\""
@@ -16102,7 +16109,7 @@ msgstr "%sremote[%s]: fel vid avkodning av WebSocket-ram"
 
 #, c-format
 msgid "%sremote[%s]: reading data on socket: error %d %s"
-msgstr "%sremote[%s]: läsning av data på socket: fel %d %s"
+msgstr "%sremote[%s]: läsning av data från socket: fel %d %s"
 
 #, c-format
 msgid "%sremote[%s]: failed to build authentication"
@@ -16248,8 +16255,8 @@ msgstr "%sremote[%s]: proxyn \"%s\" hittades inte, kan inte ansluta"
 #, c-format
 msgid "%sremote[%s]: missing proxy settings, check options for proxy \"%s\""
 msgstr ""
-"%sremote[%s]: saknade proxyinställningar, kontrollera alternativen för "
-"proxyn \"%s\""
+"%sremote[%s]: proxyinställningar saknas, kontrollera alternativen för proxyn "
+"\"%s\""
 
 #, c-format
 msgid "%s%s: already connected to remote relay \"%s\"!"
@@ -16310,7 +16317,7 @@ msgstr "%s%s: fel vid avkodning av WebSocket-ram för klienten %s%s%s"
 
 #, c-format
 msgid "%s%s: reading data on socket for client %s%s%s: error %d %s"
-msgstr "%s%s: läsning av data på socket för klienten %s%s%s: fel %d %s"
+msgstr "%s%s: läsning av data från socket för klienten %s%s%s: fel %d %s"
 
 #, c-format
 msgid "%s%s: sending data to client %s%s%s: error %d %s"
@@ -16321,7 +16328,7 @@ msgid ""
 "%s%s: warning: no TLS certificate/key found (option "
 "relay.network.tls_cert_key)"
 msgstr ""
-"%s%s: varning: inget TLS-certifikat/nyckel hittades (alternativet "
+"%s%s: varning: varken TLS-certifikat eller nyckel hittades (alternativet "
 "relay.network.tls_cert_key)"
 
 #, c-format
@@ -16547,7 +16554,7 @@ msgstr ""
 "för insticksmoduler)"
 
 msgid "raw[raw]: open buffer with raw Relay data"
-msgstr "raw[raw]: öppna buffert med rå relädata"
+msgstr "raw[raw]: öppna buffert med råa relädata"
 
 msgid ""
 "raw[tlscertkey]: set TLS certificate/key using path in option "
@@ -17121,7 +17128,7 @@ msgid ""
 "growing factor for autoreconnect delay to remote relay (1 = always same "
 "delay, 2 = delay*2 for each retry, etc.)"
 msgstr ""
-"tillväxtfaktor för fördröjning vid automatisk återanslutning till fjärr-relä "
+"ökningsfaktor för fördröjning vid automatisk återanslutning till fjärr-relä "
 "(1 = alltid samma fördröjning, 2 = fördröjning*2 vid varje nytt försök, osv.)"
 
 msgid ""
@@ -17197,7 +17204,7 @@ msgid ""
 "%s%s: no TLS certificate/key found (option relay.network.tls_cert_key is "
 "empty)"
 msgstr ""
-"%s%s: inget TLS-certifikat/nyckel hittades (alternativet "
+"%s%s: varken TLS-certifikat eller nyckel hittades (alternativet "
 "relay.network.tls_cert_key är tomt)"
 
 #, c-format
@@ -17511,7 +17518,7 @@ msgstr "komplettering %%(%s)"
 
 #, c-format
 msgid "bar item \"%s\""
-msgstr "listobjekt \"%s\""
+msgstr "fältobjekt \"%s\""
 
 #, c-format
 msgid "options %s%s%s"
@@ -17542,10 +17549,10 @@ msgid "Status"
 msgstr "Status"
 
 msgid "Date added"
-msgstr "Datum tillagt"
+msgstr "Tilläggsdatum"
 
 msgid "Date updated"
-msgstr "Datum uppdaterat"
+msgstr "Uppdateringsdatum"
 
 msgid "URL"
 msgstr "URL"
@@ -17557,10 +17564,10 @@ msgid "Requires"
 msgstr "Kräver"
 
 msgid "Min WeeChat"
-msgstr "Minsta WeeChat"
+msgstr "Min. WeeChat"
 
 msgid "Max WeeChat"
-msgstr "Högsta WeeChat"
+msgstr "Max. WeeChat"
 
 msgid "Script has defined:"
 msgstr "Skriptet har definierat:"
@@ -17761,9 +17768,9 @@ msgid ""
 "loaded, %w=min_weechat, %W=max_weechat)"
 msgstr ""
 "format på kolumner som visas i skriptbufferten: följande kolumnidentifierare "
-"ersätts med sina värden: %a=författare, %d=beskrivning, %D=datum tillagt, "
+"ersätts med sina värden: %a=författare, %d=beskrivning, %D=tilläggsdatum, "
 "%e=filändelse, %l=språk, %L=licens, %n=namn med filändelse, %N=namn, "
-"%r=krav, %s=status, %t=taggar, %u=datum uppdaterat, %v=version, %V=laddad "
+"%r=krav, %s=status, %t=taggar, %u=uppdateringsdatum, %v=version, %V=laddad "
 "version, %w=min_weechat, %W=max_weechat"
 
 msgid "colorize output of diff"
@@ -17802,11 +17809,11 @@ msgid ""
 "scripts first, sorted by update date"
 msgstr ""
 "standardsorteringsnycklar för skript: kommaseparerad lista med "
-"identifierare: a=författare, A=automatiskt laddat, d=datum tillagt, "
+"identifierare: a=författare, A=automatiskt laddat, d=tilläggsdatum, "
 "e=filändelse, i=installerat, l=språk, n=namn, o=föråldrat, p=popularitet, "
-"r=körs, u=datum uppdaterat; tecknet \"-\" kan användas före en identifierare "
-"för att vända ordningen; exempel: \"i,u\": installerade skript först, "
-"sorterade efter uppdateringsdatum"
+"r=körs, u=uppdateringsdatum; tecknet \"-\" kan användas före en "
+"identifierare för att vända ordningen; exempel: \"i,u\": installerade skript "
+"först, sorterade efter uppdateringsdatum"
 
 msgid ""
 "translate description of scripts (if translation is available in your "
@@ -18152,7 +18159,7 @@ msgstr ""
 
 msgid "To display a list of suggestions in a bar, use item \"spell_suggest\"."
 msgstr ""
-"För att visa en lista med förslag i en list använder du listobjektet "
+"För att visa en lista med förslag i ett fält använder du fältobjektet "
 "\"spell_suggest\"."
 
 msgid "Default key to toggle spell checker is alt-s."
@@ -18189,25 +18196,25 @@ msgstr ""
 "%s%s: fel vid skapande av alternativ för stavningskontroll \"%s\" => \"%s\""
 
 msgid "text color for misspelled words (input bar)"
-msgstr "textfärg för felstavade ord (inmatningslist)"
+msgstr "textfärg för felstavade ord (inmatningsfält)"
 
 msgid ""
 "text color for suggestion on a misspelled word in bar item \"spell_suggest\""
 msgstr ""
-"textfärg för förslag på ett felstavat ord i listobjektet \"spell_suggest\""
+"textfärg för förslag på ett felstavat ord i fältobjektet \"spell_suggest\""
 
 msgid ""
 "text color for delimiters displayed between two dictionaries in bar item "
 "\"spell_suggest\""
 msgstr ""
-"textfärg för avgränsare som visas mellan två ordlistor i listobjektet "
+"textfärg för avgränsare som visas mellan två ordlistor i fältobjektet "
 "\"spell_suggest\""
 
 msgid ""
 "text color for delimiters displayed between two words in bar item "
 "\"spell_suggest\""
 msgstr ""
-"textfärg för avgränsare som visas mellan två ord i listobjektet "
+"textfärg för avgränsare som visas mellan två ord i fältobjektet "
 "\"spell_suggest\""
 
 msgid ""
@@ -18244,7 +18251,7 @@ msgid ""
 "dictionary set in buffer (-1 = disable suggestions, 0 = display all possible "
 "suggestions in all languages)"
 msgstr ""
-"antal förslag att visa i listobjektet \"spell_suggest\" för varje ordlista "
+"antal förslag att visa i fältobjektet \"spell_suggest\" för varje ordlista "
 "som ställts in för bufferten (-1 = inaktivera förslag, 0 = visa alla möjliga "
 "förslag på alla språk)"
 
@@ -18257,10 +18264,10 @@ msgstr ""
 msgid ""
 "delimiter displayed between two dictionaries in bar item \"spell_suggest\""
 msgstr ""
-"avgränsare som visas mellan två ordlistor i listobjektet \"spell_suggest\""
+"avgränsare som visas mellan två ordlistor i fältobjektet \"spell_suggest\""
 
 msgid "delimiter displayed between two words in bar item \"spell_suggest\""
-msgstr "avgränsare som visas mellan två ord i listobjektet \"spell_suggest\""
+msgstr "avgränsare som visas mellan två ord i fältobjektet \"spell_suggest\""
 
 msgid "comma-separated list of dictionaries used in buffer"
 msgstr "kommaseparerad lista med ordlistor som används i bufferten"
@@ -18694,7 +18701,7 @@ msgid ""
 msgstr "raw[toggle]: växla utlösare (utan argument: växla utlösare globalt)"
 
 msgid "raw[restart]: restart triggers (recreate the hooks)"
-msgstr "raw[restart]: starta om utlösare (återskapa hooksen)"
+msgstr "raw[restart]: starta om utlösare (återskapa alla hooks)"
 
 msgid "raw[show]: show detailed info on a trigger (with some stats)"
 msgstr ""
@@ -18768,7 +18775,7 @@ msgstr ""
 "användarmeddelanden):"
 
 msgid "  hide nicklist bar on small terminals:"
-msgstr "  dölj listen \"nicklist\" på små terminaler:"
+msgstr "  dölj fältet \"nicklist\" på små terminaler:"
 
 msgid "  silently save config each hour:"
 msgstr "  spara konfigurationen tyst varje timme:"
@@ -18814,7 +18821,7 @@ msgid "default conditions for a hook"
 msgstr "standardvillkor för en hook"
 
 msgid "default regular expression for a hook"
-msgstr "reguljärt standarduttryck för en hook"
+msgstr "standardvärde för reguljärt uttryck för en hook"
 
 msgid "default command for a hook"
 msgstr "standardkommando för en hook"
@@ -18852,7 +18859,8 @@ msgstr ""
 msgid ""
 "if disabled, the hooks are removed from trigger, so it is not called anymore"
 msgstr ""
-"om inaktiverad tas hooksen bort från utlösaren så att den inte längre anropas"
+"om inaktiverad tas alla hooks bort från utlösaren så att den inte längre "
+"anropas"
 
 msgid "type of hook used"
 msgstr "typ av hook som används"
@@ -18924,7 +18932,7 @@ msgid "text color for regex flag (in /trigger list)"
 msgstr "textfärg för regex-flagga (i /trigger list)"
 
 msgid "text color for return code flag (in /trigger list)"
-msgstr "textfärg för returkodflagga (i /trigger list)"
+msgstr "textfärg för returkodsflagga (i /trigger list)"
 
 msgid "text color for post action flag (in /trigger list)"
 msgstr "textfärg för efteråtgärdsflagga (i /trigger list)"
@@ -18997,14 +19005,14 @@ msgid ""
 "max number of chars displayed in the bar item \"typing\" (0 = do not "
 "truncate content)"
 msgstr ""
-"högsta antal tecken som visas i listobjektet \"typing\" (0 = korta inte av "
+"högsta antal tecken som visas i fältobjektet \"typing\" (0 = korta inte av "
 "innehållet)"
 
 msgid ""
 "text to display before the nicks in the bar item \"typing\"; if set, it is "
 "used instead of the translated string \"Typing: \" which is used by default"
 msgstr ""
-"text att visa före smeknamnen i listobjektet \"typing\"; om den anges "
+"text att visa före smeknamnen i fältobjektet \"typing\"; om den anges "
 "används den i stället för den översatta strängen \"Skriver: \" som används "
 "som standard"
 
@@ -19083,7 +19091,7 @@ msgid "No xfer"
 msgstr "Ingen filöverföring"
 
 msgid "send a CTCP action to remote host"
-msgstr "skicka en CTCP-åtgärd till fjärrvärden"
+msgstr "skicka en CTCP-handling till fjärrvärden"
 
 msgid "xfer control"
 msgstr "hantering av filöverföringar"
@@ -19092,7 +19100,7 @@ msgid "raw[list]: list xfer"
 msgstr "raw[list]: visa filöverföringar"
 
 msgid "raw[listfull]: list xfer (verbose)"
-msgstr "raw[listfull]: visa filöverföringar (utförlig)"
+msgstr "raw[listfull]: visa filöverföringar (utförligt)"
 
 msgid "Without argument, this command opens buffer with xfer list."
 msgstr ""
@@ -19210,7 +19218,7 @@ msgid ""
 "automatically accepted; format is \"server.nick\" (for a specific server) or "
 "\"nick\" (for all servers); example: \"libera.FlashCode,andrew\""
 msgstr ""
-"kommaavgränsad lista över smeknamn från vilka inkommande filer och chattar "
+"kommaseparerad lista över smeknamn från vilka inkommande filer och chattar "
 "accepteras automatiskt; formatet är \"server.smeknamn\" (för en specifik "
 "server) eller \"smeknamn\" (för alla servrar); exempel: "
 "\"libera.FlashCode,andrew\""
@@ -19332,7 +19340,7 @@ msgstr "%s%s: kunde inte läsa filen \"%s\": %s"
 
 #, c-format
 msgid "%s%s: unable to fork (%s)"
-msgstr "%s%s: kunde inte skapa barnprocess (%s)"
+msgstr "%s%s: kunde inte skapa underprocess (%s)"
 
 #, c-format
 msgid ""
