@@ -1833,48 +1833,83 @@ gui_input_history_global_next (struct t_gui_buffer *buffer)
  * Send the current history entry (found with search or recalled with
  * "up" key) and insert the next one in the command line without sending it
  * (default key: ctrl-o, in contexts "default" and "histsearch").
+ *
+ * Nothing is inserted if there is no next entry, if it was removed from
+ * history or if the buffer was closed.
  */
 
 void
 gui_input_history_use_get_next (struct t_gui_buffer *buffer)
 {
     struct t_gui_window *window;
-    struct t_gui_history *ptr_history, **ptr_ptr_history;;
+    struct t_gui_history *ptr_history, *ptr_next_history;
+    int local_history;
+    long long buffer_id;
 
     window = gui_window_search_with_buffer (buffer);
     if (!window)
         return;
 
-    ptr_history = NULL;
-    ptr_ptr_history = NULL;
+    /*
+     * The buffer id is checked after stopping the search and after sending
+     * the input, in case the buffer is closed and another buffer is created
+     * at the same address.
+     */
+    buffer_id = buffer->id;
+
+    /*
+     * Get the next entry before stopping the search and sending the input:
+     * the callbacks of signals and the command sent can remove the current
+     * entry from history, or close the buffer.
+     */
+    ptr_next_history = NULL;
+    local_history = 0;
     if (window->buffer->text_search == GUI_BUFFER_SEARCH_HISTORY)
     {
-        ptr_history = window->buffer->text_search_ptr_history;
-        if (!ptr_history)
+        if (!window->buffer->text_search_ptr_history)
             return;
-        ptr_ptr_history = (window->buffer->text_search_history == GUI_BUFFER_SEARCH_HISTORY_LOCAL) ?
-            &(window->buffer->ptr_history) : &gui_history_ptr;
+        ptr_next_history =
+            window->buffer->text_search_ptr_history->prev_history;
+        local_history = (window->buffer->text_search_history
+                         == GUI_BUFFER_SEARCH_HISTORY_LOCAL);
         gui_window_search_stop (window, 1);
+        if (!gui_buffer_valid (buffer) || (buffer->id != buffer_id))
+            return;
     }
     else if (window->buffer->ptr_history)
     {
-        ptr_history = window->buffer->ptr_history;
-        ptr_ptr_history = &(window->buffer->ptr_history);
+        ptr_next_history = window->buffer->ptr_history->prev_history;
+        local_history = 1;
     }
     else if (gui_history_ptr)
     {
-        ptr_history = gui_history_ptr;
-        ptr_ptr_history = &gui_history_ptr;
+        ptr_next_history = gui_history_ptr->prev_history;
     }
 
     gui_input_return (buffer);
 
-    if (ptr_history && ptr_history->prev_history)
+    if (!ptr_next_history
+        || !gui_buffer_valid (buffer)
+        || (buffer->id != buffer_id))
     {
-        gui_input_insert_string (buffer, ptr_history->prev_history->text);
-        if (ptr_ptr_history)
-            *ptr_ptr_history = ptr_history->prev_history;
+        return;
     }
+
+    /* Check that the next entry is still in history. */
+    for (ptr_history = (local_history) ? buffer->history : gui_history;
+         ptr_history; ptr_history = ptr_history->next_history)
+    {
+        if (ptr_history == ptr_next_history)
+            break;
+    }
+    if (!ptr_history)
+        return;
+
+    gui_input_insert_string (buffer, ptr_next_history->text);
+    if (local_history)
+        buffer->ptr_history = ptr_next_history;
+    else
+        gui_history_ptr = ptr_next_history;
 }
 
 /*
