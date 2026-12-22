@@ -12,12 +12,152 @@
 
 extern "C"
 {
+#include <stdio.h>
+#include <string.h>
 #include "src/core/weechat.h"
+#include "src/core/core-hashtable.h"
+#include "src/core/core-hook.h"
+#include "src/gui/gui-buffer.h"
+#include "src/gui/gui-chat.h"
+#include "src/gui/gui-line.h"
+#include "src/plugins/plugin.h"
 }
+
+/* Hooks, removed after each test. */
+struct t_hook *test_line_hook1 = NULL;
+struct t_hook *test_line_hook2 = NULL;
+struct t_hook *test_line_hook_modifier = NULL;
+
+/* Number of calls to the callbacks. */
+int test_line_count1 = 0;
+int test_line_count2 = 0;
+int test_line_count_modifier = 0;
+
+/* Buffer to close in the first line callback (if not NULL). */
+struct t_gui_buffer *test_line_close_buffer = NULL;
+
+/* Key and value returned by the first line callback (if key is not NULL). */
+const char *test_line_key = NULL;
+const char *test_line_value = NULL;
+
+/* Buffer received by the modifier callback. */
+struct t_gui_buffer *test_line_modifier_buffer = NULL;
+
+/* Buffer to close in the modifier callback (if not NULL). */
+struct t_gui_buffer *test_line_modifier_close_buffer = NULL;
 
 TEST_GROUP(HookLine)
 {
+    void setup ()
+    {
+        test_line_count1 = 0;
+        test_line_count2 = 0;
+        test_line_count_modifier = 0;
+        test_line_close_buffer = NULL;
+        test_line_key = NULL;
+        test_line_value = NULL;
+        test_line_modifier_buffer = NULL;
+        test_line_modifier_close_buffer = NULL;
+    }
+
+    void teardown ()
+    {
+        unhook (test_line_hook1);
+        test_line_hook1 = NULL;
+        unhook (test_line_hook2);
+        test_line_hook2 = NULL;
+        unhook (test_line_hook_modifier);
+        test_line_hook_modifier = NULL;
+
+        /* Close buffers still opened if the test fails. */
+        gui_buffer_close (gui_buffer_search_by_full_name ("core.test_line"));
+        gui_buffer_close (gui_buffer_search_by_full_name ("core.test_other"));
+    }
 };
+
+/*
+ * First line callback: close a buffer and return a hashtable (if set).
+ */
+
+struct t_hashtable *
+test_line_1_cb (const void *pointer, void *data, struct t_hashtable *line)
+{
+    struct t_hashtable *hashtable;
+
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) line;
+
+    test_line_count1++;
+
+    if (test_line_close_buffer)
+    {
+        gui_buffer_close (test_line_close_buffer);
+        test_line_close_buffer = NULL;
+    }
+
+    if (!test_line_key)
+        return NULL;
+
+    hashtable = hashtable_new (8,
+                               WEECHAT_HASHTABLE_STRING,
+                               WEECHAT_HASHTABLE_STRING,
+                               NULL, NULL);
+    if (hashtable)
+        hashtable_set (hashtable, test_line_key, test_line_value);
+
+    return hashtable;
+}
+
+/*
+ * Second line callback: count calls.
+ */
+
+struct t_hashtable *
+test_line_2_cb (const void *pointer, void *data, struct t_hashtable *line)
+{
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) line;
+
+    test_line_count2++;
+
+    return NULL;
+}
+
+/*
+ * Callback for modifier "weechat_print": save the buffer received, close a
+ * buffer (if set) and return a message with two lines.
+ */
+
+char *
+test_line_modifier_cb (const void *pointer, void *data,
+                       const char *modifier, const char *modifier_data,
+                       const char *string)
+{
+    unsigned long value;
+
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) modifier;
+    (void) string;
+
+    test_line_count_modifier++;
+
+    if (sscanf (modifier_data, "0x%lx;", &value) == 1)
+        test_line_modifier_buffer = (struct t_gui_buffer *)value;
+
+    if (test_line_modifier_close_buffer)
+    {
+        gui_buffer_close (test_line_modifier_close_buffer);
+        test_line_modifier_close_buffer = NULL;
+    }
+
+    return strdup (" \tline1\nline2");
+}
 
 /*
  * Test functions:
@@ -46,7 +186,160 @@ TEST(HookLine, Line)
 
 TEST(HookLine, Exec)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *buffer;
+
+    test_line_hook1 = hook_line (NULL, "*", "core.test_line*", NULL,
+                                 &test_line_1_cb, NULL, NULL);
+    CHECK(test_line_hook1);
+    test_line_hook2 = hook_line (NULL, "*", "core.test_line*", NULL,
+                                 &test_line_2_cb, NULL, NULL);
+    CHECK(test_line_hook2);
+
+    buffer = gui_buffer_new_user ("test_line", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+
+    /* Line not changed. */
+    gui_chat_printf (buffer, "test");
+    LONGS_EQUAL(1, test_line_count1);
+    LONGS_EQUAL(1, test_line_count2);
+    LONGS_EQUAL(1, buffer->own_lines->lines_count);
+    STRCMP_EQUAL("test", buffer->own_lines->last_line->data->message);
+
+    /* Message changed. */
+    test_line_key = "message";
+    test_line_value = "new message";
+    gui_chat_printf (buffer, "test");
+    LONGS_EQUAL(2, test_line_count1);
+    LONGS_EQUAL(2, test_line_count2);
+    LONGS_EQUAL(2, buffer->own_lines->lines_count);
+    STRCMP_EQUAL("new message", buffer->own_lines->last_line->data->message);
+
+    /* Line dropped: the second callback is not called. */
+    test_line_key = "buffer_name";
+    test_line_value = "";
+    gui_chat_printf (buffer, "test");
+    LONGS_EQUAL(3, test_line_count1);
+    LONGS_EQUAL(2, test_line_count2);
+    LONGS_EQUAL(2, buffer->own_lines->lines_count);
+
+    gui_buffer_close (buffer);
+}
+
+/*
+ * Test functions:
+ *   hook_line_exec (buffer closed by callback)
+ */
+
+TEST(HookLine, ExecCloseBuffer)
+{
+    struct t_gui_buffer *buffer;
+    int i;
+
+    test_line_hook1 = hook_line (NULL, "*", "core.test_line*", NULL,
+                                 &test_line_1_cb, NULL, NULL);
+    CHECK(test_line_hook1);
+    test_line_hook2 = hook_line (NULL, "*", "core.test_line*", NULL,
+                                 &test_line_2_cb, NULL, NULL);
+    CHECK(test_line_hook2);
+
+    for (i = 0; i < 2; i++)
+    {
+        /* Callback returns NULL (i == 0) or a hashtable (i == 1). */
+        test_line_key = (i == 0) ? NULL : "message";
+        test_line_value = "new message";
+
+        /* Formatted buffer, one line. */
+        buffer = gui_buffer_new_user ("test_line", GUI_BUFFER_TYPE_FORMATTED);
+        CHECK(buffer);
+        test_line_close_buffer = buffer;
+        test_line_count1 = 0;
+        gui_chat_printf (buffer, "test");
+        LONGS_EQUAL(1, test_line_count1);
+        LONGS_EQUAL(0, test_line_count2);
+        LONGS_EQUAL(0, gui_buffer_valid (buffer));
+
+        /* Formatted buffer, two lines: the second line is not displayed. */
+        buffer = gui_buffer_new_user ("test_line", GUI_BUFFER_TYPE_FORMATTED);
+        CHECK(buffer);
+        test_line_close_buffer = buffer;
+        test_line_count1 = 0;
+        gui_chat_printf (buffer, "line1\nline2");
+        LONGS_EQUAL(1, test_line_count1);
+        LONGS_EQUAL(0, test_line_count2);
+        LONGS_EQUAL(0, gui_buffer_valid (buffer));
+
+        /* Buffer with free content. */
+        buffer = gui_buffer_new_user ("test_line", GUI_BUFFER_TYPE_FREE);
+        CHECK(buffer);
+        test_line_close_buffer = buffer;
+        test_line_count1 = 0;
+        gui_chat_printf_y (buffer, 0, "test");
+        LONGS_EQUAL(1, test_line_count1);
+        LONGS_EQUAL(0, test_line_count2);
+        LONGS_EQUAL(0, gui_buffer_valid (buffer));
+    }
+}
+
+/*
+ * Test functions:
+ *   hook_line_exec (buffer of line changed by callback)
+ */
+
+TEST(HookLine, ExecChangeBuffer)
+{
+    struct t_gui_buffer *buffer, *buffer2;
+
+    test_line_hook1 = hook_line (NULL, "*", "core.test_line", NULL,
+                                 &test_line_1_cb, NULL, NULL);
+    CHECK(test_line_hook1);
+    test_line_hook_modifier = hook_modifier (NULL, "weechat_print",
+                                             &test_line_modifier_cb,
+                                             NULL, NULL);
+    CHECK(test_line_hook_modifier);
+
+    buffer = gui_buffer_new_user ("test_line", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+    buffer2 = gui_buffer_new_user ("test_other", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer2);
+
+    /*
+     * Line moved to the other buffer: this buffer is sent to the modifier,
+     * and its property "input_multiline" is used to split the message.
+     */
+    test_line_key = "buffer_name";
+    test_line_value = "core.test_other";
+    gui_chat_printf (buffer, "test");
+    LONGS_EQUAL(1, test_line_count1);
+    LONGS_EQUAL(1, test_line_count_modifier);
+    POINTERS_EQUAL(buffer2, test_line_modifier_buffer);
+    LONGS_EQUAL(0, buffer->own_lines->lines_count);
+    LONGS_EQUAL(1, buffer2->own_lines->lines_count);
+    STRCMP_EQUAL("line1", buffer2->own_lines->last_line->data->message);
+
+    gui_buffer_set (buffer2, "input_multiline", "1");
+    gui_chat_printf (buffer, "test");
+    LONGS_EQUAL(2, test_line_count_modifier);
+    LONGS_EQUAL(0, buffer->own_lines->lines_count);
+    LONGS_EQUAL(2, buffer2->own_lines->lines_count);
+    STRCMP_EQUAL("line1\nline2", buffer2->own_lines->last_line->data->message);
+
+    /* Initial buffer closed by the modifier: the line is still displayed. */
+    test_line_modifier_close_buffer = buffer;
+    gui_chat_printf (buffer, "test");
+    LONGS_EQUAL(3, test_line_count_modifier);
+    LONGS_EQUAL(0, gui_buffer_valid (buffer));
+    LONGS_EQUAL(3, buffer2->own_lines->lines_count);
+
+    /* New buffer closed by the modifier: the line is dropped. */
+    buffer = gui_buffer_new_user ("test_line", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+    test_line_modifier_close_buffer = buffer2;
+    gui_chat_printf (buffer, "test");
+    LONGS_EQUAL(4, test_line_count_modifier);
+    LONGS_EQUAL(0, gui_buffer_valid (buffer2));
+    LONGS_EQUAL(0, buffer->own_lines->lines_count);
+
+    gui_buffer_close (buffer);
 }
 
 /*

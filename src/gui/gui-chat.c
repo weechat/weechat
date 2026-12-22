@@ -990,10 +990,13 @@ gui_chat_printf_datetime_tags_internal (struct t_gui_buffer *buffer,
     if (!new_line->data->buffer)
         goto no_print;
 
-    /* Call modifier for message printed ("weechat_print"). */
+    /*
+     * Call modifier for message printed ("weechat_print"): the buffer of the
+     * line is used from here, because a line hook can change it.
+     */
     string_asprintf (&modifier_data,
                      "0x%lx;%s",
-                     (unsigned long)buffer,
+                     (unsigned long)new_line->data->buffer,
                      (tags) ? tags : "");
     if (display_time)
     {
@@ -1017,11 +1020,8 @@ gui_chat_printf_datetime_tags_internal (struct t_gui_buffer *buffer,
                                      string);
 
     /* Do not print anything if the buffer has been closed by a modifier. */
-    if (!gui_buffer_valid (buffer)
-        || !gui_buffer_valid (new_line->data->buffer))
-    {
+    if (!gui_buffer_valid (new_line->data->buffer))
         goto no_print;
-    }
 
     if (new_string)
     {
@@ -1035,7 +1035,7 @@ gui_chat_printf_datetime_tags_internal (struct t_gui_buffer *buffer,
         }
         else if (strcmp (string, new_string) != 0)
         {
-            if (!buffer->input_multiline)
+            if (!new_line->data->buffer->input_multiline)
             {
                 /* If input_multiline is not set, keep only first line. */
                 pos_newline = strchr (new_string, '\n');
@@ -1277,7 +1277,7 @@ gui_chat_printf_datetime_tags (struct t_gui_buffer *buffer,
                                                     date_usec,
                                                     tags,
                                                     pos);
-            /* Stop if the buffer has been closed by a print callback. */
+            /* Stop if the buffer has been closed by a callback. */
             if (!gui_buffer_valid (buffer))
                 break;
         }
