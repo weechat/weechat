@@ -478,6 +478,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Security
 
+- core: fix out-of-bounds read when decrypted secured data does not end with a null char
 - core: fix use after free and memory leak when a group of merged buffers is merged into another buffer
 - core: fix out-of-bounds write when a merged buffer is changed to a buffer with free content
 - core: fix out-of-bounds read in bar item "buffer_nicklist" when the color of a nick or group is an option that is not a color

@@ -234,3 +234,45 @@ TEST(CoreSecure, DecryptDataNotDecrypted)
     free (value2);
     free (value3);
 }
+
+/*
+ * Test functions:
+ *   secure_decrypt_data (decrypted data is not a string)
+ */
+
+TEST(CoreSecure, DecryptDataNotString)
+{
+    char *encrypted, *decrypted;
+    int length_encrypted, length_decrypted, hash_algo, cipher;
+
+    hash_algo = weecrypto_get_hash_algo ("sha256");
+    cipher = weecrypto_get_cipher ("aes256");
+
+    /* Data without final '\0'. */
+    encrypted = NULL;
+    LONGS_EQUAL(0, secure_encrypt_data ("abc", 3,
+                                        hash_algo, cipher, SECURE_PASSPHRASE,
+                                        &encrypted, &length_encrypted));
+    CHECK(encrypted);
+    decrypted = NULL;
+    LONGS_EQUAL(-9, secure_decrypt_data (encrypted, length_encrypted,
+                                         hash_algo, cipher, SECURE_PASSPHRASE,
+                                         &decrypted, &length_decrypted));
+    POINTERS_EQUAL(NULL, decrypted);
+    STRCMP_EQUAL("not a string", secure_decrypt_error[8]);
+    free (encrypted);
+
+    /* Data with final '\0'. */
+    encrypted = NULL;
+    LONGS_EQUAL(0, secure_encrypt_data ("abc", 4,
+                                        hash_algo, cipher, SECURE_PASSPHRASE,
+                                        &encrypted, &length_encrypted));
+    CHECK(encrypted);
+    LONGS_EQUAL(0, secure_decrypt_data (encrypted, length_encrypted,
+                                        hash_algo, cipher, SECURE_PASSPHRASE,
+                                        &decrypted, &length_decrypted));
+    LONGS_EQUAL(4, length_decrypted);
+    STRCMP_EQUAL("abc", decrypted);
+    free (decrypted);
+    free (encrypted);
+}

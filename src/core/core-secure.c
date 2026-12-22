@@ -34,7 +34,8 @@ struct t_hashtable *secure_hashtable_data = NULL;
 struct t_hashtable *secure_hashtable_data_encrypted = NULL;
 
 char *secure_decrypt_error[] = { "memory", "buffer", "key", "cipher", "setkey",
-                                 "decrypt", "hash", "hash mismatch" };
+                                 "decrypt", "hash", "hash mismatch",
+                                 "not a string" };
 
 /* Used only when reading sec.conf: 1 if flag __passphrase__ is enabled */
 int secure_data_encrypted = 0;
@@ -266,7 +267,8 @@ encrypt_end:
  *   3. decrypt hash + data in a buffer
  *   4. compute hash of decrypted data
  *   5. check that decrypted hash is equal to hash of data
- *   6. return decrypted data
+ *   6. check that decrypted data is a string (ending with '\0')
+ *   7. return decrypted data
  *
  * Return:
  *    0: OK
@@ -278,6 +280,7 @@ encrypt_end:
  *   -6: decrypt error
  *   -7: compute hash error
  *   -8: hash does not match the decrypted data
+ *   -9: decrypted data is not a string (it does not end with '\0')
  *
  * Note: when adding a return code, change the array "secure_decrypt_error"
  * accordingly.
@@ -371,6 +374,13 @@ secure_decrypt_data (const char *buffer, int length_buffer,
     if (memcmp (ptr_hash, decrypted_hash_data, length_hash) != 0)
     {
         rc = -8;
+        goto decrypt_end;
+    }
+
+    /* Check that decrypted data is a string. */
+    if (decrypted_hash_data[length_buffer - SECURE_SALT_SIZE - 1] != '\0')
+    {
+        rc = -9;
         goto decrypt_end;
     }
 

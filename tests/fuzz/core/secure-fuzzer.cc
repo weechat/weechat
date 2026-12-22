@@ -59,18 +59,21 @@ LLVMFuzzerTestOneInput (const uint8_t *data, size_t size)
     if (size >= 8)
         secure_derive_key (str, str, (unsigned char *)hash, sizeof (hash));
 
+    /* Encrypt and decrypt the string, including the final '\0'. */
     encrypted = NULL;
     decrypted = NULL;
+    length_encrypted = 0;
+    length_decrypted = 0;
     config_file_option_set (secure_config_crypt_salt, "on", 1);
-    secure_encrypt_data (str, size, GCRY_MD_SHA512, GCRY_CIPHER_AES256, "test", &encrypted, &length_encrypted);
+    secure_encrypt_data (str, size + 1, GCRY_MD_SHA512, GCRY_CIPHER_AES256, "test", &encrypted, &length_encrypted);
     secure_decrypt_data (encrypted, length_encrypted, GCRY_MD_SHA512, GCRY_CIPHER_AES256, "test", &decrypted, &length_decrypted);
-    assert ((size_t)length_decrypted == size);
+    assert ((size_t)length_decrypted == size + 1);
     assert (memcmp (decrypted, str, length_decrypted) == 0);
     free (encrypted);
     free (decrypted);
     config_file_option_set (secure_config_crypt_salt, "off", 1);
     encrypted = NULL;
-    secure_encrypt_data (str, size, GCRY_MD_SHA512, GCRY_CIPHER_AES256, "test", &encrypted, &length_encrypted);
+    secure_encrypt_data (str, size + 1, GCRY_MD_SHA512, GCRY_CIPHER_AES256, "test", &encrypted, &length_encrypted);
     free (encrypted);
     config_file_option_reset (secure_config_crypt_salt, 1);
 
