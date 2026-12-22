@@ -2855,8 +2855,11 @@ IRC_PROTOCOL_CALLBACK(notice)
             /*
              * Remember that nick has spoken, so that its part/quit is not
              * filtered by smart filter (like its join, unmasked above).
+             * The channel is checked because its buffer can be closed by a
+             * callback when the notice is displayed.
              */
-            if (ptr_channel && ctxt->nick && !ctxt->nick_is_me)
+            if (irc_channel_valid (ctxt->server, ptr_channel)
+                && ctxt->nick && !ctxt->nick_is_me)
             {
                 irc_channel_nick_speaking_time_remove_old (ptr_channel);
                 irc_channel_nick_speaking_time_add (ctxt->server, ptr_channel,
@@ -2937,7 +2940,9 @@ IRC_PROTOCOL_CALLBACK(notice)
                         NULL,  /* target */
                         NULL),  /* target_color */
                     IRC_COLOR_MSG(pos_args));
-                if ((ptr_channel->type == IRC_CHANNEL_TYPE_PRIVATE)
+                /* The buffer can be closed by a callback. */
+                if (irc_channel_valid (ctxt->server, ptr_channel)
+                    && (ptr_channel->type == IRC_CHANNEL_TYPE_PRIVATE)
                     && ptr_channel->has_quit_server)
                 {
                     ptr_channel->has_quit_server = 0;
@@ -3364,6 +3369,10 @@ irc_protocol_privmsg_display_channel_context (struct t_irc_protocol_ctxt *ctxt,
 
     free (msg_hidden);
 
+    /* The buffer can be closed by a callback when the message is displayed. */
+    if (!irc_channel_valid (ctxt->server, channel))
+        return;
+
     irc_channel_nick_speaking_add (
         channel,
         ctxt->nick,
@@ -3530,6 +3539,13 @@ IRC_PROTOCOL_CALLBACK(privmsg)
                                         NULL),
                     IRC_COLOR_MSG(msg_args));
             }
+
+            /*
+             * The buffer can be closed by a callback when the message is
+             * displayed.
+             */
+            if (!irc_channel_valid (ctxt->server, ptr_channel))
+                goto end;
 
             irc_channel_nick_speaking_add (
                 ptr_channel,
@@ -3704,8 +3720,15 @@ IRC_PROTOCOL_CALLBACK(privmsg)
         }
         free (msg_args2);
 
-        if (ptr_channel && ptr_channel->has_quit_server)
+        /*
+         * The buffer can be closed by a callback when the message is
+         * displayed.
+         */
+        if (irc_channel_valid (ctxt->server, ptr_channel)
+            && ptr_channel->has_quit_server)
+        {
             ptr_channel->has_quit_server = 0;
+        }
 
         (void) weechat_hook_signal_send ("irc_pv",
                                          WEECHAT_HOOK_SIGNAL_STRING,

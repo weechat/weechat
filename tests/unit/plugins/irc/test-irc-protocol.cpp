@@ -327,6 +327,10 @@ TEST_GROUP(IrcProtocol)
 {
 };
 
+/* Hook closing the buffer and number of calls to its callback. */
+struct t_hook *test_irc_hook_close = NULL;
+int test_irc_count_close = 0;
+
 TEST_GROUP(IrcProtocolWithServer)
 {
     struct t_irc_server *ptr_server = NULL;
@@ -488,6 +492,10 @@ TEST_GROUP(IrcProtocolWithServer)
 
     void teardown ()
     {
+        /* Remove the hook here, so that it is removed if the test fails. */
+        unhook (test_irc_hook_close);
+        test_irc_hook_close = NULL;
+
         /* Disconnect and delete the fake server. */
         run_cmd_quiet ("/mute /disconnect " IRC_FAKE_SERVER);
         run_cmd_quiet ("/mute /server del " IRC_FAKE_SERVER);
@@ -4518,6 +4526,119 @@ TEST(IrcProtocolWithServer, privmsg)
 
         if (echo_message == 1)
             hashtable_remove (ptr_server->cap_list, "echo-message");
+    }
+}
+
+/*
+ * Print callback: close the buffer.
+ */
+
+int
+test_irc_print_close_cb (const void *pointer, void *data,
+                         struct t_gui_buffer *buffer,
+                         time_t date, int date_usec,
+                         int tags_count, const char **tags,
+                         int displayed, int highlight,
+                         const char *prefix, const char *message)
+{
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) date;
+    (void) date_usec;
+    (void) tags_count;
+    (void) tags;
+    (void) displayed;
+    (void) highlight;
+    (void) prefix;
+    (void) message;
+
+    test_irc_count_close++;
+    gui_buffer_close (buffer);
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Line callback: close the buffer.
+ */
+
+struct t_hashtable *
+test_irc_line_close_cb (const void *pointer, void *data,
+                        struct t_hashtable *line)
+{
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+
+    test_irc_count_close++;
+    gui_buffer_close (
+        gui_buffer_search_by_full_name (
+            (const char *)hashtable_get (line, "buffer_name")));
+
+    return NULL;
+}
+
+/*
+ * Test functions:
+ *   irc_protocol_cb_notice (buffer closed by a callback)
+ *   irc_protocol_cb_privmsg (buffer closed by a callback)
+ *   irc_protocol_privmsg_display_channel_context (buffer closed by a callback)
+ */
+
+TEST(IrcProtocolWithServer, notice_privmsg_close_buffer)
+{
+    const char *commands[] = {
+        ":bob!user@host PRIVMSG #test :close",
+        ":bob!user@host PRIVMSG @#test :close",
+        ":bob!user@host PRIVMSG #test :\01ACTION close\01",
+        ":bob!user@host NOTICE #test :close",
+        ":server.address NOTICE #test :close",
+        "@+channel-context=#test :bob!user@host PRIVMSG alice :close",
+        "@+channel-context=#test :bob!user@host NOTICE alice :close",
+        ":bob!user@host PRIVMSG alice :close",
+        ":bob!user@host PRIVMSG alice :\01ACTION close\01",
+        ":bob!user@host NOTICE alice :close",
+        NULL,
+    };
+    int i, j;
+
+    SRV_INIT_JOIN2;
+
+    for (i = 0; i < 2; i++)
+    {
+        for (j = 0; commands[j]; j++)
+        {
+            /* Ensure that channel and private buffers are opened. */
+            if (!irc_channel_search (ptr_server, "#test"))
+            {
+                RECV(":alice!user@host JOIN #test");
+                RECV(":bob!user@host JOIN #test");
+            }
+            if (!irc_channel_search (ptr_server, "bob"))
+            {
+                RECV(":bob!user@host PRIVMSG alice :hello");
+            }
+            LONGS_EQUAL(2, irc_server_get_channel_count (ptr_server)
+                        + irc_server_get_pv_count (ptr_server));
+
+            /* Buffer closed by a print hook (i == 0) or line hook (i == 1). */
+            test_irc_count_close = 0;
+            test_irc_hook_close = (i == 0) ?
+                hook_print (NULL, NULL, NULL, "close", 1,
+                            &test_irc_print_close_cb, NULL, NULL) :
+                hook_line (NULL, "formatted", "irc." IRC_FAKE_SERVER ".*",
+                           "irc_privmsg,irc_notice",
+                           &test_irc_line_close_cb, NULL, NULL);
+            CHECK(test_irc_hook_close);
+            RECV(commands[j]);
+            unhook (test_irc_hook_close);
+            test_irc_hook_close = NULL;
+
+            LONGS_EQUAL(1, test_irc_count_close);
+            LONGS_EQUAL(1, irc_server_get_channel_count (ptr_server)
+                        + irc_server_get_pv_count (ptr_server));
+        }
     }
 }
 
