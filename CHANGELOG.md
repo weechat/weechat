@@ -12,6 +12,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix use after free in history search after command `/history clear`
 - core: fix crash when the completion lists cannot be allocated
 - core: fix heap buffer over-read when the input is shortened by completion
 - core: fix crash in completion after a memory allocation error

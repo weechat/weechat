@@ -322,18 +322,25 @@ gui_history_global_free (void)
 
 /*
  * Free history for a buffer.
+ *
+ * If the entry found by the search in history is freed, the search is reset
+ * and the signal "input_search" is sent (unless the buffer is closing).
  */
 
 void
 gui_history_buffer_free (struct t_gui_buffer *buffer)
 {
     struct t_gui_history *ptr_history;
+    int search_reset;
 
     if (!buffer)
         return;
 
+    search_reset = 0;
     while (buffer->history)
     {
+        if (buffer->text_search_ptr_history == buffer->history)
+            search_reset = 1;
         ptr_history = buffer->history->next_history;
         free (buffer->history->text);
         free (buffer->history);
@@ -343,6 +350,14 @@ gui_history_buffer_free (struct t_gui_buffer *buffer)
     buffer->last_history = NULL;
     buffer->ptr_history = NULL;
     buffer->num_history = 0;
+
+    if (search_reset)
+    {
+        buffer->text_search_ptr_history = NULL;
+        buffer->text_search_found = 0;
+        if (!buffer->closing)
+            gui_input_search_signal (buffer);
+    }
 }
 
 /*
