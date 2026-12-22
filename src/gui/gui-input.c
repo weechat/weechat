@@ -38,6 +38,9 @@ char *gui_input_clipboard = NULL;      /* internal clipboard content        */
 /*
  * Optimize input buffer size by adding or deleting data block (predefined size).
  *
+ * If the size is reduced and the input buffer cannot be reallocated, the
+ * input buffer is kept as-is (it is big enough) and its size is changed.
+ *
  * Return:
  *   1: input size optimized
  *   0: error (input and its size are not changed)
@@ -58,10 +61,15 @@ gui_input_optimize_size (struct t_gui_buffer *buffer,
     if (buffer->input_buffer_alloc != optimal_size)
     {
         input_buffer2 = realloc (buffer->input_buffer, optimal_size);
-        if (!input_buffer2)
+        if (input_buffer2)
+        {
+            buffer->input_buffer = input_buffer2;
+            buffer->input_buffer_alloc = optimal_size;
+        }
+        else if (optimal_size > buffer->input_buffer_alloc)
+        {
             return 0;
-        buffer->input_buffer = input_buffer2;
-        buffer->input_buffer_alloc = optimal_size;
+        }
     }
 
     buffer->input_buffer_size = new_size;
@@ -449,7 +457,7 @@ gui_input_complete (struct t_gui_buffer *buffer)
         if (gui_input_optimize_size (
                 buffer,
                 buffer->input_buffer_size + buffer->completion->diff_size,
-                buffer->input_buffer_length += buffer->completion->diff_length))
+                buffer->input_buffer_length + buffer->completion->diff_length))
         {
             buffer->input_buffer[buffer->input_buffer_size] = '\0';
         }
