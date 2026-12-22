@@ -1759,6 +1759,7 @@ gui_bar_item_completion_cb (const void *pointer, void *data,
     (void) extra_info;
 
     if (!buffer || !buffer->completion
+        || !buffer->completion->partial_list
         || (buffer->completion->partial_list->size == 0))
     {
         return NULL;

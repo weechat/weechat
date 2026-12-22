@@ -108,9 +108,13 @@ gui_completion_word_free_cb (void *data,
 
 /*
  * Initialize completion.
+ *
+ * Return:
+ *   1: OK
+ *   0: error (memory allocation error, lists are NULL)
  */
 
-void
+int
 gui_completion_init (struct t_gui_completion *completion,
                      struct t_weechat_plugin *plugin,
                      struct t_gui_buffer *buffer)
@@ -145,6 +149,23 @@ gui_completion_init (struct t_gui_completion *completion,
         0, 0, 0,
         &gui_completion_word_compare_cb, completion,
         &gui_completion_word_free_cb, NULL);
+
+    if (!completion->list || !completion->partial_list)
+    {
+        if (completion->list)
+        {
+            arraylist_free (completion->list);
+            completion->list = NULL;
+        }
+        if (completion->partial_list)
+        {
+            arraylist_free (completion->partial_list);
+            completion->partial_list = NULL;
+        }
+        return 0;
+    }
+
+    return 1;
 }
 
 /*
@@ -166,7 +187,11 @@ gui_completion_new (struct t_weechat_plugin *plugin,
     if (!completion)
         return NULL;
 
-    gui_completion_init (completion, plugin, buffer);
+    if (!gui_completion_init (completion, plugin, buffer))
+    {
+        free (completion);
+        return NULL;
+    }
 
     /* add completion to the global list */
     completion->prev_completion = last_weechat_completion;
@@ -308,7 +333,7 @@ gui_completion_stop (struct t_gui_completion *completion)
     completion->context = GUI_COMPLETION_NULL;
     completion->position = -1;
 
-    if (completion->partial_list->size > 0)
+    if (completion->partial_list && (completion->partial_list->size > 0))
     {
         arraylist_clear (completion->partial_list);
         (void) hook_signal_send ("partial_completion",
@@ -517,7 +542,7 @@ gui_completion_list_add (struct t_gui_completion *completion, const char *word,
     char buffer[512], *word_valid;
     int index;
 
-    if (!word || !word[0])
+    if (!completion->list || !word || !word[0])
         return;
 
     /* replace invalid UTF-8 chars before comparing word with base word */
@@ -1617,7 +1642,11 @@ gui_completion_search (struct t_gui_completion *completion, const char *data,
         completion->word_found = NULL;
         completion->word_found_is_nick = 0;
         gui_completion_free_data (completion);
-        gui_completion_init (completion, completion->plugin, completion->buffer);
+        if (!gui_completion_init (completion, completion->plugin,
+                                  completion->buffer))
+        {
+            return 0;
+        }
         completion->partial_completion = (direction < 0);
         completion->direction = direction;
         gui_completion_find_context (completion, data, real_position);

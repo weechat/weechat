@@ -26,6 +26,9 @@ extern int gui_completion_common_prefix_size (struct t_arraylist *list,
                                               const char *utf_char);
 extern void gui_completion_partial_build_list (
     struct t_gui_completion *completion, int common_prefix_size);
+extern struct t_gui_completion_word *gui_completion_partial_list_add (
+    struct t_gui_completion *completion, const char *word, int count);
+extern void gui_completion_free_data (struct t_gui_completion *completion);
 }
 
 TEST_GROUP(GuiCompletion)
@@ -129,6 +132,35 @@ TEST(GuiCompletion, CommonPrefixSize)
     gui_completion_list_add (completion, "x\u212aab", 0, WEECHAT_LIST_POS_END);
     gui_completion_list_add (completion, "xkaa", 0, WEECHAT_LIST_POS_END);
     LONGS_EQUAL(3, gui_completion_common_prefix_size (completion->list, NULL));
+    gui_completion_free (completion);
+}
+
+/*
+ * Test functions with completion lists not allocated:
+ *   gui_completion_list_add
+ *   gui_completion_partial_list_add
+ *   gui_completion_stop
+ *   gui_completion_free
+ */
+
+TEST(GuiCompletion, ListsNull)
+{
+    struct t_gui_completion *completion;
+
+    completion = gui_completion_new (NULL, gui_buffers);
+    CHECK(completion);
+    gui_completion_free_data (completion);
+    POINTERS_EQUAL(NULL, completion->list);
+    POINTERS_EQUAL(NULL, completion->partial_list);
+
+    gui_completion_list_add (completion, "test", 0, WEECHAT_LIST_POS_END);
+    POINTERS_EQUAL(NULL, completion->list);
+    POINTERS_EQUAL(NULL, gui_completion_partial_list_add (completion,
+                                                          "test", 0));
+    POINTERS_EQUAL(NULL, completion->partial_list);
+    gui_completion_stop (completion);
+    LONGS_EQUAL(-1, completion->position);
+
     gui_completion_free (completion);
 }
 

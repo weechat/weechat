@@ -34,6 +34,7 @@ extern "C"
 #include "src/gui/gui-bar-item.h"
 #include "src/gui/gui-buffer.h"
 #include "src/gui/gui-color.h"
+#include "src/gui/gui-completion.h"
 #include "src/gui/gui-nicklist.h"
 
 extern char *gui_bar_item_buffer_name_cb (const void *pointer, void *data,
@@ -46,6 +47,12 @@ extern char *gui_bar_item_buffer_nicklist_cb (const void *pointer, void *data,
                                               struct t_gui_window *window,
                                               struct t_gui_buffer *buffer,
                                               struct t_hashtable *extra_info);
+extern char *gui_bar_item_completion_cb (const void *pointer, void *data,
+                                         struct t_gui_bar_item *item,
+                                         struct t_gui_window *window,
+                                         struct t_gui_buffer *buffer,
+                                         struct t_hashtable *extra_info);
+extern void gui_completion_free_data (struct t_gui_completion *completion);
 }
 
 TEST_GROUP(GuiBarItem)
@@ -423,7 +430,23 @@ TEST(GuiBarItem, HotlistCb)
 
 TEST(GuiBarItem, CompletionCb)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *buffer;
+
+    POINTERS_EQUAL(NULL, gui_bar_item_completion_cb (NULL, NULL, NULL,
+                                                     NULL, NULL, NULL));
+
+    buffer = gui_buffer_new_user ("test_bi", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+    CHECK(buffer->completion);
+    POINTERS_EQUAL(NULL, gui_bar_item_completion_cb (NULL, NULL, NULL,
+                                                     NULL, buffer, NULL));
+
+    /* completion lists not allocated */
+    gui_completion_free_data (buffer->completion);
+    POINTERS_EQUAL(NULL, gui_bar_item_completion_cb (NULL, NULL, NULL,
+                                                     NULL, buffer, NULL));
+
+    gui_buffer_close (buffer);
 }
 
 /*
