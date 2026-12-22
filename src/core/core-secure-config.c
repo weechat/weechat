@@ -395,6 +395,10 @@ secure_config_data_read_cb (const void *pointer, void *data,
 
 /*
  * Encrypt data and write it in secured data configuration file.
+ *
+ * If the data is written, the counter of data written is incremented in the
+ * context; in case of error (data not encrypted or not written), the flag
+ * "error" is set in the context and the next data is not written.
  */
 
 void
@@ -402,14 +406,32 @@ secure_config_data_write_map_cb (void *data,
                                  struct t_hashtable *hashtable,
                                  const void *key, const void *value)
 {
-    struct t_config_file *config_file;
+    struct t_secure_config_data_write *ctx;
     char *buffer, *buffer_base16;
     int length_buffer, rc, hash_algo, cipher;
 
     /* Make C compiler happy. */
     (void) hashtable;
 
-    config_file = (struct t_config_file *)data;
+    ctx = (struct t_secure_config_data_write *)data;
+
+    if (ctx->error)
+        return;
+
+    if (!secure_passphrase)
+    {
+        /* Store password as plain text. */
+        if (config_file_write_line (ctx->config_file, key,
+                                    "\"%s\"", (const char *)value))
+        {
+            ctx->count++;
+        }
+        else
+        {
+            ctx->error = 1;
+        }
+        return;
+    }
 
     hash_algo = weecrypto_get_hash_algo (
         config_file_option_string (secure_config_crypt_hash_algo));
@@ -422,6 +444,7 @@ secure_config_data_write_map_cb (void *data,
             gui_chat_prefix[GUI_CHAT_PREFIX_ERROR],
             key,
             config_file_option_string (secure_config_crypt_hash_algo));
+        ctx->error = 1;
         return;
     }
 
@@ -436,58 +459,53 @@ secure_config_data_write_map_cb (void *data,
             gui_chat_prefix[GUI_CHAT_PREFIX_ERROR],
             key,
             config_file_option_string (secure_config_crypt_cipher));
+        ctx->error = 1;
         return;
     }
 
+    /* Encrypt password using passphrase. */
     buffer = NULL;
     length_buffer = 0;
-
-    if (secure_passphrase)
+    rc = secure_encrypt_data (
+        (const char *)value, strlen ((const char *)value) + 1,
+        hash_algo,
+        cipher,
+        secure_passphrase,
+        &buffer,
+        &length_buffer);
+    if ((rc != 0) || !buffer)
     {
-        /* Encrypt password using passphrase. */
-        rc = secure_encrypt_data (
-            (const char *)value, strlen ((const char *)value) + 1,
-            hash_algo,
-            cipher,
-            secure_passphrase,
-            &buffer,
-            &length_buffer);
-        if (rc == 0)
-        {
-            if (buffer)
-            {
-                buffer_base16 = malloc ((length_buffer * 2) + 1);
-                if (buffer_base16)
-                {
-                    if (string_base16_encode (buffer, length_buffer,
-                                              buffer_base16) >= 0)
-                    {
-                        config_file_write_line (config_file, key,
-                                                "\"%s\"", buffer_base16);
-                    }
-                    free (buffer_base16);
-                }
-                free (buffer);
-            }
-        }
-        else
-        {
-            gui_chat_printf (NULL,
-                             _("%sFailed to encrypt data \"%s\" (%d)"),
-                             gui_chat_prefix[GUI_CHAT_PREFIX_ERROR],
-                             key, rc);
-        }
+        gui_chat_printf (NULL,
+                         _("%sFailed to encrypt data \"%s\" (%d)"),
+                         gui_chat_prefix[GUI_CHAT_PREFIX_ERROR],
+                         key, rc);
+        free (buffer);
+        ctx->error = 1;
+        return;
+    }
+
+    buffer_base16 = malloc ((length_buffer * 2) + 1);
+    if (buffer_base16
+        && (string_base16_encode (buffer, length_buffer, buffer_base16) >= 0)
+        && config_file_write_line (ctx->config_file, key,
+                                   "\"%s\"", buffer_base16))
+    {
+        ctx->count++;
     }
     else
     {
-        /* Store password as plain text. */
-        config_file_write_line (config_file, key,
-                                "\"%s\"", (const char *)value);
+        ctx->error = 1;
     }
+    free (buffer_base16);
+    free (buffer);
 }
 
 /*
  * Write already encrypted data in secured data configuration file.
+ *
+ * If the data is written, the counter of data written is incremented in the
+ * context; in case of error, the flag "error" is set in the context and the
+ * next data is not written.
  */
 
 void
@@ -495,19 +513,34 @@ secure_config_data_write_map_encrypted_cb (void *data,
                                            struct t_hashtable *hashtable,
                                            const void *key, const void *value)
 {
-    struct t_config_file *config_file;
+    struct t_secure_config_data_write *ctx;
 
     /* Make C compiler happy. */
     (void) hashtable;
 
-    config_file = (struct t_config_file *)data;
+    ctx = (struct t_secure_config_data_write *)data;
+
+    if (ctx->error)
+        return;
 
     /* Store data as-is (it is already encrypted). */
-    config_file_write_line (config_file, key, "\"%s\"", (const char *)value);
+    if (config_file_write_line (ctx->config_file, key,
+                                "\"%s\"", (const char *)value))
+    {
+        ctx->count++;
+    }
+    else
+    {
+        ctx->error = 1;
+    }
 }
 
 /*
  * Write section "data" in secured data configuration file.
+ *
+ * If a data cannot be encrypted or written (or if not all data is written),
+ * an error is returned, so that the file is not written and the data is not
+ * lost.
  */
 
 int
@@ -515,9 +548,18 @@ secure_config_data_write_cb (const void *pointer, void *data,
                              struct t_config_file *config_file,
                              const char *section_name)
 {
+    struct t_secure_config_data_write ctx;
+    int count_expected;
+
     /* Make C compiler happy. */
     (void) pointer;
     (void) data;
+
+    ctx.config_file = config_file;
+    ctx.error = 0;
+    ctx.count = 0;
+    count_expected = secure_hashtable_data->items_count
+        + secure_hashtable_data_encrypted->items_count;
 
     /* Write name of section. */
     if (!config_file_write_line (config_file, section_name, NULL))
@@ -537,7 +579,7 @@ secure_config_data_write_cb (const void *pointer, void *data,
         }
         /* Encrypt and write secured data. */
         hashtable_map_sorted (secure_hashtable_data,
-                              &secure_config_data_write_map_cb, config_file);
+                              &secure_config_data_write_map_cb, &ctx);
         /*
          * Write as-is the data that could not be decrypted with the
          * passphrase (if any), so that it is not lost.
@@ -547,7 +589,7 @@ secure_config_data_write_cb (const void *pointer, void *data,
         {
             hashtable_map_sorted (secure_hashtable_data_encrypted,
                                   &secure_config_data_write_map_encrypted_cb,
-                                  config_file);
+                                  &ctx);
         }
     }
     else if (secure_hashtable_data_encrypted->items_count > 0)
@@ -564,10 +606,18 @@ secure_config_data_write_cb (const void *pointer, void *data,
         }
         hashtable_map_sorted (secure_hashtable_data_encrypted,
                               &secure_config_data_write_map_encrypted_cb,
-                              config_file);
+                              &ctx);
     }
 
-    return WEECHAT_CONFIG_WRITE_OK;
+    /*
+     * Data not written: the hashtable could not be sorted (not enough
+     * memory), or data still encrypted cannot be written with data stored
+     * as plain text (no passphrase).
+     */
+    if (ctx.count != count_expected)
+        ctx.error = 1;
+
+    return (ctx.error) ? WEECHAT_CONFIG_WRITE_ERROR : WEECHAT_CONFIG_WRITE_OK;
 }
 
 /*

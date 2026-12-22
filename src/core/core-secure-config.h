@@ -10,6 +10,14 @@
 #define SECURE_CONFIG_NAME "sec"
 #define SECURE_CONFIG_PRIO_NAME "120000|sec"
 
+/* Context to write data in sec.conf */
+struct t_secure_config_data_write
+{
+    struct t_config_file *config_file; /* secured data config file         */
+    int error;                         /* 1 if a data could not be written  */
+    int count;                         /* number of data written            */
+};
+
 extern struct t_config_file *secure_config_file;
 
 extern struct t_config_option *secure_config_crypt_cipher;

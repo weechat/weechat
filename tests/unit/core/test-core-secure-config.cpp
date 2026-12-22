@@ -44,6 +44,13 @@ extern int secure_config_data_read_cb (const void *pointer, void *data,
                                        struct t_config_section *section,
                                        const char *option_name,
                                        const char *value);
+extern void secure_config_data_write_map_cb (void *data,
+                                             struct t_hashtable *hashtable,
+                                             const void *key,
+                                             const void *value);
+extern void secure_config_data_write_map_encrypted_cb (
+    void *data, struct t_hashtable *hashtable,
+    const void *key, const void *value);
 }
 
 #define TEST_PASSPHRASE "test_passphrase"
@@ -419,6 +426,118 @@ TEST(CoreSecureConfig, WriteReadEncrypted)
     STRCMP_EQUAL("value1",
                  (const char *)hashtable_get (secure_hashtable_data, "name1"));
     LONGS_EQUAL(0, secure_hashtable_data_encrypted->items_count);
+}
+
+/*
+ * Test functions:
+ *   secure_config_data_write_map_cb
+ *   secure_config_data_write_map_encrypted_cb
+ */
+
+TEST(CoreSecureConfig, WriteMap)
+{
+    struct t_secure_config_data_write ctx;
+    FILE *file;
+
+    file = tmpfile ();
+    CHECK(file);
+    secure_config_file->file = file;
+    ctx.config_file = secure_config_file;
+    ctx.error = 0;
+    ctx.count = 0;
+
+    /* Plain text data. */
+    secure_config_data_write_map_cb (&ctx, NULL, "name1", "value1");
+    LONGS_EQUAL(0, ctx.error);
+    LONGS_EQUAL(1, ctx.count);
+
+    /* Encrypted data. */
+    secure_passphrase = strdup (TEST_PASSPHRASE);
+    secure_config_data_write_map_cb (&ctx, NULL, "name2", "value2");
+    LONGS_EQUAL(0, ctx.error);
+    LONGS_EQUAL(2, ctx.count);
+
+    /* Data already encrypted. */
+    secure_config_data_write_map_encrypted_cb (&ctx, NULL, "name3", "0123");
+    LONGS_EQUAL(0, ctx.error);
+    LONGS_EQUAL(3, ctx.count);
+
+    /* After an error, no data is written. */
+    ctx.error = 1;
+    secure_config_data_write_map_cb (&ctx, NULL, "name4", "value4");
+    secure_config_data_write_map_encrypted_cb (&ctx, NULL, "name5", "0123");
+    LONGS_EQUAL(1, ctx.error);
+    LONGS_EQUAL(3, ctx.count);
+
+    secure_config_file->file = NULL;
+    fclose (file);
+}
+
+/*
+ * Test functions:
+ *   secure_config_data_write_map_cb (write error)
+ *   secure_config_data_write_map_encrypted_cb (write error)
+ */
+
+TEST(CoreSecureConfig, WriteMapError)
+{
+    struct t_secure_config_data_write ctx;
+
+    /* The file is not opened: data cannot be written. */
+    ctx.config_file = secure_config_file;
+    ctx.count = 0;
+    POINTERS_EQUAL(NULL, secure_config_file->file);
+
+    /* Plain text data. */
+    ctx.error = 0;
+    secure_config_data_write_map_cb (&ctx, NULL, "name1", "value1");
+    LONGS_EQUAL(1, ctx.error);
+
+    /* Encrypted data. */
+    secure_passphrase = strdup (TEST_PASSPHRASE);
+    ctx.error = 0;
+    secure_config_data_write_map_cb (&ctx, NULL, "name1", "value1");
+    LONGS_EQUAL(1, ctx.error);
+
+    /* Data already encrypted. */
+    ctx.error = 0;
+    secure_config_data_write_map_encrypted_cb (&ctx, NULL, "name1", "0123");
+    LONGS_EQUAL(1, ctx.error);
+
+    LONGS_EQUAL(0, ctx.count);
+}
+
+/*
+ * Test functions:
+ *   secure_config_data_write_cb (plain text and encrypted data)
+ *   secure_config_write
+ */
+
+TEST(CoreSecureConfig, WritePlainAndEncrypted)
+{
+    char *content, *content2;
+
+    /* No passphrase: data is written as plain text. */
+    hashtable_set (secure_hashtable_data, "name1", "value1");
+    LONGS_EQUAL(WEECHAT_CONFIG_WRITE_OK, secure_config_write ());
+    content = test_secure_config_get_file ();
+    CHECK(content);
+
+    /*
+     * Data still encrypted cannot be written with data stored as plain
+     * text: the file is not changed.
+     */
+    hashtable_set (secure_hashtable_data, "name2", "value2");
+    hashtable_set (secure_hashtable_data_encrypted, "name3", "0123");
+    record_start ();
+    LONGS_EQUAL(WEECHAT_CONFIG_WRITE_ERROR, secure_config_write ());
+    record_stop ();
+    content2 = test_secure_config_get_file ();
+    CHECK(content2);
+    STRCMP_EQUAL(content, content2);
+
+    free (content);
+    free (content2);
 }
 
 /*

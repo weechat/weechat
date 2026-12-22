@@ -148,6 +148,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix loss of secured data in file sec.conf when data cannot be encrypted or written
 - core: fix crash when the completion lists cannot be allocated
 - core: fix heap buffer over-read when the input is shortened by completion
 - core: fix crash in completion after a memory allocation error
