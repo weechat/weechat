@@ -207,13 +207,20 @@ gui_completion_partial_list_add (struct t_gui_completion *completion,
     struct t_gui_completion_word *new_completion_word;
 
     new_completion_word = malloc (sizeof (*new_completion_word));
-    if (new_completion_word)
-    {
-        new_completion_word->word = strdup (word);
-        new_completion_word->nick_completion = 0;
-        new_completion_word->count = count;
+    if (!new_completion_word)
+        return NULL;
 
-        arraylist_add (completion->partial_list, new_completion_word);
+    new_completion_word->word = strdup (word);
+    new_completion_word->nick_completion = 0;
+    new_completion_word->count = count;
+
+    if (!new_completion_word->word
+        || (arraylist_add (completion->partial_list,
+                           new_completion_word) < 0))
+    {
+        free (new_completion_word->word);
+        free (new_completion_word);
+        return NULL;
     }
 
     return new_completion_word;
@@ -586,7 +593,13 @@ gui_completion_list_add (struct t_gui_completion *completion, const char *word,
             {
                 completion_word->word = strdup (word);
             }
-            arraylist_insert (completion->list, index, completion_word);
+            if (!completion_word->word
+                || (arraylist_insert (completion->list, index,
+                                      completion_word) < 0))
+            {
+                free (completion_word->word);
+                free (completion_word);
+            }
         }
     }
 
@@ -934,6 +947,9 @@ gui_completion_build_list (struct t_gui_completion *completion)
 
 /*
  * Find context for completion.
+ *
+ * The context is GUI_COMPLETION_NULL (no completion) in case of memory
+ * allocation error.
  */
 
 void
@@ -1015,7 +1031,14 @@ gui_completion_find_context (struct t_gui_completion *completion,
                 ptr_data++;
             }
             if (!completion->args)
+            {
                 completion->args = strdup (ptr_data);
+                if (!completion->args)
+                {
+                    completion->context = GUI_COMPLETION_NULL;
+                    return;
+                }
+            }
         }
 
         /* Set completion context. */
@@ -1090,6 +1113,11 @@ gui_completion_find_context (struct t_gui_completion *completion,
         {
             completion->position_replace = pos_start;
             completion->base_word = malloc (pos_end - pos_start + 2);
+            if (!completion->base_word)
+            {
+                completion->context = GUI_COMPLETION_NULL;
+                return;
+            }
             for (i = pos_start; i <= pos_end; i++)
             {
                 completion->base_word[i - pos_start] = data[i];
@@ -1099,7 +1127,14 @@ gui_completion_find_context (struct t_gui_completion *completion,
     }
 
     if (!completion->base_word)
+    {
         completion->base_word = strdup ("");
+        if (!completion->base_word)
+        {
+            completion->context = GUI_COMPLETION_NULL;
+            return;
+        }
+    }
 
     /* Find command (for command argument completion only). */
     if (completion->context == GUI_COMPLETION_COMMAND_ARG)
@@ -1118,6 +1153,11 @@ gui_completion_find_context (struct t_gui_completion *completion,
         if (pos_end >= pos_start)
         {
             completion->base_command = malloc (pos_end - pos_start + 2);
+            if (!completion->base_command)
+            {
+                completion->context = GUI_COMPLETION_NULL;
+                return;
+            }
             for (i = pos_start; i <= pos_end; i++)
             {
                 completion->base_command[i - pos_start] = data[i];
@@ -1125,7 +1165,14 @@ gui_completion_find_context (struct t_gui_completion *completion,
             completion->base_command[pos_end - pos_start + 1] = '\0';
         }
         else
+        {
             completion->base_command = strdup ("");
+            if (!completion->base_command)
+            {
+                completion->context = GUI_COMPLETION_NULL;
+                return;
+            }
+        }
         gui_completion_build_list (completion);
     }
 
@@ -1230,7 +1277,12 @@ gui_completion_partial_build_list (struct t_gui_completion *completion,
                                  common_prefix_size));
             new_completion_word->nick_completion = 0;
             new_completion_word->count = 0;
-            arraylist_add (list_temp, new_completion_word);
+            if (!new_completion_word->word
+                || (arraylist_add (list_temp, new_completion_word) < 0))
+            {
+                free (new_completion_word->word);
+                free (new_completion_word);
+            }
         }
     }
 
@@ -1334,6 +1386,12 @@ gui_completion_complete (struct t_gui_completion *completion)
             {
                 free (completion->word_found);
                 completion->word_found = strdup (ptr_completion_word->word);
+                if (!completion->word_found)
+                {
+                    /* Stop completion: next one starts from input. */
+                    completion->position = -1;
+                    return;
+                }
                 completion->word_found_is_nick =
                     ptr_completion_word->nick_completion;
                 if (ptr_completion_word->nick_completion
@@ -1547,6 +1605,11 @@ gui_completion_auto (struct t_gui_completion *completion)
 
 /*
  * Complete word according to context.
+ *
+ * Return:
+ *   1: completion done (the word found, if any, must be inserted in input)
+ *   0: no completion (invalid arguments, no context or memory allocation
+ *      error)
  */
 
 int
@@ -1635,8 +1698,17 @@ gui_completion_search (struct t_gui_completion *completion, const char *data,
     }
 
     /* Completion */
-    old_word_found = (completion->word_found) ?
-        strdup (completion->word_found) : NULL;
+    old_word_found = NULL;
+    if (completion->word_found)
+    {
+        old_word_found = strdup (completion->word_found);
+        if (!old_word_found)
+        {
+            /* Stop completion: next one starts from input. */
+            completion->position = -1;
+            return 0;
+        }
+    }
     switch (completion->context)
     {
         case GUI_COMPLETION_NULL:

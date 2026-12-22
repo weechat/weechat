@@ -409,6 +409,9 @@ gui_input_split_return (struct t_gui_buffer *buffer)
 
 /*
  * Complete a word in input buffer.
+ *
+ * If the input cannot be enlarged, it is not changed and the completion is
+ * stopped.
  */
 
 void
@@ -430,19 +433,22 @@ gui_input_complete (struct t_gui_buffer *buffer)
     /* Replace word with new completed word into input buffer. */
     if (buffer->completion->diff_size > 0)
     {
-        if (gui_input_optimize_size (
+        if (!gui_input_optimize_size (
                 buffer,
                 buffer->input_buffer_size + buffer->completion->diff_size,
                 buffer->input_buffer_length + buffer->completion->diff_length))
         {
-            buffer->input_buffer[buffer->input_buffer_size] = '\0';
-            for (i = buffer->input_buffer_size - 1;
-                 i >= buffer->completion->position_replace +
-                     (int)strlen (buffer->completion->word_found); i--)
-            {
-                buffer->input_buffer[i] =
-                    buffer->input_buffer[i - buffer->completion->diff_size];
-            }
+            /* Stop completion: next one starts from input not changed. */
+            gui_completion_stop (buffer->completion);
+            return;
+        }
+        buffer->input_buffer[buffer->input_buffer_size] = '\0';
+        for (i = buffer->input_buffer_size - 1;
+             i >= buffer->completion->position_replace +
+                 (int)strlen (buffer->completion->word_found); i--)
+        {
+            buffer->input_buffer[i] =
+                buffer->input_buffer[i - buffer->completion->diff_size];
         }
     }
     else
