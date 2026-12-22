@@ -1316,14 +1316,26 @@ TEST(Scripts, PhpHashtableNullValue)
 #endif /* HAVE_PHP */
 
 /*
- * Tests conversion of a hashtable with a NULL value to a guile alist.
+ * Tests conversion of a hashtable with a NULL value to a guile alist, in API
+ * function info_get_hashtable and in argument of a callback.
  */
 
 #ifdef HAVE_GUILE
 TEST(Scripts, GuileHashtableNullValue)
 {
+    const char *code =
+        "(weechat:register \"test_scm_null\" \"me\" \"0.1\" \"GPL3\" "
+        "\"\" \"\" \"\")\n"
+        "(define (hsignal_cb data signal hashtable)\n"
+        "  (weechat:print \"\"\n"
+        "    (format #f \"test_scm_null: ~a,~s\"\n"
+        "      (assoc-ref hashtable \"key1\")\n"
+        "      (assoc \"key2\" hashtable)))\n"
+        "  weechat:WEECHAT_RC_OK)\n"
+        "(weechat:hook_hsignal \"test_guile_null\" \"hsignal_cb\" \"\")\n";
     struct t_hook *hook;
-    char *value;
+    struct t_hashtable *hashtable;
+    char *path_dir, path[PATH_MAX], str_command[PATH_MAX + 128], *value;
 
     hook = hook_info_hashtable (NULL, "test_null_value", "", "", "",
                                 &test_scripts_info_hashtable_null_value_cb,
@@ -1339,6 +1351,35 @@ TEST(Scripts, GuileHashtableNullValue)
     unhook (hook);
     STRCMP_EQUAL("value1,(key2 . #f)", value);
     free (value);
+
+    path_dir = string_eval_path_home ("${weechat_data_dir}/test_guile_null",
+                                      NULL, NULL, NULL);
+    CHECK(path_dir);
+    dir_rmtree (path_dir);
+    LONGS_EQUAL(1, dir_mkdir_parents (path_dir, 0755));
+    snprintf (path, sizeof (path), "%s/test_scm_null.scm", path_dir);
+    LONGS_EQUAL(1, test_scripts_write_file (path, code));
+    snprintf (str_command, sizeof (str_command), "/guile load %s", path);
+    run_cmd_quiet (str_command);
+    LONGS_EQUAL(1, test_scripts_is_loaded ("guile", "test_scm_null"));
+
+    hashtable = hashtable_new (8, WEECHAT_HASHTABLE_STRING,
+                               WEECHAT_HASHTABLE_STRING, NULL, NULL);
+    CHECK(hashtable);
+    hashtable_set (hashtable, "key1", "value1");
+    hashtable_set (hashtable, "key2", NULL);
+    record_start ();
+    hook_hsignal_send ("test_guile_null", hashtable);
+    record_stop ();
+    hashtable_free (hashtable);
+    RECORD_CHECK_MSG("core.weechat", "",
+                     "test_scm_null: value1,(\"key2\" . #f)", NULL);
+
+    run_cmd_quiet ("/guile unload test_scm_null");
+    LONGS_EQUAL(0, test_scripts_is_loaded ("guile", "test_scm_null"));
+
+    dir_rmtree (path_dir);
+    free (path_dir);
 }
 #endif /* HAVE_GUILE */
 
