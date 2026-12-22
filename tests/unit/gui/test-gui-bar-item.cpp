@@ -72,6 +72,7 @@ extern struct t_hashtable *gui_bar_item_focus_buffer_nicklist_cb (
     const void *pointer, void *data, struct t_hashtable *info);
 extern struct t_gui_completion_word *gui_completion_partial_list_add (
     struct t_gui_completion *completion, const char *word, int count);
+extern void gui_completion_free_data (struct t_gui_completion *completion);
 
 extern char *gui_bar_item_buffer_name_cb (const void *pointer, void *data,
                                           struct t_gui_bar_item *item,
@@ -1175,6 +1176,10 @@ TEST(GuiBarItem, CompletionCb)
     CHECK(gui_completion_partial_list_add (buffer->completion, "word2", 0));
     CHECK(gui_completion_partial_list_add (buffer->completion, "word3", 15));
     WEE_CHECK_ITEM("word1(2) word2 word3(15)", completion, NULL, buffer);
+
+    /* Completion lists not allocated. */
+    gui_completion_free_data (buffer->completion);
+    WEE_CHECK_ITEM_NULL(completion, NULL, buffer);
 
     gui_buffer_close (buffer);
 }
