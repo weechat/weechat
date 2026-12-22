@@ -260,6 +260,83 @@ TEST(GuiInput, Complete)
 
 /*
  * Test functions:
+ *   gui_input_complete_next (word with invalid UTF-8 chars)
+ */
+
+TEST(GuiInput, CompleteInvalidUtf8)
+{
+    struct t_gui_buffer *buffer;
+    int i;
+
+    buffer = gui_buffer_new (NULL, "test_\x80\x80\x80",
+                             NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(buffer);
+
+    gui_input_replace_input (gui_buffers, "");
+    gui_input_insert_string (gui_buffers, "/buffer close core.test_");
+    gui_input_complete_next (gui_buffers);
+    STRCMP_EQUAL("/buffer close core.test_??? ", gui_buffers->input_buffer);
+    LONGS_EQUAL(28, gui_buffers->input_buffer_length);
+    LONGS_EQUAL(28, gui_buffers->input_buffer_pos);
+
+    for (i = 0; i < 28; i++)
+    {
+        gui_input_delete_previous_char (gui_buffers);
+    }
+    STRCMP_EQUAL("", gui_buffers->input_buffer);
+    LONGS_EQUAL(0, gui_buffers->input_buffer_length);
+    LONGS_EQUAL(0, gui_buffers->input_buffer_pos);
+    gui_input_transpose_chars (gui_buffers);
+    STRCMP_EQUAL("", gui_buffers->input_buffer);
+
+    gui_input_replace_input (gui_buffers, "");
+
+    gui_buffer_close (buffer);
+}
+
+/*
+ * Test functions:
+ *   gui_input_complete_previous (partial completion, chars of different size)
+ */
+
+TEST(GuiInput, CompletePartialUtf8)
+{
+    struct t_gui_buffer *buffer1, *buffer2;
+    int i;
+
+    /* the "k" and Kelvin sign (U+212A) are equal when case is ignored */
+    buffer1 = gui_buffer_new (NULL, "test_kaa",
+                              NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(buffer1);
+    buffer2 = gui_buffer_new (NULL, "test_\u212aab",
+                              NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(buffer2);
+
+    gui_input_replace_input (gui_buffers, "");
+    gui_input_insert_string (gui_buffers, "/buffer close core.test_");
+    gui_input_complete_previous (gui_buffers);
+    STRCMP_EQUAL("/buffer close core.test_\u212aa", gui_buffers->input_buffer);
+    LONGS_EQUAL(26, gui_buffers->input_buffer_length);
+    LONGS_EQUAL(26, gui_buffers->input_buffer_pos);
+
+    for (i = 0; i < 26; i++)
+    {
+        gui_input_delete_previous_char (gui_buffers);
+    }
+    STRCMP_EQUAL("", gui_buffers->input_buffer);
+    LONGS_EQUAL(0, gui_buffers->input_buffer_length);
+    LONGS_EQUAL(0, gui_buffers->input_buffer_pos);
+    gui_input_transpose_chars (gui_buffers);
+    STRCMP_EQUAL("", gui_buffers->input_buffer);
+
+    gui_input_replace_input (gui_buffers, "");
+
+    gui_buffer_close (buffer1);
+    gui_buffer_close (buffer2);
+}
+
+/*
+ * Test functions:
  *   gui_input_search_text_here
  */
 
@@ -743,6 +820,29 @@ TEST(GuiInput, TransposeChars)
     gui_input_set_pos (gui_buffers, 3);
     gui_input_transpose_chars (gui_buffers);
     STRCMP_EQUAL("bca", gui_buffers->input_buffer);
+
+    gui_input_replace_input (gui_buffers, "");
+}
+
+/*
+ * Test functions:
+ *   gui_input_delete_previous_char (position after the end of input)
+ *   gui_input_transpose_chars (position after the end of input)
+ */
+
+TEST(GuiInput, DeletePreviousCharTransposeCharsInvalidPos)
+{
+    gui_input_replace_input (gui_buffers, "");
+    gui_buffers->input_buffer_length = 2;
+    gui_buffers->input_buffer_pos = 2;
+    gui_input_delete_previous_char (gui_buffers);
+    STRCMP_EQUAL("", gui_buffers->input_buffer);
+    LONGS_EQUAL(2, gui_buffers->input_buffer_length);
+    LONGS_EQUAL(2, gui_buffers->input_buffer_pos);
+    gui_input_transpose_chars (gui_buffers);
+    STRCMP_EQUAL("", gui_buffers->input_buffer);
+    LONGS_EQUAL(2, gui_buffers->input_buffer_length);
+    LONGS_EQUAL(2, gui_buffers->input_buffer_pos);
 
     gui_input_replace_input (gui_buffers, "");
 }

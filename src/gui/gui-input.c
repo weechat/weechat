@@ -853,10 +853,12 @@ gui_input_delete_previous_char (struct t_gui_buffer *buffer)
     if (!buffer->input || (buffer->input_buffer_pos <= 0))
         return;
 
-    gui_buffer_undo_snap (buffer);
     pos = (char *)utf8_add_offset (buffer->input_buffer,
                                    buffer->input_buffer_pos);
     pos_last = (char *)utf8_prev_char (buffer->input_buffer, pos);
+    if (!pos_last)
+        return;
+    gui_buffer_undo_snap (buffer);
     char_size = pos - pos_last;
     size_to_move = strlen (pos);
     memmove (pos_last, pos, size_to_move);
@@ -1315,7 +1317,7 @@ void
 gui_input_transpose_chars (struct t_gui_buffer *buffer)
 {
     char *start, *prev_char, saved_char[5];
-    int size_prev_char, size_start_char;
+    int pos, size_prev_char, size_start_char;
 
     if (!buffer->input
         || (buffer->input_buffer_pos <= 0)
@@ -1324,14 +1326,17 @@ gui_input_transpose_chars (struct t_gui_buffer *buffer)
         return;
     }
 
+    pos = buffer->input_buffer_pos;
+    if (pos == buffer->input_buffer_length)
+        pos--;
+
+    start = (char *)utf8_add_offset (buffer->input_buffer, pos);
+    prev_char = (char *)utf8_prev_char (buffer->input_buffer, start);
+    if (!prev_char)
+        return;
+
     gui_buffer_undo_snap (buffer);
 
-    if (buffer->input_buffer_pos == buffer->input_buffer_length)
-        buffer->input_buffer_pos--;
-
-    start = (char *)utf8_add_offset (buffer->input_buffer,
-                                     buffer->input_buffer_pos);
-    prev_char = (char *)utf8_prev_char (buffer->input_buffer, start);
     size_prev_char = start - prev_char;
     size_start_char = utf8_char_size (start);
 
@@ -1339,7 +1344,7 @@ gui_input_transpose_chars (struct t_gui_buffer *buffer)
     memcpy (prev_char, start, size_start_char);
     memcpy (prev_char + size_start_char, saved_char, size_prev_char);
 
-    buffer->input_buffer_pos++;
+    buffer->input_buffer_pos = pos + 1;
 
     gui_input_text_changed_modifier_and_signal (buffer,
                                                 1, /* save undo */

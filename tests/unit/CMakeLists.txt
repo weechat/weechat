@@ -106,6 +106,7 @@ set(LIB_WEECHAT_UNIT_TESTS_CORE_SRC
   gui/test-gui-buffer.cpp
   gui/test-gui-chat.cpp
   gui/test-gui-color.cpp
+  gui/test-gui-completion.cpp
   gui/test-gui-filter.cpp
   gui/test-gui-hotlist.cpp
   gui/test-gui-input.cpp
