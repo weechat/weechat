@@ -470,7 +470,8 @@ gui_input_complete (struct t_gui_buffer *buffer)
     {
         for (i = buffer->completion->position_replace +
                  strlen (buffer->completion->word_found);
-             i < buffer->input_buffer_size; i++)
+             i < buffer->input_buffer_size + buffer->completion->diff_size;
+             i++)
         {
             buffer->input_buffer[i] =
                 buffer->input_buffer[i - buffer->completion->diff_size];
