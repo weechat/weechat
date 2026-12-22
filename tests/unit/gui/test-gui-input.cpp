@@ -12,6 +12,7 @@ extern "C"
 {
 #include <ctype.h>
 #include <regex.h>
+#include <stdio.h>
 #include <string.h>
 #include "src/core/core-config.h"
 #include "src/core/core-config-file.h"
@@ -227,6 +228,43 @@ TEST(GuiInput, CompleteInvalidUtf8)
     gui_input_replace_input (gui_buffers, "");
 
     gui_buffer_close (buffer);
+}
+
+/*
+ * Test functions:
+ *   gui_input_complete_next (word found shorter than word in input)
+ */
+
+TEST(GuiInput, CompleteShorterWord)
+{
+    struct t_gui_buffer *buffer1, *buffer2;
+    char name[256], input[512];
+
+    memset (name, 'a', sizeof (name));
+    memcpy (name, "test_", 5);
+    name[200] = '\0';
+    buffer1 = gui_buffer_new (NULL, name, NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(buffer1);
+    buffer2 = gui_buffer_new (NULL, "test_z",
+                              NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(buffer2);
+
+    gui_input_replace_input (gui_buffers, "");
+    gui_input_insert_string (gui_buffers, "/buffer close core.test_");
+    gui_input_complete_next (gui_buffers);
+    snprintf (input, sizeof (input), "/buffer close core.%s ", name);
+    STRCMP_EQUAL(input, gui_buffers->input_buffer);
+    LONGS_EQUAL(220, gui_buffers->input_buffer_size);
+    LONGS_EQUAL(220, gui_buffers->input_buffer_length);
+    gui_input_complete_next (gui_buffers);
+    STRCMP_EQUAL("/buffer close core.test_z ", gui_buffers->input_buffer);
+    LONGS_EQUAL(26, gui_buffers->input_buffer_size);
+    LONGS_EQUAL(26, gui_buffers->input_buffer_length);
+
+    gui_input_replace_input (gui_buffers, "");
+
+    gui_buffer_close (buffer1);
+    gui_buffer_close (buffer2);
 }
 
 /*
