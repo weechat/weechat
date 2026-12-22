@@ -518,6 +518,8 @@ gui_completion_nick_ignored (const char *nick)
 
 /*
  * Add a word to completion list.
+ *
+ * Invalid UTF-8 chars in word are replaced by "?".
  */
 
 void
@@ -525,11 +527,22 @@ gui_completion_list_add (struct t_gui_completion *completion, const char *word,
                          int nick_completion, const char *where)
 {
     struct t_gui_completion_word *completion_word;
-    char buffer[512];
+    char buffer[512], *word_valid;
     int index;
 
     if (!gui_completion_valid (completion) || !word || !word[0])
         return;
+
+    /* Replace invalid UTF-8 chars before comparing word with base word. */
+    word_valid = NULL;
+    if (!utf8_is_valid (word, -1, NULL))
+    {
+        word_valid = strdup (word);
+        if (!word_valid)
+            return;
+        utf8_normalize (word_valid, '?');
+        word = word_valid;
+    }
 
     if (!completion->base_word || !completion->base_word[0]
         || (nick_completion
@@ -565,16 +578,19 @@ gui_completion_list_add (struct t_gui_completion *completion, const char *word,
                           word,
                           CONFIG_STRING(config_completion_nick_completer));
                 completion_word->word = strdup (buffer);
-                arraylist_insert (completion->list, index, completion_word);
+                /* A long nick can be cut in the middle of a char. */
+                utf8_normalize (completion_word->word, '?');
                 completion->add_space = 0;
             }
             else
             {
                 completion_word->word = strdup (word);
-                arraylist_insert (completion->list, index, completion_word);
             }
+            arraylist_insert (completion->list, index, completion_word);
         }
     }
+
+    free (word_valid);
 }
 
 /*
@@ -1131,6 +1147,10 @@ gui_completion_find_context (struct t_gui_completion *completion,
  * If utf_char is not null, compare only words beginning with this char
  * (all other words are ignored).
  *
+ * The size returned is a number of chars (not bytes): chars that are equal
+ * when case is ignored can have a different size in bytes (for example "k"
+ * and the Kelvin sign).
+ *
  * For example with items:
  *   FlashCode, flashy, flashouille
  *   => common prefix size is 5 ("flash")
@@ -1140,42 +1160,41 @@ int
 gui_completion_common_prefix_size (struct t_arraylist *list,
                                    const char *utf_char)
 {
-    const char *ptr_first_item, *ptr_char, *next_char;
+    const char *ptr_first_item, *ptr_char, *ptr_char2;
     struct t_gui_completion_word *ptr_completion_word;
-    int i;
+    int i, size, size_word;
 
     ptr_first_item = ((struct t_gui_completion_word *)(list->data[0]))->word;
-    ptr_char = ptr_first_item;
+    size = utf8_strlen (ptr_first_item);
 
-    while (ptr_char && ptr_char[0])
+    for (i = 1; (i < list->size) && (size > 0); i++)
     {
-        next_char = utf8_next_char (ptr_char);
-
-        for (i = 1; i < list->size; i++)
+        ptr_completion_word = (struct t_gui_completion_word *)(list->data[i]);
+        if (utf_char
+            && (string_charcasecmp (utf_char, ptr_completion_word->word) != 0))
         {
-            ptr_completion_word =
-                (struct t_gui_completion_word *)(list->data[i]);
-            if (!utf_char
-                || (string_charcasecmp (utf_char,
-                                        ptr_completion_word->word) == 0))
-            {
-                if ((ptr_completion_word->word[ptr_char - ptr_first_item] == '\0')
-                    || (string_charcasecmp (
-                            ptr_char,
-                            ptr_completion_word->word + (ptr_char - ptr_first_item)) != 0))
-                {
-                    return ptr_char - ptr_first_item;
-                }
-            }
+            continue;
         }
-
-        ptr_char = next_char;
+        ptr_char = ptr_first_item;
+        ptr_char2 = ptr_completion_word->word;
+        size_word = 0;
+        while ((size_word < size) && ptr_char[0] && ptr_char2[0]
+               && (string_charcasecmp (ptr_char, ptr_char2) == 0))
+        {
+            ptr_char = utf8_next_char (ptr_char);
+            ptr_char2 = utf8_next_char (ptr_char2);
+            size_word++;
+        }
+        size = size_word;
     }
-    return ptr_char - ptr_first_item;
+
+    return size;
 }
 
 /*
  * Build list with possible completions when a partial completion occurs.
+ *
+ * Argument "common_prefix_size" is a number of chars (not bytes).
  */
 
 void
@@ -1206,7 +1225,9 @@ gui_completion_partial_build_list (struct t_gui_completion *completion,
         if (new_completion_word)
         {
             new_completion_word->word = strdup (
-                ptr_completion_word->word + common_prefix_size);
+                ptr_completion_word->word
+                + utf8_real_pos (ptr_completion_word->word,
+                                 common_prefix_size));
             new_completion_word->nick_completion = 0;
             new_completion_word->count = 0;
             arraylist_add (list_temp, new_completion_word);
@@ -1225,8 +1246,8 @@ gui_completion_partial_build_list (struct t_gui_completion *completion,
                                                                 utf_char);
         if (common_prefix_size > 0)
         {
-            word = string_strndup (ptr_completion_word->word,
-                                   common_prefix_size);
+            word = utf8_strndup (ptr_completion_word->word,
+                                 common_prefix_size);
         }
         items_count = 0;
         index = 0;
@@ -1362,7 +1383,9 @@ gui_completion_complete (struct t_gui_completion *completion)
                     && ((utf8_strlen (completion->word_found) >= common_prefix_size))
                     && (other_completion > 0))
                 {
-                    completion->word_found[common_prefix_size] = '\0';
+                    completion->word_found[
+                        utf8_real_pos (completion->word_found,
+                                       common_prefix_size)] = '\0';
                     completion->word_found_is_nick = 0;
                     completion->add_space = 0;
                     completion->position = -1;

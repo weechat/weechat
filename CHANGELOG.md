@@ -148,6 +148,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix crash when editing the input after a completion that added invalid UTF-8 chars
 - core: fix use after free when a buffer is closed by a signal callback while text search is stopped
 - core: fix use after free in command `/input split_return` when a line closes the buffer
 - core: fix use after free with key `Ctrl`+`o` (`/input history_use_get_next`)
