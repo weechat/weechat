@@ -6218,6 +6218,8 @@ irc_server_disconnect (struct t_irc_server *server, int switch_address,
                        int reconnect)
 {
     struct t_irc_channel *ptr_channel;
+    struct t_arraylist *list_channels;
+    int i, num_channels;
 
     /*
      * IMPORTANT: if changes are made in this function or sub-functions called,
@@ -6232,9 +6234,16 @@ irc_server_disconnect (struct t_irc_server *server, int switch_address,
          * Remove all nicks and write disconnection message on each
          * channel/private buffer.
          */
-        for (ptr_channel = server->channels; ptr_channel;
-             ptr_channel = ptr_channel->next_channel)
+        list_channels = irc_channel_get_list (server);
+        num_channels = weechat_arraylist_size (list_channels);
+        for (i = 0; i < num_channels; i++)
         {
+            ptr_channel = (struct t_irc_channel *)weechat_arraylist_get (
+                list_channels, i);
+            /* The channel can be removed by a callback (previous iteration). */
+            if (!irc_channel_valid (server, ptr_channel))
+                continue;
+
             irc_nick_free_all (server, ptr_channel);
             if (ptr_channel->hook_autorejoin)
             {
@@ -6247,6 +6256,7 @@ irc_server_disconnect (struct t_irc_server *server, int switch_address,
                 _("%s%s: disconnected from server"),
                 weechat_prefix ("network"), IRC_PLUGIN_NAME);
         }
+        weechat_arraylist_free (list_channels);
         /* Remove away status on server buffer. */
         weechat_buffer_set (server->buffer, "localvar_del_away", "");
     }

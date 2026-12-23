@@ -85,6 +85,7 @@ extern char *irc_channel_default_chantypes;
 
 extern int irc_channel_valid (struct t_irc_server *server,
                               struct t_irc_channel *channel);
+extern struct t_arraylist *irc_channel_get_list (struct t_irc_server *server);
 extern struct t_irc_channel *irc_channel_search (struct t_irc_server *server,
                                                  const char *channel_name);
 extern struct t_gui_buffer *irc_channel_search_buffer (struct t_irc_server *server,
@@ -115,7 +116,6 @@ extern void irc_channel_set_buffer_title (struct t_irc_channel *channel);
 extern void irc_channel_set_topic (struct t_irc_channel *channel,
                                    const char *topic);
 extern void irc_channel_set_topic_private_buffers (struct t_irc_server *server,
-                                                   struct t_irc_nick *nick,
                                                    const char *nickname,
                                                    const char *topic);
 extern void irc_channel_set_modes (struct t_irc_channel *channel,
