@@ -1820,6 +1820,8 @@ config_weechat_update_cb (const void *pointer, void *data,
                                 _("Command converted for key \"%s\": \"%s\" => \"%s\""),
                                 "return", ptr_value, "/input return");
                             hashtable_set (data_read, "value", "/input return");
+                            /* The old value has been freed. */
+                            ptr_value = hashtable_get (data_read, "value");
                         }
                     }
                     free (new_option);

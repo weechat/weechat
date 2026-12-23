@@ -488,6 +488,8 @@ TEST(CoreConfig, UpdateCb)
     WEE_CHECK_UPDATE("return", "/input return");
     WEE_UPDATE(1, "key", "ctrl-M", "/test");
     WEE_CHECK_UPDATE("return", "/input return");
+    WEE_UPDATE(1, "key", "ctrl-M", "/input jump_smart");
+    WEE_CHECK_UPDATE("return", "/input return");
     WEE_UPDATE(1, "key_search", "ctrl-M", "/test");
     WEE_CHECK_UPDATE("return", "/test");
 
