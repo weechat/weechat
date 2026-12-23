@@ -2502,6 +2502,28 @@ TEST(CoreHdataWithList, CompareHashtableValues)
                                   "test_hashtable.keys_values_sorted()", 1));
     ptr_item2->test_hashtable = old_hashtable2;
 
+    /* No hashtable in one object: its values are lower than any value. */
+    ptr_item2->test_hashtable = NULL;
+    LONGS_EQUAL(1, hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                  "test_hashtable.key1", 0));
+    LONGS_EQUAL(-1, hdata_compare (ptr_hdata, ptr_item2, ptr_item1,
+                                   "test_hashtable.key1", 0));
+    LONGS_EQUAL(0, hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                  "test_hashtable.key3", 0));
+    LONGS_EQUAL(1, hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                  "test_hashtable.keys()", 0));
+    LONGS_EQUAL(-1, hdata_compare (ptr_hdata, ptr_item2, ptr_item1,
+                                   "test_hashtable.keys()", 0));
+
+    /* No hashtable in both objects. */
+    ptr_item1->test_hashtable = NULL;
+    LONGS_EQUAL(0, hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                  "test_hashtable.key1", 0));
+    LONGS_EQUAL(0, hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                  "test_hashtable.keys()", 0));
+    ptr_item1->test_hashtable = old_hashtable1;
+    ptr_item2->test_hashtable = old_hashtable2;
+
     /* Compare values of each type. */
     for (i = 0; values[i].type >= 0; i++)
     {

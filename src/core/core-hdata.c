@@ -1151,8 +1151,8 @@ hdata_compare (struct t_hdata *hdata, void *pointer1, void *pointer2,
                 {
                     ptr_value1 = hashtable_get (hashtable1, pos + 1);
                     ptr_value2 = hashtable_get (hashtable2, pos + 1);
-                    type1 = hashtable1->type_values;
-                    type2 = hashtable2->type_values;
+                    type1 = (hashtable1) ? (int)hashtable1->type_values : -1;
+                    type2 = (hashtable2) ? (int)hashtable2->type_values : -1;
                 }
 
                 if (!ptr_value1 && ptr_value2)
