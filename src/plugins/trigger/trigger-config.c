@@ -337,6 +337,9 @@ trigger_config_create_trigger_option (const char *trigger_name, int index_option
     struct t_config_option *ptr_option;
     char *option_name;
 
+    if ((index_option < 0) || (index_option >= TRIGGER_NUM_OPTIONS))
+        return NULL;
+
     ptr_option = NULL;
 
     if (weechat_asprintf (&option_name,

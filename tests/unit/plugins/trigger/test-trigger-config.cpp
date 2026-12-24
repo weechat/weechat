@@ -597,6 +597,9 @@ TEST(TriggerConfig, ChangeTriggerOption)
 
     POINTERS_EQUAL(NULL,
                    trigger_config_create_trigger_option (
+                       "test_opt", -1, "test"));
+    POINTERS_EQUAL(NULL,
+                   trigger_config_create_trigger_option (
                        "test_opt", TRIGGER_NUM_OPTIONS, "test"));
 
     for (i = 0; i < TRIGGER_NUM_OPTIONS; i++)
