@@ -1183,8 +1183,9 @@ TEST(RelayClientWithSocket, Send)
     /* Fill the socket buffer: data is queued, then sent by a timer. */
     sndbuf = 4096;
     setsockopt (client->sock, SOL_SOCKET, SO_SNDBUF, &sndbuf, sizeof (sndbuf));
-    data = (char *)malloc (chunk_size);
+    data = (char *)malloc (chunk_size + 1);
     CHECK(data);
+    data[chunk_size] = '\0';
     total_sent = 0;
     for (i = 0; (i < 256) && !client->outqueue; i++)
     {
@@ -1802,9 +1803,10 @@ TEST(RelayClientWithSocket, SendSocketFull)
     sndbuf = 4096;
     setsockopt (client->sock, SOL_SOCKET, SO_SNDBUF, &sndbuf, sizeof (sndbuf));
     chunk_size = 64 * 1024;
-    data = (char *)malloc (chunk_size);
+    data = (char *)malloc (chunk_size + 1);
     CHECK(data);
     memset (data, 'a', chunk_size);
+    data[chunk_size] = '\0';
     for (i = 0; (i < 256) && !client->outqueue; i++)
     {
         relay_client_send (client, RELAY_MSG_STANDARD, data, chunk_size, NULL);
