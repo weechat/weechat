@@ -41,6 +41,7 @@ extern "C"
 #include "src/plugins/irc/irc-config.h"
 #include "src/plugins/irc/irc-nick.h"
 #include "src/plugins/irc/irc-raw.h"
+#include "src/plugins/irc/irc-redirect.h"
 #include "src/plugins/irc/irc-server.h"
 
 extern int irc_server_fingerprint_search_algo_with_size (int size);
@@ -86,6 +87,9 @@ extern int irc_server_outqueue_timer_cb (const void *pointer, void *data,
                                          int remaining_calls);
 extern void irc_server_outqueue_send_one_msg (struct t_irc_server *server,
                                               struct t_irc_outqueue *message);
+extern void irc_server_outqueue_free_msg (struct t_irc_outqueue *outqueue);
+extern void irc_server_outqueue_send_first_msg (struct t_irc_server *server,
+                                                int priority);
 extern void irc_server_outqueue_send (struct t_irc_server *server);
 extern void irc_server_send_one_msg (struct t_irc_server *server, int flags,
                                      const char *message, const char *nick,
@@ -3455,6 +3459,278 @@ TEST(IrcServer, OutqueueSendOneMsg)
     LONGS_EQUAL(0, test_irc_server_signal_count);
 
     unhook (hook);
+    irc_server_free (server);
+}
+
+/*
+ * Signal callback: send messages in out queues of the server.
+ */
+
+int
+test_irc_server_signal_send_cb (const void *pointer, void *data,
+                                const char *signal, const char *type_data,
+                                void *signal_data)
+{
+    /* Make C++ compiler happy. */
+    (void) data;
+    (void) signal;
+    (void) type_data;
+    (void) signal_data;
+
+    irc_server_outqueue_send ((struct t_irc_server *)pointer);
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Signal callback: remove all redirects of the server.
+ */
+
+int
+test_irc_server_signal_free_redirects_cb (const void *pointer, void *data,
+                                          const char *signal,
+                                          const char *type_data,
+                                          void *signal_data)
+{
+    /* Make C++ compiler happy. */
+    (void) data;
+    (void) signal;
+    (void) type_data;
+    (void) signal_data;
+
+    irc_redirect_free_all ((struct t_irc_server *)pointer);
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Signal callback: send a message to the server.
+ */
+
+int
+test_irc_server_signal_sendf_cb (const void *pointer, void *data,
+                                 const char *signal, const char *type_data,
+                                 void *signal_data)
+{
+    /* Make C++ compiler happy. */
+    (void) data;
+    (void) signal;
+    (void) type_data;
+    (void) signal_data;
+
+    irc_server_sendf ((struct t_irc_server *)pointer,
+                      IRC_SERVER_SEND_OUTQ_PRIO_HIGH, NULL,
+                      "PRIVMSG #log :callback");
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Signal callback: disconnect from the server.
+ */
+
+int
+test_irc_server_signal_disconnect_cb (const void *pointer, void *data,
+                                      const char *signal,
+                                      const char *type_data,
+                                      void *signal_data)
+{
+    /* Make C++ compiler happy. */
+    (void) data;
+    (void) signal;
+    (void) type_data;
+    (void) signal_data;
+
+    irc_server_disconnect ((struct t_irc_server *)pointer, 0, 0);
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Send a message with 3 lines to a server connected to a local socket, with a
+ * callback called when a message PRIVMSG is sent, and return the data received
+ * by the server in "received".
+ */
+
+void
+test_irc_server_send_lines (const char *anti_flood, int multiline,
+                            t_hook_callback_signal *callback,
+                            char *received, int size)
+{
+    struct t_irc_server *server;
+    struct t_hook *hook;
+    int sock[2], num_read;
+
+    received[0] = '\0';
+
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+    LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sock));
+    server->sock = sock[0];
+    server->is_connected = 1;
+    config_file_option_set (server->options[IRC_SERVER_OPTION_ANTI_FLOOD],
+                            anti_flood, 1);
+    if (multiline)
+    {
+        hashtable_set (server->cap_list, "batch", NULL);
+        hashtable_set (server->cap_list, "message-tags", NULL);
+        hashtable_set (server->cap_list, "draft/multiline", NULL);
+    }
+
+    hook = hook_signal (NULL, "server1,irc_out_PRIVMSG", callback, server,
+                        NULL);
+    CHECK(hook);
+    irc_server_sendf (server,
+                      IRC_SERVER_SEND_OUTQ_PRIO_HIGH | IRC_SERVER_SEND_MULTILINE,
+                      NULL, "PRIVMSG #chan :line1\nline2\nline3");
+    unhook (hook);
+
+    num_read = recv (sock[1], received, size - 1, MSG_DONTWAIT);
+    received[(num_read > 0) ? num_read : 0] = '\0';
+    close (sock[1]);
+
+    if (server->sock >= 0)
+    {
+        close (server->sock);
+        server->sock = -1;
+    }
+    else
+    {
+        /* Disconnected by the callback: no timer, nothing in queues. */
+        POINTERS_EQUAL(NULL, server->hook_timer_anti_flood);
+        LONGS_EQUAL(1, irc_server_outqueue_all_empty (server));
+    }
+    server->is_connected = 0;
+    irc_server_free (server);
+}
+
+/*
+ * Test functions:
+ *   irc_server_outqueue_send_one_msg (messages sent by a callback)
+ *   irc_server_outqueue_send_first_msg (messages sent by a callback)
+ */
+
+TEST(IrcServer, OutqueueSendOrder)
+{
+    char received[4096], *pos_start, *pos_line1, *pos_line2, *pos_line3;
+    char *pos_end, *pos_callback;
+
+    /* Anti-flood disabled: the message of the callback is sent last. */
+    test_irc_server_send_lines ("0", 0, &test_irc_server_signal_sendf_cb,
+                                received, sizeof (received));
+    STRCMP_EQUAL("PRIVMSG #chan :line1\r\n"
+                 "PRIVMSG #chan :line2\r\n"
+                 "PRIVMSG #chan :line3\r\n"
+                 "PRIVMSG #log :callback\r\n",
+                 received);
+
+    /* Anti-flood enabled: first messages are sent in the right order. */
+    test_irc_server_send_lines ("2000", 0, &test_irc_server_signal_sendf_cb,
+                                received, sizeof (received));
+    STRCMP_EQUAL("PRIVMSG #chan :line1\r\n"
+                 "PRIVMSG #chan :line2\r\n",
+                 received);
+
+    /* Multiline message: the batch is opened, then lines, then closed. */
+    test_irc_server_send_lines ("0", 1, &test_irc_server_signal_sendf_cb,
+                                received, sizeof (received));
+    pos_start = strstr (received, "BATCH +");
+    pos_line1 = strstr (received, "line1");
+    pos_line2 = strstr (received, "line2");
+    pos_line3 = strstr (received, "line3");
+    pos_end = strstr (received, "BATCH -");
+    pos_callback = strstr (received, "PRIVMSG #log :callback");
+    POINTERS_EQUAL(received, pos_start);
+    CHECK(pos_line1 > pos_start);
+    CHECK(pos_line2 > pos_line1);
+    CHECK(pos_line3 > pos_line2);
+    CHECK(pos_end > pos_line3);
+    CHECK(pos_callback > pos_end);
+
+    /* Callback disconnects from the server: only first message is sent. */
+    test_irc_server_send_lines ("2000", 0,
+                                &test_irc_server_signal_disconnect_cb,
+                                received, sizeof (received));
+    STRCMP_EQUAL("PRIVMSG #chan :line1\r\n", received);
+}
+
+/*
+ * Test functions:
+ *   irc_server_outqueue_unlink
+ *   irc_server_outqueue_free_msg
+ *   irc_server_outqueue_send_first_msg
+ *   irc_server_outqueue_send (messages sent by a callback)
+ */
+
+TEST(IrcServer, OutqueueSendInCallback)
+{
+    struct t_irc_server *server;
+    struct t_hook *hook;
+    struct t_irc_raw_message *ptr_last_raw_message, *ptr_raw_message;
+    struct t_irc_redirect *redirect;
+    int i;
+
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+    server->fake_server = 1;
+    config_file_option_set (server->options[IRC_SERVER_OPTION_ANTI_FLOOD],
+                            "0", 1);
+
+    irc_server_outqueue_free_msg (NULL);
+
+    /* Empty queue: nothing sent. */
+    irc_server_outqueue_send_first_msg (server, 1);
+
+    /*
+     * Messages B and C are sent by a callback called when A is sent:
+     * each message is sent only once.
+     */
+    hook = hook_signal (NULL, "server1,irc_out_A",
+                        &test_irc_server_signal_send_cb, server, NULL);
+    CHECK(hook);
+    ptr_last_raw_message = last_irc_raw_message;
+    irc_server_outqueue_add (server, 1, "A", NULL, "A\r\n", 0, NULL, NULL);
+    irc_server_outqueue_add (server, 1, "B", NULL, "B\r\n", 0, NULL, NULL);
+    irc_server_outqueue_add (server, 1, "C", NULL, "C\r\n", 0, NULL, NULL);
+    irc_server_outqueue_send (server);
+    unhook (hook);
+    LONGS_EQUAL(1, irc_server_outqueue_all_empty (server));
+    ptr_raw_message = (ptr_last_raw_message) ?
+        ptr_last_raw_message->next_message : irc_raw_messages;
+    for (i = 0; i < 3; i++)
+    {
+        CHECK(ptr_raw_message);
+        BYTES_EQUAL('A' + i, ptr_raw_message->message[0]);
+        ptr_raw_message = ptr_raw_message->next_message;
+    }
+    POINTERS_EQUAL(NULL, ptr_raw_message);
+
+    /* Message with a redirect: started when the message is sent. */
+    server->is_connected = 1;
+    redirect = irc_redirect_new (server, "whois", "test", 1, NULL, 0, NULL);
+    CHECK(redirect);
+    irc_server_outqueue_add (server, 1, "WHOIS", NULL, "WHOIS bob\r\n", 0, NULL,
+                             redirect);
+    irc_server_outqueue_send_first_msg (server, 1);
+    LONGS_EQUAL(1, redirect->assigned_to_command);
+    STRCMP_EQUAL("WHOIS bob", redirect->command);
+    irc_redirect_free_all (server);
+
+    /* Redirect removed by a callback called when the message is sent. */
+    hook = hook_signal (NULL, "server1,irc_out_WHOIS",
+                        &test_irc_server_signal_free_redirects_cb, server,
+                        NULL);
+    CHECK(hook);
+    redirect = irc_redirect_new (server, "whois", "test", 1, NULL, 0, NULL);
+    CHECK(redirect);
+    irc_server_outqueue_add (server, 1, "WHOIS", NULL, "WHOIS bob\r\n", 0, NULL,
+                             redirect);
+    irc_server_outqueue_send_first_msg (server, 1);
+    unhook (hook);
+    POINTERS_EQUAL(NULL, server->redirects);
+    POINTERS_EQUAL(NULL, server->outqueue[1]);
+    server->is_connected = 0;
+
     irc_server_free (server);
 }
 

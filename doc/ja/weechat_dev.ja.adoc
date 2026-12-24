@@ -1191,19 +1191,6 @@ irc_server_outqueue_send (struct t_irc_server *server)
 {
     /* ... */
 
-    /* Send signal with command that will be sent to server. */
-    irc_server_send_signal (server, "irc_out",
-                            server->outqueue[priority]->command,
-                            server->outqueue[priority]->message_after_mod,
-                            NULL);
-    tags_to_send = irc_server_get_tags_to_send (server->outqueue[priority]->tags);
-    irc_server_send_signal (server, "irc_outtags",
-                            server->outqueue[priority]->command,
-                            server->outqueue[priority]->message_after_mod,
-                            (tags_to_send) ? tags_to_send : "");
-    if (tags_to_send)
-        free (tags_to_send);
-
     /* Send command. */
     irc_server_send (server, server->outqueue[priority]->message_after_mod,
                      strlen (server->outqueue[priority]->message_after_mod));
@@ -1215,6 +1202,19 @@ irc_server_outqueue_send (struct t_irc_server *server)
         irc_redirect_init_command (server->outqueue[priority]->redirect,
                                    server->outqueue[priority]->message_after_mod);
     }
+
+    /* Send signal with command sent to server. */
+    irc_server_send_signal (server, "irc_out",
+                            server->outqueue[priority]->command,
+                            server->outqueue[priority]->message_after_mod,
+                            NULL);
+    tags_to_send = irc_server_get_tags_to_send (server->outqueue[priority]->tags);
+    irc_server_send_signal (server, "irc_outtags",
+                            server->outqueue[priority]->command,
+                            server->outqueue[priority]->message_after_mod,
+                            (tags_to_send) ? tags_to_send : "");
+    if (tags_to_send)
+        free (tags_to_send);
 
     /* ... */
 }
