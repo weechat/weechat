@@ -40,6 +40,7 @@ extern "C"
 #include "src/plugins/irc/irc-nick.h"
 #include "src/plugins/irc/irc-sasl.h"
 #include "src/plugins/irc/irc-server.h"
+#include "src/plugins/irc/irc-typing.h"
 #include "src/plugins/logger/logger-config.h"
 #include "src/plugins/typing/typing-config.h"
 #include "src/plugins/typing/typing-status.h"
@@ -4936,6 +4937,212 @@ TEST(IrcProtocolWithServer, close_buffer)
     free (long_msg);
     config_file_option_reset (irc_config_look_display_away, 1);
     config_file_option_reset (irc_config_look_display_pv_warning_address, 1);
+}
+
+/*
+ * Signal callback: close all channels of the server.
+ */
+
+int
+test_irc_signal_close_all_cb (const void *pointer, void *data,
+                              const char *signal, const char *type_data,
+                              void *signal_data)
+{
+    struct t_irc_server *server;
+
+    /* Make C++ compiler happy. */
+    (void) data;
+    (void) signal;
+    (void) type_data;
+    (void) signal_data;
+
+    server = (struct t_irc_server *)pointer;
+
+    test_irc_count_close++;
+    while (server->channels)
+    {
+        gui_buffer_close (server->channels->buffer);
+    }
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Signal callback: disconnect from the server.
+ */
+
+int
+test_irc_signal_disconnect_cb (const void *pointer, void *data,
+                               const char *signal, const char *type_data,
+                               void *signal_data)
+{
+    /* Make C++ compiler happy. */
+    (void) data;
+    (void) signal;
+    (void) type_data;
+    (void) signal_data;
+
+    test_irc_count_close++;
+    irc_server_disconnect ((struct t_irc_server *)pointer, 0, 0);
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   irc_channel_autorejoin_cb (buffer closed by a callback)
+ *   irc_channel_check_whox (buffer closed by a callback)
+ *   irc_command_invite (buffer closed by a callback)
+ *   irc_command_kickban (buffer closed by a callback)
+ *   irc_command_mode_channel (buffer closed by a callback)
+ *   irc_command_mode_masks (buffer closed by a callback)
+ *   irc_command_mode_nicks (buffer closed by a callback)
+ *   irc_command_part (buffer closed by a callback)
+ *   irc_protocol_cb_366 (buffer closed by a callback)
+ *   irc_server_check_away (buffer closed by a callback)
+ *   irc_typing_send_to_targets (buffer closed by a callback)
+ *
+ * All channels are closed by a callback when a message is sent to the server.
+ */
+
+TEST(IrcProtocolWithServer, close_buffer_message_sent)
+{
+    struct
+    {
+        const char *command;           /* Command on buffer #test1 or name  */
+                                       /* of the function called.           */
+        int count_sent;                /* Number of messages sent.          */
+        const char *last_sent;         /* Last message sent.                */
+    } tests[] = {
+        { "autorejoin", 1, "JOIN #test1" },
+        { "check_away", 1, "WHO #test1" },
+        { "typing", 1, "@+typing=active TAGMSG #test1" },
+        { "366", 1, "MODE #test1" },
+        { "/op * -yes", 1, "MODE #test1 +o alice" },
+        { "/ban bob carl alice", 3, "MODE #test1 +b alice" },
+        { "/mode +bb nick1!*@* nick2!*@*", 2, "MODE #test1 +b nick2!*@*" },
+        { "/kickban bob bye", 2, "KICK #test1 bob :bye" },
+        { "/invite nick1 nick2", 2, "INVITE nick2 #test1" },
+        { "/part", 1, "PART #test1" },
+        { NULL, 0, NULL },
+    };
+    struct t_irc_channel *ptr_channel;
+    struct t_hook *hook, *hook_timer_rejoin;
+    int i;
+
+    SRV_INIT;
+    RECV(":server 005 alice MODES=1 CHANMODES=b,k,l,imnt :are supported");
+    config_file_option_set (ptr_server->options[IRC_SERVER_OPTION_ANTI_FLOOD],
+                            "0", 1);
+    config_file_option_set (ptr_server->options[IRC_SERVER_OPTION_AWAY_CHECK],
+                            "5", 1);
+    config_file_option_set (
+        ptr_server->options[IRC_SERVER_OPTION_AUTOJOIN_DYNAMIC], "on", 1);
+    config_file_option_set (
+        ptr_server->options[IRC_SERVER_OPTION_MSG_PART], "", 1);
+    config_file_option_set (irc_config_look_typing_status_self, "on", 1);
+
+    for (i = 0; tests[i].command; i++)
+    {
+        test_irc_open_buffers (ptr_server);
+        ptr_channel = irc_channel_search (ptr_server, "#test1");
+        CHECK(ptr_channel);
+        arraylist_clear (sent_messages);
+        test_irc_count_close = 0;
+        hook = hook_signal (NULL, IRC_FAKE_SERVER ",irc_out_*",
+                            &test_irc_signal_close_all_cb, ptr_server, NULL);
+        if (strcmp (tests[i].command, "autorejoin") == 0)
+        {
+            hook_timer_rejoin = hook_timer (NULL, 3600 * 1000, 0, 1,
+                                            &irc_channel_autorejoin_cb,
+                                            ptr_channel, NULL);
+            ptr_channel->hook_autorejoin = hook_timer_rejoin;
+            irc_channel_autorejoin_cb (ptr_channel, NULL, 0);
+            unhook (hook_timer_rejoin);
+        }
+        else if (strcmp (tests[i].command, "check_away") == 0)
+        {
+            irc_server_check_away (ptr_server);
+        }
+        else if (strcmp (tests[i].command, "typing") == 0)
+        {
+            ptr_server->typing_allowed = 1;
+            hashtable_set (ptr_server->cap_list, "message-tags", NULL);
+            ptr_channel->typing_state = IRC_CHANNEL_TYPING_STATE_ACTIVE;
+            ptr_channel->typing_active_received = time (NULL);
+            irc_typing_send_to_targets (ptr_server);
+        }
+        else if (strcmp (tests[i].command, "366") == 0)
+        {
+            hashtable_remove (ptr_channel->join_msg_received, "366");
+            RECV(":server 366 alice #test1 :End of /NAMES list");
+        }
+        else
+        {
+            server_input_data ("irc." IRC_FAKE_SERVER ".#test1",
+                               tests[i].command);
+        }
+        unhook (hook);
+        /* Messages PART sent when buffers are closed are not counted. */
+        if ((test_irc_count_close != tests[i].count_sent)
+            || !arraylist_search (sent_messages, (void *)tests[i].last_sent,
+                                  NULL, NULL)
+            || ptr_server->channels)
+        {
+            FAIL(tests[i].command);
+        }
+    }
+
+    config_file_option_reset (irc_config_look_typing_status_self, 1);
+}
+
+/*
+ * Test functions:
+ *   irc_command_mode_nicks (disconnection by a callback)
+ *   irc_command_wallchops (disconnection by a callback)
+ *
+ * The callback disconnects from the server when a message is sent: channels
+ * are still opened, but all nicks are removed.
+ */
+
+TEST(IrcProtocolWithServer, disconnect_message_sent)
+{
+    const char *commands[] = { "/op * -yes", "/wallchops test", NULL };
+    struct t_irc_channel *ptr_channel;
+    struct t_irc_nick *ptr_nick;
+    struct t_hook *hook;
+    int i;
+
+    SRV_INIT;
+    config_file_option_set (ptr_server->options[IRC_SERVER_OPTION_ANTI_FLOOD],
+                            "0", 1);
+
+    for (i = 0; commands[i]; i++)
+    {
+        test_irc_open_buffers (ptr_server);
+        RECV(":server 005 alice MODES=1 PREFIX=(ov)@+ :are supported");
+        ptr_channel = irc_channel_search (ptr_server, "#test1");
+        CHECK(ptr_channel);
+        if (i == 1)
+        {
+            /* Command /wallchops sends a message to each op. */
+            for (ptr_nick = ptr_channel->nicks; ptr_nick;
+                 ptr_nick = ptr_nick->next_nick)
+            {
+                irc_nick_set_mode (ptr_server, ptr_channel, ptr_nick, 1, 'o');
+            }
+        }
+        test_irc_count_close = 0;
+        hook = hook_signal (NULL, IRC_FAKE_SERVER ",irc_out_*",
+                            &test_irc_signal_disconnect_cb, ptr_server, NULL);
+        server_input_data ("irc." IRC_FAKE_SERVER ".#test1", commands[i]);
+        unhook (hook);
+        LONGS_EQUAL(1, test_irc_count_close);
+        LONGS_EQUAL(1, arraylist_size (sent_messages));
+        LONGS_EQUAL(0, ptr_server->is_connected);
+        POINTERS_EQUAL(ptr_channel, irc_channel_search (ptr_server, "#test1"));
+        POINTERS_EQUAL(NULL, ptr_channel->nicks);
+    }
 }
 
 /*

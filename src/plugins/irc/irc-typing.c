@@ -86,8 +86,10 @@ irc_typing_signal_typing_self_cb (const void *pointer, void *data,
 void
 irc_typing_send_to_targets (struct t_irc_server *server)
 {
+    struct t_arraylist *list_channels;
     struct t_irc_channel *ptr_channel;
     time_t current_time;
+    int i, list_size;
 
     if (!weechat_config_boolean (irc_config_look_typing_status_self)
         || !server->typing_allowed)
@@ -97,9 +99,19 @@ irc_typing_send_to_targets (struct t_irc_server *server)
 
     current_time = time (NULL);
 
-    for (ptr_channel = server->channels; ptr_channel;
-         ptr_channel = ptr_channel->next_channel)
+    /*
+     * Use a copy of the list: a buffer can be closed by a callback when a
+     * message is sent.
+     */
+    list_channels = irc_channel_get_list (server);
+    list_size = weechat_arraylist_size (list_channels);
+    for (i = 0; i < list_size; i++)
     {
+        ptr_channel = (struct t_irc_channel *)weechat_arraylist_get (
+            list_channels, i);
+        if (!irc_channel_valid (server, ptr_channel))
+            continue;
+
         /*
          * State "active" not refreshed for too long (the sender of signals
          * stopped without sending another state): switch to "done".
@@ -121,6 +133,8 @@ irc_typing_send_to_targets (struct t_irc_server *server)
                 "@+typing=%s TAGMSG %s",
                 irc_channel_typing_state_string[ptr_channel->typing_state],
                 ptr_channel->name);
+            if (!irc_channel_valid (server, ptr_channel))
+                continue;
             if (ptr_channel->typing_state == IRC_CHANNEL_TYPING_STATE_ACTIVE)
             {
                 ptr_channel->typing_status_sent = current_time;
@@ -132,6 +146,7 @@ irc_typing_send_to_targets (struct t_irc_server *server)
             }
         }
     }
+    weechat_arraylist_free (list_channels);
 }
 
 /*

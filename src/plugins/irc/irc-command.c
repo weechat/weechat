@@ -170,6 +170,16 @@ irc_command_mode_nicks (struct t_irc_server *server,
                     irc_server_sendf (server, msg_priority, NULL,
                                       "MODE %s %s%s %s",
                                       channel->name, set, modes, nicks);
+                    /*
+                     * The buffer can be closed by a callback, or the nick can
+                     * be removed (for example on disconnection).
+                     */
+                    if (!irc_channel_valid (server, channel)
+                        || !irc_nick_valid (channel, ptr_nick))
+                    {
+                        weechat_hashtable_free (nicks_sent);
+                        return;
+                    }
                     modes[0] = '\0';
                     nicks[0] = '\0';
                     modes_added = 0;
@@ -292,7 +302,7 @@ irc_command_mode_masks (struct t_irc_server *server,
                         char **argv, int pos_masks)
 {
     int max_modes, modes_added, msg_priority, number;
-    char **modes, **masks, *mask;
+    char **modes, **masks, *mask, *channel_name2;
     struct t_irc_channel *ptr_channel;
     struct t_irc_nick *ptr_nick;
     struct t_irc_modelist *ptr_modelist;
@@ -316,6 +326,18 @@ irc_command_mode_masks (struct t_irc_server *server,
     if (!masks)
     {
         weechat_string_dyn_free (modes, 1);
+        return;
+    }
+
+    /*
+     * Copy the channel name: it can be the name of a channel whose buffer is
+     * closed by a callback when a message is sent.
+     */
+    channel_name2 = strdup (channel_name);
+    if (!channel_name2)
+    {
+        weechat_string_dyn_free (modes, 1);
+        weechat_string_dyn_free (masks, 1);
         return;
     }
 
@@ -373,7 +395,14 @@ irc_command_mode_masks (struct t_irc_server *server,
         {
             irc_server_sendf (server, msg_priority, NULL,
                               "MODE %s %s%s %s",
-                              channel_name, set, *modes, *masks);
+                              channel_name2, set, *modes, *masks);
+
+            /* The buffer can be closed by a callback. */
+            if (ptr_channel && !irc_channel_valid (server, ptr_channel))
+            {
+                ptr_channel = NULL;
+                ptr_modelist = NULL;
+            }
 
             weechat_string_dyn_copy (modes, NULL);
             weechat_string_dyn_copy (masks, NULL);
@@ -398,11 +427,12 @@ irc_command_mode_masks (struct t_irc_server *server,
     {
         irc_server_sendf (server, msg_priority, NULL,
                           "MODE %s %s%s %s",
-                          channel_name, set, *modes, *masks);
+                          channel_name2, set, *modes, *masks);
     }
 
     weechat_string_dyn_free (modes, 1);
     weechat_string_dyn_free (masks, 1);
+    free (channel_name2);
 }
 
 /*
@@ -2862,7 +2892,7 @@ IRC_COMMAND_CALLBACK(info)
 IRC_COMMAND_CALLBACK(invite)
 {
     int i, arg_last_nick;
-    char *ptr_channel_name;
+    char *ptr_channel_name, *channel_name;
 
     IRC_BUFFER_GET_SERVER_CHANNEL(buffer);
     IRC_COMMAND_CHECK_SERVER("invite", 1, 1);
@@ -2891,11 +2921,19 @@ IRC_COMMAND_CALLBACK(invite)
             else
                 goto error;
         }
+        /*
+         * Copy the channel name: the buffer can be closed by a callback when a
+         * message is sent.
+         */
+        channel_name = strdup (ptr_channel_name);
+        if (!channel_name)
+            WEECHAT_COMMAND_ERROR;
         for (i = 1; i <= arg_last_nick; i++)
         {
             irc_server_sendf (ptr_server, IRC_SERVER_SEND_OUTQ_PRIO_HIGH, NULL,
-                              "INVITE %s %s", argv[i], ptr_channel_name);
+                              "INVITE %s %s", argv[i], channel_name);
         }
+        free (channel_name);
     }
     else
     {
@@ -3274,6 +3312,7 @@ IRC_COMMAND_CALLBACK(kick)
 IRC_COMMAND_CALLBACK(kickban)
 {
     char *pos_channel, *pos_nick, *nick_only, *pos_comment, *pos, *mask;
+    char *channel_name;
 
     IRC_BUFFER_GET_SERVER_CHANNEL(buffer);
     IRC_COMMAND_CHECK_SERVER("kickban", 1, 1);
@@ -3329,6 +3368,17 @@ IRC_COMMAND_CALLBACK(kickban)
         return WEECHAT_RC_ERROR;
     }
 
+    /*
+     * Copy the channel name: the buffer can be closed by a callback when the
+     * ban is sent.
+     */
+    channel_name = strdup (pos_channel);
+    if (!channel_name)
+    {
+        free (nick_only);
+        WEECHAT_COMMAND_ERROR;
+    }
+
     /* Set ban for nick(+host) on channel. */
     if (strchr (pos_nick, '@'))
     {
@@ -3340,20 +3390,21 @@ IRC_COMMAND_CALLBACK(kickban)
             irc_server_sendf (ptr_server,
                               IRC_SERVER_SEND_OUTQ_PRIO_HIGH, NULL,
                               "MODE %s +b %s",
-                              pos_channel, mask);
+                              channel_name, mask);
             free (mask);
         }
     }
     else
     {
-        irc_command_send_ban (ptr_server, pos_channel, "+b",
+        irc_command_send_ban (ptr_server, channel_name, "+b",
                               pos_nick);
     }
 
     /* Kick nick. */
-    irc_command_kick_channel (ptr_server, pos_channel, nick_only, pos_comment);
+    irc_command_kick_channel (ptr_server, channel_name, nick_only, pos_comment);
 
     free (nick_only);
+    free (channel_name);
 
     return WEECHAT_RC_OK;
 }
@@ -3795,7 +3846,7 @@ irc_command_mode_channel (struct t_irc_server *server,
                           const char *modes,
                           int flags)
 {
-    char **messages;
+    char **messages, *channel_name2;
     int i;
 
     messages = irc_mode_split_channel_modes (server, modes,
@@ -3808,13 +3859,22 @@ irc_command_mode_channel (struct t_irc_server *server,
         return;
     }
 
-    for (i = 0; messages[i]; i++)
+    /*
+     * Copy the channel name: it can be the name of a channel whose buffer is
+     * closed by a callback when a message is sent.
+     */
+    channel_name2 = strdup (channel_name);
+    if (channel_name2)
     {
-        irc_server_sendf (server,
-                          (i == 0) ? flags : IRC_SERVER_SEND_OUTQ_PRIO_LOW,
-                          NULL,
-                          "%s %s %s",
-                          command, channel_name, messages[i]);
+        for (i = 0; messages[i]; i++)
+        {
+            irc_server_sendf (server,
+                              (i == 0) ? flags : IRC_SERVER_SEND_OUTQ_PRIO_LOW,
+                              NULL,
+                              "%s %s %s",
+                              command, channel_name2, messages[i]);
+        }
+        free (channel_name2);
     }
 
     weechat_string_free_split (messages);
@@ -4680,6 +4740,14 @@ IRC_COMMAND_CALLBACK(part)
         return WEECHAT_RC_OK;
     }
 
+    /*
+     * Copy the channel name: the buffer can be closed by a callback when the
+     * message is sent.
+     */
+    channel_name = strdup (channel_name);
+    if (!channel_name)
+        WEECHAT_COMMAND_ERROR;
+
     irc_command_part_channel (ptr_server, channel_name, pos_args);
 
     if (IRC_SERVER_OPTION_BOOLEAN(ptr_server, IRC_SERVER_OPTION_AUTOJOIN_DYNAMIC))
@@ -4698,6 +4766,8 @@ IRC_COMMAND_CALLBACK(part)
             weechat_string_free_split (channels);
         }
     }
+
+    free (channel_name);
 
     return WEECHAT_RC_OK;
 }
@@ -6956,9 +7026,15 @@ IRC_COMMAND_CALLBACK(wallchops)
                                   NULL,
                                   "NOTICE %s :%s",
                                   ptr_nick->name, argv_eol[pos_args]);
-                /* The buffer can be closed by a callback. */
-                if (!irc_channel_valid (ptr_server, ptr_channel))
+                /*
+                 * The buffer can be closed by a callback, or the nick can be
+                 * removed (for example on disconnection).
+                 */
+                if (!irc_channel_valid (ptr_server, ptr_channel)
+                    || !irc_nick_valid (ptr_channel, ptr_nick))
+                {
                     break;
+                }
             }
         }
     }
