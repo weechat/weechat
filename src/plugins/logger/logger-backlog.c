@@ -355,7 +355,9 @@ logger_backlog_signal_cb (const void *pointer, void *data,
             logger_backlog_file (signal_data,
                                  ptr_logger_buffer->log_filename,
                                  weechat_config_integer (logger_config_look_backlog));
-            ptr_logger_buffer->log_enabled = 1;
+            /* the buffer can be closed by a callback */
+            if (logger_buffer_search_buffer (signal_data) == ptr_logger_buffer)
+                ptr_logger_buffer->log_enabled = 1;
         }
     }
 

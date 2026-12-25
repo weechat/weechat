@@ -98,6 +98,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - irc: fix memory leak of TLS session when a connection is cancelled
 - irc: restore connection timeout of unregistered servers after `/upgrade`
 - irc: fix upgrade of servers connected but not yet registered
+- logger: fix use after free when a callback closes the buffer while the backlog is displayed
 - logger: fix out-of-bounds read when option logger.file.path is empty
 - logger: fix memory leak when displaying backlog
 - lua: fix crash when a table with keys which are not strings is converted to a hashtable

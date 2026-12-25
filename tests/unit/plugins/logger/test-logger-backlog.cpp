@@ -31,9 +31,13 @@ extern "C"
 #include <string.h>
 #include "src/core/core-arraylist.h"
 #include "src/core/core-config.h"
+#include "src/core/core-hook.h"
 #include "src/gui/gui-buffer.h"
+#include "src/gui/gui-chat.h"
 #include "src/gui/gui-color.h"
 #include "src/gui/gui-line.h"
+#include "src/plugins/plugin.h"
+#include "src/plugins/logger/logger-buffer.h"
 #include "src/plugins/logger/logger-config.h"
 
 extern void logger_backlog_display_line (struct t_gui_buffer *buffer,
@@ -268,11 +272,62 @@ TEST(LoggerBacklog, File)
 }
 
 /*
+ * Signal callback: close the buffer where a line is added ("pointer").
+ */
+
+int
+test_logger_backlog_close_buffer_cb (const void *pointer, void *data,
+                                     const char *signal, const char *type_data,
+                                     void *signal_data)
+{
+    struct t_gui_line *ptr_line;
+
+    /* make C++ compiler happy */
+    (void) data;
+    (void) signal;
+    (void) type_data;
+
+    ptr_line = (struct t_gui_line *)signal_data;
+    if (ptr_line->data->buffer == (struct t_gui_buffer *)pointer)
+        gui_buffer_close (ptr_line->data->buffer);
+
+    return WEECHAT_RC_OK;
+}
+
+/*
  * Test functions:
  *   logger_backlog_signal_cb
  */
 
 TEST(LoggerBacklog, SignalCb)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *buffer;
+    struct t_logger_buffer *ptr_logger_buffer;
+    struct t_hook *hook;
+
+    buffer = gui_buffer_new_user ("test_backlog", GUI_BUFFER_TYPE_DEFAULT);
+    CHECK(buffer);
+    gui_chat_printf (buffer, "test 1");
+    gui_chat_printf (buffer, "test 2");
+    logger_buffer_flush ();
+    ptr_logger_buffer = logger_buffer_search_buffer (buffer);
+    CHECK(ptr_logger_buffer);
+    CHECK(ptr_logger_buffer->log_filename);
+    gui_buffer_clear (buffer);
+
+    /* display backlog: logging is still enabled after */
+    (void) hook_signal_send ("logger_backlog",
+                             WEECHAT_HOOK_SIGNAL_POINTER, buffer);
+    CHECK(buffer->own_lines->lines_count >= 3);
+    LONGS_EQUAL(1, ptr_logger_buffer->log_enabled);
+
+    /* buffer closed by a callback when the backlog is displayed */
+    hook = hook_signal (NULL, "buffer_line_added",
+                        &test_logger_backlog_close_buffer_cb, buffer, NULL);
+    CHECK(hook);
+    (void) hook_signal_send ("logger_backlog",
+                             WEECHAT_HOOK_SIGNAL_POINTER, buffer);
+    unhook (hook);
+    LONGS_EQUAL(0, gui_buffer_valid (buffer));
+    POINTERS_EQUAL(NULL, logger_buffer_search_buffer (buffer));
 }
