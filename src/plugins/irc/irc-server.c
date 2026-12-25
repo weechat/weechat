@@ -4071,7 +4071,12 @@ irc_server_recv_cb (const void *pointer, void *data, int fd)
                         server->buffer,
                         _("%s%s: disconnecting from server..."),
                         weechat_prefix ("network"), IRC_PLUGIN_NAME);
-                    irc_server_disconnect (server, !server->is_connected, 1);
+                    /* no reconnection if a callback disconnected */
+                    if (irc_server_can_send (server))
+                    {
+                        irc_server_disconnect (server,
+                                               !server->is_connected, 1);
+                    }
                 }
             }
             else
@@ -4090,7 +4095,12 @@ irc_server_recv_cb (const void *pointer, void *data, int fd)
                         server->buffer,
                         _("%s%s: disconnecting from server..."),
                         weechat_prefix ("network"), IRC_PLUGIN_NAME);
-                    irc_server_disconnect (server, !server->is_connected, 1);
+                    /* no reconnection if a callback disconnected */
+                    if (irc_server_can_send (server))
+                    {
+                        irc_server_disconnect (server,
+                                               !server->is_connected, 1);
+                    }
                 }
             }
         }
@@ -4130,7 +4140,9 @@ irc_server_timer_connection_cb (const void *pointer, void *data,
             server->buffer,
             _("%s%s: connection timeout (message 001 not received)"),
             weechat_prefix ("error"), IRC_PLUGIN_NAME);
-        irc_server_disconnect (server, !server->is_connected, 1);
+        /* no reconnection if a callback disconnected */
+        if (irc_server_can_send (server))
+            irc_server_disconnect (server, !server->is_connected, 1);
     }
 
     return WEECHAT_RC_OK;
@@ -4164,6 +4176,9 @@ irc_server_timer_sasl_cb (const void *pointer, void *data, int remaining_calls)
         weechat_printf (server->buffer,
                         _("%s%s: SASL authentication timeout"),
                         weechat_prefix ("error"), IRC_PLUGIN_NAME);
+        /* no reconnection if a callback disconnected */
+        if (!irc_server_can_send (server))
+            return WEECHAT_RC_OK;
         sasl_fail = IRC_SERVER_OPTION_ENUM(server, IRC_SERVER_OPTION_SASL_FAIL);
         if ((sasl_fail == IRC_SERVER_SASL_FAIL_RECONNECT)
             || (sasl_fail == IRC_SERVER_SASL_FAIL_DISCONNECT))
@@ -4365,7 +4380,9 @@ irc_server_timer_cb (const void *pointer, void *data, int remaining_calls)
                         IRC_COLOR_CHAT_SERVER,
                         ptr_server->name,
                         IRC_COLOR_RESET);
-                    irc_server_disconnect (ptr_server, 0, 1);
+                    /* no reconnection if a callback disconnected */
+                    if (irc_server_can_send (ptr_server))
+                        irc_server_disconnect (ptr_server, 0, 1);
                 }
                 else
                 {
@@ -4765,6 +4782,27 @@ irc_server_switch_address (struct t_irc_server *server, int connection)
 }
 
 /*
+ * Reconnect to a server after an error of connection: switch to the next
+ * address if switch_address is 1, otherwise schedule a reconnection.
+ *
+ * If the server had a buffer (has_buffer is 1) which was closed by a callback
+ * when the error was displayed, there is no reconnection.
+ */
+
+void
+irc_server_reconnect_after_error (struct t_irc_server *server, int has_buffer,
+                                  int switch_address)
+{
+    if (has_buffer && !server->buffer)
+        return;
+
+    if (switch_address)
+        irc_server_switch_address (server, 1);
+    else
+        irc_server_reconnect_schedule (server);
+}
+
+/*
  * Read connection status.
  */
 
@@ -4775,6 +4813,7 @@ irc_server_connect_cb (const void *pointer, void *data,
 {
     struct t_irc_server *server;
     const char *proxy;
+    int has_buffer;
 
     /* make C compiler happy */
     (void) data;
@@ -4784,6 +4823,8 @@ irc_server_connect_cb (const void *pointer, void *data,
     proxy = IRC_SERVER_OPTION_STRING(server, IRC_SERVER_OPTION_PROXY);
 
     server->hook_connect = NULL;
+
+    has_buffer = (server->buffer) ? 1 : 0;
 
     server->sock = sock;
 
@@ -4827,7 +4868,7 @@ irc_server_connect_cb (const void *pointer, void *data,
                     weechat_prefix ("error"), IRC_PLUGIN_NAME, error);
             }
             irc_server_close_connection (server);
-            irc_server_switch_address (server, 1);
+            irc_server_reconnect_after_error (server, has_buffer, 1);
             break;
         case WEECHAT_HOOK_CONNECT_IP_ADDRESS_NOT_FOUND:
             weechat_printf (
@@ -4844,7 +4885,7 @@ irc_server_connect_cb (const void *pointer, void *data,
                     weechat_prefix ("error"), IRC_PLUGIN_NAME, error);
             }
             irc_server_close_connection (server);
-            irc_server_switch_address (server, 1);
+            irc_server_reconnect_after_error (server, has_buffer, 1);
             break;
         case WEECHAT_HOOK_CONNECT_CONNECTION_REFUSED:
             weechat_printf (
@@ -4862,7 +4903,7 @@ irc_server_connect_cb (const void *pointer, void *data,
             }
             irc_server_close_connection (server);
             server->current_retry++;
-            irc_server_switch_address (server, 1);
+            irc_server_reconnect_after_error (server, has_buffer, 1);
             break;
         case WEECHAT_HOOK_CONNECT_PROXY_ERROR:
             weechat_printf (
@@ -4879,7 +4920,7 @@ irc_server_connect_cb (const void *pointer, void *data,
                     weechat_prefix ("error"), IRC_PLUGIN_NAME, error);
             }
             irc_server_close_connection (server);
-            irc_server_switch_address (server, 1);
+            irc_server_reconnect_after_error (server, has_buffer, 1);
             break;
         case WEECHAT_HOOK_CONNECT_LOCAL_HOSTNAME_ERROR:
             weechat_printf (
@@ -4894,7 +4935,7 @@ irc_server_connect_cb (const void *pointer, void *data,
                     weechat_prefix ("error"), IRC_PLUGIN_NAME, error);
             }
             irc_server_close_connection (server);
-            irc_server_reconnect_schedule (server);
+            irc_server_reconnect_after_error (server, has_buffer, 0);
             break;
         case WEECHAT_HOOK_CONNECT_GNUTLS_INIT_ERROR:
             weechat_printf (
@@ -4910,7 +4951,7 @@ irc_server_connect_cb (const void *pointer, void *data,
             }
             irc_server_close_connection (server);
             server->current_retry++;
-            irc_server_reconnect_schedule (server);
+            irc_server_reconnect_after_error (server, has_buffer, 0);
             break;
         case WEECHAT_HOOK_CONNECT_GNUTLS_HANDSHAKE_ERROR:
             weechat_printf (
@@ -4943,7 +4984,7 @@ irc_server_connect_cb (const void *pointer, void *data,
             }
             irc_server_close_connection (server);
             server->current_retry++;
-            irc_server_switch_address (server, 1);
+            irc_server_reconnect_after_error (server, has_buffer, 1);
             break;
         case WEECHAT_HOOK_CONNECT_MEMORY_ERROR:
             weechat_printf (
@@ -4958,7 +4999,7 @@ irc_server_connect_cb (const void *pointer, void *data,
                     weechat_prefix ("error"), IRC_PLUGIN_NAME, error);
             }
             irc_server_close_connection (server);
-            irc_server_reconnect_schedule (server);
+            irc_server_reconnect_after_error (server, has_buffer, 0);
             break;
         case WEECHAT_HOOK_CONNECT_TIMEOUT:
             weechat_printf (
@@ -4974,7 +5015,7 @@ irc_server_connect_cb (const void *pointer, void *data,
             }
             irc_server_close_connection (server);
             server->current_retry++;
-            irc_server_switch_address (server, 1);
+            irc_server_reconnect_after_error (server, has_buffer, 1);
             break;
         case WEECHAT_HOOK_CONNECT_SOCKET_ERROR:
             weechat_printf (
@@ -4990,7 +5031,7 @@ irc_server_connect_cb (const void *pointer, void *data,
             }
             irc_server_close_connection (server);
             server->current_retry++;
-            irc_server_reconnect_schedule (server);
+            irc_server_reconnect_after_error (server, has_buffer, 0);
             break;
     }
 
@@ -6034,7 +6075,7 @@ irc_server_disconnect (struct t_irc_server *server, int switch_address,
 {
     struct t_irc_channel *ptr_channel;
     struct t_arraylist *list_channels;
-    int i, num_channels;
+    int i, num_channels, has_buffer;
 
     /*
      * IMPORTANT: if changes are made in this function or sub-functions called,
@@ -6070,14 +6111,24 @@ irc_server_disconnect (struct t_irc_server *server, int switch_address,
                 ptr_channel->buffer,
                 _("%s%s: disconnected from server"),
                 weechat_prefix ("network"), IRC_PLUGIN_NAME);
+            /* stop if a callback disconnected from the server */
+            if (!server->is_connected)
+                break;
         }
         weechat_arraylist_free (list_channels);
         /* remove away status on server buffer */
         weechat_buffer_set (server->buffer, "localvar_del_away", "");
+        /*
+         * if a callback disconnected from the server, everything is already
+         * done (and there must be no reconnection if it was not asked)
+         */
+        if (!server->is_connected)
+            return;
     }
 
     irc_server_close_connection (server);
 
+    has_buffer = (server->buffer) ? 1 : 0;
     if (server->buffer)
     {
         weechat_printf (
@@ -6155,7 +6206,9 @@ irc_server_disconnect (struct t_irc_server *server, int switch_address,
     server->monitor = 0;
     server->monitor_time = 0;
 
+    /* no reconnection if the server buffer was closed by a callback */
     if (reconnect
+        && (!has_buffer || server->buffer)
         && IRC_SERVER_OPTION_BOOLEAN(server, IRC_SERVER_OPTION_AUTORECONNECT))
     {
         irc_server_reconnect_schedule (server);
