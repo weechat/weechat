@@ -1575,8 +1575,12 @@ irc_channel_autorejoin_cb (const void *pointer, void *data,
 
     if (ptr_server_found && (ptr_channel_arg->hook_autorejoin))
     {
-        irc_channel_rejoin (ptr_server_found, ptr_channel_arg, 0, 1);
+        /*
+         * reset the hook before the join, because the buffer can be closed by
+         * a callback when the message is sent
+         */
         ptr_channel_arg->hook_autorejoin = NULL;
+        irc_channel_rejoin (ptr_server_found, ptr_channel_arg, 0, 1);
     }
 
     return WEECHAT_RC_OK;

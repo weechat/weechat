@@ -6934,7 +6934,9 @@ IRC_PROTOCOL_CALLBACK(366)
         {
             irc_command_mode_server (ctxt->server, "MODE", ptr_channel, NULL,
                                      IRC_SERVER_SEND_OUTQ_PRIO_LOW);
-            irc_channel_check_whox (ctxt->server, ptr_channel);
+            /* the buffer can be closed by a callback */
+            if (irc_channel_valid (ctxt->server, ptr_channel))
+                irc_channel_check_whox (ctxt->server, ptr_channel);
         }
     }
     else

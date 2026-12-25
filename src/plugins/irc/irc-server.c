@@ -6463,16 +6463,28 @@ irc_server_remove_away (struct t_irc_server *server)
 void
 irc_server_check_away (struct t_irc_server *server)
 {
+    struct t_arraylist *list_channels;
     struct t_irc_channel *ptr_channel;
+    int i, list_size;
 
     if (server->is_connected)
     {
-        for (ptr_channel = server->channels; ptr_channel;
-             ptr_channel = ptr_channel->next_channel)
+        /*
+         * use a copy of the list: a buffer can be closed by a callback when a
+         * message is sent
+         */
+        list_channels = irc_channel_get_list (server);
+        list_size = weechat_arraylist_size (list_channels);
+        for (i = 0; i < list_size; i++)
         {
+            ptr_channel = (struct t_irc_channel *)weechat_arraylist_get (
+                list_channels, i);
+            if (!irc_channel_valid (server, ptr_channel))
+                continue;
             if (ptr_channel->type == IRC_CHANNEL_TYPE_CHANNEL)
                 irc_channel_check_whox (server, ptr_channel);
         }
+        weechat_arraylist_free (list_channels);
         server->last_away_check = time (NULL);
     }
 }
