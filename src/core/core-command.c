@@ -5723,6 +5723,12 @@ COMMAND_CALLBACK(print)
             ptr_buffer = gui_buffer_new_user (
                 argv[arg_new_buffer_name],
                 (new_buffer_type_free) ? GUI_BUFFER_TYPE_FREE : GUI_BUFFER_TYPE_DEFAULT);
+            /*
+             * error, or buffer closed by a callback: do not print on core
+             * buffer
+             */
+            if (!ptr_buffer)
+                return WEECHAT_RC_OK;
         }
     }
     else

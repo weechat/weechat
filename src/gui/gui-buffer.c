@@ -1216,7 +1216,8 @@ gui_buffer_user_close_cb (const void *pointer, void *data,
 /*
  * Create a new user buffer in current window.
  *
- * Return pointer to new buffer, NULL if error.
+ * Return pointer to new buffer, NULL if error or if the buffer was closed by
+ * a callback.
  */
 
 struct t_gui_buffer *
@@ -1243,6 +1244,10 @@ gui_buffer_new_user (const char *name, enum t_gui_buffer_type buffer_type)
     new_buffer = gui_buffer_new_props (NULL, name, properties,
                                        &gui_buffer_user_input_cb, NULL, NULL,
                                        &gui_buffer_user_close_cb, NULL, NULL);
+
+    /* the buffer can be closed by a callback of signal "buffer_opened" */
+    if (!gui_buffer_valid (new_buffer))
+        new_buffer = NULL;
 
     hashtable_free (properties);
 

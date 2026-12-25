@@ -1333,6 +1333,10 @@ gui_color_buffer_open (void)
             &gui_color_buffer_input_cb, NULL, NULL,
             &gui_color_buffer_close_cb, NULL, NULL);
 
+        /* the buffer can be closed by a callback of signal "buffer_opened" */
+        if (!gui_buffer_valid (gui_color_buffer))
+            gui_color_buffer = NULL;
+
         if (gui_color_buffer && !gui_color_buffer->short_name)
             gui_color_buffer->short_name = strdup (GUI_COLOR_BUFFER_NAME);
 

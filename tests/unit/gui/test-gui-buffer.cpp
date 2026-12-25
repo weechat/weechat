@@ -23,6 +23,7 @@
 
 #include "CppUTest/TestHarness.h"
 
+#include "tests-record.h"
 extern "C"
 {
 #include <stdio.h>
@@ -33,8 +34,10 @@ extern "C"
 #include "src/core/core-hook.h"
 #include "src/core/core-input.h"
 #include "src/core/core-list.h"
+#include "src/core/core-secure-buffer.h"
 #include "src/gui/gui-buffer.h"
 #include "src/gui/gui-chat.h"
+#include "src/gui/gui-color.h"
 #include "src/gui/gui-completion.h"
 #include "src/gui/gui-hotlist.h"
 #include "src/gui/gui-key.h"
@@ -51,6 +54,7 @@ extern int gui_buffer_user_input_cb (const void *pointer, void *data,
 extern int gui_buffer_user_close_cb (const void *pointer, void *data,
                                      struct t_gui_buffer *buffer);
 extern int gui_buffer_move_depth;
+extern struct t_gui_buffer *gui_color_buffer;
 }
 
 #define TEST_BUFFER_NAME "test"
@@ -934,6 +938,70 @@ TEST(GuiBuffer, NewUser)
         unhook (signal_input);
         unhook (signal_closing);
     }
+}
+
+/*
+ * Signal callback: count calls and close the buffer.
+ */
+
+int
+signal_buffer_opened_close_cb (const void *pointer, void *data,
+                               const char *signal, const char *type_data,
+                               void *signal_data)
+{
+    /* make C++ compiler happy */
+    (void) data;
+    (void) signal;
+    (void) type_data;
+
+    (*((int *)pointer))++;
+    gui_buffer_close ((struct t_gui_buffer *)signal_data);
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   gui_buffer_new_user (buffer closed by a callback)
+ *   gui_color_buffer_open (buffer closed by a callback)
+ *   secure_buffer_open (buffer closed by a callback)
+ *   command_print (new buffer closed by a callback)
+ */
+
+TEST(GuiBuffer, NewClosedByCallback)
+{
+    struct t_hook *hook;
+    int count, buffers_count;
+
+    count = 0;
+    buffers_count = gui_buffers_count;
+    hook = hook_signal (NULL, "buffer_opened",
+                        &signal_buffer_opened_close_cb, &count, NULL);
+    CHECK(hook);
+
+    POINTERS_EQUAL(NULL, gui_buffer_new_user (TEST_BUFFER_NAME,
+                                              GUI_BUFFER_TYPE_DEFAULT));
+    LONGS_EQUAL(1, count);
+
+    gui_color_buffer_open ();
+    LONGS_EQUAL(2, count);
+    POINTERS_EQUAL(NULL, gui_color_buffer);
+
+    secure_buffer_open ();
+    LONGS_EQUAL(3, count);
+    POINTERS_EQUAL(NULL, secure_buffer);
+
+    /* the message must not be displayed on core buffer */
+    record_start ();
+    input_data (gui_buffers, "/print -newbuffer " TEST_BUFFER_NAME " message",
+                NULL, 0, 0);
+    record_stop ();
+    LONGS_EQUAL(4, count);
+    LONGS_EQUAL(0, record_count_messages ());
+
+    LONGS_EQUAL(buffers_count, gui_buffers_count);
+
+    unhook (hook);
 }
 
 /*
