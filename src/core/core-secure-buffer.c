@@ -226,6 +226,10 @@ secure_buffer_open (void)
             &secure_buffer_input_cb, NULL, NULL,
             &secure_buffer_close_cb, NULL, NULL);
 
+        /* The buffer can be closed by a callback of signal "buffer_opened". */
+        if (!gui_buffer_valid (secure_buffer))
+            secure_buffer = NULL;
+
         if (secure_buffer && !secure_buffer->short_name)
             secure_buffer->short_name = strdup (SECURE_BUFFER_NAME);
 

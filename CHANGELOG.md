@@ -149,6 +149,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix use after free when a signal callback closes a new buffer
 - core: fix use after free when the command of legacy key "return" is converted
 - core: fix crash in function hdata_compare when only one of the objects has a hashtable
 - core: fix use after free in function hdata_compare when both objects have the same hashtable
