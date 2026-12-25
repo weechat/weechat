@@ -1109,7 +1109,13 @@ hdata_compare (struct t_hdata *hdata, void *pointer1, void *pointer2,
         case WEECHAT_HDATA_HASHTABLE:
             ptr_value1 = hdata_hashtable (hdata, pointer1, var_name);
             ptr_value2 = hdata_hashtable (hdata, pointer2, var_name);
-            if (pos)
+            /*
+             * if the hashtable is the same in both objects, any value in it is
+             * equal; moreover hashtable_get_string() must not be called twice
+             * on the same hashtable, because the second call frees the string
+             * returned by the first one
+             */
+            if (pos && (ptr_value1 != ptr_value2))
             {
                 /*
                  * for a hashtable, if there is a "." after name of hdata:

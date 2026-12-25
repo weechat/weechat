@@ -12,6 +12,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix use after free in function hdata_compare when both objects have the same hashtable
 - core: fix use after free when a line hook callback closes the buffer
 - core: fix buffer used with modifier "weechat_print" (buffer sent and property "input_multiline") when a line hook moves the line to another buffer
 - core: fix use after free when a signal callback clears or closes the buffer

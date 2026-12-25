@@ -2376,6 +2376,33 @@ TEST(CoreHdataWithList, Compare)
 
 /*
  * Test functions:
+ *   hdata_compare (values in hashtables)
+ */
+
+TEST(CoreHdataWithList, CompareHashtableValues)
+{
+    struct t_hashtable *old_hashtable1, *old_hashtable2;
+
+    old_hashtable1 = ptr_item1->test_hashtable;
+    old_hashtable2 = ptr_item2->test_hashtable;
+
+    /* same hashtable in both objects: always equal */
+    ptr_item2->test_hashtable = old_hashtable1;
+    LONGS_EQUAL(0, hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                  "test_hashtable", 0));
+    LONGS_EQUAL(0, hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                  "test_hashtable.key1", 0));
+    LONGS_EQUAL(0, hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                  "test_hashtable.type_keys()", 0));
+    LONGS_EQUAL(0, hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                  "test_hashtable.keys_values()", 0));
+    LONGS_EQUAL(0, hdata_compare (ptr_hdata, ptr_item1, ptr_item2,
+                                  "test_hashtable.keys_values_sorted()", 1));
+    ptr_item2->test_hashtable = old_hashtable2;
+}
+
+/*
+ * Test functions:
  *   hdata_set
  *   hdata_update
  */
