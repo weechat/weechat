@@ -2325,13 +2325,13 @@ irc_server_outqueue_add (struct t_irc_server *server, int priority,
 }
 
 /*
- * Free a message in out queue.
+ * Remove a message from out queue, without freeing it.
  */
 
 void
-irc_server_outqueue_free (struct t_irc_server *server,
-                          int priority,
-                          struct t_irc_outqueue *outqueue)
+irc_server_outqueue_unlink (struct t_irc_server *server,
+                            int priority,
+                            struct t_irc_outqueue *outqueue)
 {
     struct t_irc_outqueue *new_outqueue;
 
@@ -2352,15 +2352,44 @@ irc_server_outqueue_free (struct t_irc_server *server,
     if (outqueue->next_outqueue)
         (outqueue->next_outqueue)->prev_outqueue = outqueue->prev_outqueue;
 
-    /* free data */
+    outqueue->prev_outqueue = NULL;
+    outqueue->next_outqueue = NULL;
+
+    /* set new head */
+    server->outqueue[priority] = new_outqueue;
+}
+
+/*
+ * Free a message which is not in out queue any more.
+ */
+
+void
+irc_server_outqueue_free_msg (struct t_irc_outqueue *outqueue)
+{
+    if (!outqueue)
+        return;
+
     free (outqueue->command);
     free (outqueue->message_before_mod);
     free (outqueue->message_after_mod);
     free (outqueue->tags);
     free (outqueue);
+}
 
-    /* set new head */
-    server->outqueue[priority] = new_outqueue;
+/*
+ * Remove a message from out queue and free it.
+ */
+
+void
+irc_server_outqueue_free (struct t_irc_server *server,
+                          int priority,
+                          struct t_irc_outqueue *outqueue)
+{
+    if (!server || !outqueue)
+        return;
+
+    irc_server_outqueue_unlink (server, priority, outqueue);
+    irc_server_outqueue_free_msg (outqueue);
 }
 
 /*
@@ -3020,9 +3049,38 @@ irc_server_outqueue_send_one_msg (struct t_irc_server *server,
                                   struct t_irc_outqueue *message)
 {
     char *pos, *tags_to_send;
+    struct t_irc_redirect *ptr_redirect;
 
     if (!server || !message)
         return;
+
+    if (message->message_after_mod)
+    {
+        /*
+         * send command: this is done before any callback is called, so that the
+         * order of messages is kept if a callback sends other messages, and
+         * nothing is sent if a callback disconnects from the server
+         */
+        irc_server_send (server,
+                         message->message_after_mod,
+                         strlen (message->message_after_mod));
+
+        /*
+         * start redirection if redirect is set (it is searched in the server
+         * because it can be removed by a callback if an error is displayed when
+         * the message is sent)
+         */
+        for (ptr_redirect = server->redirects; ptr_redirect;
+             ptr_redirect = ptr_redirect->next_redirect)
+        {
+            if (ptr_redirect == message->redirect)
+            {
+                irc_redirect_init_command (ptr_redirect,
+                                           message->message_after_mod);
+                break;
+            }
+        }
+    }
 
     if (message->message_before_mod)
     {
@@ -3045,7 +3103,7 @@ irc_server_outqueue_send_one_msg (struct t_irc_server *server,
             IRC_RAW_FLAG_SEND | ((message->modified) ? IRC_RAW_FLAG_MODIFIED : 0),
             message->message_after_mod);
 
-        /* send signal with command that will be sent to server */
+        /* send signal with command sent to server */
         (void) irc_server_send_signal (
             server,
             "irc_out",
@@ -3063,19 +3121,28 @@ irc_server_outqueue_send_one_msg (struct t_irc_server *server,
 
         if (pos)
             pos[0] = '\r';
-
-        /* send command */
-        irc_server_send (server,
-                         message->message_after_mod,
-                         strlen (message->message_after_mod));
-
-        /* start redirection if redirect is set */
-        if (message->redirect)
-        {
-            irc_redirect_init_command (message->redirect,
-                                       message->message_after_mod);
-        }
     }
+}
+
+/*
+ * Send the first message from an out queue and remove it from the queue.
+ *
+ * The message is removed from the queue before it is sent, because a callback
+ * called when the message is sent can send other messages in the same queue.
+ */
+
+void
+irc_server_outqueue_send_first_msg (struct t_irc_server *server, int priority)
+{
+    struct t_irc_outqueue *ptr_message;
+
+    ptr_message = server->outqueue[priority];
+    if (!ptr_message)
+        return;
+
+    irc_server_outqueue_unlink (server, priority, ptr_message);
+    irc_server_outqueue_send_one_msg (server, ptr_message);
+    irc_server_outqueue_free_msg (ptr_message);
 }
 
 /*
@@ -3104,8 +3171,7 @@ irc_server_outqueue_send (struct t_irc_server *server)
         /* send all messages with anti_flood == 0, or just one */
         while (server->outqueue[priority])
         {
-            irc_server_outqueue_send_one_msg (server, server->outqueue[priority]);
-            irc_server_outqueue_free (server, priority, server->outqueue[priority]);
+            irc_server_outqueue_send_first_msg (server, priority);
             if (anti_flood > 0)
                 break;
         }
@@ -3118,9 +3184,16 @@ irc_server_outqueue_send (struct t_irc_server *server)
             break;
     }
 
-    /* schedule next send if anti-flood is enabled */
-    if ((anti_flood > 0) && !server->hook_timer_anti_flood)
+    /*
+     * schedule next send if anti-flood is enabled (and if a callback did not
+     * disconnect from the server)
+     */
+    if ((anti_flood > 0)
+        && !server->hook_timer_anti_flood
+        && ((server->sock >= 0) || server->fake_server))
+    {
         irc_server_outqueue_timer_add (server);
+    }
 }
 
 /*
@@ -3479,8 +3552,7 @@ irc_server_sendf (struct t_irc_server *server, int flags, const char *tags,
     /* send all messages with "immediate" priority */
     while (server->outqueue[0])
     {
-        irc_server_outqueue_send_one_msg (server, server->outqueue[0]);
-        irc_server_outqueue_free (server, 0, server->outqueue[0]);
+        irc_server_outqueue_send_first_msg (server, 0);
     }
 
     /* send any other messages, if any, possibly with anti-flood */
