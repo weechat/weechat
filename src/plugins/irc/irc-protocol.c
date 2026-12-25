@@ -958,7 +958,9 @@ irc_protocol_cap_sync (struct t_irc_server *server, int sasl, int cap_new_receiv
                     _("%s%s: client capability: SASL not supported"),
                     weechat_prefix ("network"), IRC_PLUGIN_NAME);
 
-                if (weechat_config_boolean (irc_config_network_sasl_fail_unavailable))
+                /* No reconnection if a callback disconnected from the server. */
+                if (irc_server_can_send (server)
+                    && weechat_config_boolean (irc_config_network_sasl_fail_unavailable))
                 {
                     /* Same handling as for sasl_end_fail */
                     sasl_fail = IRC_SERVER_OPTION_ENUM(server, IRC_SERVER_OPTION_SASL_FAIL);
@@ -1621,8 +1623,12 @@ IRC_PROTOCOL_CALLBACK(error)
         weechat_prefix ("error"),
         IRC_COLOR_MSG(str_error));
 
-    if (str_error && (strncmp (str_error, "Closing Link", 12) == 0))
+    /* No reconnection if a callback disconnected. */
+    if (str_error && (strncmp (str_error, "Closing Link", 12) == 0)
+        && irc_server_can_send (ctxt->server))
+    {
         irc_server_disconnect (ctxt->server, !ctxt->server->is_connected, 1);
+    }
 
     free (str_error);
 
@@ -4501,6 +4507,10 @@ IRC_PROTOCOL_CALLBACK(001)
 
     irc_protocol_cb_numeric (ctxt);
 
+    /* Stop here if a callback disconnected from the server. */
+    if (!irc_server_can_send (ctxt->server))
+        return WEECHAT_RC_OK;
+
     /* Connection to IRC server is OK! */
     ctxt->server->is_connected = 1;
     ctxt->server->reconnect_delay = 0;
@@ -4527,9 +4537,17 @@ IRC_PROTOCOL_CALLBACK(001)
         }
     }
 
+    /* Stop here if a callback disconnected from the server. */
+    if (!ctxt->server->is_connected)
+        return WEECHAT_RC_OK;
+
     /* Send signal "irc_server_connected" with server name. */
     (void) weechat_hook_signal_send ("irc_server_connected",
                                      WEECHAT_HOOK_SIGNAL_STRING, ctxt->server->name);
+
+    /* Stop here if a callback disconnected from the server. */
+    if (!ctxt->server->is_connected)
+        return WEECHAT_RC_OK;
 
     /* Set usermode when connected. */
     usermode = irc_server_eval_expression (
@@ -4544,11 +4562,19 @@ IRC_PROTOCOL_CALLBACK(001)
     }
     free (usermode);
 
+    /* Stop here if a callback disconnected from the server. */
+    if (!ctxt->server->is_connected)
+        return WEECHAT_RC_OK;
+
     /* Execute command when connected. */
     if (IRC_SERVER_OPTION_INTEGER(ctxt->server, IRC_SERVER_OPTION_COMMAND_DELAY) > 0)
         ctxt->server->command_time = time (NULL) + 1;
     else
         irc_server_execute_command (ctxt->server);
+
+    /* No auto-join if a command disconnected from the server. */
+    if (!ctxt->server->is_connected)
+        return WEECHAT_RC_OK;
 
     /* Auto-join of channels. */
     if (IRC_SERVER_OPTION_INTEGER(ctxt->server, IRC_SERVER_OPTION_AUTOJOIN_DELAY) > 0)
@@ -7569,6 +7595,10 @@ IRC_PROTOCOL_CALLBACK(432)
 
     irc_protocol_cb_generic_error (ctxt);
 
+    /* Stop here if a callback disconnected from the server. */
+    if (!irc_server_can_send (ctxt->server))
+        return WEECHAT_RC_OK;
+
     if (!ctxt->server->is_connected)
     {
         ptr_buffer = irc_msgbuffer_get_target_buffer (ctxt->server, NULL,
@@ -7585,7 +7615,9 @@ IRC_PROTOCOL_CALLBACK(432)
                 _("%s%s: all declared nicknames are already in use or "
                   "invalid, closing connection with server"),
                 weechat_prefix ("error"), IRC_PLUGIN_NAME);
-            irc_server_disconnect (ctxt->server, 0, 1);
+            /* No reconnection if a callback disconnected. */
+            if (irc_server_can_send (ctxt->server))
+                irc_server_disconnect (ctxt->server, 0, 1);
             return WEECHAT_RC_OK;
         }
 
@@ -7597,6 +7629,10 @@ IRC_PROTOCOL_CALLBACK(432)
             _("%s%s: nickname \"%s\" is invalid, trying nickname \"%s\""),
             weechat_prefix ("error"), IRC_PLUGIN_NAME,
             ctxt->server->nick, alternate_nick);
+
+        /* Stop here if a callback disconnected from the server. */
+        if (!irc_server_can_send (ctxt->server))
+            return WEECHAT_RC_OK;
 
         irc_server_set_nick (ctxt->server, alternate_nick);
 
@@ -7641,7 +7677,9 @@ IRC_PROTOCOL_CALLBACK(433)
                 _("%s%s: all declared nicknames are already in use, closing "
                   "connection with server"),
                 weechat_prefix ("error"), IRC_PLUGIN_NAME);
-            irc_server_disconnect (ctxt->server, 0, 1);
+            /* No reconnection if a callback disconnected. */
+            if (irc_server_can_send (ctxt->server))
+                irc_server_disconnect (ctxt->server, 0, 1);
             return WEECHAT_RC_OK;
         }
 
@@ -7654,6 +7692,10 @@ IRC_PROTOCOL_CALLBACK(433)
               "\"%s\""),
             weechat_prefix ("network"), IRC_PLUGIN_NAME,
             ctxt->server->nick, alternate_nick);
+
+        /* Stop here if a callback disconnected from the server. */
+        if (!irc_server_can_send (ctxt->server))
+            return WEECHAT_RC_OK;
 
         irc_server_set_nick (ctxt->server, alternate_nick);
 
@@ -7685,6 +7727,10 @@ IRC_PROTOCOL_CALLBACK(437)
 
     irc_protocol_cb_generic_error (ctxt);
 
+    /* Stop here if a callback disconnected from the server. */
+    if (!irc_server_can_send (ctxt->server))
+        return WEECHAT_RC_OK;
+
     if (!ctxt->server->is_connected)
     {
         if ((ctxt->num_params >= 2)
@@ -7704,7 +7750,9 @@ IRC_PROTOCOL_CALLBACK(437)
                     _("%s%s: all declared nicknames are already in use or "
                       "invalid, closing connection with server"),
                     weechat_prefix ("error"), IRC_PLUGIN_NAME);
-                irc_server_disconnect (ctxt->server, 0, 1);
+                /* No reconnection if a callback disconnected. */
+                if (irc_server_can_send (ctxt->server))
+                    irc_server_disconnect (ctxt->server, 0, 1);
                 return WEECHAT_RC_OK;
             }
 
@@ -7717,6 +7765,10 @@ IRC_PROTOCOL_CALLBACK(437)
                   "\"%s\""),
                 weechat_prefix ("error"), IRC_PLUGIN_NAME,
                 ctxt->server->nick, alternate_nick);
+
+            /* Stop here if a callback disconnected from the server. */
+            if (!irc_server_can_send (ctxt->server))
+                return WEECHAT_RC_OK;
 
             irc_server_set_nick (ctxt->server, alternate_nick);
 
@@ -8453,6 +8505,10 @@ IRC_PROTOCOL_CALLBACK(sasl_end_fail)
 
     irc_protocol_cb_numeric (ctxt);
 
+    /* Stop here if a callback disconnected from the server. */
+    if (!irc_server_can_send (ctxt->server))
+        return WEECHAT_RC_OK;
+
     sasl_fail = IRC_SERVER_OPTION_ENUM(ctxt->server, IRC_SERVER_OPTION_SASL_FAIL);
     if (!ctxt->server->is_connected
         && ((sasl_fail == IRC_SERVER_SASL_FAIL_RECONNECT)
@@ -8509,6 +8565,10 @@ IRC_PROTOCOL_CALLBACK(sasl_end_ok)
     }
 
     irc_protocol_cb_numeric (ctxt);
+
+    /* Stop here if a callback disconnected from the server. */
+    if (!irc_server_can_send (ctxt->server))
+        return WEECHAT_RC_OK;
 
     ctxt->server->authentication_method = IRC_SERVER_AUTH_METHOD_SASL;
 

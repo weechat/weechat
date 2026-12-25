@@ -3872,6 +3872,490 @@ TEST(IrcServer, DisconnectInCallback)
 }
 
 /*
+ * Print callback: count calls and disconnect from the server.
+ */
+
+int
+test_irc_server_print_count_disconnect_cb (const void *pointer, void *data,
+                                           struct t_gui_buffer *buffer,
+                                           time_t date, int date_usec,
+                                           int tags_count, const char **tags,
+                                           int displayed, int highlight,
+                                           const char *prefix, const char *message)
+{
+    /* Make C++ compiler happy. */
+    (void) data;
+    (void) buffer;
+    (void) date;
+    (void) date_usec;
+    (void) tags_count;
+    (void) tags;
+    (void) displayed;
+    (void) highlight;
+    (void) prefix;
+    (void) message;
+
+    test_irc_server_signal_count++;
+    irc_server_disconnect ((struct t_irc_server *)pointer, 0, 0);
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   irc_protocol_cb_001 (disconnection by a callback)
+ *   irc_protocol_cb_432 (disconnection by a callback)
+ *   irc_protocol_cb_433 (disconnection by a callback)
+ *   irc_protocol_cb_437 (disconnection by a callback)
+ *   irc_protocol_cb_cap (disconnection by a callback)
+ *   irc_protocol_cb_error (disconnection by a callback)
+ *   irc_protocol_cb_sasl_end_fail (disconnection by a callback)
+ *   irc_protocol_cb_sasl_end_ok (disconnection by a callback)
+ *   irc_server_recv_cb (disconnection by a callback)
+ *   irc_server_timer_cb (disconnection by a callback)
+ *   irc_server_timer_connection_cb (disconnection by a callback)
+ *   irc_server_timer_sasl_cb (disconnection by a callback)
+ *
+ * A callback disconnects from the server when a message is displayed: the
+ * server must stay disconnected, without reconnection.
+ */
+
+TEST(IrcServer, DisconnectInPrintCallback)
+{
+    /*
+     * Command and message received (or function called if the command is NULL),
+     * nicks of server, message displayed for which the callback disconnects.
+     */
+    const char *tests[][4] = {
+        { "001", ":server 001 alice :Welcome", "alice", "Welcome" },
+        { "ERROR", "ERROR :Closing Link: test", "alice", "Closing Link" },
+        { "432", ":server 432 * alice :Erroneous", "alice,bob", "Erroneous" },
+        { "432", ":server 432 * alice :Erroneous", "alice,bob", "trying" },
+        { "432", ":server 432 * alice :Erroneous", "alice", "all declared" },
+        { "433", ":server 433 * alice :In use", "alice,bob", "trying" },
+        { "433", ":server 433 * alice :In use", "alice", "all declared" },
+        { "437", ":server 437 * alice :Unavailable", "alice,bob",
+          "Unavailable" },
+        { "437", ":server 437 * alice :Unavailable", "alice,bob", "trying" },
+        { "437", ":server 437 * alice :Unavailable", "alice", "all declared" },
+        { "CAP", ":server CAP * LS :multi-prefix", "alice",
+          "SASL not supported" },
+        { "903", ":server 903 alice :SASL OK", "alice", "SASL OK" },
+        { "904", ":server 904 alice :SASL failed", "alice", "SASL failed" },
+        { NULL, "recv", "alice", "disconnecting from server" },
+        { NULL, "lag", "alice", "lag is high" },
+        { NULL, "connection", "alice", "connection timeout" },
+        { NULL, "sasl", "alice", "SASL authentication timeout" },
+        { NULL, NULL, NULL, NULL },
+    };
+    struct t_irc_server *server;
+    struct t_hook *hook;
+    int i, sock[2];
+
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_NICKS_ALTERNATE],
+                            "off", 1);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_SASL_USERNAME],
+                            "user", 1);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_SASL_PASSWORD],
+                            "password", 1);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_SASL_FAIL],
+                            "reconnect", 1);
+
+    for (i = 0; tests[i][1]; i++)
+    {
+        config_file_option_set (server->options[IRC_SERVER_OPTION_NICKS],
+                                tests[i][2], 1);
+        LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sock));
+        server->sock = sock[0];
+        server->is_connected = 0;
+        irc_server_set_nick (server, "alice");
+        server->nick_first_tried = 0;
+        server->nick_alternate_number = -1;
+
+        test_irc_server_signal_reset ();
+        hook = hook_print (NULL, NULL, NULL, tests[i][3], 1,
+                           &test_irc_server_print_count_disconnect_cb,
+                           server, NULL);
+        CHECK(hook);
+        record_start ();
+        if (tests[i][0])
+        {
+            irc_protocol_recv_command (server, tests[i][1], tests[i][0],
+                                       NULL, 0);
+        }
+        else if (strcmp (tests[i][1], "recv") == 0)
+        {
+            /* Connection closed by peer. */
+            shutdown (sock[1], SHUT_RDWR);
+            irc_server_recv_cb (server, NULL, server->sock);
+        }
+        else if (strcmp (tests[i][1], "lag") == 0)
+        {
+            server->is_connected = 1;
+            server->lag_check_time.tv_sec = time (NULL) - 30;
+            config_file_option_set (irc_config_network_lag_reconnect, "5", 1);
+            irc_server_timer_cb (NULL, NULL, 0);
+            config_file_option_reset (irc_config_network_lag_reconnect, 1);
+        }
+        else if (strcmp (tests[i][1], "connection") == 0)
+        {
+            irc_server_timer_connection_cb (server, NULL, 0);
+        }
+        else if (strcmp (tests[i][1], "sasl") == 0)
+        {
+            irc_server_timer_sasl_cb (server, NULL, 0);
+        }
+        record_stop ();
+        unhook (hook);
+        close (sock[1]);
+
+        if ((strcmp (tests[i][3], "trying") != 0)
+            && (strcmp (tests[i][3], "all declared") != 0))
+        {
+            /* Another nick must not be searched once disconnected. */
+            POINTERS_EQUAL(NULL, record_search_msg_regex ("core.weechat",
+                                                          "nickname"));
+        }
+        LONGS_EQUAL(1, test_irc_server_signal_count);
+        LONGS_EQUAL(-1, server->sock);
+        LONGS_EQUAL(0, server->is_connected);
+        LONGS_EQUAL(0, server->reconnect_start);
+        LONGS_EQUAL(IRC_SERVER_AUTH_METHOD_NONE,
+                    server->authentication_method);
+        POINTERS_EQUAL(NULL, server->nick);
+    }
+
+    irc_server_free (server);
+}
+
+/*
+ * Test functions:
+ *   irc_protocol_cb_001 (disconnection by signal or command)
+ *
+ * The next steps (signal "irc_server_connected", command, auto-join) must not
+ * be done if the server is disconnected.
+ */
+
+TEST(IrcServer, DisconnectWhenConnected)
+{
+    /*
+     * Signal for which the callback disconnects (NULL if the command executed
+     * after connection disconnects), number of signals "irc_server_connected"
+     * expected.
+     */
+    struct
+    {
+        const char *signal;
+        int count_connected;
+    } tests[] = {
+        { "server1,irc_out_AWAY", 0 },
+        { "irc_server_connected", 1 },
+        { "server1,irc_out_MODE", 1 },
+        { NULL, 1 },
+    };
+    struct t_irc_server *server;
+    struct t_hook *hook, *hook_count;
+    int i, sock[2];
+
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_ANTI_FLOOD],
+                            "0", 1);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_AUTOJOIN],
+                            "#test", 1);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_USERMODE],
+                            "+i", 1);
+
+    hook_count = hook_signal (NULL, "irc_server_connected",
+                              &test_irc_server_signal_cb, NULL, NULL);
+    CHECK(hook_count);
+
+    for (i = 0; i < 4; i++)
+    {
+        LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sock));
+        server->sock = sock[0];
+        irc_server_set_nick (server, "alice");
+        free (server->away_message);
+        server->away_message = strdup ("away");
+        hook = NULL;
+        if (tests[i].signal)
+        {
+            hook = hook_signal (NULL, tests[i].signal,
+                                &test_irc_server_signal_disconnect_cb,
+                                server, NULL);
+            CHECK(hook);
+        }
+        config_file_option_set (
+            server->options[IRC_SERVER_OPTION_COMMAND],
+            (tests[i].signal) ? "/print test command" : "/disconnect server1",
+            1);
+        test_irc_server_signal_reset ();
+        record_start ();
+        irc_protocol_recv_command (server, ":server 001 alice :Welcome",
+                                   "001", NULL, 0);
+        record_stop ();
+        unhook (hook);
+        close (sock[1]);
+
+        POINTERS_EQUAL(NULL, record_search_msg_regex ("core.weechat",
+                                                      "test command"));
+        LONGS_EQUAL(tests[i].count_connected, test_irc_server_signal_count);
+        LONGS_EQUAL(-1, server->sock);
+        LONGS_EQUAL(0, server->is_connected);
+        LONGS_EQUAL(0, server->command_time);
+        LONGS_EQUAL(0, server->autojoin_done);
+    }
+
+    unhook (hook_count);
+    irc_server_free (server);
+}
+
+/*
+ * Test functions:
+ *   irc_server_disconnect (disconnection by a callback)
+ *
+ * A callback disconnects without reconnection when the first message of a
+ * disconnection with reconnection is displayed: the disconnection must be done
+ * only once and there must be no reconnection.
+ */
+
+TEST(IrcServer, DisconnectNested)
+{
+    struct t_irc_server *server;
+    struct t_hook *hook, *hook_count;
+    int sock[2];
+
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+    LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sock));
+    server->sock = sock[0];
+    server->is_connected = 1;
+    CHECK(irc_channel_new (server, IRC_CHANNEL_TYPE_CHANNEL, "#test1", 0, 0));
+    CHECK(irc_channel_new (server, IRC_CHANNEL_TYPE_CHANNEL, "#test2", 0, 0));
+
+    hook_count = hook_signal (NULL, "irc_server_disconnected",
+                              &test_irc_server_signal_cb, NULL, NULL);
+    CHECK(hook_count);
+    hook = hook_print (NULL, NULL, NULL, "disconnected from server", 1,
+                       &test_irc_server_print_count_disconnect_cb,
+                       server, NULL);
+    CHECK(hook);
+    test_irc_server_signal_reset ();
+    record_start ();
+    irc_server_disconnect (server, 0, 1);
+    record_stop ();
+    unhook (hook);
+    unhook (hook_count);
+    close (sock[1]);
+
+    /* One call to the print callback and one signal received. */
+    LONGS_EQUAL(2, test_irc_server_signal_count);
+    LONGS_EQUAL(-1, server->sock);
+    LONGS_EQUAL(0, server->is_connected);
+    LONGS_EQUAL(0, server->reconnect_start);
+
+    while (server->channels)
+    {
+        gui_buffer_close (server->channels->buffer);
+    }
+    irc_server_free (server);
+}
+
+/*
+ * Print callback: close the buffer.
+ */
+
+int
+test_irc_server_print_close_buffer_cb (const void *pointer, void *data,
+                                       struct t_gui_buffer *buffer,
+                                       time_t date, int date_usec,
+                                       int tags_count, const char **tags,
+                                       int displayed, int highlight,
+                                       const char *prefix, const char *message)
+{
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) date;
+    (void) date_usec;
+    (void) tags_count;
+    (void) tags;
+    (void) displayed;
+    (void) highlight;
+    (void) prefix;
+    (void) message;
+
+    gui_buffer_close (buffer);
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   irc_server_connect_cb (server buffer closed by a callback)
+ *   irc_server_disconnect (server buffer closed by a callback)
+ *   irc_server_reconnect_after_error (server buffer closed by a callback)
+ *
+ * There must be no reconnection if the server buffer is closed by a callback
+ * when the error is displayed.
+ */
+
+TEST(IrcServer, NoReconnectBufferClosed)
+{
+    const char *messages[] = {
+        "disconnected from server",
+        "connection refused",
+        "not enough memory",
+    };
+    struct t_irc_server *server;
+    struct t_hook *hook;
+    int i, close_buffer, sock[2];
+
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_ADDRESSES],
+                            "127.0.0.1/1", 1);
+
+    for (close_buffer = 0; close_buffer < 2; close_buffer++)
+    {
+        for (i = 0; i < 3; i++)
+        {
+            if (!server->buffer)
+                irc_server_create_buffer (server);
+            CHECK(server->buffer);
+            server->reconnect_delay = 0;
+            server->reconnect_start = 0;
+            hook = (close_buffer) ?
+                hook_print (NULL, server->buffer, NULL,
+                            messages[i], 1,
+                            &test_irc_server_print_close_buffer_cb,
+                            NULL, NULL) : NULL;
+            record_start ();
+            switch (i)
+            {
+                case 0:  /* disconnection with reconnection */
+                    LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sock));
+                    server->sock = sock[0];
+                    server->is_connected = 1;
+                    irc_server_disconnect (server, 0, 1);
+                    close (sock[1]);
+                    break;
+                case 1:  /* error with switch to next address */
+                    irc_server_connect_cb (
+                        server, NULL, WEECHAT_HOOK_CONNECT_CONNECTION_REFUSED,
+                        0, -1, NULL, NULL);
+                    break;
+                case 2:  /* error without switch to next address */
+                    irc_server_connect_cb (
+                        server, NULL, WEECHAT_HOOK_CONNECT_MEMORY_ERROR,
+                        0, -1, NULL, NULL);
+                    break;
+            }
+            record_stop ();
+            unhook (hook);
+
+            LONGS_EQUAL(-1, server->sock);
+            LONGS_EQUAL(0, server->is_connected);
+            if (close_buffer)
+            {
+                POINTERS_EQUAL(NULL, server->buffer);
+                LONGS_EQUAL(0, server->reconnect_start);
+            }
+            else
+            {
+                CHECK(server->buffer);
+                CHECK(server->reconnect_start > 0);
+            }
+        }
+    }
+
+    irc_server_free (server);
+}
+
+/*
+ * Signal callback: close the buffer received in signal data.
+ */
+
+int
+test_irc_server_signal_close_buffer_cb (const void *pointer, void *data,
+                                        const char *signal,
+                                        const char *type_data,
+                                        void *signal_data)
+{
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) signal;
+    (void) type_data;
+
+    gui_buffer_close ((struct t_gui_buffer *)signal_data);
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   irc_server_disconnect (disconnection by a callback, away on server)
+ *
+ * There must be no reconnection if a callback disconnects from the server or
+ * closes the server buffer when the away status is removed from the server
+ * buffer.
+ */
+
+TEST(IrcServer, NoReconnectAwayRemoved)
+{
+    struct t_irc_server *server;
+    struct t_hook *hook;
+    int i, sock[2];
+
+    for (i = 0; i < 3; i++)
+    {
+        server = irc_server_alloc ("server1");
+        CHECK(server);
+        irc_server_create_buffer (server);
+        CHECK(server->buffer);
+        LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sock));
+        server->sock = sock[0];
+        server->is_connected = 1;
+        gui_buffer_set (server->buffer, "localvar_set_away", "test");
+        hook = NULL;
+        if (i > 0)
+        {
+            hook = hook_signal (NULL, "buffer_localvar_removed",
+                                (i == 1) ?
+                                &test_irc_server_signal_disconnect_cb :
+                                &test_irc_server_signal_close_buffer_cb,
+                                server, NULL);
+            CHECK(hook);
+        }
+        record_start ();
+        irc_server_disconnect (server, 0, 1);
+        record_stop ();
+        unhook (hook);
+        close (sock[1]);
+
+        LONGS_EQUAL(-1, server->sock);
+        LONGS_EQUAL(0, server->is_connected);
+        if (i == 0)
+        {
+            CHECK(server->reconnect_start > 0);
+        }
+        else
+        {
+            LONGS_EQUAL(0, server->reconnect_start);
+        }
+        if (i == 2)
+        {
+            POINTERS_EQUAL(NULL, server->buffer);
+        }
+
+        irc_server_free (server);
+    }
+}
+
+/*
  * Test functions:
  *   irc_server_outqueue_unlink
  *   irc_server_outqueue_free_msg
