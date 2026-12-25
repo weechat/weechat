@@ -23,6 +23,7 @@
 #include <ctype.h>
 
 #include "../core/weechat.h"
+#include "../core/core-arraylist.h"
 #include "../core/core-config.h"
 #include "../core/core-eval.h"
 #include "../core/core-hashtable.h"
@@ -3605,6 +3606,9 @@ gui_buffer_count_merged_buffers (int number)
 
 /*
  * Clear content of buffer.
+ *
+ * The callbacks of signals "hotlist_changed" and "buffer_cleared" can close the
+ * buffer, so it must be checked before it is used again.
  */
 
 void
@@ -3617,6 +3621,10 @@ gui_buffer_clear (struct t_gui_buffer *buffer)
     gui_line_free_all (buffer);
 
     gui_hotlist_remove_buffer (buffer, 0);
+
+    /* The buffer can be closed by a callback. */
+    if (!gui_buffer_valid (buffer))
+        return;
 
     gui_buffer_ask_chat_refresh (buffer, 2);
 
@@ -3657,14 +3665,30 @@ gui_buffer_clear_older (struct t_gui_buffer *buffer, long long date_min)
 void
 gui_buffer_clear_all (void)
 {
+    struct t_arraylist *list;
     struct t_gui_buffer *ptr_buffer;
+    int i, size;
+
+    /* Use a copy of the list: buffers can be closed by callbacks. */
+    list = arraylist_new (gui_buffers_count, 0, 1, NULL, NULL, NULL, NULL);
+    if (!list)
+        return;
 
     for (ptr_buffer = gui_buffers; ptr_buffer;
          ptr_buffer = ptr_buffer->next_buffer)
     {
-        if (ptr_buffer->clear)
+        arraylist_add (list, ptr_buffer);
+    }
+
+    size = arraylist_size (list);
+    for (i = 0; i < size; i++)
+    {
+        ptr_buffer = (struct t_gui_buffer *)arraylist_get (list, i);
+        if (gui_buffer_valid (ptr_buffer) && ptr_buffer->clear)
             gui_buffer_clear (ptr_buffer);
     }
+
+    arraylist_free (list);
 }
 
 /*

@@ -8448,6 +8448,9 @@ COMMAND_CALLBACK(window)
     if (string_strcmp (argv[1], "resize") == 0)
     {
         COMMAND_MIN_ARGS(win_args + 1, argv[1]);
+        /* The window is not in the tree any more if it is being closed. */
+        if (!ptr_win->ptr_tree)
+            return WEECHAT_RC_OK;
         ptr_sizearg = argv[win_args];
         sign = 0;
         if ((ptr_sizearg[0] == 'h') || (ptr_sizearg[0] == 'v'))

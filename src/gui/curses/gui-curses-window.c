@@ -1053,7 +1053,7 @@ gui_window_draw_separators (struct t_gui_window *window)
     /* Check if horizontal separator must overlap in lower left corner. */
     horiz_overlap = 0;
     ptr_child = window->ptr_tree;
-    ptr_tree = ptr_child->parent_node;
+    ptr_tree = (ptr_child) ? ptr_child->parent_node : NULL;
     while (ptr_tree)
     {
         /* Is right/top child? */
@@ -1118,6 +1118,8 @@ gui_window_draw_separators (struct t_gui_window *window)
  * If the buffer is merged with the current buffer of the window and zoomed,
  * the scroll is reset (window scrolled to the bottom).
  *
+ * Nothing is done if the buffer is being closed.
+ *
  * The callbacks of bar items and of signals "hotlist_changed" and
  * "buffer_switch" can close the window or the buffer, so they must be checked
  * before they are used again.
@@ -1133,6 +1135,10 @@ gui_window_switch_to_buffer (struct t_gui_window *window,
     int rc;
 
     if (!gui_init_ok)
+        return;
+
+    /* Do not display a buffer being closed (asked by a callback). */
+    if (buffer->closing && (window->buffer != buffer))
         return;
 
     gui_buffer_add_value_num_displayed (window->buffer, -1);
@@ -1799,9 +1805,9 @@ struct t_gui_window *
 gui_window_split_horizontal (struct t_gui_window *window, int percentage)
 {
     struct t_gui_window *new_window;
-    int height1, height2, separator;
+    int height1, height2, separator, old_y, old_height, old_height_pct;
 
-    if (!gui_init_ok)
+    if (!gui_init_ok || !window->ptr_tree)
         return NULL;
 
     new_window = NULL;
@@ -1814,22 +1820,41 @@ gui_window_split_horizontal (struct t_gui_window *window, int percentage)
     if ((height1 >= 2) && (height2 >= 2)
         && (percentage > 0) && (percentage < 100))
     {
+        old_y = window->win_y;
+        old_height = window->win_height;
+        old_height_pct = window->win_height_pct;
+
+        /*
+         * Reduce old window height (bottom window): this must be done before
+         * creating the new window, which can be closed by a callback.
+         */
+        window->win_y = old_y + height1;
+        window->win_height = height2;
+        window->win_height_pct = 100 - percentage;
+
+        /* The same buffer is displayed in the new window. */
+        gui_buffer_add_value_num_displayed (window->buffer, 1);
+
         new_window = gui_window_new (window, window->buffer,
                                      window->win_x,
-                                     window->win_y,
+                                     old_y,
                                      window->win_width,
                                      height1,
                                      100, percentage);
-        if (new_window)
+        if (!new_window)
         {
-            /* Reduce old window height (bottom window). */
-            window->win_y = new_window->win_y + new_window->win_height;
-            window->win_height = height2;
-            window->win_height_pct = 100 - percentage;
-
-            /* Assign same buffer for new window (top window). */
-            gui_buffer_add_value_num_displayed (new_window->buffer, 1);
-
+            gui_buffer_add_value_num_displayed (window->buffer, -1);
+            window->win_y = old_y;
+            window->win_height = old_height;
+            window->win_height_pct = old_height_pct;
+        }
+        else if (!gui_window_valid (new_window))
+        {
+            /* The new window was closed by a callback. */
+            new_window = NULL;
+        }
+        else
+        {
             gui_window_ask_refresh (1);
 
             gui_window_switch (new_window);
@@ -1856,9 +1881,9 @@ struct t_gui_window *
 gui_window_split_vertical (struct t_gui_window *window, int percentage)
 {
     struct t_gui_window *new_window;
-    int width1, width2, separator;
+    int width1, width2, separator, old_width, old_width_pct;
 
-    if (!gui_init_ok)
+    if (!gui_init_ok || !window->ptr_tree)
         return NULL;
 
     new_window = NULL;
@@ -1871,21 +1896,38 @@ gui_window_split_vertical (struct t_gui_window *window, int percentage)
     if ((width1 >= 1) && (width2 >= 1)
         && (percentage > 0) && (percentage < 100))
     {
+        old_width = window->win_width;
+        old_width_pct = window->win_width_pct;
+
+        /*
+         * Reduce old window width (left window): this must be done before
+         * creating the new window, which can be closed by a callback.
+         */
+        window->win_width = width1;
+        window->win_width_pct = 100 - percentage;
+
+        /* The same buffer is displayed in the new window. */
+        gui_buffer_add_value_num_displayed (window->buffer, 1);
+
         new_window = gui_window_new (window, window->buffer,
                                      window->win_x + width1 + separator,
                                      window->win_y,
                                      width2,
                                      window->win_height,
                                      percentage, 100);
-        if (new_window)
+        if (!new_window)
         {
-            /* Reduce old window height (left window). */
-            window->win_width = width1;
-            window->win_width_pct = 100 - percentage;
-
-            /* Assign same buffer for new window (right window). */
-            gui_buffer_add_value_num_displayed (new_window->buffer, 1);
-
+            gui_buffer_add_value_num_displayed (window->buffer, -1);
+            window->win_width = old_width;
+            window->win_width_pct = old_width_pct;
+        }
+        else if (!gui_window_valid (new_window))
+        {
+            /* The new window was closed by a callback. */
+            new_window = NULL;
+        }
+        else
+        {
             gui_window_ask_refresh (1);
 
             gui_window_switch (new_window);
@@ -1992,9 +2034,14 @@ int
 gui_window_merge (struct t_gui_window *window)
 {
     struct t_gui_window_tree *parent, *sister;
+    struct t_gui_window *window2;
     int separator;
 
     if (!gui_init_ok)
+        return 0;
+
+    /* The window is not in the tree any more if it is being closed. */
+    if (!window->ptr_tree)
         return 0;
 
     parent = window->ptr_tree->parent_node;
@@ -2006,29 +2053,38 @@ gui_window_merge (struct t_gui_window *window)
     if (!(sister->window))
         return 0;
 
-    if (window->win_y == sister->window->win_y)
+    window2 = sister->window;
+
+    if (window->win_y == window2->win_y)
     {
         /* Horizontal merge. */
         separator = (CONFIG_BOOLEAN(config_look_window_separator_horizontal)) ? 1 : 0;
-        window->win_width += sister->window->win_width + separator;
-        window->win_width_pct += sister->window->win_width_pct;
+        window->win_width += window2->win_width + separator;
+        window->win_width_pct += window2->win_width_pct;
     }
     else
     {
         /* Vertical merge. */
         separator = (CONFIG_BOOLEAN(config_look_window_separator_vertical)) ? 1 : 0;
-        window->win_height += sister->window->win_height + separator;
-        window->win_height_pct += sister->window->win_height_pct;
+        window->win_height += window2->win_height + separator;
+        window->win_height_pct += window2->win_height_pct;
     }
-    if (sister->window->win_x < window->win_x)
-        window->win_x = sister->window->win_x;
-    if (sister->window->win_y < window->win_y)
-        window->win_y = sister->window->win_y;
+    if (window2->win_x < window->win_x)
+        window->win_x = window2->win_x;
+    if (window2->win_y < window->win_y)
+        window->win_y = window2->win_y;
 
-    gui_window_free (sister->window);
+    /*
+     * Remove the other window from the tree before closing it: the tree can be
+     * used and changed by callbacks when the window is closed.
+     */
     gui_window_tree_node_to_leaf (parent, window);
+    window2->ptr_tree = NULL;
+    gui_window_free (window2);
 
-    gui_window_switch_to_buffer (window, window->buffer, 1);
+    /* The window can be closed by a callback. */
+    if (gui_window_valid (window))
+        gui_window_switch_to_buffer (window, window->buffer, 1);
 
     return 1;
 }
@@ -2040,23 +2096,53 @@ gui_window_merge (struct t_gui_window *window)
 void
 gui_window_merge_all (struct t_gui_window *window)
 {
-    int num_deleted, add_bottom, add_top, add_left, add_right;
+    struct t_gui_window *ptr_window;
+    int add_bottom, add_top, add_left, add_right;
 
-    if (!gui_init_ok)
+    /* The window is not in the tree any more if it is being closed. */
+    if (!gui_init_ok || !window->ptr_tree)
         return;
 
-    num_deleted = 0;
-    while (gui_windows->next_window)
+    if (gui_windows->next_window)
     {
-        gui_window_free ((gui_windows == window) ? gui_windows->next_window : gui_windows);
-        num_deleted++;
-    }
-
-    if (num_deleted > 0)
-    {
+        /*
+         * Remove other windows from the tree before closing them: the tree can
+         * be used and changed by callbacks when the windows are closed.
+         */
         gui_window_tree_free (&gui_windows_tree);
         gui_window_tree_init (window);
-        window->ptr_tree = gui_windows_tree;
+        for (ptr_window = gui_windows; ptr_window;
+             ptr_window = ptr_window->next_window)
+        {
+            ptr_window->ptr_tree = (ptr_window == window) ?
+                gui_windows_tree : NULL;
+        }
+
+        /* Close all windows which are not in the tree. */
+        ptr_window = gui_windows;
+        while (ptr_window)
+        {
+            if (ptr_window->ptr_tree)
+            {
+                ptr_window = ptr_window->next_window;
+            }
+            else
+            {
+                gui_window_free (ptr_window);
+                /* The list can be changed by a callback. */
+                ptr_window = gui_windows;
+            }
+        }
+
+        /*
+         * If the window was closed or split by a callback, just ask for a
+         * refresh, which computes the size of all windows in the tree.
+         */
+        if (!gui_window_valid (window) || gui_windows->next_window)
+        {
+            gui_window_ask_refresh (1);
+            return;
+        }
 
         add_bottom = gui_bar_root_get_size (NULL, GUI_BAR_POSITION_BOTTOM);
         add_top = gui_bar_root_get_size (NULL, GUI_BAR_POSITION_TOP);
@@ -2089,6 +2175,10 @@ gui_window_close (struct t_gui_window *window)
     struct t_gui_window_tree *parent, *sister;
 
     if (!gui_init_ok)
+        return 0;
+
+    /* The window is not in the tree any more if it is being closed. */
+    if (!window->ptr_tree)
         return 0;
 
     parent = window->ptr_tree->parent_node;
@@ -2346,7 +2436,8 @@ gui_window_swap (struct t_gui_window *window, int direction)
     struct t_gui_window *window2, *ptr_win;
     struct t_gui_buffer *buffer1;
 
-    if (!window || !gui_init_ok)
+    /* The window is not in the tree any more if it is being closed. */
+    if (!window || !window->ptr_tree || !gui_init_ok)
         return;
 
     window2 = NULL;
