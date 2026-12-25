@@ -1090,6 +1090,7 @@ TEST(GuiChat, PrintYDatetimeTagsNegativeY)
 
 TEST(GuiChat, PrintYDatetimeTags)
 {
+    struct t_hook *hook;
     struct t_gui_buffer *buffer;
     struct t_gui_line_data *ptr_data;
 
@@ -1265,6 +1266,26 @@ TEST(GuiChat, PrintYDatetimeTags)
     POINTERS_EQUAL(NULL, buffer->own_lines->first_line->next_line);
 
     gui_buffer_close (buffer);
+
+    /*
+     * buffer closed by a callback of signal "buffer_line_added" sent for the
+     * first empty line added before the line: the next empty lines and the
+     * line are not added
+     */
+    buffer = gui_buffer_new_user ("test_signal", GUI_BUFFER_TYPE_FREE);
+    CHECK(buffer);
+    hook = hook_signal (NULL, "buffer_line_added",
+                        &test_chat_signal_cb, NULL, NULL);
+    CHECK(hook);
+    test_chat_signal_buffer = buffer;
+    test_chat_signal_action = 1;
+    test_chat_signal_count = 0;
+    gui_chat_printf_y (buffer, 3, "line 3");
+    LONGS_EQUAL(1, test_chat_signal_count);
+    CHECK(!gui_buffer_valid (buffer));
+    unhook (hook);
+    test_chat_signal_buffer = NULL;
+    test_chat_signal_action = 0;
 }
 
 /*

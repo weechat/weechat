@@ -643,6 +643,37 @@ gui_line_valid (struct t_gui_buffer *buffer, struct t_gui_line *line,
 }
 
 /*
+ * Check if a line data pointer is valid: the line data is in the lines of the
+ * buffer and has the given identifier (see function gui_line_valid).
+ *
+ * Return:
+ *   1: line data exists in buffer, with this identifier
+ *   0: line data does not exist in buffer (or buffer is invalid)
+ */
+
+int
+gui_line_data_valid (struct t_gui_buffer *buffer,
+                     struct t_gui_line_data *line_data, int id)
+{
+    struct t_gui_line *ptr_line;
+
+    if (!buffer || !line_data || !gui_buffer_valid (buffer)
+        || !buffer->own_lines)
+    {
+        return 0;
+    }
+
+    for (ptr_line = buffer->own_lines->last_line; ptr_line;
+         ptr_line = ptr_line->prev_line)
+    {
+        if (ptr_line->data == line_data)
+            return (line_data->id == id) ? 1 : 0;
+    }
+
+    return 0;
+}
+
+/*
  * Search a line by id.
  *
  * Return pointer to line found, NULL if not found.
@@ -2121,7 +2152,8 @@ gui_line_add_y (struct t_gui_line *line)
 {
     struct t_gui_line *ptr_line;
     struct t_gui_window *ptr_win;
-    int old_line_displayed;
+    struct t_gui_buffer *ptr_buffer;
+    int old_line_displayed, line_id;
 
     /*
      * search if line exists for "y": fast path for the common append case
@@ -2199,10 +2231,18 @@ gui_line_add_y (struct t_gui_line *line)
     if (old_line_displayed && !ptr_line->data->displayed)
     {
         (ptr_line->data->buffer->own_lines->lines_hidden)++;
-        (void) gui_buffer_send_signal (ptr_line->data->buffer,
+        /*
+         * a callback can clear or close the buffer: nothing is done if the
+         * line has been removed
+         */
+        ptr_buffer = ptr_line->data->buffer;
+        line_id = ptr_line->data->id;
+        (void) gui_buffer_send_signal (ptr_buffer,
                                        "buffer_lines_hidden",
                                        WEECHAT_HOOK_SIGNAL_POINTER,
-                                       ptr_line->data->buffer);
+                                       ptr_buffer);
+        if (!gui_line_valid (ptr_buffer, ptr_line, line_id))
+            return;
     }
     else if (!old_line_displayed && ptr_line->data->displayed)
     {
@@ -2524,7 +2564,9 @@ gui_line_hdata_line_data_update_cb (void *data,
                 gui_window_coords_remove_line_data (ptr_win, line_data);
             }
         }
-        gui_filter_buffer (line_data->buffer, line_data);
+        /* stop if the line has been removed by a signal callback */
+        if (!gui_filter_buffer (line_data->buffer, line_data))
+            return rc;
         gui_buffer_ask_chat_refresh (line_data->buffer, 1);
         (void) gui_buffer_send_signal (line_data->buffer,
                                        "buffer_line_data_changed",

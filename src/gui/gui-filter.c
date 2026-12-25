@@ -114,17 +114,29 @@ gui_filter_check_line (struct t_gui_line_data *line_data)
  *
  * If line_data is NULL, filters all lines in buffer.
  * If line_data is not NULL, filters only this line_data.
+ *
+ * Callbacks of signals sent by this function can clear or close the buffer:
+ * the buffer (and line_data if not NULL) must not be used after the call if
+ * this function returns 0.
+ *
+ * Return:
+ *   1: buffer (and line_data if not NULL) still valid
+ *   0: buffer closed (or line_data removed) by a signal callback
  */
 
-void
+int
 gui_filter_buffer (struct t_gui_buffer *buffer,
                    struct t_gui_line_data *line_data)
 {
     struct t_gui_line *ptr_line;
     struct t_gui_line_data *ptr_line_data;
     struct t_gui_window *ptr_window;
-    int lines_changed, line_displayed, lines_hidden;
+    struct t_gui_buffer *ptr_line_data_buffer;
+    int rc, lines_changed, line_displayed, lines_hidden, line_data_id;
 
+    rc = 1;
+    ptr_line_data_buffer = (line_data) ? line_data->buffer : NULL;
+    line_data_id = (line_data) ? line_data->id : 0;
     lines_changed = 0;
     lines_hidden = buffer->lines->lines_hidden;
 
@@ -160,9 +172,17 @@ gui_filter_buffer (struct t_gui_buffer *buffer,
         (void) gui_buffer_send_signal (buffer,
                                        "buffer_lines_hidden",
                                        WEECHAT_HOOK_SIGNAL_POINTER, buffer);
+        /* a callback can clear or close the buffer */
+        if (!gui_buffer_valid (buffer)
+            || (line_data
+                && !gui_line_data_valid (ptr_line_data_buffer, line_data,
+                                         line_data_id)))
+        {
+            rc = 0;
+        }
     }
 
-    if (lines_changed)
+    if (rc && lines_changed)
     {
         /* force a full refresh of buffer */
         gui_buffer_ask_chat_refresh (buffer, 2);
@@ -185,6 +205,8 @@ gui_filter_buffer (struct t_gui_buffer *buffer,
             }
         }
     }
+
+    return rc;
 }
 
 /*
@@ -197,17 +219,30 @@ gui_filter_buffer (struct t_gui_buffer *buffer,
 void
 gui_filter_all_buffers (struct t_gui_filter *filter)
 {
-    struct t_gui_buffer *ptr_buffer;
+    struct t_gui_buffer *ptr_buffer, *ptr_next_buffer;
 
-    for (ptr_buffer = gui_buffers; ptr_buffer;
-         ptr_buffer = ptr_buffer->next_buffer)
+    ptr_buffer = gui_buffers;
+    while (ptr_buffer)
     {
+        ptr_next_buffer = ptr_buffer->next_buffer;
         if (!filter
             || string_match_list (ptr_buffer->full_name,
                                   (const char **)filter->buffers, 0))
         {
             gui_filter_buffer (ptr_buffer, NULL);
+            /*
+             * signal callbacks can close or move buffers: go on with the
+             * next buffer of this buffer if it still exists, otherwise with
+             * the next buffer saved before if it still exists, otherwise
+             * restart from the first buffer (buffers already filtered are
+             * not changed again)
+             */
+            if (gui_buffer_valid (ptr_buffer))
+                ptr_next_buffer = ptr_buffer->next_buffer;
+            else if (ptr_next_buffer && !gui_buffer_valid (ptr_next_buffer))
+                ptr_next_buffer = gui_buffers;
         }
+        ptr_buffer = ptr_next_buffer;
     }
 }
 

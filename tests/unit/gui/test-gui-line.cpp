@@ -32,6 +32,9 @@ extern "C"
 #include <sys/time.h>
 #include "src/core/core-config.h"
 #include "src/core/core-config-file.h"
+#include "src/core/core-hashtable.h"
+#include "src/core/core-hdata.h"
+#include "src/core/core-hook.h"
 #include "src/core/core-string.h"
 #include "src/gui/gui-buffer.h"
 #include "src/gui/gui-chat.h"
@@ -39,6 +42,7 @@ extern "C"
 #include "src/gui/gui-filter.h"
 #include "src/gui/gui-hotlist.h"
 #include "src/gui/gui-line.h"
+#include "src/plugins/weechat-plugin.h"
 }
 
 #define WEE_BUILD_STR_PREFIX_MSG(__result, __prefix, __message)         \
@@ -450,6 +454,70 @@ TEST(GuiLine, Valid)
     gui_buffer_clear (buffer);
     LONGS_EQUAL(0, gui_line_valid (buffer, line1, id1));
     LONGS_EQUAL(0, gui_line_valid (buffer, line2, id2));
+
+    gui_buffer_close (buffer);
+}
+
+/*
+ * Test functions:
+ *   gui_line_data_valid
+ */
+
+TEST(GuiLine, DataValid)
+{
+    struct t_gui_buffer *buffer;
+    struct t_gui_line *line1, *line2, *line3;
+    struct t_gui_line_data *line_data1, *line_data2;
+    int id1, id2;
+
+    LONGS_EQUAL(0, gui_line_data_valid (NULL, NULL, 0));
+    LONGS_EQUAL(0, gui_line_data_valid (gui_buffers, NULL, 0));
+    LONGS_EQUAL(0, gui_line_data_valid (
+                       NULL, gui_buffers->own_lines->last_line->data,
+                       gui_buffers->own_lines->last_line->data->id));
+    LONGS_EQUAL(0, gui_line_data_valid (
+                       (struct t_gui_buffer *)0x1,
+                       gui_buffers->own_lines->last_line->data,
+                       gui_buffers->own_lines->last_line->data->id));
+    LONGS_EQUAL(0, gui_line_data_valid (gui_buffers,
+                                        (struct t_gui_line_data *)0x1, 0));
+
+    buffer = gui_buffer_new_user ("test", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+
+    line1 = gui_line_new (buffer, -1, 0, 0, 0, 0, NULL, NULL, "line1", -1, NULL);
+    CHECK(line1);
+    line_data1 = line1->data;
+    id1 = line_data1->id;
+    LONGS_EQUAL(1, gui_line_add (line1, 0));
+    line2 = gui_line_new (buffer, -1, 0, 0, 0, 0, NULL, NULL, "line2", -1, NULL);
+    CHECK(line2);
+    line_data2 = line2->data;
+    id2 = line_data2->id;
+    LONGS_EQUAL(1, gui_line_add (line2, 0));
+
+    /* line not added in buffer */
+    line3 = gui_line_new (buffer, -1, 0, 0, 0, 0, NULL, NULL, "line3", -1, NULL);
+    CHECK(line3);
+
+    LONGS_EQUAL(1, gui_line_data_valid (buffer, line_data1, id1));
+    LONGS_EQUAL(1, gui_line_data_valid (buffer, line_data2, id2));
+    LONGS_EQUAL(0, gui_line_data_valid (buffer, line3->data,
+                                        line3->data->id));
+
+    /* wrong identifier */
+    LONGS_EQUAL(0, gui_line_data_valid (buffer, line_data1, id2));
+
+    /* line of another buffer */
+    LONGS_EQUAL(0, gui_line_data_valid (gui_buffers, line_data1, id1));
+
+    gui_line_free_data (line3);
+    free (line3);
+
+    /* lines removed from buffer */
+    gui_buffer_clear (buffer);
+    LONGS_EQUAL(0, gui_line_data_valid (buffer, line_data1, id1));
+    LONGS_EQUAL(0, gui_line_data_valid (buffer, line_data2, id2));
 
     gui_buffer_close (buffer);
 }
@@ -1363,6 +1431,238 @@ TEST(GuiLine, Add)
     gui_buffer_close (buffer);
 }
 
+/* buffer used by the callback of signals sent when a line is added */
+struct t_gui_buffer *test_line_add_signal_buffer = NULL;
+
+/* target buffer for the merge done by the callback */
+struct t_gui_buffer *test_line_add_signal_buffer2 = NULL;
+
+/*
+ * Action done once by the callback on the buffer:
+ *   0: nothing
+ *   1: close the buffer
+ *   2: clear the buffer
+ *   3: print a line in the buffer
+ *   4: merge the buffer into buffer2
+ */
+int test_line_add_signal_action = 0;
+
+/* number of signals received by the callback */
+int test_line_add_signal_count = 0;
+
+/*
+ * Callback for signals sent when a line is added: do the action on the
+ * buffer, if set.
+ */
+
+int
+test_line_add_signal_cb (const void *pointer, void *data,
+                         const char *signal, const char *type_data,
+                         void *signal_data)
+{
+    int action;
+
+    /* make C++ compiler happy */
+    (void) pointer;
+    (void) data;
+    (void) signal;
+    (void) type_data;
+    (void) signal_data;
+
+    test_line_add_signal_count++;
+
+    action = test_line_add_signal_action;
+    test_line_add_signal_action = 0;
+
+    switch (action)
+    {
+        case 1:
+            gui_buffer_close (test_line_add_signal_buffer);
+            break;
+        case 2:
+            gui_buffer_clear (test_line_add_signal_buffer);
+            break;
+        case 3:
+            gui_chat_printf (test_line_add_signal_buffer, "nested line");
+            break;
+        case 4:
+            gui_buffer_merge (test_line_add_signal_buffer,
+                              test_line_add_signal_buffer2);
+            break;
+    }
+
+    return WEECHAT_RC_OK;
+}
+
+#define WEE_LINE_ADD_SIGNAL(__result, __signal, __action, __tags,       \
+                            __highlight, __displayed)                   \
+    test_line_add_signal_buffer = gui_buffer_new_user (                 \
+        "test_add_signal", GUI_BUFFER_TYPE_FORMATTED);                  \
+    CHECK(test_line_add_signal_buffer);                                 \
+    test_line_add_signal_action = __action;                             \
+    test_line_add_signal_count = 0;                                     \
+    hook = hook_signal (NULL, __signal, &test_line_add_signal_cb,       \
+                        NULL, NULL);                                    \
+    CHECK(hook);                                                        \
+    line = gui_line_new (test_line_add_signal_buffer, -1, 0, 0, 0, 0,   \
+                         __tags, "prefix", "message", __highlight,      \
+                         NULL);                                         \
+    CHECK(line);                                                        \
+    line->data->displayed = __displayed;                                \
+    LONGS_EQUAL(__result, gui_line_add (line, 1));                      \
+    unhook (hook);                                                      \
+    CHECK(test_line_add_signal_count > 0);                              \
+    LONGS_EQUAL(0, test_line_add_signal_action);
+
+/*
+ * Test functions:
+ *   gui_line_add (buffer closed or line removed by a signal callback)
+ */
+
+TEST(GuiLine, AddSignalCallback)
+{
+    struct t_gui_line *line;
+    struct t_hook *hook;
+
+    config_file_option_set (config_look_hotlist_add_conditions, "1", 1);
+    gui_hotlist_clear (GUI_HOTLIST_MASK_MAX);
+
+    /* callback doing nothing: the line is in buffer */
+    WEE_LINE_ADD_SIGNAL(1, "buffer_line_added", 0, "notify_message", 0, 1);
+    POINTERS_EQUAL(line, test_line_add_signal_buffer->own_lines->last_line);
+    gui_buffer_close (test_line_add_signal_buffer);
+
+    /* callback printing another line: the line is still in buffer */
+    WEE_LINE_ADD_SIGNAL(1, "weechat_highlight", 3, "notify_message", 1, 1);
+    POINTERS_EQUAL(line,
+                   test_line_add_signal_buffer->own_lines->first_line);
+    LONGS_EQUAL(2, test_line_add_signal_buffer->own_lines->lines_count);
+    gui_buffer_close (test_line_add_signal_buffer);
+
+    /* buffer closed by a callback of each signal */
+    WEE_LINE_ADD_SIGNAL(0, "weechat_highlight", 1, "notify_message", 1, 1);
+    CHECK(!gui_buffer_valid (test_line_add_signal_buffer));
+    WEE_LINE_ADD_SIGNAL(0, "weechat_pv", 1, "notify_private", 0, 1);
+    CHECK(!gui_buffer_valid (test_line_add_signal_buffer));
+    WEE_LINE_ADD_SIGNAL(0, "hotlist_changed", 1, "notify_message", 0, 1);
+    CHECK(!gui_buffer_valid (test_line_add_signal_buffer));
+    WEE_LINE_ADD_SIGNAL(0, "hotlist_changed", 1, "notify_message", 1, 1);
+    CHECK(!gui_buffer_valid (test_line_add_signal_buffer));
+    WEE_LINE_ADD_SIGNAL(0, "buffer_lines_hidden", 1, "notify_message", 0, 0);
+    CHECK(!gui_buffer_valid (test_line_add_signal_buffer));
+    WEE_LINE_ADD_SIGNAL(0, "buffer_line_added", 1, "notify_message", 0, 1);
+    CHECK(!gui_buffer_valid (test_line_add_signal_buffer));
+
+    /* line removed by a callback (buffer cleared) */
+    WEE_LINE_ADD_SIGNAL(0, "weechat_highlight", 2, "notify_message", 1, 1);
+    CHECK(gui_buffer_valid (test_line_add_signal_buffer));
+    POINTERS_EQUAL(NULL, test_line_add_signal_buffer->own_lines->first_line);
+    gui_buffer_close (test_line_add_signal_buffer);
+    WEE_LINE_ADD_SIGNAL(0, "buffer_line_added", 2, "notify_message", 0, 1);
+    CHECK(gui_buffer_valid (test_line_add_signal_buffer));
+    POINTERS_EQUAL(NULL, test_line_add_signal_buffer->own_lines->first_line);
+    gui_buffer_close (test_line_add_signal_buffer);
+
+    /*
+     * buffer merged by a callback: the line is added only once in the mixed
+     * lines, and clearing then closing the buffer removes it
+     */
+    test_line_add_signal_buffer2 = gui_buffer_new_user (
+        "test_add_signal2", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(test_line_add_signal_buffer2);
+    WEE_LINE_ADD_SIGNAL(1, "weechat_pv", 4, "notify_private", 0, 1);
+    CHECK(test_line_add_signal_buffer->mixed_lines);
+    POINTERS_EQUAL(test_line_add_signal_buffer2->mixed_lines,
+                   test_line_add_signal_buffer->mixed_lines);
+    LONGS_EQUAL(test_line_add_signal_buffer2->own_lines->lines_count + 1,
+                test_line_add_signal_buffer->mixed_lines->lines_count);
+    POINTERS_EQUAL(line->data,
+                   test_line_add_signal_buffer->mixed_lines->last_line->data);
+    gui_buffer_clear (test_line_add_signal_buffer);
+    LONGS_EQUAL(test_line_add_signal_buffer2->own_lines->lines_count,
+                test_line_add_signal_buffer->mixed_lines->lines_count);
+    gui_buffer_close (test_line_add_signal_buffer);
+    gui_buffer_close (test_line_add_signal_buffer2);
+
+    /* buffer merged by a callback, hidden line */
+    test_line_add_signal_buffer2 = gui_buffer_new_user (
+        "test_add_signal2", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(test_line_add_signal_buffer2);
+    WEE_LINE_ADD_SIGNAL(1, "buffer_lines_hidden", 4, "notify_message", 0, 0);
+    CHECK(test_line_add_signal_buffer->mixed_lines);
+    LONGS_EQUAL(test_line_add_signal_buffer2->own_lines->lines_count + 1,
+                test_line_add_signal_buffer->mixed_lines->lines_count);
+    LONGS_EQUAL(1, test_line_add_signal_buffer->mixed_lines->lines_hidden);
+    gui_buffer_close (test_line_add_signal_buffer);
+    gui_buffer_close (test_line_add_signal_buffer2);
+
+    test_line_add_signal_buffer = NULL;
+    test_line_add_signal_buffer2 = NULL;
+    gui_hotlist_clear (GUI_HOTLIST_MASK_MAX);
+    config_file_option_reset (config_look_hotlist_add_conditions, 1);
+}
+
+/*
+ * Test functions:
+ *   gui_line_add_y (buffer closed or line removed by a signal callback)
+ */
+
+TEST(GuiLine, AddYSignalCallback)
+{
+    struct t_gui_line *line;
+    struct t_hook *hook;
+    int replace, action;
+
+    /*
+     * hidden line, new (replace == 0) or replacing a displayed line
+     * (replace == 1), buffer closed (1) or cleared (2) by a callback
+     */
+    for (replace = 0; replace <= 1; replace++)
+    {
+        for (action = 1; action <= 2; action++)
+        {
+            test_line_add_signal_buffer = gui_buffer_new_user (
+                "test_add_y_signal", GUI_BUFFER_TYPE_FREE);
+            CHECK(test_line_add_signal_buffer);
+            if (replace)
+            {
+                line = gui_line_new (test_line_add_signal_buffer, 0, 0, 0, 0, 0,
+                                     NULL, NULL, "old message", -1, NULL);
+                CHECK(line);
+                gui_line_add_y (line);
+                LONGS_EQUAL(1,
+                            test_line_add_signal_buffer->own_lines->lines_count);
+            }
+            test_line_add_signal_action = action;
+            test_line_add_signal_count = 0;
+            hook = hook_signal (NULL, "buffer_lines_hidden",
+                                &test_line_add_signal_cb, NULL, NULL);
+            CHECK(hook);
+            line = gui_line_new (test_line_add_signal_buffer, 0, 0, 0, 0, 0,
+                                 NULL, NULL, "message", -1, NULL);
+            CHECK(line);
+            line->data->displayed = 0;
+            gui_line_add_y (line);
+            unhook (hook);
+            LONGS_EQUAL(1, test_line_add_signal_count);
+            LONGS_EQUAL(0, test_line_add_signal_action);
+            if (action == 1)
+            {
+                CHECK(!gui_buffer_valid (test_line_add_signal_buffer));
+            }
+            else
+            {
+                CHECK(gui_buffer_valid (test_line_add_signal_buffer));
+                POINTERS_EQUAL(
+                    NULL, test_line_add_signal_buffer->own_lines->first_line);
+                gui_buffer_close (test_line_add_signal_buffer);
+            }
+        }
+    }
+
+    test_line_add_signal_buffer = NULL;
+}
+
 /*
  * Test functions:
  *   gui_line_add_y
@@ -1508,7 +1808,78 @@ TEST(GuiLine, HdataLineCb)
 
 TEST(GuiLine, HdataLineDataUpdateCb)
 {
-    /* TODO: write tests */
+    struct t_hdata *hdata;
+    struct t_hashtable *hashtable;
+    struct t_gui_filter *filter;
+    struct t_gui_line_data *line_data;
+    struct t_hook *hook;
+    int action;
+
+    hdata = hook_hdata_get (NULL, "line_data");
+    CHECK(hdata);
+    hashtable = hashtable_new (8,
+                               WEECHAT_HASHTABLE_STRING,
+                               WEECHAT_HASHTABLE_STRING,
+                               NULL, NULL);
+    CHECK(hashtable);
+
+    filter = gui_filter_new (1, "test_hdata_update", "core.test_hdata_update",
+                             "tag_hide", "*");
+    CHECK(filter);
+
+    /* update of message and tags (line hidden by the filter) */
+    test_line_add_signal_buffer = gui_buffer_new_user (
+        "test_hdata_update", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(test_line_add_signal_buffer);
+    gui_chat_printf (test_line_add_signal_buffer, "message");
+    line_data = test_line_add_signal_buffer->own_lines->last_line->data;
+    hashtable_set (hashtable, "message", "new message");
+    LONGS_EQUAL(1, hdata_update (hdata, line_data, hashtable));
+    STRCMP_EQUAL("new message", line_data->message);
+    LONGS_EQUAL(1, line_data->displayed);
+    hashtable_remove_all (hashtable);
+    hashtable_set (hashtable, "tags_array", "tag_hide");
+    LONGS_EQUAL(1, hdata_update (hdata, line_data, hashtable));
+    LONGS_EQUAL(0, line_data->displayed);
+    LONGS_EQUAL(1, test_line_add_signal_buffer->own_lines->lines_hidden);
+    gui_buffer_close (test_line_add_signal_buffer);
+
+    /*
+     * line hidden by the filter, buffer closed (1) or cleared (2) by a
+     * callback of signal "buffer_lines_hidden"
+     */
+    for (action = 1; action <= 2; action++)
+    {
+        test_line_add_signal_buffer = gui_buffer_new_user (
+            "test_hdata_update", GUI_BUFFER_TYPE_FORMATTED);
+        CHECK(test_line_add_signal_buffer);
+        gui_chat_printf (test_line_add_signal_buffer, "message");
+        line_data = test_line_add_signal_buffer->own_lines->last_line->data;
+        test_line_add_signal_action = action;
+        test_line_add_signal_count = 0;
+        hook = hook_signal (NULL, "buffer_lines_hidden",
+                            &test_line_add_signal_cb, NULL, NULL);
+        CHECK(hook);
+        LONGS_EQUAL(1, hdata_update (hdata, line_data, hashtable));
+        unhook (hook);
+        LONGS_EQUAL(1, test_line_add_signal_count);
+        LONGS_EQUAL(0, test_line_add_signal_action);
+        if (action == 1)
+        {
+            CHECK(!gui_buffer_valid (test_line_add_signal_buffer));
+        }
+        else
+        {
+            CHECK(gui_buffer_valid (test_line_add_signal_buffer));
+            POINTERS_EQUAL(NULL,
+                           test_line_add_signal_buffer->own_lines->first_line);
+            gui_buffer_close (test_line_add_signal_buffer);
+        }
+    }
+
+    test_line_add_signal_buffer = NULL;
+    gui_filter_free (filter);
+    hashtable_free (hashtable);
 }
 
 /*

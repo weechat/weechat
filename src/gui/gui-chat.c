@@ -1290,6 +1290,7 @@ gui_chat_printf_y_datetime_tags (struct t_gui_buffer *buffer, int y,
                                  const char *tags, const char *message, ...)
 {
     struct t_gui_line *ptr_line, *new_line, *new_line_empty;
+    struct t_gui_buffer *ptr_buffer;
     struct timeval tv_date_printed;
     long long new_y;
     int i, last_y, num_lines_to_add;
@@ -1370,13 +1371,21 @@ gui_chat_printf_y_datetime_tags (struct t_gui_buffer *buffer, int y,
                  * least "y" lines in buffer, and then be able to scroll
                  * properly buffer page by page
                  */
+                ptr_buffer = new_line->data->buffer;
                 for (i = y - num_lines_to_add; i < y; i++)
                 {
-                    new_line_empty = gui_line_new (new_line->data->buffer,
+                    new_line_empty = gui_line_new (ptr_buffer,
                                                    i, 0, 0, 0, 0, NULL, NULL,
                                                    "", -1, NULL);
                     if (new_line_empty)
                         gui_line_add_y (new_line_empty);
+                    /* stop if the buffer has been closed by a callback */
+                    if (!gui_buffer_valid (ptr_buffer))
+                    {
+                        gui_line_free_data (new_line);
+                        free (new_line);
+                        goto end;
+                    }
                 }
             }
             gui_line_add_y (new_line);
