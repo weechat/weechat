@@ -329,6 +329,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - guile: fix crash when a script loads another script during its initialization
 - guile, php, python: display error in core buffer instead of returning it in info "xxx_eval" ([#1362](https://github.com/weechat/weechat/issues/1362))
 - guile: fix return value of functions mkdir_home, mkdir and mkdir_parents when the directory cannot be created
+- irc: fix use after free when a callback closes the buffer of a channel forwarded to another one (message 470)
 - irc: fix use after free when a callback closes a channel buffer while our own nick is updated
 - irc: fix use after free when a callback closes a channel buffer while the server buffer is closed
 - irc: fix use after free when a callback closes a channel buffer while nicks are removed from the channel

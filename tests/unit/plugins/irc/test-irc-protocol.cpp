@@ -9676,6 +9676,7 @@ TEST(IrcProtocolWithServer, 467)
 TEST(IrcProtocolWithServer, 470)
 {
     struct t_gui_buffer *ptr_buffer;
+    struct t_hook *hook;
     time_t time_join;
 
     SRV_INIT;
@@ -9736,6 +9737,25 @@ TEST(IrcProtocolWithServer, 470)
     STRCMP_EQUAL("#chan3",
                  gui_buffer_get_string (ptr_buffer, "localvar_channel"));
     gui_buffer_close (ptr_buffer);
+
+    /* Buffer closed by a callback when it is renamed. */
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".autojoin "
+                   "\"#chan1,#other\"");
+    ptr_buffer = irc_channel_create_buffer (ptr_server,
+                                            IRC_CHANNEL_TYPE_CHANNEL,
+                                            "#chan1", 0, 0);
+    CHECK(ptr_buffer);
+    hashtable_set (ptr_server->join_manual, "#chan1", &time_join);
+    hook = hook_signal (NULL, "buffer_renamed",
+                        &test_irc_signal_close_buffer_cb, NULL, NULL);
+    CHECK(hook);
+    RECV(":server 470 alice #chan1 ##chan1 :Forwarding to another channel");
+    unhook (hook);
+    LONGS_EQUAL(0, gui_buffer_valid (ptr_buffer));
+    STRCMP_EQUAL("##chan1,#other",
+                 CONFIG_STRING(ptr_server->options[IRC_SERVER_OPTION_AUTOJOIN]));
+    CHECK(!hashtable_has_key (ptr_server->join_manual, "#chan1"));
+    CHECK(hashtable_has_key (ptr_server->join_manual, "##chan1"));
 }
 
 /*
