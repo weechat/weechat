@@ -4357,6 +4357,104 @@ TEST(IrcServer, NoReconnectAwayRemoved)
 
 /*
  * Test functions:
+ *   irc_server_autojoin_channels (disconnection by a callback)
+ *   irc_server_disconnect (command and auto-join delayed)
+ *   irc_server_timer_cb (disconnection by delayed command or by a callback)
+ *
+ * The delayed command and auto-join must not be done if the server is
+ * disconnected, and the auto-join must be done on the next connection.
+ */
+
+TEST(IrcServer, DisconnectDelayedCommand)
+{
+    struct t_irc_server *server;
+    struct t_hook *hook;
+    char received[4096];
+    int i, sock[2], num_read;
+
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_ANTI_FLOOD],
+                            "0", 1);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_AUTOJOIN],
+                            "#test", 1);
+
+    for (i = 0; i < 3; i++)
+    {
+        LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sock));
+        server->sock = sock[0];
+        server->is_connected = 1;
+        irc_server_set_nick (server, "alice");
+        server->command_time = 1;
+        server->autojoin_time = 1;
+        hook = NULL;
+        if (i == 0)
+        {
+            /* Disconnection by the command. */
+            server->lag_next_check = time (NULL) + 3600;
+            config_file_option_set (
+                server->options[IRC_SERVER_OPTION_COMMAND],
+                "/disconnect server1", 1);
+        }
+        else if (i == 1)
+        {
+            /* Disconnection by a callback, when checking the lag. */
+            server->lag_next_check = 0;
+            hook = hook_signal (NULL, "server1,irc_out_PING",
+                                &test_irc_server_signal_disconnect_cb,
+                                server, NULL);
+            CHECK(hook);
+            config_file_option_set (
+                server->options[IRC_SERVER_OPTION_COMMAND],
+                "/print test command", 1);
+        }
+        else
+        {
+            /* Disconnection by a callback, when joining channels. */
+            server->lag_next_check = time (NULL) + 3600;
+            hook = hook_signal (NULL, "server1,irc_out_JOIN",
+                                &test_irc_server_signal_disconnect_cb,
+                                server, NULL);
+            CHECK(hook);
+            config_file_option_set (
+                server->options[IRC_SERVER_OPTION_COMMAND], "", 1);
+        }
+        record_start ();
+        irc_server_timer_cb (NULL, NULL, 0);
+        record_stop ();
+        unhook (hook);
+        close (sock[1]);
+
+        POINTERS_EQUAL(NULL, record_search_msg_regex (
+                           "core.weechat", "test command|must be executed"));
+        LONGS_EQUAL(-1, server->sock);
+        LONGS_EQUAL(0, server->is_connected);
+        LONGS_EQUAL(0, server->command_time);
+        LONGS_EQUAL(0, server->autojoin_time);
+        LONGS_EQUAL(0, server->autojoin_done);
+    }
+
+    /* Next connection: auto-join is done. */
+    config_file_option_reset (server->options[IRC_SERVER_OPTION_COMMAND], 1);
+    LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sock));
+    server->sock = sock[0];
+    irc_server_set_nick (server, "alice");
+    record_start ();
+    irc_protocol_recv_command (server, ":server 001 alice :Welcome",
+                               "001", NULL, 0);
+    record_stop ();
+    num_read = recv (sock[1], received, sizeof (received) - 1, MSG_DONTWAIT);
+    received[(num_read > 0) ? num_read : 0] = '\0';
+    STRCMP_EQUAL("JOIN #test\r\n", received);
+    LONGS_EQUAL(1, server->autojoin_done);
+    irc_server_disconnect (server, 0, 0);
+    close (sock[1]);
+
+    irc_server_free (server);
+}
+
+/*
+ * Test functions:
  *   irc_server_outqueue_unlink
  *   irc_server_outqueue_free_msg
  *   irc_server_outqueue_send_first_msg
@@ -5979,6 +6077,8 @@ TEST(IrcServer, AddToInfolist)
      */
     server->sock = 1000;
     server->tls_connected = 1;
+    server->command_time = 1;
+    server->autojoin_time = 1;
     infolist = infolist_new (NULL);
     CHECK(infolist);
     time_now = time (NULL);
@@ -5986,12 +6086,16 @@ TEST(IrcServer, AddToInfolist)
     time_after = time (NULL);
     server->sock = -1;
     server->tls_connected = 0;
+    server->command_time = 0;
+    server->autojoin_time = 0;
     infolist_reset_item_cursor (infolist);
     CHECK(infolist_next (infolist));
     LONGS_EQUAL(-1, infolist_integer (infolist, "sock"));
     LONGS_EQUAL(0, infolist_integer (infolist, "is_connected"));
     LONGS_EQUAL(0, infolist_integer (infolist, "tls_connected"));
     LONGS_EQUAL(1, infolist_integer (infolist, "disconnected"));
+    LONGS_EQUAL(0, infolist_time (infolist, "command_time"));
+    LONGS_EQUAL(0, infolist_time (infolist, "autojoin_time"));
     LONGS_EQUAL(42, infolist_integer (infolist, "reconnect_delay"));
     CHECK(infolist_time (infolist, "reconnect_start") >= time_now - 43);
     CHECK(infolist_time (infolist, "reconnect_start") <= time_after - 43);

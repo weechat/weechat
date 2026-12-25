@@ -324,6 +324,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - guile: fix crash when a script loads another script during its initialization
 - guile, php, python: display error in core buffer instead of returning it in info "xxx_eval" ([#1362](https://github.com/weechat/weechat/issues/1362))
 - guile: fix return value of functions mkdir_home, mkdir and mkdir_parents when the directory cannot be created
+- irc: fix missing auto-join on next connection after a disconnection by the server command or a callback
 - irc: do not reconnect to the server after a callback disconnected from it
 - irc: fix use after free when a callback closes the buffer of a new channel or private
 - irc: fix memory leak when the away status of a notify is received
