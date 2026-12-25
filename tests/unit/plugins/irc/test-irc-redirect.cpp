@@ -609,6 +609,94 @@ TEST(IrcRedirectWithServer, MessageCount)
 }
 
 /*
+ * Hsignal callback: disconnect from the server.
+ */
+
+int
+test_irc_redirect_disconnect_cb (const void *pointer, void *data,
+                                 const char *signal,
+                                 struct t_hashtable *hashtable)
+{
+    /* Make C++ compiler happy. */
+    (void) data;
+    (void) signal;
+    (void) hashtable;
+
+    irc_server_disconnect ((struct t_irc_server *)pointer, 0, 0);
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   irc_redirect_valid
+ *   irc_redirect_stop (disconnection by a callback)
+ *   irc_redirect_message (disconnection by a callback)
+ *   irc_server_timer_cb (disconnection by a callback)
+ */
+
+TEST(IrcRedirectWithServer, DisconnectInCallback)
+{
+    struct t_irc_redirect *redirect1, *redirect2;
+    struct t_hook *hook;
+    int i;
+
+    hook = hook_hsignal (NULL, "irc_redirection_test_*",
+                         &test_irc_redirect_disconnect_cb, server, NULL);
+    CHECK(hook);
+
+    for (i = 0; i < 3; i++)
+    {
+        connect ();
+        hashtable_free (result);
+        result = NULL;
+
+        /* Two redirects, assigned to commands sent. */
+        redirect1 = irc_redirect_new (server, "mode_channel", "test", 1,
+                                      "#test", 0, NULL);
+        CHECK(redirect1);
+        irc_server_sendf (server, IRC_SERVER_SEND_OUTQ_PRIO_HIGH, NULL,
+                          "MODE #test");
+        redirect2 = irc_redirect_new (server, "mode_channel", "test", 1,
+                                      "#test2", 0, NULL);
+        CHECK(redirect2);
+        irc_server_sendf (server, IRC_SERVER_SEND_OUTQ_PRIO_HIGH, NULL,
+                          "MODE #test2");
+        LONGS_EQUAL(0, irc_redirect_valid (NULL, NULL));
+        LONGS_EQUAL(0, irc_redirect_valid (NULL, redirect1));
+        LONGS_EQUAL(0, irc_redirect_valid (server, NULL));
+        LONGS_EQUAL(1, irc_redirect_valid (server, redirect1));
+        LONGS_EQUAL(1, irc_redirect_valid (server, redirect2));
+
+        switch (i)
+        {
+            case 0:  /* stop, then extra command */
+                RECV(":server 324 alice #test +nt");
+                RECV(":server 329 alice #test 1700000000");
+                break;
+            case 1:  /* stop, then another command */
+                RECV(":server 324 alice #test +nt");
+                RECV(":server 332 alice #test :topic");
+                break;
+            case 2:  /* timeout */
+                redirect1->start_time = 1;
+                redirect2->start_time = 1;
+                irc_server_timer_cb (NULL, NULL, 0);
+                break;
+        }
+
+        STRCMP_EQUAL((i == 2) ? "timeout" : "", res ("error"));
+        STRCMP_EQUAL("MODE #test", res ("command"));
+        POINTERS_EQUAL(NULL, server->redirects);
+        POINTERS_EQUAL(NULL, server->last_redirect);
+        LONGS_EQUAL(0, server->is_connected);
+        LONGS_EQUAL(0, irc_redirect_valid (server, redirect2));
+    }
+
+    unhook (hook);
+}
+
+/*
  * Test functions:
  *   irc_redirect_command_hsignal_cb
  */

@@ -4699,6 +4699,9 @@ irc_server_timer_cb (const void *pointer, void *data, int remaining_calls)
                     && (ptr_redirect->start_time + ptr_redirect->timeout < current_time))
                 {
                     irc_redirect_stop (ptr_redirect, "timeout");
+                    /* Redirects are freed if a callback disconnected. */
+                    if (!irc_redirect_valid (ptr_server, ptr_next_redirect))
+                        break;
                 }
 
                 ptr_redirect = ptr_next_redirect;
