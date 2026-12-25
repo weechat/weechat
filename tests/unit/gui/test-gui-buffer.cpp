@@ -35,6 +35,9 @@ extern "C"
 #include "src/gui/gui-window.h"
 #include "src/plugins/plugin.h"
 
+extern int gui_buffer_can_be_displayed (struct t_gui_buffer *buffer);
+extern struct t_gui_buffer *gui_buffer_search_other (
+    struct t_gui_buffer *buffer);
 extern struct t_gui_buffer *gui_buffer_find_pos (struct t_gui_buffer *buffer);
 extern void gui_buffer_local_var_remove_all (struct t_gui_buffer *buffer);
 extern int gui_buffer_notify_get (struct t_gui_buffer *buffer);
@@ -2881,6 +2884,146 @@ TEST(GuiBuffer, VisitedAdd)
 TEST(GuiBuffer, Close)
 {
     /* TODO: write tests */
+}
+
+/* Actions done by the callback of signal "buffer_switch". */
+enum t_test_gui_buffer_close_action
+{
+    TEST_CLOSE_ACTION_CLOSE_DISPLAYED = 0,
+    TEST_CLOSE_ACTION_SWITCH_BACK,
+    TEST_CLOSE_ACTION_CLOSE_WINDOW,
+    TEST_CLOSE_NUM_ACTIONS,
+};
+
+int test_gui_buffer_close_action = 0;
+int test_gui_buffer_close_count = 0;
+
+/*
+ * Signal callback: do an action when a buffer is displayed after another
+ * buffer is closed (pointer is the buffer being closed).
+ */
+
+int
+signal_buffer_switch_action_cb (const void *pointer, void *data,
+                                const char *signal, const char *type_data,
+                                void *signal_data)
+{
+    /* Make C++ compiler happy. */
+    (void) data;
+    (void) signal;
+    (void) type_data;
+
+    test_gui_buffer_close_count++;
+
+    switch (test_gui_buffer_close_action)
+    {
+        case TEST_CLOSE_ACTION_CLOSE_DISPLAYED:
+            /* Never close the core buffer. */
+            if ((struct t_gui_buffer *)signal_data != gui_buffers)
+                gui_buffer_close ((struct t_gui_buffer *)signal_data);
+            break;
+        case TEST_CLOSE_ACTION_SWITCH_BACK:
+            gui_window_switch_to_buffer (gui_current_window,
+                                         (struct t_gui_buffer *)pointer, 1);
+            break;
+        case TEST_CLOSE_ACTION_CLOSE_WINDOW:
+            gui_window_close (gui_current_window);
+            break;
+    }
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   gui_buffer_can_be_displayed
+ *   gui_buffer_search_other
+ *   gui_buffer_remove_from_windows
+ *   gui_buffer_close (action in callback)
+ *
+ * When a buffer is closed, a callback of signal "buffer_switch" closes the
+ * other buffer displayed, switches back to the buffer or closes the window.
+ */
+
+TEST(GuiBuffer, CloseActionInCallback)
+{
+    struct t_gui_buffer *buffer1, *buffer2;
+    struct t_gui_window *ptr_window;
+    struct t_gui_window_scroll *ptr_scroll;
+    struct t_hook *hook;
+    int action, merged, buffers_count;
+
+    LONGS_EQUAL(0, gui_buffer_can_be_displayed (NULL));
+    LONGS_EQUAL(1, gui_buffer_can_be_displayed (gui_buffers));
+
+    buffers_count = gui_buffers_count;
+
+    for (action = 0; action < TEST_CLOSE_NUM_ACTIONS; action++)
+    {
+        for (merged = 0; merged < 2; merged++)
+        {
+            buffer1 = gui_buffer_new_user (TEST_BUFFER_NAME,
+                                           GUI_BUFFER_TYPE_DEFAULT);
+            CHECK(buffer1);
+            buffer2 = gui_buffer_new_user (TEST_BUFFER_NAME2,
+                                           GUI_BUFFER_TYPE_DEFAULT);
+            CHECK(buffer2);
+            buffer1->closing = 1;
+            LONGS_EQUAL(0, gui_buffer_can_be_displayed (buffer1));
+            CHECK(gui_buffer_search_other (buffer2) != buffer1);
+            buffer1->closing = 0;
+            POINTERS_EQUAL(buffer1, gui_buffer_search_other (buffer2));
+
+            if (merged)
+                gui_buffer_merge (buffer2, buffer1);
+            /* The two windows display the buffer closed. */
+            CHECK(gui_window_split_horizontal (gui_current_window, 50));
+            for (ptr_window = gui_windows; ptr_window;
+                 ptr_window = ptr_window->next_window)
+            {
+                gui_window_switch_to_buffer (ptr_window, buffer1, 1);
+                gui_window_switch_to_buffer (ptr_window, buffer2, 1);
+                POINTERS_EQUAL(buffer2, ptr_window->buffer);
+            }
+
+            /* The first window is the first one switched to another buffer. */
+            gui_window_switch (gui_windows);
+
+            test_gui_buffer_close_action = action;
+            test_gui_buffer_close_count = 0;
+            hook = hook_signal (NULL, "buffer_switch",
+                                &signal_buffer_switch_action_cb,
+                                buffer2, NULL);
+            CHECK(hook);
+            gui_buffer_close (buffer2);
+            unhook (hook);
+
+            CHECK(test_gui_buffer_close_count > 0);
+            LONGS_EQUAL(0, gui_buffer_valid (buffer2));
+            LONGS_EQUAL((action == TEST_CLOSE_ACTION_CLOSE_DISPLAYED) ? 0 : 1,
+                        gui_buffer_valid (buffer1));
+            CHECK(gui_current_window);
+            for (ptr_window = gui_windows; ptr_window;
+                 ptr_window = ptr_window->next_window)
+            {
+                CHECK(ptr_window->buffer);
+                LONGS_EQUAL(1, gui_buffer_valid (ptr_window->buffer));
+                CHECK(ptr_window->scroll);
+                POINTERS_EQUAL(ptr_window->buffer, ptr_window->scroll->buffer);
+                for (ptr_scroll = ptr_window->scroll; ptr_scroll;
+                     ptr_scroll = ptr_scroll->next_scroll)
+                {
+                    LONGS_EQUAL(1, gui_buffer_valid (ptr_scroll->buffer));
+                }
+                gui_window_switch_to_buffer (ptr_window, gui_buffers, 1);
+            }
+
+            gui_window_merge_all (gui_current_window);
+            if (gui_buffer_valid (buffer1))
+                gui_buffer_close (buffer1);
+            LONGS_EQUAL(buffers_count, gui_buffers_count);
+        }
+    }
 }
 
 /*
