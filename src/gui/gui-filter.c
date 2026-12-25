@@ -214,9 +214,17 @@ gui_filter_buffer (struct t_gui_buffer *buffer,
  *
  * If filter is NULL, filters all buffers.
  * If filter is not NULL, filters only buffers matched by this filter.
+ *
+ * Callbacks of signals sent by this function can delete the filter: the
+ * filter must not be used after the call if this function returns 0.
+ *
+ * Return:
+ *   1: filter still valid (or filter is NULL)
+ *   0: filter deleted by a signal callback (the remaining buffers are not
+ *      filtered)
  */
 
-void
+int
 gui_filter_all_buffers (struct t_gui_filter *filter)
 {
     struct t_gui_buffer *ptr_buffer, *ptr_next_buffer;
@@ -230,6 +238,9 @@ gui_filter_all_buffers (struct t_gui_filter *filter)
                                   (const char **)filter->buffers, 0))
         {
             gui_filter_buffer (ptr_buffer, NULL);
+            /* stop if the filter has been deleted by a signal callback */
+            if (filter && !gui_filter_valid (filter))
+                return 0;
             /*
              * signal callbacks can close or move buffers: go on with the
              * next buffer of this buffer if it still exists, otherwise with
@@ -244,6 +255,8 @@ gui_filter_all_buffers (struct t_gui_filter *filter)
         }
         ptr_buffer = ptr_next_buffer;
     }
+
+    return 1;
 }
 
 /*
@@ -276,6 +289,32 @@ gui_filter_global_disable (void)
         (void) hook_signal_send ("filters_disabled",
                                  WEECHAT_HOOK_SIGNAL_STRING, NULL);
     }
+}
+
+/*
+ * Check if a filter pointer is valid.
+ *
+ * Return:
+ *   1: filter exists
+ *   0: filter does not exist
+ */
+
+int
+gui_filter_valid (struct t_gui_filter *filter)
+{
+    struct t_gui_filter *ptr_filter;
+
+    if (!filter)
+        return 0;
+
+    for (ptr_filter = gui_filters; ptr_filter;
+         ptr_filter = ptr_filter->next_filter)
+    {
+        if (ptr_filter == filter)
+            return 1;
+    }
+
+    return 0;
 }
 
 /*
@@ -392,7 +431,8 @@ gui_filter_remove_from_list (struct t_gui_filter *filter)
 /*
  * Create a new filter.
  *
- * Return pointer to new filter, NULL if error.
+ * Return pointer to new filter, NULL if error (or if the filter has been
+ * deleted by a signal callback).
  */
 
 struct t_gui_filter *
@@ -520,11 +560,16 @@ gui_filter_new (int enabled, const char *name, const char *buffer_name,
         new_filter->regex = strdup (regex);
         new_filter->regex_prefix = regex1;
         new_filter->regex_message = regex2;
+        new_filter->removing = 0;
 
         gui_filter_add_to_list (new_filter);
 
         (void) hook_signal_send ("filter_added",
                                  WEECHAT_HOOK_SIGNAL_POINTER, new_filter);
+
+        /* the filter can be deleted by a signal callback */
+        if (!gui_filter_valid (new_filter))
+            return NULL;
     }
     else
     {
@@ -568,11 +613,22 @@ gui_filter_rename (struct t_gui_filter *filter, const char *new_name)
 void
 gui_filter_free (struct t_gui_filter *filter)
 {
-    if (!filter)
+    /*
+     * do nothing if the filter is already being removed (function called by
+     * a callback of signal "filter_removing"): it is removed only once, after
+     * all callbacks
+     */
+    if (!filter || filter->removing)
         return;
+
+    filter->removing = 1;
 
     (void) hook_signal_send ("filter_removing",
                              WEECHAT_HOOK_SIGNAL_POINTER, filter);
+
+    /* the filter can be deleted by a signal callback */
+    if (!gui_filter_valid (filter))
+        return;
 
     /* free data */
     free (filter->name);

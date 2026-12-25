@@ -75,6 +75,74 @@ test_filter_hidden_cb (const void *pointer, void *data, const char *signal,
     return WEECHAT_RC_OK;
 }
 
+/*
+ * Filter deleted by the callback of a signal (only once), or filter received
+ * in signal data deleted if test_filter_delete_signal_data is 1.
+ */
+struct t_gui_filter *test_filter_to_delete = NULL;
+int test_filter_delete_signal_data = 0;
+int test_filter_delete_count = 0;
+
+/*
+ * Callback for signals: delete the filter test_filter_to_delete (if set), or
+ * the filter received in signal data.
+ */
+
+int
+test_filter_delete_cb (const void *pointer, void *data, const char *signal,
+                       const char *type_data, void *signal_data)
+{
+    struct t_gui_filter *ptr_filter;
+
+    (void) pointer;
+    (void) data;
+    (void) signal;
+    (void) type_data;
+    test_filter_delete_count++;
+
+    if (test_filter_delete_signal_data)
+    {
+        test_filter_delete_signal_data = 0;
+        gui_filter_free ((struct t_gui_filter *)signal_data);
+    }
+    else if (test_filter_to_delete)
+    {
+        ptr_filter = test_filter_to_delete;
+        test_filter_to_delete = NULL;
+        gui_filter_free (ptr_filter);
+    }
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Number of signals "filter_removing" received by the second callback, and
+ * number of these signals received with a valid filter.
+ */
+int test_filter_removing_count = 0;
+int test_filter_removing_valid = 0;
+
+/*
+ * Callback for signal "filter_removing": count signals received and check
+ * that the filter is still valid.
+ */
+
+int
+test_filter_removing_cb (const void *pointer, void *data, const char *signal,
+                         const char *type_data, void *signal_data)
+{
+    (void) pointer;
+    (void) data;
+    (void) signal;
+    (void) type_data;
+
+    test_filter_removing_count++;
+    if (gui_filter_valid ((struct t_gui_filter *)signal_data))
+        test_filter_removing_valid++;
+
+    return WEECHAT_RC_OK;
+}
+
 TEST_GROUP(GuiFilter)
 {
 };
@@ -274,6 +342,56 @@ TEST(GuiFilter, AllBuffers)
 
 /*
  * Test functions:
+ *   gui_filter_all_buffers (filter deleted by a signal callback)
+ */
+
+TEST(GuiFilter, AllBuffersFilterDeleted)
+{
+    struct t_gui_buffer *buffer[2];
+    struct t_gui_filter *filter;
+    struct t_hook *hook;
+    char name[64];
+    int i;
+
+    for (i = 0; i < 2; i++)
+    {
+        snprintf (name, sizeof (name), "test_filter_del_%d", i);
+        buffer[i] = gui_buffer_new_user (name, GUI_BUFFER_TYPE_FORMATTED);
+        CHECK(buffer[i]);
+        gui_chat_printf_date_tags (buffer[i], 0, "tag_test_filter", "line");
+    }
+    filter = gui_filter_new (1, "test", "core.test_filter_del_*",
+                             "tag_test_filter", "*");
+    CHECK(filter);
+
+    hook = hook_signal (NULL, "buffer_lines_hidden",
+                        &test_filter_delete_cb, NULL, NULL);
+    CHECK(hook);
+
+    /* filter deleted when the first buffer is filtered */
+    test_filter_to_delete = filter;
+    test_filter_delete_count = 0;
+    LONGS_EQUAL(0, gui_filter_all_buffers (filter));
+    LONGS_EQUAL(1, test_filter_delete_count);
+    POINTERS_EQUAL(NULL, test_filter_to_delete);
+    LONGS_EQUAL(0, gui_filter_valid (filter));
+
+    /* the second buffer is not filtered */
+    LONGS_EQUAL(1, buffer[0]->own_lines->lines_hidden);
+    LONGS_EQUAL(0, buffer[1]->own_lines->lines_hidden);
+
+    /* no filter */
+    LONGS_EQUAL(1, gui_filter_all_buffers (NULL));
+
+    unhook (hook);
+    for (i = 0; i < 2; i++)
+    {
+        gui_buffer_close (buffer[i]);
+    }
+}
+
+/*
+ * Test functions:
  *   gui_filter_global_enable
  *   gui_filter_global_disable
  */
@@ -285,6 +403,25 @@ TEST(GuiFilter, GlobalEnableDisable)
     LONGS_EQUAL(0, gui_filters_enabled);
     gui_filter_global_enable ();
     LONGS_EQUAL(1, gui_filters_enabled);
+}
+
+/*
+ * Test functions:
+ *   gui_filter_valid
+ */
+
+TEST(GuiFilter, Valid)
+{
+    struct t_gui_filter *filter;
+
+    LONGS_EQUAL(0, gui_filter_valid (NULL));
+    LONGS_EQUAL(0, gui_filter_valid ((struct t_gui_filter *)0x1));
+
+    filter = gui_filter_new (1, "test", "*", "tag_test", "*");
+    CHECK(filter);
+    LONGS_EQUAL(1, gui_filter_valid (filter));
+    gui_filter_free (filter);
+    LONGS_EQUAL(0, gui_filter_valid (filter));
 }
 
 /*
@@ -422,6 +559,56 @@ TEST(GuiFilter, New)
     gui_filter_free (NULL);
 
     gui_filter_free_all ();
+}
+
+/*
+ * Test functions:
+ *   gui_filter_new (filter deleted by a signal callback)
+ *   gui_filter_free (filter deleted by a signal callback)
+ */
+
+TEST(GuiFilter, NewFreeSignalCallback)
+{
+    struct t_gui_filter *filter;
+    struct t_hook *hook, *hook2;
+
+    /* filter deleted by a callback of signal "filter_added" */
+    hook = hook_signal (NULL, "filter_added",
+                        &test_filter_delete_cb, NULL, NULL);
+    CHECK(hook);
+    test_filter_delete_signal_data = 1;
+    test_filter_delete_count = 0;
+    POINTERS_EQUAL(NULL, gui_filter_new (1, "test", "*", "tag_test", "*"));
+    LONGS_EQUAL(1, test_filter_delete_count);
+    LONGS_EQUAL(0, test_filter_delete_signal_data);
+    POINTERS_EQUAL(NULL, gui_filters);
+    unhook (hook);
+
+    /*
+     * filter deleted by a callback of signal "filter_removing" (sent when
+     * the filter is deleted): the signal is sent only once, the filter is
+     * still valid for the next callbacks and is freed only once
+     */
+    filter = gui_filter_new (1, "test", "*", "tag_test", "*");
+    CHECK(filter);
+    hook = hook_signal (NULL, "filter_removing",
+                        &test_filter_delete_cb, NULL, NULL);
+    CHECK(hook);
+    hook2 = hook_signal (NULL, "filter_removing",
+                         &test_filter_removing_cb, NULL, NULL);
+    CHECK(hook2);
+    test_filter_to_delete = filter;
+    test_filter_delete_count = 0;
+    test_filter_removing_count = 0;
+    test_filter_removing_valid = 0;
+    gui_filter_free (filter);
+    LONGS_EQUAL(1, test_filter_delete_count);
+    LONGS_EQUAL(1, test_filter_removing_count);
+    LONGS_EQUAL(1, test_filter_removing_valid);
+    POINTERS_EQUAL(NULL, gui_filters);
+    unhook (hook);
+    unhook (hook2);
+    test_filter_to_delete = NULL;
 }
 
 /*

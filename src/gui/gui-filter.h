@@ -43,6 +43,7 @@ struct t_gui_filter
     char *regex;                       /* regex                             */
     regex_t *regex_prefix;             /* regex for line prefix             */
     regex_t *regex_message;            /* regex for line message            */
+    int removing;                      /* 1 if filter is being removed      */
     struct t_gui_filter *prev_filter;  /* link to previous filter           */
     struct t_gui_filter *next_filter;  /* link to next filter               */
 };
@@ -58,9 +59,10 @@ extern int gui_filters_enabled;
 extern int gui_filter_check_line (struct t_gui_line_data *line_data);
 extern int gui_filter_buffer (struct t_gui_buffer *buffer,
                               struct t_gui_line_data *line_data);
-extern void gui_filter_all_buffers (struct t_gui_filter *filter);
+extern int gui_filter_all_buffers (struct t_gui_filter *filter);
 extern void gui_filter_global_enable (void);
 extern void gui_filter_global_disable (void);
+extern int gui_filter_valid (struct t_gui_filter *filter);
 extern struct t_gui_filter *gui_filter_search_by_name (const char *name);
 extern struct t_gui_filter *gui_filter_new (int enabled,
                                             const char *name,

@@ -52,6 +52,7 @@ extern "C"
 #include "src/gui/gui-filter.h"
 #include "src/gui/gui-hotlist.h"
 #include "src/gui/gui-key.h"
+#include "src/gui/gui-line.h"
 #include "src/gui/gui-mouse.h"
 #include "src/plugins/plugin.h"
 #include "src/plugins/plugin-api.h"
@@ -109,6 +110,78 @@ extern int command_repeat_timer_cb (const void *pointer, void *data,
 #define WEE_CHECK_MSG_REGEX_CORE(__regex)                               \
     WEE_CHECK_MSG_REGEX_BUFFER("core.weechat", __regex);
 
+
+/*
+ * Names of filters deleted by the callback of a signal (only once), and
+ * string to search in message of line added (signal "buffer_line_added").
+ */
+const char *test_command_filter_to_delete = NULL;
+const char *test_command_filter_to_delete2 = NULL;
+const char *test_command_filter_line_match = NULL;
+
+/*
+ * Callback for signal "buffer_lines_hidden": delete the filters
+ * test_command_filter_to_delete and test_command_filter_to_delete2 (if set).
+ */
+
+int
+test_command_filter_delete_cb (const void *pointer, void *data,
+                               const char *signal, const char *type_data,
+                               void *signal_data)
+{
+    const char *name;
+
+    (void) pointer;
+    (void) data;
+    (void) signal;
+    (void) type_data;
+    (void) signal_data;
+
+    if (test_command_filter_to_delete)
+    {
+        name = test_command_filter_to_delete;
+        test_command_filter_to_delete = NULL;
+        gui_filter_free (gui_filter_search_by_name (name));
+        if (test_command_filter_to_delete2)
+        {
+            name = test_command_filter_to_delete2;
+            test_command_filter_to_delete2 = NULL;
+            gui_filter_free (gui_filter_search_by_name (name));
+        }
+    }
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Callback for signal "buffer_line_added": delete the filter
+ * test_command_filter_to_delete (if set) when the message of the line added
+ * contains test_command_filter_line_match.
+ */
+
+int
+test_command_filter_line_added_cb (const void *pointer, void *data,
+                                   const char *signal, const char *type_data,
+                                   void *signal_data)
+{
+    struct t_gui_line *ptr_line;
+
+    (void) pointer;
+    (void) data;
+    (void) signal;
+    (void) type_data;
+
+    ptr_line = (struct t_gui_line *)signal_data;
+    if (test_command_filter_to_delete
+        && test_command_filter_line_match
+        && ptr_line && ptr_line->data && ptr_line->data->message
+        && strstr (ptr_line->data->message, test_command_filter_line_match))
+    {
+        test_command_filter_delete_cb (NULL, NULL, NULL, NULL, NULL);
+    }
+
+    return WEECHAT_RC_OK;
+}
 
 TEST_GROUP(CoreCommand)
 {
@@ -1024,6 +1097,178 @@ TEST(CoreCommand, Filter)
     WEE_CMD_CORE("/filter add test2 core.weechat * regex example2");
     CHECK(gui_filters);
     CHECK(gui_filters->next_filter);
+    WEE_CMD_CORE("/filter del test*");
+    POINTERS_EQUAL(NULL, gui_filters);
+}
+
+/*
+ * Test functions:
+ *   command_filter (filter deleted by a signal callback)
+ */
+
+TEST(CoreCommand, FilterDeletedBySignal)
+{
+    struct t_hook *hook;
+
+    gui_chat_printf_date_tags (gui_buffers, 0, "test_filter_cb", "test");
+    hook = hook_signal (NULL, "buffer_lines_hidden",
+                        &test_command_filter_delete_cb, NULL, NULL);
+    CHECK(hook);
+
+    /* filter deleted when it is added */
+    test_command_filter_to_delete = "test";
+    WEE_CMD_CORE("/filter add test core.weechat test_filter_cb *");
+    POINTERS_EQUAL(NULL, test_command_filter_to_delete);
+    POINTERS_EQUAL(NULL, gui_filters);
+
+    /* filter deleted when it is replaced */
+    WEE_CMD_CORE("/filter add test core.weechat test_filter_cb *");
+    CHECK(gui_filters);
+    test_command_filter_to_delete = "test";
+    WEE_CMD_CORE("/filter addreplace test core.weechat test_filter_cb *");
+    POINTERS_EQUAL(NULL, test_command_filter_to_delete);
+    CHECK(gui_filter_search_by_name ("test"));
+
+    /* filter deleted when it is disabled, enabled or toggled */
+    test_command_filter_to_delete = "test";
+    WEE_CMD_CORE("/filter disable test");
+    POINTERS_EQUAL(NULL, test_command_filter_to_delete);
+    POINTERS_EQUAL(NULL, gui_filters);
+    WEE_CMD_CORE("/filter add test core.weechat test_filter_cb *");
+    WEE_CMD_CORE("/filter disable test");
+    test_command_filter_to_delete = "test";
+    WEE_CMD_CORE("/filter enable test");
+    POINTERS_EQUAL(NULL, test_command_filter_to_delete);
+    POINTERS_EQUAL(NULL, gui_filters);
+    WEE_CMD_CORE("/filter add test core.weechat test_filter_cb *");
+    test_command_filter_to_delete = "test";
+    WEE_CMD_CORE("/filter toggle test");
+    POINTERS_EQUAL(NULL, test_command_filter_to_delete);
+    POINTERS_EQUAL(NULL, gui_filters);
+
+    /* filter deleted when it is deleted: freed only once */
+    WEE_CMD_CORE("/filter add test core.weechat test_filter_cb *");
+    test_command_filter_to_delete = "test";
+    WEE_CMD_CORE("/filter del test");
+    POINTERS_EQUAL(NULL, test_command_filter_to_delete);
+    POINTERS_EQUAL(NULL, gui_filters);
+
+    /*
+     * next filter deleted when a filter is disabled, enabled, toggled or
+     * deleted (each filter hides its own line, so the signal is sent for
+     * each filter)
+     */
+    gui_chat_printf_date_tags (gui_buffers, 0, "test_filter_cb1", "test1");
+    gui_chat_printf_date_tags (gui_buffers, 0, "test_filter_cb2", "test2");
+    gui_chat_printf_date_tags (gui_buffers, 0, "test_filter_cb3", "test3");
+    WEE_CMD_CORE("/filter add test1 core.weechat test_filter_cb1 *");
+    WEE_CMD_CORE("/filter add test2 core.weechat test_filter_cb2 *");
+    WEE_CMD_CORE("/filter add test3 core.weechat test_filter_cb3 *");
+    test_command_filter_to_delete = "test2";
+    WEE_CMD_CORE("/filter disable test*");
+    POINTERS_EQUAL(NULL, test_command_filter_to_delete);
+    POINTERS_EQUAL(NULL, gui_filter_search_by_name ("test2"));
+    LONGS_EQUAL(0, gui_filter_search_by_name ("test1")->enabled);
+    LONGS_EQUAL(0, gui_filter_search_by_name ("test3")->enabled);
+    WEE_CMD_CORE("/filter add test2 core.weechat test_filter_cb2 *");
+    WEE_CMD_CORE("/filter disable test2");
+    test_command_filter_to_delete = "test2";
+    WEE_CMD_CORE("/filter enable test*");
+    POINTERS_EQUAL(NULL, test_command_filter_to_delete);
+    POINTERS_EQUAL(NULL, gui_filter_search_by_name ("test2"));
+    LONGS_EQUAL(1, gui_filter_search_by_name ("test1")->enabled);
+    LONGS_EQUAL(1, gui_filter_search_by_name ("test3")->enabled);
+    WEE_CMD_CORE("/filter add test2 core.weechat test_filter_cb2 *");
+    test_command_filter_to_delete = "test2";
+    WEE_CMD_CORE("/filter toggle test*");
+    POINTERS_EQUAL(NULL, test_command_filter_to_delete);
+    POINTERS_EQUAL(NULL, gui_filter_search_by_name ("test2"));
+    LONGS_EQUAL(0, gui_filter_search_by_name ("test1")->enabled);
+    LONGS_EQUAL(0, gui_filter_search_by_name ("test3")->enabled);
+    WEE_CMD_CORE("/filter enable test*");
+    WEE_CMD_CORE("/filter add test2 core.weechat test_filter_cb2 *");
+    test_command_filter_to_delete = "test2";
+    WEE_CMD_CORE("/filter del test*");
+    POINTERS_EQUAL(NULL, test_command_filter_to_delete);
+    WEE_CHECK_MSG_CORE("", "Filter \"test1\" deleted");
+    WEE_CHECK_MSG_CORE("", "Filter \"test3\" deleted");
+    POINTERS_EQUAL(NULL, gui_filters);
+
+    /*
+     * filter and next filter deleted when a filter is disabled, enabled,
+     * toggled or deleted: the loop stops
+     */
+    WEE_CMD_CORE("/filter add test1 core.weechat test_filter_cb1 *");
+    WEE_CMD_CORE("/filter add test2 core.weechat test_filter_cb2 *");
+    WEE_CMD_CORE("/filter add test3 core.weechat test_filter_cb3 *");
+    test_command_filter_to_delete = "test1";
+    test_command_filter_to_delete2 = "test2";
+    WEE_CMD_CORE("/filter disable test*");
+    POINTERS_EQUAL(NULL, test_command_filter_to_delete2);
+    POINTERS_EQUAL(gui_filter_search_by_name ("test3"), gui_filters);
+    POINTERS_EQUAL(NULL, gui_filters->next_filter);
+    LONGS_EQUAL(1, gui_filters->enabled);
+    WEE_CMD_CORE("/filter add test1 core.weechat test_filter_cb1 *");
+    WEE_CMD_CORE("/filter add test2 core.weechat test_filter_cb2 *");
+    WEE_CMD_CORE("/filter disable test*");
+    test_command_filter_to_delete = "test1";
+    test_command_filter_to_delete2 = "test2";
+    WEE_CMD_CORE("/filter enable test*");
+    POINTERS_EQUAL(NULL, test_command_filter_to_delete2);
+    POINTERS_EQUAL(gui_filter_search_by_name ("test3"), gui_filters);
+    POINTERS_EQUAL(NULL, gui_filters->next_filter);
+    LONGS_EQUAL(0, gui_filters->enabled);
+    WEE_CMD_CORE("/filter enable test3");
+    WEE_CMD_CORE("/filter add test1 core.weechat test_filter_cb1 *");
+    WEE_CMD_CORE("/filter add test2 core.weechat test_filter_cb2 *");
+    test_command_filter_to_delete = "test1";
+    test_command_filter_to_delete2 = "test2";
+    WEE_CMD_CORE("/filter toggle test*");
+    POINTERS_EQUAL(NULL, test_command_filter_to_delete2);
+    POINTERS_EQUAL(gui_filter_search_by_name ("test3"), gui_filters);
+    POINTERS_EQUAL(NULL, gui_filters->next_filter);
+    LONGS_EQUAL(1, gui_filters->enabled);
+    WEE_CMD_CORE("/filter add test1 core.weechat test_filter_cb1 *");
+    WEE_CMD_CORE("/filter add test2 core.weechat test_filter_cb2 *");
+    test_command_filter_to_delete = "test1";
+    test_command_filter_to_delete2 = "test2";
+    WEE_CMD_CORE("/filter del test*");
+    POINTERS_EQUAL(NULL, test_command_filter_to_delete2);
+    POINTERS_EQUAL(gui_filter_search_by_name ("test3"), gui_filters);
+    POINTERS_EQUAL(NULL, gui_filters->next_filter);
+    WEE_CMD_CORE("/filter del test3");
+    POINTERS_EQUAL(NULL, gui_filters);
+
+    unhook (hook);
+
+    /*
+     * filter displayed, or next filter, deleted when filters are listed
+     */
+    hook = hook_signal (NULL, "buffer_line_added",
+                        &test_command_filter_line_added_cb, NULL, NULL);
+    CHECK(hook);
+    WEE_CMD_CORE("/filter add test1 core.weechat test_filter_cb1 *");
+    WEE_CMD_CORE("/filter add test2 core.weechat test_filter_cb2 *");
+    WEE_CMD_CORE("/filter add test3 core.weechat test_filter_cb3 *");
+    test_command_filter_to_delete = "test1";
+    test_command_filter_line_match = "test1";
+    WEE_CMD_CORE("/filter list");
+    POINTERS_EQUAL(NULL, test_command_filter_to_delete);
+    POINTERS_EQUAL(NULL, gui_filter_search_by_name ("test1"));
+    WEE_CHECK_MSG_CORE("", "  test2: buffer: core.weechat / tags: test_filter_cb2 / regex: *");
+    WEE_CHECK_MSG_CORE("", "  test3: buffer: core.weechat / tags: test_filter_cb3 / regex: *");
+    test_command_filter_to_delete = "test3";
+    test_command_filter_line_match = "test2";
+    WEE_CMD_CORE("/filter list");
+    POINTERS_EQUAL(NULL, test_command_filter_to_delete);
+    POINTERS_EQUAL(NULL, gui_filter_search_by_name ("test3"));
+    WEE_CHECK_MSG_CORE("", "  test2: buffer: core.weechat / tags: test_filter_cb2 / regex: *");
+    POINTERS_EQUAL(NULL,
+                   record_search ("core.weechat", "",
+                                  "  test3: buffer: core.weechat / tags: test_filter_cb3 / regex: *",
+                                  NULL));
+    test_command_filter_line_match = NULL;
+    unhook (hook);
     WEE_CMD_CORE("/filter del test*");
     POINTERS_EQUAL(NULL, gui_filters);
 }
