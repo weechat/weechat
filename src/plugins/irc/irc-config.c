@@ -467,7 +467,9 @@ irc_config_change_look_pv_buffer (const void *pointer, void *data,
                                   struct t_config_option *option)
 {
     struct t_irc_server *ptr_server;
+    struct t_arraylist *list_channels;
     struct t_irc_channel *ptr_channel;
+    int i, num_channels;
     struct t_gui_buffer *ptr_buffer;
 
     /* make C compiler happy */
@@ -479,15 +481,23 @@ irc_config_change_look_pv_buffer (const void *pointer, void *data,
     for (ptr_server = irc_servers; ptr_server;
          ptr_server = ptr_server->next_server)
     {
-        for (ptr_channel = ptr_server->channels; ptr_channel;
-             ptr_channel = ptr_channel->next_channel)
+        list_channels = irc_channel_get_list (ptr_server);
+        num_channels = weechat_arraylist_size (list_channels);
+        for (i = 0; i < num_channels; i++)
         {
+            ptr_channel = (struct t_irc_channel *)weechat_arraylist_get (
+                list_channels, i);
+            /* the channel can be removed by a callback (previous iteration) */
+            if (!irc_channel_valid (ptr_server, ptr_channel))
+                continue;
+
             if ((ptr_channel->type == IRC_CHANNEL_TYPE_PRIVATE)
                 && ptr_channel->buffer)
             {
                 weechat_buffer_unmerge (ptr_channel->buffer, -1);
             }
         }
+        weechat_arraylist_free (list_channels);
     }
 
     /* merge IRC private buffers */
@@ -497,9 +507,16 @@ irc_config_change_look_pv_buffer (const void *pointer, void *data,
         for (ptr_server = irc_servers; ptr_server;
              ptr_server = ptr_server->next_server)
         {
-            for (ptr_channel = ptr_server->channels; ptr_channel;
-                 ptr_channel = ptr_channel->next_channel)
+            list_channels = irc_channel_get_list (ptr_server);
+            num_channels = weechat_arraylist_size (list_channels);
+            for (i = 0; i < num_channels; i++)
             {
+                ptr_channel = (struct t_irc_channel *)weechat_arraylist_get (
+                    list_channels, i);
+                /* the channel can be removed by a callback */
+                if (!irc_channel_valid (ptr_server, ptr_channel))
+                    continue;
+
                 if ((ptr_channel->type == IRC_CHANNEL_TYPE_PRIVATE)
                     && ptr_channel->buffer)
                 {
@@ -519,6 +536,7 @@ irc_config_change_look_pv_buffer (const void *pointer, void *data,
                         weechat_buffer_merge (ptr_channel->buffer, ptr_buffer);
                 }
             }
+            weechat_arraylist_free (list_channels);
         }
     }
 }
@@ -533,7 +551,9 @@ irc_config_change_buffer_modes (const void *pointer,
                                 struct t_config_option *option)
 {
     struct t_irc_server *ptr_server;
+    struct t_arraylist *list_channels;
     struct t_irc_channel *ptr_channel;
+    int i, num_channels;
 
     /* make C compiler happy */
     (void) pointer;
@@ -543,12 +563,20 @@ irc_config_change_buffer_modes (const void *pointer,
     for (ptr_server = irc_servers; ptr_server;
          ptr_server = ptr_server->next_server)
     {
-        for (ptr_channel = ptr_server->channels; ptr_channel;
-             ptr_channel = ptr_channel->next_channel)
+        list_channels = irc_channel_get_list (ptr_server);
+        num_channels = weechat_arraylist_size (list_channels);
+        for (i = 0; i < num_channels; i++)
         {
+            ptr_channel = (struct t_irc_channel *)weechat_arraylist_get (
+                list_channels, i);
+            /* the channel can be removed by a callback (previous iteration) */
+            if (!irc_channel_valid (ptr_server, ptr_channel))
+                continue;
+
             if (ptr_channel->buffer)
                 irc_channel_set_buffer_modes (ptr_server, ptr_channel);
         }
+        weechat_arraylist_free (list_channels);
     }
 }
 

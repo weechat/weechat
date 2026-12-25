@@ -926,6 +926,50 @@ irc_server_set_nicks (struct t_irc_server *server, const char *nicks)
 }
 
 /*
+ * Set (or remove) a local variable in server buffer and all channels/pv
+ * buffers.
+ *
+ * If value is NULL, the local variable is removed.
+ */
+
+void
+irc_server_set_buffer_localvar (struct t_irc_server *server,
+                                const char *name, const char *value)
+{
+    struct t_arraylist *list_channels;
+    struct t_irc_channel *ptr_channel;
+    char str_property[256];
+    int i, num_channels;
+
+    if (!server || !name)
+        return;
+
+    snprintf (str_property, sizeof (str_property),
+              "localvar_%s_%s", (value) ? "set" : "del", name);
+
+    if (server->buffer)
+        weechat_buffer_set (server->buffer, str_property, (value) ? value : "");
+
+    list_channels = irc_channel_get_list (server);
+    num_channels = weechat_arraylist_size (list_channels);
+    for (i = 0; i < num_channels; i++)
+    {
+        ptr_channel = (struct t_irc_channel *)weechat_arraylist_get (
+            list_channels, i);
+        /* the channel can be removed by a callback (previous iteration) */
+        if (!irc_channel_valid (server, ptr_channel))
+            continue;
+
+        if (ptr_channel->buffer)
+        {
+            weechat_buffer_set (ptr_channel->buffer, str_property,
+                                (value) ? value : "");
+        }
+    }
+    weechat_arraylist_free (list_channels);
+}
+
+/*
  * Set nickname for server.
  *
  * If nick is NULL, the local variable "nick" is removed from server and
@@ -935,9 +979,6 @@ irc_server_set_nicks (struct t_irc_server *server, const char *nicks)
 void
 irc_server_set_nick (struct t_irc_server *server, const char *nick)
 {
-    struct t_irc_channel *ptr_channel;
-    const char *property;
-
     /* if nick is the same, just return */
     if (weechat_strcmp (server->nick, nick) == 0)
         return;
@@ -947,13 +988,7 @@ irc_server_set_nick (struct t_irc_server *server, const char *nick)
     server->nick = (nick) ? strdup (nick) : NULL;
 
     /* set (or remove) local variable "nick" for server and all channels/pv */
-    property = (nick) ? "localvar_set_nick" : "localvar_del_nick";
-    weechat_buffer_set (server->buffer, property, (nick) ? nick : "");
-    for (ptr_channel = server->channels; ptr_channel;
-         ptr_channel = ptr_channel->next_channel)
-    {
-        weechat_buffer_set (ptr_channel->buffer, property, (nick) ? nick : "");
-    }
+    irc_server_set_buffer_localvar (server, "nick", nick);
 
     irc_server_set_buffer_input_prompt (server);
     weechat_bar_item_update ("irc_nick");
@@ -970,9 +1005,6 @@ irc_server_set_nick (struct t_irc_server *server, const char *nick)
 void
 irc_server_set_host (struct t_irc_server *server, const char *host)
 {
-    struct t_irc_channel *ptr_channel;
-    const char *property;
-
     /* if host is the same, just return */
     if ((!server->host && !host)
         || (server->host && host && strcmp (server->host, host) == 0))
@@ -985,13 +1017,7 @@ irc_server_set_host (struct t_irc_server *server, const char *host)
     server->host = (host) ? strdup (host) : NULL;
 
     /* set (or remove) local variable "host" for server and all channels/pv */
-    property = (host) ? "localvar_set_host" : "localvar_del_host";
-    weechat_buffer_set (server->buffer, property, (host) ? host : "");
-    for (ptr_channel = server->channels; ptr_channel;
-         ptr_channel = ptr_channel->next_channel)
-    {
-        weechat_buffer_set (ptr_channel->buffer, property, (host) ? host : "");
-    }
+    irc_server_set_buffer_localvar (server, "host", host);
 
     weechat_bar_item_update ("irc_host");
     weechat_bar_item_update ("irc_nick_host");
@@ -1357,7 +1383,6 @@ irc_server_set_clienttagdeny (struct t_irc_server *server,
 void
 irc_server_set_lag (struct t_irc_server *server)
 {
-    struct t_irc_channel *ptr_channel;
     char str_lag[32];
 
     str_lag[0] = '\0';
@@ -1371,22 +1396,8 @@ irc_server_set_lag (struct t_irc_server *server)
 
     }
 
-    if (str_lag[0])
-        weechat_buffer_set (server->buffer, "localvar_set_lag", str_lag);
-    else
-        weechat_buffer_set (server->buffer, "localvar_del_lag", "");
-
-    for (ptr_channel = server->channels; ptr_channel;
-         ptr_channel = ptr_channel->next_channel)
-    {
-        if (ptr_channel->buffer)
-        {
-            if (str_lag[0])
-                weechat_buffer_set (ptr_channel->buffer, "localvar_set_lag", str_lag);
-            else
-                weechat_buffer_set (ptr_channel->buffer, "localvar_del_lag", "");
-        }
-    }
+    irc_server_set_buffer_localvar (server, "lag",
+                                    (str_lag[0]) ? str_lag : NULL);
 
     weechat_hook_signal_send ("irc_server_lag_changed",
                               WEECHAT_HOOK_SIGNAL_STRING,
@@ -1689,8 +1700,9 @@ irc_server_get_default_msg (const char *default_msg,
 void
 irc_server_set_buffer_input_prompt (struct t_irc_server *server)
 {
+    struct t_arraylist *list_channels;
     struct t_irc_channel *ptr_channel;
-    int display_modes;
+    int i, num_channels, display_modes;
     char *prompt;
 
     if (!server || !server->buffer)
@@ -1721,12 +1733,20 @@ irc_server_set_buffer_input_prompt (struct t_irc_server *server)
         weechat_buffer_set (server->buffer, "input_prompt", "");
     }
 
-    for (ptr_channel = server->channels; ptr_channel;
-         ptr_channel = ptr_channel->next_channel)
+    list_channels = irc_channel_get_list (server);
+    num_channels = weechat_arraylist_size (list_channels);
+    for (i = 0; i < num_channels; i++)
     {
+        ptr_channel = (struct t_irc_channel *)weechat_arraylist_get (
+            list_channels, i);
+        /* the channel can be removed by a callback (previous iteration) */
+        if (!irc_channel_valid (server, ptr_channel))
+            continue;
+
         if (ptr_channel->buffer)
             irc_channel_set_buffer_input_prompt (server, ptr_channel);
     }
+    weechat_arraylist_free (list_channels);
 }
 
 /*
@@ -2677,7 +2697,9 @@ irc_server_rename (struct t_irc_server *server, const char *new_name)
     const char *option_name, *pos_option;
     struct t_infolist *infolist;
     struct t_config_option *ptr_option;
+    struct t_arraylist *list_channels;
     struct t_irc_channel *ptr_channel;
+    int i, num_channels;
 
     /* check if another server exists with this name */
     if (irc_server_search (new_name))
@@ -2723,19 +2745,30 @@ irc_server_rename (struct t_irc_server *server, const char *new_name)
     server->name = strdup (new_name);
 
     /* change name and local variables on buffers */
-    for (ptr_channel = server->channels; ptr_channel;
-         ptr_channel = ptr_channel->next_channel)
+    list_channels = irc_channel_get_list (server);
+    num_channels = weechat_arraylist_size (list_channels);
+    for (i = 0; i < num_channels; i++)
     {
+        ptr_channel = (struct t_irc_channel *)weechat_arraylist_get (
+            list_channels, i);
+        /* the channel can be removed by a callback (previous iteration) */
+        if (!irc_channel_valid (server, ptr_channel))
+            continue;
+
         if (ptr_channel->buffer)
         {
             buffer_name = irc_buffer_build_name (server->name,
                                                  ptr_channel->name);
             weechat_buffer_set (ptr_channel->buffer, "name", buffer_name);
-            weechat_buffer_set (ptr_channel->buffer, "localvar_set_server",
-                                server->name);
             free (buffer_name);
+            if (irc_channel_valid (server, ptr_channel))
+            {
+                weechat_buffer_set (ptr_channel->buffer, "localvar_set_server",
+                                    server->name);
+            }
         }
     }
+    weechat_arraylist_free (list_channels);
     if (server->buffer)
     {
         buffer_name = irc_buffer_build_name (server->name, NULL);
@@ -6112,10 +6145,14 @@ irc_server_disconnect (struct t_irc_server *server, int switch_address,
                 ptr_channel->hook_autorejoin = NULL;
             }
             weechat_buffer_set (ptr_channel->buffer, "localvar_del_away", "");
-            weechat_printf (
-                ptr_channel->buffer,
-                _("%s%s: disconnected from server"),
-                weechat_prefix ("network"), IRC_PLUGIN_NAME);
+            /* the channel can be removed by a callback */
+            if (irc_channel_valid (server, ptr_channel))
+            {
+                weechat_printf (
+                    ptr_channel->buffer,
+                    _("%s%s: disconnected from server"),
+                    weechat_prefix ("network"), IRC_PLUGIN_NAME);
+            }
             /* stop if a callback disconnected from the server */
             if (!server->is_connected)
                 break;
@@ -6611,7 +6648,9 @@ irc_server_check_away (struct t_irc_server *server)
 void
 irc_server_set_away (struct t_irc_server *server, const char *nick, int is_away)
 {
+    struct t_arraylist *list_channels;
     struct t_irc_channel *ptr_channel;
+    int i, num_channels;
 
     if (server->is_connected)
     {
@@ -6627,9 +6666,16 @@ irc_server_set_away (struct t_irc_server *server, const char *nick, int is_away)
                                 "localvar_del_away", "");
         }
 
-        for (ptr_channel = server->channels; ptr_channel;
-             ptr_channel = ptr_channel->next_channel)
+        list_channels = irc_channel_get_list (server);
+        num_channels = weechat_arraylist_size (list_channels);
+        for (i = 0; i < num_channels; i++)
         {
+            ptr_channel = (struct t_irc_channel *)weechat_arraylist_get (
+                list_channels, i);
+            /* the channel can be removed by a callback (previous iteration) */
+            if (!irc_channel_valid (server, ptr_channel))
+                continue;
+
             /* set away flag for nick on channel */
             if (ptr_channel->type == IRC_CHANNEL_TYPE_CHANNEL)
                 irc_channel_set_away (server, ptr_channel, nick, is_away);
@@ -6646,6 +6692,7 @@ irc_server_set_away (struct t_irc_server *server, const char *nick, int is_away)
                                     "localvar_del_away", "");
             }
         }
+        weechat_arraylist_free (list_channels);
     }
 }
 

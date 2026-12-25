@@ -2313,6 +2313,9 @@ IRC_PROTOCOL_CALLBACK(mode)
         {
             smart_filter = irc_mode_channel_set (ctxt->server, ptr_channel, ctxt->host,
                                                  ctxt->params[1], msg_modes_args);
+            /* the buffer can be closed by a callback */
+            if (!irc_channel_valid (ctxt->server, ptr_channel))
+                ptr_channel = NULL;
         }
         ptr_nick = irc_nick_search (ctxt->server, ptr_channel, ctxt->nick);
         ptr_buffer = (ptr_channel) ? ptr_channel->buffer : ctxt->server->buffer;
@@ -5162,6 +5165,9 @@ IRC_PROTOCOL_CALLBACK(324)
             (void) irc_mode_channel_set (ctxt->server, ptr_channel, ctxt->host,
                                          str_modes, str_modes_args);
         }
+        /* the buffer can be closed by a callback */
+        if (!irc_channel_valid (ctxt->server, ptr_channel))
+            ptr_channel = NULL;
     }
     if (!ptr_channel
         || (weechat_hashtable_has_key (ptr_channel->join_msg_received, ctxt->command)
