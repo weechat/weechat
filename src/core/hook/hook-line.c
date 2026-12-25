@@ -121,7 +121,10 @@ hook_line (struct t_weechat_plugin *plugin, const char *buffer_type,
 }
 
 /*
- * Execute a line hook and updates the line data.
+ * Execute line hooks and update the line data.
+ *
+ * If a callback drops the line or closes the buffer of the line, the buffer
+ * is set to NULL in line data and the next hooks are not executed.
  */
 
 void
@@ -193,6 +196,14 @@ hook_line_exec (struct t_gui_line *line)
                  ptr_hook->callback_data,
                  hashtable);
             hook_callback_end (ptr_hook, &hook_exec_cb);
+
+            /* drop the line if its buffer has been closed by the callback */
+            if (!gui_buffer_valid (line->data->buffer))
+            {
+                line->data->buffer = NULL;
+                hashtable_free (hashtable2);
+                break;
+            }
 
             if (hashtable2)
             {
