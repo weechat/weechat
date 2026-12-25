@@ -6155,7 +6155,8 @@ end:
  * Connect to a server.
  *
  * Return:
- *   1: OK
+ *   1: OK (or connection stopped by a callback which closed the server
+ *      buffer or disconnected from the server)
  *   0: error
  */
 
@@ -6309,6 +6310,13 @@ irc_server_connect (struct t_irc_server *server)
             " (TLS)" : "");
     }
 
+    /*
+     * Do not connect if a callback closed the server buffer or disconnected
+     * from the server (this is not an error: there must be no reconnection).
+     */
+    if (!server->buffer || server->disconnected)
+        return 1;
+
     /* Close connection if opened. */
     irc_server_close_connection (server);
 
@@ -6317,6 +6325,9 @@ irc_server_connect (struct t_irc_server *server)
         && !server->disable_autojoin)
     {
         irc_server_autojoin_create_buffers (server);
+        /* The same can be done by a callback when a buffer is created. */
+        if (!server->buffer || server->disconnected)
+            return 1;
     }
 
     /* Initialize TLS if asked and connect. */

@@ -167,7 +167,8 @@ extern void irc_channel_join_smart_filtered_rename (struct t_irc_channel *channe
                                                     const char *new_nick);
 extern void irc_channel_join_smart_filtered_remove (struct t_irc_channel *channel,
                                                     const char *nick);
-extern void irc_channel_join_smart_filtered_unmask (struct t_irc_channel *channel,
+extern void irc_channel_join_smart_filtered_unmask (struct t_irc_server *server,
+                                                    struct t_irc_channel *channel,
                                                     const char *nick);
 extern void
 irc_channel_rejoin (struct t_irc_server *server, struct t_irc_channel *channel,

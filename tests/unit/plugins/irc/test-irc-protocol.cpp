@@ -5149,6 +5149,151 @@ TEST(IrcProtocolWithServer, close_buffer_renamed)
 }
 
 /*
+ * Signal callback: close the buffer in "pointer" if set, otherwise the buffer
+ * received in signal data, which is a pointer to the buffer, or a string
+ * starting with this pointer, or a pointer to line data (signal
+ * "buffer_line_data_changed").
+ */
+
+int
+test_irc_signal_close_buffer_data_cb (const void *pointer, void *data,
+                                      const char *signal, const char *type_data,
+                                      void *signal_data)
+{
+    unsigned long value;
+    struct t_gui_buffer *ptr_buffer;
+
+    /* Make C++ compiler happy. */
+    (void) data;
+
+    ptr_buffer = NULL;
+    if (pointer)
+        ptr_buffer = (struct t_gui_buffer *)pointer;
+    else if (strcmp (type_data, WEECHAT_HOOK_SIGNAL_STRING) == 0)
+    {
+        if (sscanf ((const char *)signal_data, "%lx", &value) == 1)
+            ptr_buffer = (struct t_gui_buffer *)value;
+    }
+    else if (strcmp (signal, "buffer_line_data_changed") == 0)
+        ptr_buffer = ((struct t_gui_line_data *)signal_data)->buffer;
+    else
+        ptr_buffer = (struct t_gui_buffer *)signal_data;
+
+    if (ptr_buffer && gui_buffer_valid (ptr_buffer))
+    {
+        test_irc_count_close++;
+        gui_buffer_close (ptr_buffer);
+    }
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   irc_channel_join_smart_filtered_unmask (buffer closed by a callback)
+ *   irc_protocol_privmsg_display_channel_context (buffer closed by a callback)
+ *   irc_protocol_cb_notice (buffer closed by a callback)
+ *   irc_protocol_cb_part (buffer closed by a callback)
+ *   irc_protocol_cb_privmsg (buffer closed by a callback)
+ *   irc_protocol_cb_quit (buffer closed by a callback)
+ *   irc_protocol_cb_tagmsg (buffer closed by a callback)
+ *   irc_protocol_cb_topic (buffer closed by a callback)
+ *
+ * The buffer of channel or private is closed by a callback of a typing signal
+ * or when a smart filtered join is unmasked.
+ */
+
+TEST(IrcProtocolWithServer, close_buffer_typing_unmask)
+{
+    const char *signals[] = {
+        "typing_set_nick;typing_reset_buffer",
+        "buffer_line_data_changed",
+        NULL,
+    };
+    /* Signals tested (0 = typing, 1 = unmask, -1 = both) and message. */
+    const struct
+    {
+        int signal;
+        const char *message;
+    } messages[] = {
+        { -1, ":bob!user@host NOTICE #test :hello" },
+        { -1, ":bob!user@host PRIVMSG #test :hello" },
+        { -1, "@+channel-context=#test "
+          ":bob!user@host PRIVMSG alice :hello" },
+        { 1, ":bob!user@host TOPIC #test :new topic" },
+        { 0, ":bob!user@host NOTICE alice :hello" },
+        { 0, ":bob!user@host PRIVMSG alice :hello" },
+        { 0, ":bob!user@host PART #test :bye" },
+        { 0, ":alice!user@host PART #test :bye" },
+        { 0, ":bob!user@host QUIT :bye" },
+        { 0, "@+typing=active :bob!user@host TAGMSG #test" },
+        { 0, NULL },
+    };
+    struct t_irc_channel *ptr_channel;
+    struct t_hook *hook;
+    int i, j;
+
+    SRV_INIT;
+
+    config_file_option_set (irc_config_look_typing_status_nicks, "on", 1);
+    config_file_option_set (irc_config_look_notice_as_pv, "always", 1);
+
+    for (i = 0; signals[i]; i++)
+    {
+        for (j = 0; messages[j].message; j++)
+        {
+            if ((messages[j].signal >= 0) && (messages[j].signal != i))
+                continue;
+            RECV(":alice!user@host JOIN #test");
+            RECV(":bob!user@host JOIN #test");
+            /* The private buffer is not needed with signal of line. */
+            if (i == 0)
+            {
+                RECV(":bob!user@host PRIVMSG alice :hello");
+            }
+            CHECK(ptr_server->channels);
+
+            test_irc_count_close = 0;
+            hook = hook_signal (NULL, signals[i],
+                                &test_irc_signal_close_buffer_data_cb,
+                                NULL, NULL);
+            CHECK(hook);
+            RECV(messages[j].message);
+            unhook (hook);
+            CHECK(test_irc_count_close > 0);
+
+            while (ptr_server->channels)
+            {
+                gui_buffer_close (ptr_server->channels->buffer);
+            }
+        }
+    }
+
+    /*
+     * Private message displayed in a channel: buffer of channel closed by the
+     * callback of typing signal on the private buffer.
+     */
+    RECV(":alice!user@host JOIN #test");
+    RECV(":bob!user@host JOIN #test");
+    RECV(":bob!user@host PRIVMSG alice :hello");
+    ptr_channel = irc_channel_search (ptr_server, "#test");
+    CHECK(ptr_channel);
+    test_irc_count_close = 0;
+    hook = hook_signal (NULL, "typing_set_nick",
+                        &test_irc_signal_close_buffer_data_cb,
+                        ptr_channel->buffer, NULL);
+    CHECK(hook);
+    RECV("@+channel-context=#test :bob!user@host PRIVMSG alice :hello");
+    unhook (hook);
+    LONGS_EQUAL(1, test_irc_count_close);
+    POINTERS_EQUAL(NULL, irc_channel_search (ptr_server, "#test"));
+    CHECK(irc_channel_search (ptr_server, "bob"));
+
+    config_file_option_reset (irc_config_look_typing_status_nicks, 1);
+    config_file_option_reset (irc_config_look_notice_as_pv, 1);
+}
+
+/*
  * Signal callback: close the buffer received in signal data if it is the
  * buffer of a channel or private on the server ("pointer").
  */
