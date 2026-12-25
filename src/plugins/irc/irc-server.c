@@ -4322,7 +4322,12 @@ irc_server_timer_cb (const void *pointer, void *data, int remaining_calls)
                 }
             }
 
-            /* check if it's time to execute command (after command_delay) */
+            /*
+             * check if it's time to execute command (after command_delay).
+             *
+             * Note: the times of command and auto-join are reset if a callback
+             * or the command disconnects from the server
+             */
             if ((ptr_server->command_time != 0)
                 && (current_time >= ptr_server->command_time +
                     IRC_SERVER_OPTION_INTEGER(ptr_server, IRC_SERVER_OPTION_COMMAND_DELAY)))
@@ -6205,6 +6210,8 @@ irc_server_disconnect (struct t_irc_server *server, int switch_address,
     irc_server_set_lag (server);
     server->monitor = 0;
     server->monitor_time = 0;
+    server->command_time = 0;
+    server->autojoin_time = 0;
 
     /* no reconnection if the server buffer was closed by a callback */
     if (reconnect
@@ -6479,7 +6486,12 @@ irc_server_autojoin_channels (struct t_irc_server *server)
         if (autojoin && autojoin[0])
         {
             irc_command_join_server (server, autojoin, 0, 0);
-            server->autojoin_done = 1;
+            /*
+             * if a callback disconnected from the server, the auto-join must
+             * be done on next connection
+             */
+            if (irc_server_can_send (server))
+                server->autojoin_done = 1;
         }
         free (autojoin);
     }
@@ -7211,6 +7223,10 @@ irc_server_add_to_infolist (struct t_infolist *infolist,
             return 0;
         if (!weechat_infolist_new_var_time (ptr_item, "monitor_time", 0))
             return 0;
+        if (!weechat_infolist_new_var_time (ptr_item, "command_time", 0))
+            return 0;
+        if (!weechat_infolist_new_var_time (ptr_item, "autojoin_time", 0))
+            return 0;
         reconnect_delay = IRC_SERVER_OPTION_INTEGER(
             server,
             IRC_SERVER_OPTION_AUTORECONNECT_DELAY);
@@ -7288,6 +7304,10 @@ irc_server_add_to_infolist (struct t_infolist *infolist,
             return 0;
         if (!weechat_infolist_new_var_time (ptr_item, "monitor_time", server->monitor_time))
             return 0;
+        if (!weechat_infolist_new_var_time (ptr_item, "command_time", server->command_time))
+            return 0;
+        if (!weechat_infolist_new_var_time (ptr_item, "autojoin_time", server->autojoin_time))
+            return 0;
         if (!weechat_infolist_new_var_integer (ptr_item, "reconnect_delay", server->reconnect_delay))
             return 0;
         if (!weechat_infolist_new_var_time (ptr_item, "reconnect_start", server->reconnect_start))
@@ -7362,10 +7382,6 @@ irc_server_add_to_infolist (struct t_infolist *infolist,
     if (!weechat_infolist_new_var_string (ptr_item, "clienttagdeny", server->clienttagdeny))
         return 0;
     if (!weechat_infolist_new_var_integer (ptr_item, "typing_allowed", server->typing_allowed))
-        return 0;
-    if (!weechat_infolist_new_var_time (ptr_item, "command_time", server->command_time))
-        return 0;
-    if (!weechat_infolist_new_var_time (ptr_item, "autojoin_time", server->autojoin_time))
         return 0;
     if (!weechat_infolist_new_var_integer (ptr_item, "autojoin_done", server->autojoin_done))
         return 0;
