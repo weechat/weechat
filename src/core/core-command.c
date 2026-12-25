@@ -5785,7 +5785,8 @@ COMMAND_CALLBACK(print)
         free (text);
     }
 
-    if (ptr_buffer && switch_to_buffer)
+    /* the buffer can be closed by a callback when the text is displayed */
+    if (switch_to_buffer && ptr_buffer && gui_buffer_valid (ptr_buffer))
         gui_window_switch_to_buffer (gui_current_window, ptr_buffer, 1);
 
     return WEECHAT_RC_OK;

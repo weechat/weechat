@@ -1010,6 +1010,58 @@ TEST(GuiBuffer, NewClosedByCallback)
 }
 
 /*
+ * Line callback: close the buffer with name TEST_BUFFER_NAME.
+ */
+
+struct t_hashtable *
+line_buffer_close_cb (const void *pointer, void *data,
+                      struct t_hashtable *line)
+{
+    struct t_gui_buffer *ptr_buffer;
+
+    /* make C++ compiler happy */
+    (void) data;
+    (void) line;
+
+    ptr_buffer = gui_buffer_search_by_full_name ("core." TEST_BUFFER_NAME);
+    if (ptr_buffer)
+    {
+        (*((int *)pointer))++;
+        gui_buffer_close (ptr_buffer);
+    }
+
+    return NULL;
+}
+
+/*
+ * Test functions:
+ *   command_print (buffer closed by a callback, with switch to the buffer)
+ */
+
+TEST(GuiBuffer, PrintSwitchClosedByCallback)
+{
+    struct t_hook *hook;
+    struct t_gui_buffer *ptr_buffer;
+    int count;
+
+    count = 0;
+    ptr_buffer = gui_current_window->buffer;
+
+    hook = hook_line (NULL, NULL, NULL, NULL, &line_buffer_close_cb,
+                      &count, NULL);
+    CHECK(hook);
+    input_data (gui_buffers,
+                "/print -newbuffer " TEST_BUFFER_NAME " -switch message",
+                NULL, 0, 0);
+    unhook (hook);
+
+    LONGS_EQUAL(1, count);
+    POINTERS_EQUAL(NULL,
+                   gui_buffer_search_by_full_name ("core." TEST_BUFFER_NAME));
+    POINTERS_EQUAL(ptr_buffer, gui_current_window->buffer);
+}
+
+/*
  * Test functions:
  *   gui_buffer_new_props_with_id (buffer closed by a callback)
  *   gui_buffer_apply_config_properties (buffer closed by a callback)
