@@ -103,6 +103,8 @@ extern struct t_irc_redirect *irc_redirect_new (struct t_irc_server *server,
                                                 const char *string,
                                                 int timeout,
                                                 const char *cmd_filter);
+extern int irc_redirect_valid (struct t_irc_server *server,
+                               struct t_irc_redirect *redirect);
 extern struct t_irc_redirect *irc_redirect_search_available (struct t_irc_server *server);
 extern void irc_redirect_init_command (struct t_irc_redirect *redirect,
                                        const char *command);

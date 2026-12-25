@@ -581,6 +581,34 @@ irc_redirect_new (struct t_irc_server *server,
 }
 
 /*
+ * Check if a redirect pointer is valid for a server.
+ *
+ * Return:
+ *   1: redirect exists in server
+ *   0: redirect does not exist in server
+ */
+
+int
+irc_redirect_valid (struct t_irc_server *server,
+                    struct t_irc_redirect *redirect)
+{
+    struct t_irc_redirect *ptr_redirect;
+
+    if (!server || !redirect)
+        return 0;
+
+    for (ptr_redirect = server->redirects; ptr_redirect;
+         ptr_redirect = ptr_redirect->next_redirect)
+    {
+        if (ptr_redirect == redirect)
+            return 1;
+    }
+
+    /* redirect not found */
+    return 0;
+}
+
+/*
  * Search for first redirect available for server.
  *
  * Return pointer to redirect found, NULL if not found.
@@ -726,8 +754,12 @@ irc_redirect_message_add (struct t_irc_redirect *redirect, const char *message,
 }
 
 /*
- * End a redirection: sends data to callback and frees redirect (if count has
+ * End a redirection: send data to callback and free redirect (if count has
  * been reached).
+ *
+ * The callback can disconnect from the server, which frees all redirects: any
+ * other redirect must be checked with function irc_redirect_valid before being
+ * used after a call to this function.
  */
 
 void
@@ -767,11 +799,16 @@ irc_redirect_stop (struct t_irc_redirect *redirect, const char *error)
 
         snprintf (signal_name, sizeof (signal_name), "irc_redirection_%s_%s",
                   redirect->signal, redirect->pattern);
+
+        /*
+         * free redirect before sending the signal, because it would be freed
+         * as well if a callback disconnects from the server
+         */
+        irc_redirect_free (redirect);
+
         (void) weechat_hook_hsignal_send (signal_name, hashtable);
 
         weechat_hashtable_free (hashtable);
-
-        irc_redirect_free (redirect);
     }
     else
     {
@@ -845,6 +882,9 @@ irc_redirect_message (struct t_irc_server *server, const char *message,
                     goto end;
                 }
                 irc_redirect_stop (ptr_redirect, NULL);
+                /* redirects are freed if a callback disconnected */
+                if (!irc_redirect_valid (server, ptr_next_redirect))
+                    goto end;
             }
             else
             {
