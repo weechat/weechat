@@ -901,6 +901,93 @@ TEST(IrcNotifyWithServer, RemovedMessageSent)
 }
 
 /*
+ * Signal callback: disconnect from the server.
+ */
+
+int
+test_irc_notify_signal_disconnect_cb (const void *pointer, void *data,
+                                      const char *signal,
+                                      const char *type_data,
+                                      void *signal_data)
+{
+    /* Make C++ compiler happy. */
+    (void) data;
+    (void) signal;
+    (void) type_data;
+    (void) signal_data;
+
+    irc_server_disconnect ((struct t_irc_server *)pointer, 0, 0);
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   irc_notify_check_now (disconnection by a callback)
+ *   irc_notify_timer_ison_cb (disconnection by a callback)
+ *   irc_notify_timer_whois_cb (disconnection by a callback)
+ *
+ * A callback disconnects from the server when the first message is sent.
+ */
+
+TEST(IrcNotifyWithServer, DisconnectMessageSent)
+{
+    struct t_irc_notify *notify;
+    struct t_hook *hook;
+    char nick[256];
+    int i, j;
+
+    /* Long nicks, so that they are sent in two messages ISON. */
+    memset (nick, 'a', sizeof (nick));
+    nick[sizeof (nick) - 1] = '\0';
+    notify = irc_notify_new (server, nick, 1);
+    for (i = 0; i < 2; i++)
+    {
+        nick[0]++;
+        irc_notify_new (server, nick, 1);
+    }
+
+    for (i = 0; i < 3; i++)
+    {
+        /* First without the callback: many messages are sent. */
+        for (j = 0; j < 2; j++)
+        {
+            connect ();
+            hook = (j == 0) ?
+                NULL : hook_signal (NULL, IRC_FAKE_SERVER ",irc_out_*",
+                                    &test_irc_notify_signal_disconnect_cb,
+                                    server, NULL);
+            record_start ();
+            switch (i)
+            {
+                case 0:
+                    irc_notify_check_now (notify);
+                    break;
+                case 1:
+                    irc_notify_timer_ison_cb (NULL, NULL, 0);
+                    break;
+                case 2:
+                    irc_notify_timer_whois_cb (NULL, NULL, 0);
+                    break;
+            }
+            record_stop ();
+            if (j == 0)
+            {
+                CHECK(arraylist_size (sent_messages) > 1);
+                irc_server_disconnect (server, 0, 0);
+            }
+            else
+            {
+                LONGS_EQUAL(1, arraylist_size (sent_messages));
+                LONGS_EQUAL(0, server->is_connected);
+                POINTERS_EQUAL(NULL, server->redirects);
+                unhook (hook);
+            }
+        }
+    }
+}
+
+/*
  * Test functions:
  *   irc_notify_display_list (notify removed by a callback)
  *   irc_notify_set_is_on_server (notify removed by a callback)

@@ -415,6 +415,18 @@ TEST(IrcInputWithServer, Data)
     CHECK_SENT("PRIVMSG #test :/msg slash");
     input (channel->buffer, "/msg forced", 1);
     CHECK_SENT("PRIVMSG #test :/msg forced");
+    /* Not connected to server: an error is displayed, nothing is sent. */
+    string_dyn_copy (sent, NULL);
+    server->is_connected = 0;
+    record_start ();
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                irc_input_data (server->buffer, "/unknown_cmd arg", 0, 0));
+    record_stop ();
+    server->is_connected = 1;
+    CHECK_SENT("");
+    LONGS_EQUAL(1, record_count_messages ());
+    CHECK_MSG(SRV_BUFFER, "=!=", "irc: you are not connected to server", "");
+
     config_file_option_reset (irc_config_network_send_unknown_commands, 1);
 
     /* Raw buffer: set filter, then close buffer with "q". */

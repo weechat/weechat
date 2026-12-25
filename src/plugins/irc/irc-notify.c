@@ -268,8 +268,11 @@ irc_notify_check_now (struct t_irc_notify *notify)
                           "ISON :%s", notify->nick);
     }
 
-    /* The notify can be removed by a callback when the message is sent. */
-    if (!irc_notify_valid (ptr_server, notify))
+    /*
+     * When the message is sent, a callback can remove the notify or
+     * disconnect from the server.
+     */
+    if (!irc_notify_valid (ptr_server, notify) || !ptr_server->is_connected)
         return;
 
     if (notify->check_away)
@@ -1170,6 +1173,9 @@ irc_notify_timer_ison_cb (const void *pointer, void *data, int remaining_calls)
                         irc_server_sendf (ptr_server,
                                           IRC_SERVER_SEND_OUTQ_PRIO_LOW,
                                           NULL, "%s", str_message);
+                        /* Stop if a callback disconnected from the server. */
+                        if (!ptr_server->is_connected)
+                            break;
                         number++;
                     }
                     weechat_hashtable_free (hashtable);
@@ -1230,6 +1236,9 @@ irc_notify_timer_whois_cb (const void *pointer, void *data,
                     irc_server_sendf (ptr_server,
                                       IRC_SERVER_SEND_OUTQ_PRIO_LOW, NULL,
                                       "WHOIS :%s", ptr_notify->nick);
+                    /* Stop if a callback disconnected from the server. */
+                    if (!ptr_server->is_connected)
+                        break;
                 }
             }
             weechat_arraylist_free (list_notify);

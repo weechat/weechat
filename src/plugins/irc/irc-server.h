@@ -438,6 +438,7 @@ extern int irc_server_send_signal (struct t_irc_server *server,
 extern void irc_server_set_send_default_tags (const char *tags);
 extern void irc_server_outqueue_timer_remove (struct t_irc_server *server);
 extern void irc_server_outqueue_timer_add (struct t_irc_server *server);
+extern int irc_server_can_send (struct t_irc_server *server);
 extern struct t_arraylist *irc_server_sendf (struct t_irc_server *server,
                                              int flags,
                                              const char *tags,

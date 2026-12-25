@@ -1291,6 +1291,9 @@ IRC_PROTOCOL_CALLBACK(cap)
                     irc_server_sendf (ctxt->server, 0, NULL, str_msg_auth_upper);
                     free (str_msg_auth_upper);
                 }
+                /* No timer if a callback disconnected from the server. */
+                if (!irc_server_can_send (ctxt->server))
+                    return WEECHAT_RC_OK;
                 irc_server_free_sasl_scram_data (ctxt->server);
                 ctxt->server->sasl_scram_status =
                     (irc_sasl_mechanism_is_scram (sasl_mechanism)) ?
