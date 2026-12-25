@@ -4378,7 +4378,9 @@ IRC_COMMAND_CALLBACK(notify)
                 irc_nick_color_for_msg (ptr_server, 1, NULL, ptr_notify->nick),
                 ptr_notify->nick,
                 weechat_color ("reset"));
-            irc_notify_check_now (ptr_notify);
+            /* the notify can be removed by a callback */
+            if (irc_notify_valid (ptr_server, ptr_notify))
+                irc_notify_check_now (ptr_notify);
         }
         else
         {
@@ -4452,7 +4454,9 @@ IRC_COMMAND_CALLBACK(notify)
                                             ptr_notify->nick),
                     ptr_notify->nick,
                     weechat_color ("reset"));
-                irc_notify_free (ptr_server, ptr_notify, 1);
+                /* the notify can be removed by a callback */
+                if (irc_notify_valid (ptr_server, ptr_notify))
+                    irc_notify_free (ptr_server, ptr_notify, 1);
                 irc_notify_set_server_option (ptr_server);
             }
             else
