@@ -999,25 +999,18 @@ irc_nick_realloc_prefixes (struct t_irc_server *server,
 }
 
 /*
- * Remove a nick from a channel.
- *
- * If the nick is our own nick, the input prompt of channel and the bar item
- * "irc_nick_prefix" are refreshed.
+ * Remove a nick from a channel, without refreshing the input prompt of channel
+ * and the bar item "irc_nick_prefix".
  */
 
 void
-irc_nick_free (struct t_irc_server *server, struct t_irc_channel *channel,
-               struct t_irc_nick *nick)
+irc_nick_remove (struct t_irc_server *server, struct t_irc_channel *channel,
+                 struct t_irc_nick *nick)
 {
     struct t_irc_nick *new_nicks;
-    int nick_is_me;
 
     if (!channel || !nick)
         return;
-
-    nick_is_me = (server && server->nick
-                  && (irc_server_strcasecmp (server, nick->name,
-                                             server->nick) == 0)) ? 1 : 0;
 
     /* Remove nick from nicklist. */
     irc_nick_nicklist_remove (server, channel, nick);
@@ -1052,13 +1045,43 @@ irc_nick_free (struct t_irc_server *server, struct t_irc_channel *channel,
 
     channel->nicks = new_nicks;
     channel->nick_completion_reset = 1;
+}
+
+/*
+ * Remove a nick from a channel.
+ *
+ * If the nick is our own nick, the input prompt of channel and the bar item
+ * "irc_nick_prefix" are refreshed: a callback can then close the buffer, so
+ * the channel must be checked with function irc_channel_valid before it is
+ * used again.
+ */
+
+void
+irc_nick_free (struct t_irc_server *server, struct t_irc_channel *channel,
+               struct t_irc_nick *nick)
+{
+    int nick_is_me;
+
+    if (!channel || !nick)
+        return;
+
+    nick_is_me = (server && server->nick
+                  && (irc_server_strcasecmp (server, nick->name,
+                                             server->nick) == 0)) ? 1 : 0;
+
+    irc_nick_remove (server, channel, nick);
 
     if (nick_is_me)
         irc_channel_refresh_self_prefix (server, channel);
 }
 
 /*
- * Remove all nicks from a channel.
+ * Remove all nicks from a channel, then refresh modes and input prompt of
+ * channel and the bar item "irc_nick_prefix".
+ *
+ * A callback can close the buffer when the modes or the input prompt are
+ * changed, so the channel must be checked with function irc_channel_valid
+ * before it is used again.
  */
 
 void
@@ -1070,7 +1093,7 @@ irc_nick_free_all (struct t_irc_server *server, struct t_irc_channel *channel)
     /* Remove all nicks for the channel. */
     while (channel->nicks)
     {
-        irc_nick_free (server, channel, channel->nicks);
+        irc_nick_remove (server, channel, channel->nicks);
     }
 
     /* Remove all groups in nicklist. */
@@ -1080,7 +1103,10 @@ irc_nick_free_all (struct t_irc_server *server, struct t_irc_channel *channel)
     channel->nicks_count = 0;
 
     irc_channel_set_buffer_modes (server, channel);
-    irc_channel_set_buffer_input_prompt (server, channel);
+
+    /* The buffer can be closed by a callback when the modes are changed. */
+    if (irc_channel_valid (server, channel))
+        irc_channel_refresh_self_prefix (server, channel);
 }
 
 /*

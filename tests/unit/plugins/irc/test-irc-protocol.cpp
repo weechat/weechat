@@ -5314,6 +5314,148 @@ TEST(IrcProtocolWithServer, close_buffer_property_changed)
 }
 
 /*
+ * Signal callback: close all buffers of channels and privates on the server
+ * ("pointer"), except the buffer received in signal data.
+ */
+
+int
+test_irc_signal_close_other_channels_cb (const void *pointer, void *data,
+                                         const char *signal,
+                                         const char *type_data,
+                                         void *signal_data)
+{
+    struct t_irc_channel *ptr_channel, *ptr_next_channel;
+
+    /* Make C++ compiler happy. */
+    (void) data;
+    (void) signal;
+    (void) type_data;
+
+    ptr_channel = ((struct t_irc_server *)pointer)->channels;
+    while (ptr_channel)
+    {
+        ptr_next_channel = ptr_channel->next_channel;
+        if (ptr_channel->buffer != signal_data)
+        {
+            test_irc_count_close++;
+            gui_buffer_close (ptr_channel->buffer);
+        }
+        ptr_channel = ptr_next_channel;
+    }
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   irc_channel_free (buffer closed by a callback)
+ *   irc_nick_free (buffer closed by a callback)
+ *   irc_nick_free_all (buffer closed by a callback)
+ *   irc_protocol_cb_join (buffer closed by a callback)
+ *   irc_protocol_cb_kick (buffer closed by a callback)
+ *   irc_protocol_cb_kill (buffer closed by a callback)
+ *   irc_protocol_cb_part (buffer closed by a callback)
+ *   irc_protocol_cb_quit (buffer closed by a callback)
+ *   irc_server_disconnect (buffer closed by a callback)
+ *
+ * The buffers of channels are closed by a callback when the modes or the input
+ * prompt are changed because our own nick is removed from the channel.
+ */
+
+TEST(IrcProtocolWithServer, close_buffer_nicks_removed)
+{
+    const char *signals[] = { "buffer_modes_changed", "input_prompt_changed",
+                              NULL };
+    const char *messages[] = {
+        ":alice!user_a@host_a PART #test1 :bye",
+        ":bob!user_b@host_b KICK #test1 alice :bye",
+        ":bob!user_b@host_b KILL alice :bye",
+        ":alice!user_a@host_a QUIT :bye",
+        "disconnect",
+        "close",
+        NULL,
+    };
+    struct t_hook *hook;
+    struct t_irc_channel *ptr_channel;
+    int i, j, count_close;
+
+    SRV_INIT;
+
+    config_file_option_set (ptr_server->options[IRC_SERVER_OPTION_MSG_PART],
+                            "bye", 1);
+
+    for (i = 0; signals[i]; i++)
+    {
+        for (j = 0; messages[j]; j++)
+        {
+            RECV(":alice!user_a@host_a JOIN #test1");
+            RECV(":server 353 alice = #test1 :@alice bob");
+            RECV(":alice!user_a@host_a MODE #test1 +nt");
+            RECV(":alice!user_a@host_a JOIN #test2");
+            RECV(":server 353 alice = #test2 :@alice bob");
+            RECV(":alice!user_a@host_a MODE #test2 +nt");
+            LONGS_EQUAL(2, irc_server_get_channel_count (ptr_server));
+
+            test_irc_count_close = 0;
+            hook = hook_signal (NULL, signals[i],
+                                (strcmp (messages[j], "close") == 0) ?
+                                &test_irc_signal_close_other_channels_cb :
+                                &test_irc_signal_close_channel_cb,
+                                ptr_server, NULL);
+            CHECK(hook);
+            if (strcmp (messages[j], "disconnect") == 0)
+            {
+                irc_server_disconnect (ptr_server, 0, 0);
+                count_close = 2;
+            }
+            else if (strcmp (messages[j], "close") == 0)
+            {
+                gui_buffer_close (ptr_server->channels->buffer);
+                count_close = 1;
+            }
+            else
+            {
+                RECV(messages[j]);
+                count_close = (strstr (messages[j], "#test1")) ? 1 : 2;
+                /* Modes are not changed by a message QUIT. */
+                if (strstr (messages[j], " QUIT ") && (i == 0))
+                    count_close = 0;
+            }
+            unhook (hook);
+            LONGS_EQUAL(count_close, test_irc_count_close);
+            LONGS_EQUAL((strcmp (messages[j], "close") == 0) ?
+                        0 : 2 - count_close,
+                        irc_server_get_channel_count (ptr_server));
+
+            while (ptr_server->channels)
+            {
+                gui_buffer_close (ptr_server->channels->buffer);
+            }
+            ptr_server->is_connected = 1;
+            irc_server_set_nick (ptr_server, "alice");
+        }
+
+        /* Property changed by the user on a channel which is joined again. */
+        RECV(":alice!user_a@host_a JOIN #test1");
+        RECV(":alice!user_a@host_a PART #test1");
+        ptr_channel = ptr_server->channels;
+        CHECK(ptr_channel);
+        gui_buffer_set (ptr_channel->buffer,
+                        (i == 0) ? "modes" : "input_prompt", "test");
+        test_irc_count_close = 0;
+        hook = hook_signal (NULL, signals[i], &test_irc_signal_close_channel_cb,
+                            ptr_server, NULL);
+        CHECK(hook);
+        RECV(":alice!user_a@host_a JOIN #test1");
+        unhook (hook);
+        LONGS_EQUAL(1, test_irc_count_close);
+        POINTERS_EQUAL(NULL, ptr_server->channels);
+        /* The channel is left on the server. */
+        CHECK_SENT("PART #test1 :bye");
+    }
+}
+
+/*
  * Signal callback: disconnect from the server.
  */
 
