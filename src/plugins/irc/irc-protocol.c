@@ -2767,7 +2767,9 @@ IRC_PROTOCOL_CALLBACK(notice)
                     ctxt->nick,
                     IRC_COLOR_RESET,
                     IRC_COLOR_MSG(pos_args));
-                if ((ptr_channel->type == IRC_CHANNEL_TYPE_PRIVATE)
+                /* the buffer can be closed by a callback */
+                if (irc_channel_valid (ctxt->server, ptr_channel)
+                    && (ptr_channel->type == IRC_CHANNEL_TYPE_PRIVATE)
                     && ptr_channel->has_quit_server)
                 {
                     ptr_channel->has_quit_server = 0;
@@ -3255,6 +3257,13 @@ IRC_PROTOCOL_CALLBACK(privmsg)
                     IRC_COLOR_MSG(msg_args));
             }
 
+            /*
+             * the buffer can be closed by a callback when the message is
+             * displayed
+             */
+            if (!irc_channel_valid (ctxt->server, ptr_channel))
+                goto end;
+
             irc_channel_nick_speaking_add (
                 ptr_channel,
                 ctxt->nick,
@@ -3407,8 +3416,15 @@ IRC_PROTOCOL_CALLBACK(privmsg)
         }
         free (msg_args2);
 
-        if (ptr_channel && ptr_channel->has_quit_server)
+        /*
+         * the buffer can be closed by a callback when the message is
+         * displayed
+         */
+        if (irc_channel_valid (ctxt->server, ptr_channel)
+            && ptr_channel->has_quit_server)
+        {
             ptr_channel->has_quit_server = 0;
+        }
 
         (void) weechat_hook_signal_send ("irc_pv",
                                          WEECHAT_HOOK_SIGNAL_STRING,
