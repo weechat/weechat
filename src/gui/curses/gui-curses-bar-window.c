@@ -610,6 +610,15 @@ gui_bar_window_draw (struct t_gui_bar_window *bar_window,
 
     content = gui_bar_window_content_get_with_filling (bar_window, window,
                                                        &num_spacers);
+
+    /* The bar window can be removed or hidden by a callback of bar item. */
+    if (!gui_bar_window_valid (bar_window)
+        || (bar_window->x < 0) || (bar_window->y < 0))
+    {
+        free (content);
+        return;
+    }
+
     if (content)
     {
         utf8_normalize (content, '?');

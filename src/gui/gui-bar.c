@@ -529,11 +529,14 @@ gui_bar_search_with_option_name (const char *option_name)
 }
 
 /*
- * Rebuild content of bar windows for a bar.
+ * Reset content of bar windows for a bar.
+ *
+ * The callbacks of bar items are not called: the content is built when the bar
+ * is drawn.
  */
 
 void
-gui_bar_content_build_bar_windows (struct t_gui_bar *bar)
+gui_bar_content_reset_bar_windows (struct t_gui_bar *bar)
 {
     struct t_gui_window *ptr_window;
     struct t_gui_bar_window *ptr_bar_window;
@@ -543,19 +546,16 @@ gui_bar_content_build_bar_windows (struct t_gui_bar *bar)
 
     if (bar->bar_window)
     {
-        gui_bar_window_content_build (bar->bar_window, NULL);
+        gui_bar_window_content_reset (bar->bar_window);
     }
     else
     {
         for (ptr_window = gui_windows; ptr_window;
              ptr_window = ptr_window->next_window)
         {
-            for (ptr_bar_window = ptr_window->bar_windows; ptr_bar_window;
-                 ptr_bar_window = ptr_bar_window->next_bar_window)
-            {
-                if (ptr_bar_window->bar == bar)
-                    gui_bar_window_content_build (ptr_bar_window, ptr_window);
-            }
+            ptr_bar_window = gui_bar_window_search_bar (ptr_window, bar);
+            if (ptr_bar_window)
+                gui_bar_window_content_reset (ptr_bar_window);
         }
     }
 }
@@ -593,6 +593,9 @@ gui_bar_refresh (struct t_gui_bar *bar)
 
 /*
  * Draw a bar.
+ *
+ * The callbacks of bar items can remove the bar, so it must be checked with
+ * function gui_bar_valid before it is used again.
  */
 
 void
@@ -613,18 +616,19 @@ gui_bar_draw (struct t_gui_bar *bar)
             /* Window bar (displayed on each window) */
             for (ptr_win = gui_windows; ptr_win; ptr_win = ptr_win->next_window)
             {
-                for (ptr_bar_win = ptr_win->bar_windows; ptr_bar_win;
-                     ptr_bar_win = ptr_bar_win->next_bar_window)
-                {
-                    if (ptr_bar_win->bar == bar)
-                    {
-                        gui_bar_window_draw (ptr_bar_win, ptr_win);
-                    }
-                }
+                ptr_bar_win = gui_bar_window_search_bar (ptr_win, bar);
+                if (ptr_bar_win)
+                    gui_bar_window_draw (ptr_bar_win, ptr_win);
+                /* The bar or the window can be removed by a callback. */
+                if (!gui_bar_valid (bar) || !gui_window_valid (ptr_win))
+                    break;
             }
         }
     }
-    bar->bar_refresh_needed = 0;
+
+    /* The bar can be removed by a callback. */
+    if (gui_bar_valid (bar))
+        bar->bar_refresh_needed = 0;
 }
 
 /*
@@ -1169,7 +1173,11 @@ gui_bar_config_change_items (const void *pointer, void *data,
     if (ptr_bar)
     {
         gui_bar_set_items_array (ptr_bar, CONFIG_STRING(ptr_bar->options[GUI_BAR_OPTION_ITEMS]));
-        gui_bar_content_build_bar_windows (ptr_bar);
+        /*
+         * Do not build the content now: the callback of an item can remove the
+         * bar, and then the option, which is still used by the caller.
+         */
+        gui_bar_content_reset_bar_windows (ptr_bar);
         if (!CONFIG_BOOLEAN(ptr_bar->options[GUI_BAR_OPTION_HIDDEN]))
             gui_bar_ask_refresh (ptr_bar);
     }
@@ -2128,15 +2136,12 @@ gui_bar_scroll (struct t_gui_bar *bar, struct t_gui_window *window,
     }
     else if (window)
     {
-        for (ptr_bar_win = window->bar_windows; ptr_bar_win;
-             ptr_bar_win = ptr_bar_win->next_bar_window)
+        ptr_bar_win = gui_bar_window_search_bar (window, bar);
+        if (ptr_bar_win)
         {
-            if (ptr_bar_win->bar == bar)
-            {
-                gui_bar_window_scroll (ptr_bar_win, window,
-                                       add_x, scroll_beginning, scroll_end,
-                                       add, percent, number);
-            }
+            gui_bar_window_scroll (ptr_bar_win, window,
+                                   add_x, scroll_beginning, scroll_end,
+                                   add, percent, number);
         }
     }
 

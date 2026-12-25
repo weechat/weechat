@@ -635,88 +635,170 @@ gui_bar_window_remove_item_markers (char *string)
 
 /*
  * Build content of an item for a bar window.
+ *
+ * The callback of the bar item can close buffers and windows or remove bars:
+ * if the buffer displayed has changed, the content is built again (once) with
+ * the new buffer.
+ *
+ * Return:
+ *   1: OK
+ *   0: bar window is not valid any more (removed by the callback)
  */
 
-void
+int
 gui_bar_window_content_build_item (struct t_gui_bar_window *bar_window,
                                    struct t_gui_window *window,
                                    int index_item, int index_subitem)
 {
+    struct t_gui_buffer *old_buffer, *new_buffer;
+    char *value;
+    int i;
+
+    if (!bar_window)
+        return 0;
+
+    if (!bar_window->items_content)
+        return 1;
+
+    free (bar_window->items_content[index_item][index_subitem]);
+    bar_window->items_content[index_item][index_subitem] = NULL;
+    bar_window->items_num_lines[index_item][index_subitem] = 0;
+
+    for (i = 0; i < 2; i++)
+    {
+        /* Build item, but only if there's a buffer in window. */
+        old_buffer = (window && window->buffer) ?
+            window->buffer :
+            ((gui_current_window) ? gui_current_window->buffer : NULL);
+        if (!old_buffer)
+            return 1;
+
+        value = gui_bar_item_get_value (bar_window->bar, window,
+                                        index_item, index_subitem);
+
+        /* The bar window can be removed by the callback. */
+        if (!gui_bar_window_valid (bar_window))
+        {
+            free (value);
+            return 0;
+        }
+
+        /* The content can be built again by the callback, with other items. */
+        if (!bar_window->items_content
+            || (index_item >= bar_window->items_count)
+            || (index_subitem >= bar_window->items_subcount[index_item]))
+        {
+            free (value);
+            return 1;
+        }
+
+        free (bar_window->items_content[index_item][index_subitem]);
+        bar_window->items_content[index_item][index_subitem] = value;
+        gui_bar_window_remove_item_markers (value);
+        bar_window->items_num_lines[index_item][index_subitem] =
+            gui_bar_item_count_lines (value);
+        bar_window->items_refresh_needed[index_item][index_subitem] = 0;
+
+        /* Build again if the buffer has been changed by the callback. */
+        new_buffer = (window && window->buffer) ?
+            window->buffer :
+            ((gui_current_window) ? gui_current_window->buffer : NULL);
+        if (new_buffer == old_buffer)
+            break;
+    }
+
+    return 1;
+}
+
+/*
+ * Reset content of a bar window: all items are built when the bar window is
+ * drawn.
+ */
+
+void
+gui_bar_window_content_reset (struct t_gui_bar_window *bar_window)
+{
     if (!bar_window)
         return;
 
-    if (bar_window->items_content)
-    {
-        if (bar_window->items_content[index_item][index_subitem])
-        {
-            free (bar_window->items_content[index_item][index_subitem]);
-            bar_window->items_content[index_item][index_subitem] = NULL;
-        }
-        bar_window->items_num_lines[index_item][index_subitem] = 0;
-
-        /* Build item, but only if there's a buffer in window. */
-        if ((window && window->buffer)
-            || (gui_current_window && gui_current_window->buffer))
-        {
-            bar_window->items_content[index_item][index_subitem] =
-                gui_bar_item_get_value (bar_window->bar, window,
-                                        index_item, index_subitem);
-            gui_bar_window_remove_item_markers (
-                bar_window->items_content[index_item][index_subitem]);
-            bar_window->items_num_lines[index_item][index_subitem] =
-                gui_bar_item_count_lines (bar_window->items_content[index_item][index_subitem]);
-            bar_window->items_refresh_needed[index_item][index_subitem] = 0;
-        }
-    }
+    gui_bar_window_content_free (bar_window);
+    gui_bar_window_content_alloc (bar_window);
 }
 
 /*
  * Build content of a bar window: call callback for each item, then
  * concatenate values (according to bar position and filling).
+ *
+ * Return:
+ *   1: OK
+ *   0: bar window is not valid any more (removed by a callback)
  */
 
-void
+int
 gui_bar_window_content_build (struct t_gui_bar_window *bar_window,
                               struct t_gui_window *window)
 {
     int i, j;
 
     if (!bar_window)
-        return;
+        return 0;
 
-    gui_bar_window_content_free (bar_window);
-    gui_bar_window_content_alloc (bar_window);
+    gui_bar_window_content_reset (bar_window);
 
-    for (i = 0; i < bar_window->items_count; i++)
+    /* The content can be built again by a callback. */
+    for (i = 0; bar_window->items_content && (i < bar_window->items_count); i++)
     {
-        for (j = 0; j < bar_window->items_subcount[i]; j++)
+        for (j = 0;
+             bar_window->items_content
+                 && (i < bar_window->items_count)
+                 && (j < bar_window->items_subcount[i]);
+             j++)
         {
-            gui_bar_window_content_build_item (bar_window, window, i, j);
+            if (!gui_bar_window_content_build_item (bar_window, window, i, j))
+                return 0;
         }
     }
+
+    return 1;
 }
 
 /*
- * Get item or subitem content (first rebuild content if refresh is needed).
+ * Build again content of all items of a bar window for which a refresh is
+ * needed.
+ *
+ * Return:
+ *   1: OK
+ *   0: bar window is not valid any more (removed by a callback)
  */
 
-const char *
-gui_bar_window_content_get (struct t_gui_bar_window *bar_window,
-                            struct t_gui_window *window,
-                            int index_item, int index_subitem)
+int
+gui_bar_window_content_refresh (struct t_gui_bar_window *bar_window,
+                                struct t_gui_window *window)
 {
-    if (!bar_window)
-        return NULL;
+    int i, j;
 
-    /* Rebuild content if refresh is needed. */
-    if (bar_window->items_refresh_needed[index_item][index_subitem])
+    if (!bar_window)
+        return 0;
+
+    /* The content can be built again by a callback. */
+    for (i = 0; bar_window->items_content && (i < bar_window->items_count); i++)
     {
-        gui_bar_window_content_build_item (bar_window, window,
-                                           index_item, index_subitem);
+        for (j = 0;
+             bar_window->items_content
+                 && (i < bar_window->items_count)
+                 && (j < bar_window->items_subcount[i]);
+             j++)
+        {
+            if (bar_window->items_refresh_needed[i][j]
+                && !gui_bar_window_content_build_item (bar_window, window,
+                                                       i, j))
+            {
+                return 0;
+            }
+        }
     }
 
-    /* Return content. */
-    return bar_window->items_content[index_item][index_subitem];
+    return 1;
 }
 
 /*
@@ -744,6 +826,10 @@ gui_bar_window_item_is_spacer (const char *item)
  * The integer variable *num_spacers is set with the number of spacers found
  * (bar item "spacer").
  *
+ * The callbacks of bar items are called only at the beginning of the function;
+ * they can remove the bar window, so it must be checked with function
+ * gui_bar_window_valid before it is used again.
+ *
  * Note: result must be freed after use.
  */
 
@@ -767,8 +853,14 @@ gui_bar_window_content_get_with_filling (struct t_gui_bar_window *bar_window,
 
     *num_spacers = 0;
 
-    if (!bar_window
-        || !bar_window->items_subcount || !bar_window->items_content
+    /* Call the callbacks of items: they can remove or hide the bar window. */
+    if (!gui_bar_window_content_refresh (bar_window, window)
+        || (bar_window->x < 0) || (bar_window->y < 0))
+    {
+        return NULL;
+    }
+
+    if (!bar_window->items_subcount || !bar_window->items_content
         || !bar_window->items_num_lines || !bar_window->items_refresh_needed)
     {
         return NULL;
@@ -811,8 +903,7 @@ gui_bar_window_content_get_with_filling (struct t_gui_bar_window *bar_window,
                 first_sub_item = 1;
                 for (sub = 0; sub < bar_window->items_subcount[i]; sub++)
                 {
-                    ptr_content = gui_bar_window_content_get (bar_window, window,
-                                                              i, sub);
+                    ptr_content = bar_window->items_content[i][sub];
                     if (ptr_content && ptr_content[0])
                     {
                         if (filling == GUI_BAR_FILLING_HORIZONTAL)
@@ -898,8 +989,7 @@ gui_bar_window_content_get_with_filling (struct t_gui_bar_window *bar_window,
                     split_items[i] = malloc (bar_window->items_subcount[i] * sizeof (**split_items));
                     for (sub = 0; sub < bar_window->items_subcount[i]; sub++)
                     {
-                        ptr_content = gui_bar_window_content_get (bar_window, window,
-                                                                  i, sub);
+                        ptr_content = bar_window->items_content[i][sub];
                         if (ptr_content && ptr_content[0])
                         {
                             split_items[i][sub] = string_split (

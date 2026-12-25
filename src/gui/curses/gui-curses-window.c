@@ -1117,6 +1117,9 @@ gui_window_draw_separators (struct t_gui_window *window)
  *
  * If the buffer is merged with the current buffer of the window and zoomed,
  * the scroll is reset (window scrolled to the bottom).
+ *
+ * The callbacks of bar items and of signal "buffer_switch" can close the window
+ * or the buffer, so they must be checked before they are used again.
  */
 
 void
@@ -1126,6 +1129,7 @@ gui_window_switch_to_buffer (struct t_gui_window *window,
 {
     struct t_gui_bar_window *ptr_bar_window;
     struct t_gui_buffer *old_buffer;
+    int rc;
 
     if (!gui_init_ok)
         return;
@@ -1208,7 +1212,17 @@ gui_window_switch_to_buffer (struct t_gui_window *window,
     for (ptr_bar_window = window->bar_windows; ptr_bar_window;
          ptr_bar_window = ptr_bar_window->next_bar_window)
     {
-        gui_bar_window_content_build (ptr_bar_window, window);
+        rc = gui_bar_window_content_build (ptr_bar_window, window);
+        /*
+         * If a callback of bar item closed the window or switched to another
+         * buffer (for example by closing the buffer), everything is already
+         * done.
+         */
+        if (!gui_window_valid (window) || (window->buffer != buffer))
+            return;
+        /* Bar window removed by a callback: a refresh is already asked. */
+        if (!rc)
+            break;
         gui_bar_window_calculate_pos_size (ptr_bar_window, window);
         gui_bar_window_create_win (ptr_bar_window);
     }
@@ -1254,7 +1268,9 @@ gui_window_switch_to_buffer (struct t_gui_window *window,
         window->buffer->lines->last_read_line = window->buffer->lines->last_line;
     }
 
-    gui_buffer_input_move_to_buffer (old_buffer, window->buffer);
+    /* The old buffer can be closed by a callback of bar item. */
+    if (gui_buffer_valid (old_buffer))
+        gui_buffer_input_move_to_buffer (old_buffer, window->buffer);
 
     if (old_buffer != buffer)
     {

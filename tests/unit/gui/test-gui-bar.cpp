@@ -219,10 +219,10 @@ TEST(GuiBar, SearchWithOptionName)
 
 /*
  * Test functions:
- *   gui_bar_content_build_bar_windows
+ *   gui_bar_content_reset_bar_windows
  */
 
-TEST(GuiBar, ContentBuildBarWindows)
+TEST(GuiBar, ContentResetBarWindows)
 {
     /* TODO: write tests */
 }

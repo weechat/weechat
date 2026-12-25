@@ -61,8 +61,9 @@ extern void gui_bar_window_search_by_xy (struct t_gui_window *window,
                                          struct t_gui_buffer **buffer);
 extern void gui_bar_window_calculate_pos_size (struct t_gui_bar_window *bar_window,
                                                struct t_gui_window *window);
-extern void gui_bar_window_content_build (struct t_gui_bar_window *bar_window,
-                                          struct t_gui_window *window);
+extern void gui_bar_window_content_reset (struct t_gui_bar_window *bar_window);
+extern int gui_bar_window_content_build (struct t_gui_bar_window *bar_window,
+                                         struct t_gui_window *window);
 extern char *gui_bar_window_content_get_with_filling (struct t_gui_bar_window *bar_window,
                                                       struct t_gui_window *window,
                                                       int *num_spacers);
