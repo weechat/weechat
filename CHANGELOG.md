@@ -12,6 +12,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix use after free when a signal callback clears or closes the buffer
 - core: fix use after free when a print callback clears or closes the buffer
 - core: fix use after free in history search after command `/history clear`
 - core: fix crash when the completion lists cannot be allocated

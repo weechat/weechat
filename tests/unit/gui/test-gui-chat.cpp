@@ -29,14 +29,17 @@ extern "C"
 {
 #include <limits.h>
 #include <string.h>
+#include <time.h>
 #include "src/core/core-config.h"
 #include "src/core/core-config-file.h"
 #include "src/core/core-hook.h"
 #include "src/gui/gui-buffer.h"
 #include "src/gui/gui-chat.h"
 #include "src/gui/gui-color.h"
+#include "src/gui/gui-filter.h"
 #include "src/gui/gui-line.h"
 #include "src/gui/gui-window.h"
+#include "src/plugins/weechat-plugin.h"
 
 extern char *gui_chat_pipe_build_message (struct t_gui_line *line);
 }
@@ -847,6 +850,152 @@ TEST(GuiChat, PrintDatetimeTagsModifierCloseBuffer)
     }
 
     test_chat_modifier_buffer = NULL;
+}
+
+
+/*
+ * Buffer cleared or closed by a signal callback, action (0 = clear,
+ * 1 = close) and number of calls to the signal and print callbacks.
+ */
+struct t_gui_buffer *test_chat_signal_buffer = NULL;
+int test_chat_signal_action = 0;
+int test_chat_signal_count = 0;
+int test_chat_signal_print_count = 0;
+
+/*
+ * Callback for signals sent when a line is added: clear or close the buffer
+ * test_chat_signal_buffer (if set).
+ */
+
+int
+test_chat_signal_cb (const void *pointer, void *data,
+                     const char *signal, const char *type_data,
+                     void *signal_data)
+{
+    (void) pointer;
+    (void) data;
+    (void) signal;
+    (void) type_data;
+    (void) signal_data;
+
+    test_chat_signal_count++;
+
+    if (test_chat_signal_buffer)
+    {
+        if (test_chat_signal_action == 0)
+        {
+            gui_buffer_clear (test_chat_signal_buffer);
+        }
+        else
+        {
+            gui_buffer_close (test_chat_signal_buffer);
+            test_chat_signal_buffer = NULL;
+        }
+    }
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Callback for print hook: count the calls.
+ */
+
+int
+test_chat_signal_print_cb (const void *pointer, void *data,
+                           struct t_gui_buffer *buffer,
+                           time_t date, int date_usec,
+                           int tags_count, const char **tags,
+                           int displayed, int highlight,
+                           const char *prefix, const char *message)
+{
+    (void) pointer;
+    (void) data;
+    (void) buffer;
+    (void) date;
+    (void) date_usec;
+    (void) tags_count;
+    (void) tags;
+    (void) displayed;
+    (void) highlight;
+    (void) prefix;
+    (void) message;
+
+    test_chat_signal_print_count++;
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   gui_chat_printf_datetime_tags_internal (buffer cleared or closed by signal)
+ *   gui_line_add (buffer cleared or closed by signal)
+ */
+
+TEST(GuiChat, PrintDatetimeTagsSignalClearCloseBuffer)
+{
+    const char *signals[] = {
+        "weechat_pv", "weechat_highlight", "hotlist_changed",
+        "buffer_lines_hidden", "buffer_line_added",
+    };
+    const char *tags[] = {
+        "notify_private", "notify_highlight", "notify_message",
+        "test_hidden", "notify_none",
+    };
+    struct t_gui_buffer *buffer;
+    struct t_gui_filter *filter;
+    struct t_hook *hook_sig, *hook_prt;
+    int i, action;
+
+    /* lines with tag "test_hidden" are hidden */
+    filter = gui_filter_new (1, "test_signal", "core.test_signal",
+                             "test_hidden", "*");
+    CHECK(filter);
+
+    for (i = 0; i < 5; i++)
+    {
+        for (action = 0; action < 2; action++)
+        {
+            buffer = gui_buffer_new_user ("test_signal",
+                                          GUI_BUFFER_TYPE_FORMATTED);
+            CHECK(buffer);
+            hook_sig = hook_signal (NULL, signals[i],
+                                    &test_chat_signal_cb, NULL, NULL);
+            CHECK(hook_sig);
+            hook_prt = hook_print (NULL, buffer, NULL, NULL, 0,
+                                   &test_chat_signal_print_cb, NULL, NULL);
+            CHECK(hook_prt);
+
+            test_chat_signal_buffer = buffer;
+            test_chat_signal_action = action;
+            test_chat_signal_count = 0;
+            test_chat_signal_print_count = 0;
+            gui_chat_printf_datetime_tags (buffer, 0, 0, tags[i],
+                                           "line1\nline2");
+
+            if (action == 0)
+            {
+                /* buffer cleared: the print hook is not called */
+                LONGS_EQUAL(2, test_chat_signal_count);
+                LONGS_EQUAL(0, test_chat_signal_print_count);
+                LONGS_EQUAL(1, gui_buffer_valid (buffer));
+                POINTERS_EQUAL(NULL, buffer->own_lines->first_line);
+                gui_buffer_close (buffer);
+            }
+            else
+            {
+                /* buffer closed: the next line is not displayed */
+                LONGS_EQUAL(1, test_chat_signal_count);
+                LONGS_EQUAL(0, test_chat_signal_print_count);
+                LONGS_EQUAL(0, gui_buffer_valid (buffer));
+            }
+
+            unhook (hook_prt);
+            unhook (hook_sig);
+        }
+    }
+
+    gui_filter_free (filter);
+    test_chat_signal_buffer = NULL;
 }
 
 /*

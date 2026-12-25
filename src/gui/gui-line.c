@@ -1932,12 +1932,22 @@ gui_line_hook_update (struct t_gui_line *line,
  * normally; it must be zero only when the line is being replayed from an
  * upgrade file (see upgrade_weechat_read_buffer_line()), to skip hotlist
  * recomputation for it (see comment below).
+ *
+ * Callbacks of signals sent by this function can clear or close the buffer:
+ * the line can then be freed when this function returns, so the caller must
+ * not use it if this function returns 0.
+ *
+ * Return:
+ *   1: line added, still in buffer
+ *   0: line removed from buffer by a signal callback (the line has been freed
+ *      and the buffer may have been closed)
  */
 
-void
+int
 gui_line_add (struct t_gui_line *line, int add_to_hotlist)
 {
     struct t_gui_window *ptr_win;
+    struct t_gui_buffer *ptr_buffer;
     char *message_for_signal;
     int lines_removed;
     time_t current_time;
@@ -1965,7 +1975,37 @@ gui_line_add (struct t_gui_line *line, int add_to_hotlist)
     /* add line to lines list */
     gui_line_add_to_list (line->data->buffer->own_lines, line);
 
-    /* update hotlist and/or send signals for line */
+    /* add mixed line, if buffer is attached to at least one other buffer */
+    if (line->data->buffer->mixed_lines)
+    {
+        gui_line_mixed_add (line->data->buffer->mixed_lines, line->data);
+    }
+
+    /*
+     * if some lines were removed, force a full refresh if at least one window
+     * is displaying buffer and that number of lines in buffer is lower than
+     * window height
+     */
+    if (lines_removed > 0)
+    {
+        for (ptr_win = gui_windows; ptr_win; ptr_win = ptr_win->next_window)
+        {
+            if ((ptr_win->buffer == line->data->buffer)
+                && (line->data->buffer->own_lines->lines_count < ptr_win->win_chat_height))
+            {
+                gui_buffer_ask_chat_refresh (line->data->buffer, 2);
+                break;
+            }
+        }
+    }
+
+    /*
+     * update hotlist and/or send signals for line: a callback can clear or
+     * close the buffer, so the line is checked after each signal and nothing
+     * is done if the line has been removed
+     */
+    ptr_buffer = line->data->buffer;
+
     if (line->data->displayed)
     {
         if ((line->data->notify_level >= GUI_HOTLIST_MIN)
@@ -1992,6 +2032,8 @@ gui_line_add (struct t_gui_line *line, int add_to_hotlist)
                     GUI_HOTLIST_HIGHLIGHT,
                     NULL,  /* creation_time */
                     1);  /* check_conditions */
+                if (!gui_line_valid (ptr_buffer, line))
+                    return 0;
             }
             if (!weechat_upgrading)
             {
@@ -2003,6 +2045,8 @@ gui_line_add (struct t_gui_line *line, int add_to_hotlist)
                                              WEECHAT_HOOK_SIGNAL_STRING,
                                              message_for_signal);
                     free (message_for_signal);
+                    if (!gui_line_valid (ptr_buffer, line))
+                        return 0;
                 }
             }
         }
@@ -2019,6 +2063,8 @@ gui_line_add (struct t_gui_line *line, int add_to_hotlist)
                                              WEECHAT_HOOK_SIGNAL_STRING,
                                              message_for_signal);
                     free (message_for_signal);
+                    if (!gui_line_valid (ptr_buffer, line))
+                        return 0;
                 }
             }
             /* see comment above about skipping this while replaying */
@@ -2030,6 +2076,8 @@ gui_line_add (struct t_gui_line *line, int add_to_hotlist)
                     line->data->notify_level,
                     NULL,  /* creation_time */
                     1);  /* check_conditions */
+                if (!gui_line_valid (ptr_buffer, line))
+                    return 0;
             }
         }
     }
@@ -2039,35 +2087,15 @@ gui_line_add (struct t_gui_line *line, int add_to_hotlist)
                                        "buffer_lines_hidden",
                                        WEECHAT_HOOK_SIGNAL_POINTER,
                                        line->data->buffer);
-    }
-
-    /* add mixed line, if buffer is attached to at least one other buffer */
-    if (line->data->buffer->mixed_lines)
-    {
-        gui_line_mixed_add (line->data->buffer->mixed_lines, line->data);
-    }
-
-    /*
-     * if some lines were removed, force a full refresh if at least one window
-     * is displaying buffer and that number of lines in buffer is lower than
-     * window height
-     */
-    if (lines_removed > 0)
-    {
-        for (ptr_win = gui_windows; ptr_win; ptr_win = ptr_win->next_window)
-        {
-            if ((ptr_win->buffer == line->data->buffer)
-                && (line->data->buffer->own_lines->lines_count < ptr_win->win_chat_height))
-            {
-                gui_buffer_ask_chat_refresh (line->data->buffer, 2);
-                break;
-            }
-        }
+        if (!gui_line_valid (ptr_buffer, line))
+            return 0;
     }
 
     (void) gui_buffer_send_signal (line->data->buffer,
                                    "buffer_line_added",
                                    WEECHAT_HOOK_SIGNAL_POINTER, line);
+
+    return gui_line_valid (ptr_buffer, line);
 }
 
 /*
