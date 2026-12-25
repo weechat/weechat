@@ -5559,6 +5559,69 @@ TEST(IrcProtocolWithServer, close_buffer_server_closed)
 }
 
 /*
+ * Signal callback: close the buffer received in "pointer".
+ */
+
+int
+test_irc_signal_close_pointer_cb (const void *pointer, void *data,
+                                  const char *signal, const char *type_data,
+                                  void *signal_data)
+{
+    /* Make C++ compiler happy. */
+    (void) data;
+    (void) signal;
+    (void) type_data;
+    (void) signal_data;
+
+    if (gui_buffer_valid ((struct t_gui_buffer *)pointer))
+    {
+        test_irc_count_close++;
+        gui_buffer_close ((struct t_gui_buffer *)pointer);
+    }
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   irc_protocol_cb_nick (channel of the nick closed by a callback)
+ *
+ * The last channel where the nick is renamed is closed by a callback when the
+ * private buffer is renamed: the nick must be found in the other channel.
+ */
+
+TEST(IrcProtocolWithServer, close_buffer_nick_other_channel)
+{
+    struct t_hook *hook;
+    struct t_irc_channel *ptr_channel;
+
+    SRV_INIT;
+
+    RECV(":alice!user_a@host_a JOIN #test1");
+    RECV(":bob!user_b@host_b JOIN #test1");
+    RECV(":alice!user_a@host_a JOIN #test2");
+    RECV(":bob!user_b@host_b JOIN #test2");
+    RECV(":bob!user_b@host_b PRIVMSG alice :hello");
+    ptr_channel = irc_channel_search (ptr_server, "bob");
+    CHECK(ptr_channel);
+    ptr_channel->has_quit_server = 1;
+    ptr_channel = irc_channel_search (ptr_server, "#test2");
+    CHECK(ptr_channel);
+
+    test_irc_count_close = 0;
+    hook = hook_signal (NULL, "buffer_renamed",
+                        &test_irc_signal_close_pointer_cb,
+                        ptr_channel->buffer, NULL);
+    CHECK(hook);
+    RECV(":bob!user_b@host_b NICK bob2");
+    unhook (hook);
+    LONGS_EQUAL(1, test_irc_count_close);
+    POINTERS_EQUAL(NULL, irc_channel_search (ptr_server, "#test2"));
+    CHECK_PV("bob2", "-->", "bob2 (user_b@host_b) is back on server",
+             "irc_nick_back,nick_bob2,host_user_b@host_b,log4");
+}
+
+/*
  * Signal callback: disconnect from the server.
  */
 

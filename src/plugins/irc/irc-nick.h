@@ -98,6 +98,10 @@ extern void irc_nick_free_all (struct t_irc_server *server,
 extern struct t_irc_nick *irc_nick_search (struct t_irc_server *server,
                                            struct t_irc_channel *channel,
                                            const char *nickname);
+extern struct t_irc_nick *irc_nick_search_again (struct t_irc_server *server,
+                                                 struct t_irc_channel *channel,
+                                                 struct t_irc_nick *nick,
+                                                 const char *nickname);
 extern struct t_hashtable *irc_nick_hashtable_by_name (struct t_irc_channel *channel);
 extern int *irc_nick_count (struct t_irc_server *server,
                             struct t_irc_channel *channel, int *size);

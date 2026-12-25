@@ -538,7 +538,8 @@ IRC_PROTOCOL_CALLBACK(account)
                      */
                     if (!irc_channel_valid (ctxt->server, ptr_channel))
                         continue;
-                    ptr_nick = irc_nick_search (ctxt->server, ptr_channel, ctxt->nick);
+                    ptr_nick = irc_nick_search_again (ctxt->server, ptr_channel,
+                                                      ptr_nick, ctxt->nick);
                     if (ptr_nick)
                     {
                         free (ptr_nick->account);
@@ -1586,7 +1587,8 @@ IRC_PROTOCOL_CALLBACK(chghost)
                      */
                     if (!irc_channel_valid (ctxt->server, ptr_channel))
                         continue;
-                    ptr_nick = irc_nick_search (ctxt->server, ptr_channel, ctxt->nick);
+                    ptr_nick = irc_nick_search_again (ctxt->server, ptr_channel,
+                                                      ptr_nick, ctxt->nick);
                     irc_nick_set_host (ptr_nick, (str_host) ? str_host : "?");
                 }
                 break;
@@ -2000,7 +2002,8 @@ IRC_PROTOCOL_CALLBACK(join)
          */
         if (!irc_channel_valid (ctxt->server, ptr_channel))
             ptr_channel = NULL;
-        ptr_nick = irc_nick_search (ctxt->server, ptr_channel, ctxt->nick);
+        ptr_nick = irc_nick_search_again (ctxt->server, ptr_channel,
+                                          ptr_nick, ctxt->nick);
 
         /*
          * If join is smart filtered, save the nick in hashtable, and if nick
@@ -2121,7 +2124,8 @@ IRC_PROTOCOL_CALLBACK(kick)
      */
     if (!irc_channel_valid (ctxt->server, ptr_channel))
         return WEECHAT_RC_OK;
-    ptr_nick_kicked = irc_nick_search (ctxt->server, ptr_channel, ctxt->params[1]);
+    ptr_nick_kicked = irc_nick_search_again (ctxt->server, ptr_channel,
+                                             ptr_nick_kicked, ctxt->params[1]);
 
     if (irc_server_strcasecmp (ctxt->server, ctxt->params[1], ctxt->server->nick) == 0)
     {
@@ -2254,7 +2258,8 @@ IRC_PROTOCOL_CALLBACK(kill)
          */
         if (!irc_channel_valid (ctxt->server, ptr_channel))
             continue;
-        ptr_nick_killed = irc_nick_search (ctxt->server, ptr_channel, ctxt->params[0]);
+        ptr_nick_killed = irc_nick_search_again (ctxt->server, ptr_channel,
+                                                 ptr_nick_killed, ctxt->params[0]);
 
         if (irc_server_strcasecmp (ctxt->server, ctxt->params[0], ctxt->server->nick) == 0)
         {
@@ -2411,7 +2416,7 @@ IRC_PROTOCOL_CALLBACK(mode)
 
 IRC_PROTOCOL_CALLBACK(nick)
 {
-    struct t_irc_channel *ptr_channel, *ptr_channel_new_nick;
+    struct t_irc_channel *ptr_channel, *ptr_channel_new_nick, *ptr_channel_found;
     struct t_arraylist *list_channels;
     struct t_irc_nick *ptr_nick, *ptr_nick_found;
     char *nick, *old_color, *new_color, str_tags[512];
@@ -2463,6 +2468,8 @@ IRC_PROTOCOL_CALLBACK(nick)
     }
 
     ptr_channel_new_nick = irc_channel_search (ctxt->server, nick);
+    ptr_channel_found = NULL;
+    ptr_nick_found = NULL;
 
     list_channels = irc_channel_get_list (ctxt->server);
     num_channels = weechat_arraylist_size (list_channels);
@@ -2612,6 +2619,8 @@ IRC_PROTOCOL_CALLBACK(nick)
                          */
                         if (irc_channel_valid (ctxt->server, ptr_channel))
                         {
+                            ptr_channel_found = ptr_channel;
+                            ptr_nick_found = ptr_nick;
                             irc_channel_nick_speaking_rename (ptr_channel,
                                                               ctxt->nick, nick);
                             irc_channel_nick_speaking_time_rename (ctxt->server,
@@ -2632,17 +2641,26 @@ IRC_PROTOCOL_CALLBACK(nick)
 
     if (!ctxt->nick_is_me)
     {
-        /*
-         * Search the new nick in channels still opened (a buffer can be closed
-         * by a callback when a message is displayed).
-         */
-        ptr_nick_found = NULL;
-        for (ptr_channel = ctxt->server->channels; ptr_channel;
-             ptr_channel = ptr_channel->next_channel)
+        if (irc_channel_valid (ctxt->server, ptr_channel_found))
         {
-            ptr_nick_found = irc_nick_search (ctxt->server, ptr_channel, nick);
-            if (ptr_nick_found)
-                break;
+            ptr_nick_found = irc_nick_search_again (
+                ctxt->server, ptr_channel_found, ptr_nick_found, nick);
+        }
+        else if (ptr_channel_found)
+        {
+            /*
+             * The buffer has been closed by a callback in a next iteration:
+             * search the new nick in channels still opened.
+             */
+            ptr_nick_found = NULL;
+            for (ptr_channel = ctxt->server->channels; ptr_channel;
+                 ptr_channel = ptr_channel->next_channel)
+            {
+                ptr_nick_found = irc_nick_search (ctxt->server, ptr_channel,
+                                                  nick);
+                if (ptr_nick_found)
+                    break;
+            }
         }
         irc_channel_display_nick_back_in_pv (ctxt->server, ptr_nick_found, nick);
         irc_channel_set_topic_private_buffers (ctxt->server, nick,
@@ -3280,7 +3298,8 @@ IRC_PROTOCOL_CALLBACK(part)
         free (str_comment);
         return WEECHAT_RC_OK;
     }
-    ptr_nick = irc_nick_search (ctxt->server, ptr_channel, ctxt->nick);
+    ptr_nick = irc_nick_search_again (ctxt->server, ptr_channel,
+                                      ptr_nick, ctxt->nick);
 
     /* Part request was issued by local client ? */
     if (ctxt->nick_is_me)
@@ -4037,7 +4056,8 @@ IRC_PROTOCOL_CALLBACK(quit)
              */
             if (!irc_channel_valid (ctxt->server, ptr_channel))
                 continue;
-            ptr_nick = irc_nick_search (ctxt->server, ptr_channel, ctxt->nick);
+            ptr_nick = irc_nick_search_again (ctxt->server, ptr_channel,
+                                              ptr_nick, ctxt->nick);
             if (!ctxt->nick_is_me && ptr_nick)
             {
                 irc_channel_join_smart_filtered_remove (ptr_channel,
@@ -4155,7 +4175,8 @@ IRC_PROTOCOL_CALLBACK(setname)
                      */
                     if (!irc_channel_valid (ctxt->server, ptr_channel))
                         continue;
-                    ptr_nick = irc_nick_search (ctxt->server, ptr_channel, ctxt->nick);
+                    ptr_nick = irc_nick_search_again (ctxt->server, ptr_channel,
+                                                      ptr_nick, ctxt->nick);
                     if (ptr_nick && setname_enabled)
                     {
                         free (ptr_nick->realname);
