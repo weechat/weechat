@@ -527,6 +527,8 @@ WeeChat „језгро” се налази у следећим директо�
 |             test-irc-mode.cpp                   | Тестови: IRC режими.
 |             test-irc-nick.cpp                   | Тестови: IRC надимци.
 |             test-irc-protocol.cpp               | Тестови: IRC протокол.
+// TRANSLATION MISSING
+|             test-irc-raw.cpp                    | Tests: IRC raw data.
 |             test-irc-sasl.cpp                   | Тестови: SASL аутентификација са IRC протоколом.
 |             test-irc-server.cpp                 | Тестови: IRC сервер.
 |             test-irc-tag.cpp                    | Тестови: IRC ознаке порука.

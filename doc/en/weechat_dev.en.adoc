@@ -524,6 +524,7 @@ WeeChat "core" is located in following directories:
 |             test-irc-mode.cpp                   | Tests: IRC modes.
 |             test-irc-nick.cpp                   | Tests: IRC nicks.
 |             test-irc-protocol.cpp               | Tests: IRC protocol.
+|             test-irc-raw.cpp                    | Tests: IRC raw data.
 |             test-irc-sasl.cpp                   | Tests: SASL authentication with IRC protocol.
 |             test-irc-server.cpp                 | Tests: IRC server.
 |             test-irc-tag.cpp                    | Tests: IRC message tags.
