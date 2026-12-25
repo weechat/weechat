@@ -178,6 +178,14 @@ hook_print_exec (struct t_gui_buffer *buffer, struct t_gui_line *line)
                  (HOOK_PRINT(ptr_hook, strip_colors)) ? prefix_no_color : line->data->prefix,
                  (HOOK_PRINT(ptr_hook, strip_colors)) ? message_no_color : line->data->message);
             hook_callback_end (ptr_hook, &hook_exec_cb);
+
+            /*
+             * stop if the callback has closed the buffer or removed the line
+             * (for example with "/buffer close" or "/buffer clear"): the
+             * buffer and the line can not be used any more
+             */
+            if (!gui_line_valid (buffer, line))
+                break;
         }
 
         ptr_hook = next_hook;

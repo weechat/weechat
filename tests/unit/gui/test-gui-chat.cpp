@@ -31,6 +31,7 @@ extern "C"
 #include <string.h>
 #include "src/core/core-config.h"
 #include "src/core/core-config-file.h"
+#include "src/core/core-hook.h"
 #include "src/gui/gui-buffer.h"
 #include "src/gui/gui-chat.h"
 #include "src/gui/gui-color.h"
@@ -768,6 +769,84 @@ TEST(GuiChat, PrintDatetimeTags)
     STRCMP_EQUAL("nick", ptr_data->prefix);
     LONGS_EQUAL(4, ptr_data->prefix_length);
     STRCMP_EQUAL("this is a test", ptr_data->message);
+}
+
+/* Buffer closed by the modifier "weechat_print" and number of calls. */
+struct t_gui_buffer *test_chat_modifier_buffer = NULL;
+int test_chat_modifier_count = 0;
+
+/*
+ * Callback for modifier "weechat_print": close the buffer
+ * test_chat_modifier_buffer (if set) and return a new message if pointer is
+ * not NULL.
+ */
+
+char *
+test_chat_modifier_close_cb (const void *pointer, void *data,
+                             const char *modifier, const char *modifier_data,
+                             const char *string)
+{
+    (void) data;
+    (void) modifier;
+    (void) modifier_data;
+    (void) string;
+
+    test_chat_modifier_count++;
+
+    if (test_chat_modifier_buffer)
+    {
+        gui_buffer_close (test_chat_modifier_buffer);
+        test_chat_modifier_buffer = NULL;
+    }
+
+    return (pointer) ? strdup ("new message") : NULL;
+}
+
+/*
+ * Test functions:
+ *   gui_chat_printf_datetime_tags_internal (buffer closed by modifier)
+ *   gui_chat_printf_datetime_tags (buffer closed by modifier)
+ */
+
+TEST(GuiChat, PrintDatetimeTagsModifierCloseBuffer)
+{
+    struct t_gui_buffer *buffer;
+    struct t_hook *hook;
+    int i;
+
+    for (i = 0; i < 2; i++)
+    {
+        /* message unchanged (i == 0) or changed (i == 1) by the modifier */
+        hook = hook_modifier (NULL, "weechat_print",
+                              &test_chat_modifier_close_cb,
+                              (i == 0) ? NULL : (void *)1, NULL);
+        CHECK(hook);
+
+        /* one line */
+        buffer = gui_buffer_new_user ("test_modifier",
+                                      GUI_BUFFER_TYPE_FORMATTED);
+        CHECK(buffer);
+        test_chat_modifier_buffer = buffer;
+        test_chat_modifier_count = 0;
+        gui_chat_printf_datetime_tags (buffer, 0, 0, NULL, "test");
+        LONGS_EQUAL(1, test_chat_modifier_count);
+        LONGS_EQUAL(0, gui_buffer_valid (buffer));
+
+        /* multiple lines: the next lines are not displayed */
+        buffer = gui_buffer_new_user ("test_modifier",
+                                      GUI_BUFFER_TYPE_FORMATTED);
+        CHECK(buffer);
+        test_chat_modifier_buffer = buffer;
+        test_chat_modifier_count = 0;
+        gui_chat_printf_datetime_tags (buffer, 0, 0, NULL,
+                                       "line1\nline2\nline3");
+        LONGS_EQUAL(1, test_chat_modifier_count);
+        LONGS_EQUAL(0, gui_buffer_valid (buffer));
+
+        unhook (hook);
+    }
+
+    test_chat_modifier_buffer = NULL;
 }
 
 /*

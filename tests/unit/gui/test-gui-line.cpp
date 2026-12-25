@@ -391,6 +391,60 @@ TEST(GuiLine, GetNextDisplayed)
 
 /*
  * Test functions:
+ *   gui_line_valid
+ */
+
+TEST(GuiLine, Valid)
+{
+    struct t_gui_buffer *buffer;
+    struct t_gui_line *line1, *line2, *line3;
+
+    LONGS_EQUAL(0, gui_line_valid (NULL, NULL));
+    LONGS_EQUAL(0, gui_line_valid (gui_buffers, NULL));
+    LONGS_EQUAL(0, gui_line_valid (NULL, gui_buffers->own_lines->last_line));
+    LONGS_EQUAL(0, gui_line_valid ((struct t_gui_buffer *)0x1,
+                                   gui_buffers->own_lines->last_line));
+    LONGS_EQUAL(0, gui_line_valid (gui_buffers, (struct t_gui_line *)0x1));
+    LONGS_EQUAL(1, gui_line_valid (gui_buffers,
+                                   gui_buffers->own_lines->first_line));
+    LONGS_EQUAL(1, gui_line_valid (gui_buffers,
+                                   gui_buffers->own_lines->last_line));
+
+    buffer = gui_buffer_new_user ("test", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+
+    line1 = gui_line_new (buffer, -1, 0, 0, 0, 0, NULL, NULL, "line1", -1, NULL);
+    CHECK(line1);
+    gui_line_add (line1, 0);
+    line2 = gui_line_new (buffer, -1, 0, 0, 0, 0, NULL, NULL, "line2", -1, NULL);
+    CHECK(line2);
+    gui_line_add (line2, 0);
+
+    /* line not added in buffer */
+    line3 = gui_line_new (buffer, -1, 0, 0, 0, 0, NULL, NULL, "line3", -1, NULL);
+    CHECK(line3);
+
+    LONGS_EQUAL(1, gui_line_valid (buffer, line1));
+    LONGS_EQUAL(1, gui_line_valid (buffer, line2));
+    LONGS_EQUAL(0, gui_line_valid (buffer, line3));
+
+    /* line of another buffer */
+    LONGS_EQUAL(0, gui_line_valid (gui_buffers, line1));
+    LONGS_EQUAL(0, gui_line_valid (buffer, gui_buffers->own_lines->last_line));
+
+    gui_line_free_data (line3);
+    free (line3);
+
+    /* lines removed from buffer */
+    gui_buffer_clear (buffer);
+    LONGS_EQUAL(0, gui_line_valid (buffer, line1));
+    LONGS_EQUAL(0, gui_line_valid (buffer, line2));
+
+    gui_buffer_close (buffer);
+}
+
+/*
+ * Test functions:
  *   gui_line_search_by_id
  */
 
