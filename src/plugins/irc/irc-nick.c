@@ -795,7 +795,12 @@ irc_nick_free (struct t_irc_server *server, struct t_irc_channel *channel,
 }
 
 /*
- * Remove all nicks from a channel.
+ * Remove all nicks from a channel, then refresh modes and input prompt of
+ * channel.
+ *
+ * A callback can close the buffer when the modes or the input prompt are
+ * changed, so the channel must be checked with function irc_channel_valid
+ * before it is used again.
  */
 
 void
@@ -817,7 +822,10 @@ irc_nick_free_all (struct t_irc_server *server, struct t_irc_channel *channel)
     channel->nicks_count = 0;
 
     irc_channel_set_buffer_modes (server, channel);
-    irc_channel_set_buffer_input_prompt (server, channel);
+
+    /* the buffer can be closed by a callback when the modes are changed */
+    if (irc_channel_valid (server, channel))
+        irc_channel_set_buffer_input_prompt (server, channel);
 }
 
 /*

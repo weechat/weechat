@@ -6139,12 +6139,17 @@ irc_server_disconnect (struct t_irc_server *server, int switch_address,
                 continue;
 
             irc_nick_free_all (server, ptr_channel);
-            if (ptr_channel->hook_autorejoin)
+            /* the channel can be removed by a callback */
+            if (irc_channel_valid (server, ptr_channel))
             {
-                weechat_unhook (ptr_channel->hook_autorejoin);
-                ptr_channel->hook_autorejoin = NULL;
+                if (ptr_channel->hook_autorejoin)
+                {
+                    weechat_unhook (ptr_channel->hook_autorejoin);
+                    ptr_channel->hook_autorejoin = NULL;
+                }
+                weechat_buffer_set (ptr_channel->buffer,
+                                    "localvar_del_away", "");
             }
-            weechat_buffer_set (ptr_channel->buffer, "localvar_del_away", "");
             /* the channel can be removed by a callback */
             if (irc_channel_valid (server, ptr_channel))
             {

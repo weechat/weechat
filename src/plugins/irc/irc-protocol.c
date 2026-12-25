@@ -1882,7 +1882,16 @@ IRC_PROTOCOL_CALLBACK(join)
      * nicks in irc plugin, so we need to clear the nicklist now)
      */
     if (ctxt->nick_is_me)
+    {
         irc_nick_free_all (ctxt->server, ptr_channel);
+
+        /* the buffer can be closed by a callback: leave the channel */
+        if (!irc_channel_valid (ctxt->server, ptr_channel))
+        {
+            irc_command_part_channel (ctxt->server, ctxt->params[0], NULL);
+            return WEECHAT_RC_OK;
+        }
+    }
 
     /* reset some variables if joining new channel */
     if (!ptr_channel->nicks)
@@ -2092,6 +2101,10 @@ IRC_PROTOCOL_CALLBACK(kick)
          */
         irc_nick_free_all (ctxt->server, ptr_channel);
 
+        /* the buffer can be closed by a callback */
+        if (!irc_channel_valid (ctxt->server, ptr_channel))
+            return WEECHAT_RC_OK;
+
         irc_channel_modelist_set_state (ptr_channel,
                                         IRC_MODELIST_STATE_MODIFIED);
 
@@ -2226,6 +2239,10 @@ IRC_PROTOCOL_CALLBACK(kill)
              * more
              */
             irc_nick_free_all (ctxt->server, ptr_channel);
+
+            /* the buffer can be closed by a callback */
+            if (!irc_channel_valid (ctxt->server, ptr_channel))
+                continue;
 
             irc_channel_modelist_set_state (ptr_channel,
                                             IRC_MODELIST_STATE_MODIFIED);
@@ -3082,6 +3099,13 @@ IRC_PROTOCOL_CALLBACK(part)
             irc_typing_channel_reset (ptr_channel);
 
         irc_nick_free_all (ctxt->server, ptr_channel);
+
+        /* the buffer can be closed by a callback */
+        if (!irc_channel_valid (ctxt->server, ptr_channel))
+        {
+            free (str_comment);
+            return WEECHAT_RC_OK;
+        }
 
         irc_channel_modelist_set_state (ptr_channel,
                                         IRC_MODELIST_STATE_MODIFIED);

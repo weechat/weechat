@@ -1724,6 +1724,12 @@ irc_channel_free (struct t_irc_server *server, struct t_irc_channel *channel)
     if (!server || !channel)
         return;
 
+    /*
+     * remove nicks: this must be done when the channel is still in the list,
+     * because a callback can close buffers of other channels
+     */
+    irc_nick_free_all (server, channel);
+
     /* remove channel from channels list */
     if (server->last_channel == channel)
         server->last_channel = channel->prev_channel;
@@ -1739,7 +1745,6 @@ irc_channel_free (struct t_irc_server *server, struct t_irc_channel *channel)
         (channel->next_channel)->prev_channel = channel->prev_channel;
 
     /* free linked lists */
-    irc_nick_free_all (server, channel);
     irc_modelist_free_all (channel);
 
     /* free channel data */
