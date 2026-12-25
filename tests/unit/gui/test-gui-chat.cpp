@@ -855,7 +855,8 @@ TEST(GuiChat, PrintDatetimeTagsModifierCloseBuffer)
 
 /*
  * Buffer cleared or closed by a signal callback, action (0 = clear,
- * 1 = close) and number of calls to the signal and print callbacks.
+ * 1 = close, 2 = change the identifier of the line) and number of calls to
+ * the signal and print callbacks.
  */
 struct t_gui_buffer *test_chat_signal_buffer = NULL;
 int test_chat_signal_action = 0;
@@ -864,7 +865,8 @@ int test_chat_signal_print_count = 0;
 
 /*
  * Callback for signals sent when a line is added: clear or close the buffer
- * test_chat_signal_buffer (if set).
+ * test_chat_signal_buffer (if set), or change the identifier of the line
+ * (signal "buffer_line_added" only).
  */
 
 int
@@ -886,10 +888,18 @@ test_chat_signal_cb (const void *pointer, void *data,
         {
             gui_buffer_clear (test_chat_signal_buffer);
         }
-        else
+        else if (test_chat_signal_action == 1)
         {
             gui_buffer_close (test_chat_signal_buffer);
             test_chat_signal_buffer = NULL;
+        }
+        else
+        {
+            /*
+             * same as a line freed and a new line allocated at the same
+             * address: the line has another identifier
+             */
+            ((struct t_gui_line *)signal_data)->data->id += 1000000000LL;
         }
     }
 
@@ -996,6 +1006,45 @@ TEST(GuiChat, PrintDatetimeTagsSignalClearCloseBuffer)
 
     gui_filter_free (filter);
     test_chat_signal_buffer = NULL;
+}
+
+/*
+ * Test functions:
+ *   gui_chat_printf_datetime_tags_internal (identifier of line changed by
+ *                                           signal)
+ *   gui_line_add (identifier of line changed by signal)
+ */
+
+TEST(GuiChat, PrintDatetimeTagsSignalLineIdChanged)
+{
+    struct t_gui_buffer *buffer;
+    struct t_hook *hook_sig, *hook_prt;
+
+    buffer = gui_buffer_new_user ("test_signal", GUI_BUFFER_TYPE_FORMATTED);
+    CHECK(buffer);
+    hook_sig = hook_signal (NULL, "buffer_line_added",
+                            &test_chat_signal_cb, NULL, NULL);
+    CHECK(hook_sig);
+    hook_prt = hook_print (NULL, buffer, NULL, NULL, 0,
+                           &test_chat_signal_print_cb, NULL, NULL);
+    CHECK(hook_prt);
+
+    test_chat_signal_buffer = buffer;
+    test_chat_signal_action = 2;
+    test_chat_signal_count = 0;
+    test_chat_signal_print_count = 0;
+    gui_chat_printf_datetime_tags (buffer, 0, 0, NULL, "test");
+
+    /* the line is not valid any more: the print hook is not called */
+    LONGS_EQUAL(1, test_chat_signal_count);
+    LONGS_EQUAL(0, test_chat_signal_print_count);
+    LONGS_EQUAL(1, gui_buffer_valid (buffer));
+
+    unhook (hook_prt);
+    unhook (hook_sig);
+    gui_buffer_close (buffer);
+    test_chat_signal_buffer = NULL;
+    test_chat_signal_action = 0;
 }
 
 /*
