@@ -2461,6 +2461,148 @@ TEST(GuiBuffer, Close)
     /* TODO: write tests */
 }
 
+/*
+ * Signal callback: display the buffer received in signal data.
+ */
+
+int
+signal_buffer_display_cb (const void *pointer, void *data,
+                          const char *signal, const char *type_data,
+                          void *signal_data)
+{
+    /* make C++ compiler happy */
+    (void) pointer;
+    (void) data;
+    (void) signal;
+    (void) type_data;
+
+    gui_buffer_set ((struct t_gui_buffer *)signal_data, "display", "1");
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   gui_window_switch_to_buffer (buffer being closed)
+ *
+ * A callback displays a buffer which is being closed: nothing is done.
+ */
+
+TEST(GuiBuffer, DisplayBufferBeingClosed)
+{
+    struct t_gui_buffer *buffer;
+    struct t_hook *hook;
+
+    buffer = gui_buffer_new_user (TEST_BUFFER_NAME, GUI_BUFFER_TYPE_DEFAULT);
+    CHECK(buffer);
+    gui_window_switch_to_buffer (gui_current_window, buffer, 1);
+    hook = hook_signal (NULL, "buffer_localvar_removed",
+                        &signal_buffer_display_cb, NULL, NULL);
+    CHECK(hook);
+    gui_buffer_close (buffer);
+    unhook (hook);
+    LONGS_EQUAL(0, gui_buffer_valid (buffer));
+    POINTERS_EQUAL(gui_buffers, gui_current_window->buffer);
+}
+
+/*
+ * Signal callback: close the buffer in "pointer".
+ */
+
+int
+signal_buffer_close_pointer_cb (const void *pointer, void *data,
+                                const char *signal, const char *type_data,
+                                void *signal_data)
+{
+    /* make C++ compiler happy */
+    (void) data;
+    (void) signal;
+    (void) type_data;
+    (void) signal_data;
+
+    gui_buffer_close ((struct t_gui_buffer *)pointer);
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   gui_buffer_clear (buffer closed by a callback)
+ *   gui_buffer_clear_all (buffer closed by a callback)
+ */
+
+TEST(GuiBuffer, ClearClosedByCallback)
+{
+    const char *signals[] = { "hotlist_changed", "buffer_cleared", NULL };
+    struct t_gui_buffer *buffer, *buffer2;
+    struct t_hook *hook;
+    int i, all;
+
+    for (i = 0; signals[i]; i++)
+    {
+        for (all = 0; all < 2; all++)
+        {
+            buffer = gui_buffer_new_user (TEST_BUFFER_NAME,
+                                          GUI_BUFFER_TYPE_DEFAULT);
+            CHECK(buffer);
+            buffer2 = gui_buffer_new_user (TEST_BUFFER_NAME2,
+                                           GUI_BUFFER_TYPE_DEFAULT);
+            CHECK(buffer2);
+            gui_chat_printf (buffer2, "test");
+            gui_hotlist_clear (GUI_HOTLIST_MASK_MAX);
+            CHECK(gui_hotlist_add (buffer, GUI_HOTLIST_MESSAGE, NULL, 0));
+            hook = hook_signal (NULL, signals[i],
+                                &signal_buffer_close_pointer_cb, buffer, NULL);
+            CHECK(hook);
+            if (all)
+                gui_buffer_clear_all ();
+            else
+                gui_buffer_clear (buffer);
+            unhook (hook);
+            LONGS_EQUAL(0, gui_buffer_valid (buffer));
+            LONGS_EQUAL((all) ? 0 : 1, buffer2->own_lines->lines_count);
+            gui_buffer_close (buffer2);
+        }
+    }
+}
+
+/*
+ * Test functions:
+ *   gui_color_buffer_display (buffer closed by a callback)
+ *   secure_buffer_display (buffer closed by a callback)
+ *
+ * Nothing is displayed on core buffer if the buffer is closed by a callback
+ * when it is cleared.
+ */
+
+TEST(GuiBuffer, DisplayClosedOnClear)
+{
+    struct t_hook *hook;
+    int i, lines_count;
+
+    for (i = 0; i < 2; i++)
+    {
+        if (i == 0)
+            gui_color_buffer_open ();
+        else
+            secure_buffer_open ();
+        CHECK((i == 0) ? gui_color_buffer : secure_buffer);
+        hook = hook_signal (NULL, "buffer_cleared",
+                            &signal_buffer_close_pointer_cb,
+                            (i == 0) ? gui_color_buffer : secure_buffer,
+                            NULL);
+        CHECK(hook);
+        lines_count = gui_buffers->own_lines->lines_count;
+        if (i == 0)
+            gui_color_buffer_display ();
+        else
+            secure_buffer_display ();
+        unhook (hook);
+        POINTERS_EQUAL(NULL, (i == 0) ? gui_color_buffer : secure_buffer);
+        LONGS_EQUAL(lines_count, gui_buffers->own_lines->lines_count);
+    }
+}
+
 /* Actions done by the callback of signal "buffer_switch". */
 enum t_test_gui_buffer_close_action
 {

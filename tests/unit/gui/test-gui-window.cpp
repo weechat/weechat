@@ -8,6 +8,8 @@
 
 #include "CppUTest/TestHarness.h"
 
+#include "tests-record.h"
+
 extern "C"
 {
 #include <stdio.h>
@@ -17,6 +19,7 @@ extern "C"
 #include "src/core/core-config.h"
 #include "src/core/core-config-file.h"
 #include "src/core/core-hook.h"
+#include "src/core/core-input.h"
 #include "src/gui/gui-bar.h"
 #include "src/gui/gui-bar-item.h"
 #include "src/gui/gui-buffer.h"
@@ -335,6 +338,213 @@ test_gui_window_signal_action_cb (const void *pointer, void *data,
     test_gui_window_item_action_cb (NULL, NULL, NULL, NULL, NULL, NULL);
 
     return WEECHAT_RC_OK;
+}
+
+/*
+ * Check that the tree and the list of windows are consistent.
+ */
+
+void
+test_gui_window_check_tree ()
+{
+    struct t_gui_buffer *ptr_buffer;
+    struct t_gui_window *ptr_window;
+    struct t_gui_window_tree *ptr_tree;
+    int count;
+
+    LONGS_EQUAL(1, gui_window_valid (gui_current_window));
+    for (ptr_window = gui_windows; ptr_window;
+         ptr_window = ptr_window->next_window)
+    {
+        CHECK(ptr_window->ptr_tree);
+        POINTERS_EQUAL(ptr_window, ptr_window->ptr_tree->window);
+        ptr_tree = ptr_window->ptr_tree;
+        while (ptr_tree->parent_node)
+        {
+            ptr_tree = ptr_tree->parent_node;
+        }
+        POINTERS_EQUAL(gui_windows_tree, ptr_tree);
+        LONGS_EQUAL(1, gui_buffer_valid (ptr_window->buffer));
+    }
+
+    /* check number of windows displaying each buffer */
+    for (ptr_buffer = gui_buffers; ptr_buffer;
+         ptr_buffer = ptr_buffer->next_buffer)
+    {
+        count = 0;
+        for (ptr_window = gui_windows; ptr_window;
+             ptr_window = ptr_window->next_window)
+        {
+            if (ptr_window->buffer == ptr_buffer)
+                count++;
+        }
+        LONGS_EQUAL(count, ptr_buffer->num_displayed);
+    }
+}
+
+int test_gui_window_command_count = 0;
+
+/*
+ * Signal callback: execute a command ("pointer") once on the window received
+ * in signal data if it is still in the list of windows, otherwise on the
+ * current window.
+ */
+
+int
+test_gui_window_signal_command_cb (const void *pointer, void *data,
+                                   const char *signal, const char *type_data,
+                                   void *signal_data)
+{
+    struct t_gui_window *ptr_window;
+    char command[256];
+
+    /* make C++ compiler happy */
+    (void) data;
+    (void) signal;
+    (void) type_data;
+
+    if (test_gui_window_command_count++ > 0)
+        return WEECHAT_RC_OK;
+
+    ptr_window = (struct t_gui_window *)signal_data;
+    if (!gui_window_valid (ptr_window))
+        ptr_window = gui_current_window;
+    snprintf (command, sizeof (command),
+              (const char *)pointer, ptr_window->number);
+    input_data (gui_buffers, command, NULL, 0, 0);
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   gui_window_new (action in callback)
+ *   gui_window_free (action in callback)
+ *   gui_window_split_horizontal (action in callback)
+ *   gui_window_split_vertical (action in callback)
+ *   gui_window_merge (action in callback)
+ *   gui_window_merge_all (action in callback)
+ *   gui_window_close (action in callback)
+ *   gui_window_swap (action in callback)
+ *
+ * A callback of a signal sent when a window is opened or closed closes, splits,
+ * merges, swaps or resizes a window.
+ */
+
+TEST(GuiWindowAction, SignalsWindow)
+{
+    const char *signals[] = {
+        "window_opened", "window_closing", "window_closed", "window_switch",
+        NULL,
+    };
+    const char *commands[] = {
+        "/window close -window %d",
+        "/window merge -window %d",
+        "/window merge -window %d all",
+        "/window merge -window 1 all",
+        "/eval -s /window splitv -window 2;/window close -window 2",
+        "/window splith -window %d",
+        "/window splitv -window %d",
+        "/window swap -window %d",
+        "/window resize -window %d +5",
+        "/layout store test_action",
+        NULL,
+    };
+    struct t_hook *hook;
+    int i, j, action;
+
+    record_start ();
+
+    for (i = 0; signals[i]; i++)
+    {
+        for (j = 0; commands[j]; j++)
+        {
+            for (action = 0; action < 5; action++)
+            {
+                /* three windows */
+                CHECK(gui_window_split_horizontal (gui_current_window, 50));
+                CHECK(gui_window_split_vertical (gui_current_window, 50));
+
+                test_gui_window_command_count = 0;
+                hook = hook_signal (NULL, signals[i],
+                                    &test_gui_window_signal_command_cb,
+                                    commands[j], NULL);
+                CHECK(hook);
+                switch (action)
+                {
+                    case 0:
+                        gui_window_close (gui_current_window);
+                        break;
+                    case 1:
+                        gui_window_merge (gui_current_window);
+                        break;
+                    case 2:
+                        gui_window_merge_all (gui_current_window);
+                        break;
+                    case 3:
+                        gui_window_split_horizontal (gui_current_window, 50);
+                        break;
+                    case 4:
+                        gui_window_split_vertical (gui_current_window, 50);
+                        break;
+                }
+                unhook (hook);
+                test_gui_window_check_tree ();
+
+                gui_window_merge_all (gui_current_window);
+                POINTERS_EQUAL(NULL, gui_windows->next_window);
+                test_gui_window_check_tree ();
+            }
+        }
+    }
+
+    record_stop ();
+
+    gui_layout_remove (gui_layout_search ("test_action"));
+    gui_layout_buffer_reset ();
+}
+
+/*
+ * Test functions:
+ *   gui_window_split_horizontal (new window closed by a callback)
+ *   gui_window_split_vertical (new window closed by a callback)
+ *
+ * The size of the window is unchanged if the new window is closed by a callback
+ * of signal "window_opened".
+ */
+
+TEST(GuiWindowAction, SplitClosedOnOpen)
+{
+    struct t_gui_window *window;
+    struct t_hook *hook;
+    int i, y, width, height;
+
+    window = gui_current_window;
+    y = window->win_y;
+    width = window->win_width;
+    height = window->win_height;
+
+    for (i = 0; i < 2; i++)
+    {
+        test_gui_window_command_count = 0;
+        hook = hook_signal (NULL, "window_opened",
+                            &test_gui_window_signal_command_cb,
+                            "/window close -window %d", NULL);
+        CHECK(hook);
+        POINTERS_EQUAL(NULL,
+                       (i == 0) ?
+                       gui_window_split_horizontal (window, 50) :
+                       gui_window_split_vertical (window, 50));
+        unhook (hook);
+        POINTERS_EQUAL(window, gui_windows);
+        POINTERS_EQUAL(NULL, gui_windows->next_window);
+        LONGS_EQUAL(y, window->win_y);
+        LONGS_EQUAL(width, window->win_width);
+        LONGS_EQUAL(height, window->win_height);
+        LONGS_EQUAL(100, window->win_width_pct);
+        LONGS_EQUAL(100, window->win_height_pct);
+        test_gui_window_check_tree ();
+    }
 }
 
 /*

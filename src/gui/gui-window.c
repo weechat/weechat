@@ -1052,6 +1052,10 @@ gui_window_free (struct t_gui_window *window)
     (void) hook_signal_send ("window_closing",
                              WEECHAT_HOOK_SIGNAL_POINTER, window);
 
+    /* the window can be closed by a callback (all windows merged) */
+    if (!gui_window_valid (window))
+        return;
+
     if (window->buffer)
         gui_buffer_add_value_num_displayed (window->buffer, -1);
 

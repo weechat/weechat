@@ -16,6 +16,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix crash when a callback closes a buffer or window while a window is split, merged or closed or a buffer is cleared
 - core: fix crash when a callback closes a buffer or window while a buffer is closed or displayed in a window
 - core: fix use after free when a callback of bar item closes the buffer or window, or removes the bar
 - core: fix use after free in command `/print -switch` when a callback closes the buffer
