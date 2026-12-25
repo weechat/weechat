@@ -143,16 +143,20 @@ void
 irc_buffer_close_server_channels (struct t_irc_server *server)
 {
     struct t_hdata *hdata_buffer;
-    struct t_gui_buffer *ptr_buffer, *ptr_next_buffer;
+    struct t_gui_buffer *ptr_buffer;
+    struct t_arraylist *list_buffers;
     const char *ptr_type, *ptr_server_name;
+    int i, num_buffers;
+
+    list_buffers = weechat_arraylist_new (16, 0, 1, NULL, NULL, NULL, NULL);
+    if (!list_buffers)
+        return;
 
     hdata_buffer = weechat_hdata_get ("buffer");
     ptr_buffer = weechat_hdata_get_list (hdata_buffer, "gui_buffers");
 
     while (ptr_buffer)
     {
-        ptr_next_buffer = weechat_hdata_move (hdata_buffer, ptr_buffer, 1);
-
         if (weechat_buffer_get_pointer (ptr_buffer,
                                         "plugin") == weechat_irc_plugin)
         {
@@ -165,12 +169,28 @@ irc_buffer_close_server_channels (struct t_irc_server *server)
                     || (strcmp (ptr_type, "private") == 0))
                 && (strcmp (ptr_server_name, server->name) == 0))
             {
-                weechat_buffer_close (ptr_buffer);
+                weechat_arraylist_add (list_buffers, ptr_buffer);
             }
         }
 
-        ptr_buffer = ptr_next_buffer;
+        ptr_buffer = weechat_hdata_move (hdata_buffer, ptr_buffer, 1);
     }
+
+    num_buffers = weechat_arraylist_size (list_buffers);
+    for (i = 0; i < num_buffers; i++)
+    {
+        ptr_buffer = (struct t_gui_buffer *)weechat_arraylist_get (
+            list_buffers, i);
+        /* The buffer can be closed by a callback (previous iteration). */
+        if (weechat_hdata_check_pointer (
+                hdata_buffer,
+                weechat_hdata_get_list (hdata_buffer, "gui_buffers"),
+                ptr_buffer))
+        {
+            weechat_buffer_close (ptr_buffer);
+        }
+    }
+    weechat_arraylist_free (list_buffers);
 }
 
 /*
@@ -181,7 +201,8 @@ int
 irc_buffer_close_cb (const void *pointer, void *data,
                      struct t_gui_buffer *buffer)
 {
-    struct t_irc_channel *next_channel;
+    struct t_arraylist *list_channels;
+    int i, num_channels;
 
     IRC_BUFFER_GET_SERVER_CHANNEL(buffer);
 
@@ -236,14 +257,23 @@ irc_buffer_close_cb (const void *pointer, void *data,
             ptr_server->autojoin_done = 0;
 
             /* Close server channels/privates. */
-            ptr_channel = ptr_server->channels;
-            while (ptr_channel)
+            list_channels = irc_channel_get_list (ptr_server);
+            num_channels = weechat_arraylist_size (list_channels);
+            for (i = 0; i < num_channels; i++)
             {
-                next_channel = ptr_channel->next_channel;
+                ptr_channel = (struct t_irc_channel *)weechat_arraylist_get (
+                    list_channels, i);
+                /*
+                 * The channel can be removed by a callback (previous
+                 * iteration).
+                 */
+                if (!irc_channel_valid (ptr_server, ptr_channel))
+                    continue;
+
                 if (ptr_channel->buffer != buffer)
                     weechat_buffer_close (ptr_channel->buffer);
-                ptr_channel = next_channel;
             }
+            weechat_arraylist_free (list_channels);
 
             /*
              * Close remaining channels/privates
