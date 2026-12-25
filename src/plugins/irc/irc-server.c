@@ -3041,7 +3041,25 @@ irc_server_outqueue_timer_add (struct t_irc_server *server)
 }
 
 /*
+ * Check if messages can be sent to the server: the socket must be opened (or
+ * the server must be a fake server).
+ *
+ * Return:
+ *   1: messages can be sent
+ *   0: messages cannot be sent (not connected to the server)
+ */
+
+int
+irc_server_can_send (struct t_irc_server *server)
+{
+    return (server && (server->fake_server || (server->sock >= 0))) ? 1 : 0;
+}
+
+/*
  * Send one message from out queue.
+ *
+ * The message is ignored if not connected to the server (for example if a
+ * callback disconnected from the server).
  */
 
 void
@@ -3051,7 +3069,7 @@ irc_server_outqueue_send_one_msg (struct t_irc_server *server,
     char *pos, *tags_to_send;
     struct t_irc_redirect *ptr_redirect;
 
-    if (!server || !message)
+    if (!message || !irc_server_can_send (server))
         return;
 
     if (message->message_after_mod)
@@ -3190,7 +3208,7 @@ irc_server_outqueue_send (struct t_irc_server *server)
      */
     if ((anti_flood > 0)
         && !server->hook_timer_anti_flood
-        && ((server->sock >= 0) || server->fake_server))
+        && irc_server_can_send (server))
     {
         irc_server_outqueue_timer_add (server);
     }
@@ -3323,7 +3341,11 @@ irc_server_send_one_msg (struct t_irc_server *server, int flags,
     if (msg_encoded)
         ptr_msg = msg_encoded;
 
-    while (ptr_msg && ptr_msg[0])
+    /*
+     * do not queue messages if a callback disconnected from the server,
+     * otherwise they would be sent on the next connection
+     */
+    while (irc_server_can_send (server) && ptr_msg && ptr_msg[0])
     {
         pos = strchr (ptr_msg, '\n');
         if (pos)
@@ -3402,7 +3424,8 @@ irc_server_arraylist_free_string_cb (void *data, struct t_arraylist *arraylist,
  *
  * If flags contains "IRC_SERVER_SEND_RETURN_LIST", then an arraylist with
  * the list of messages to display is returned
- * (see function irc_message_split() in irc-message.c).
+ * (see function irc_message_split() in irc-message.c); the list is empty if
+ * a callback disconnected from the server before the messages are sent.
  *
  * Note: arraylist must be freed after use.
  */
@@ -3418,7 +3441,8 @@ irc_server_sendf (struct t_irc_server *server, int flags, const char *tags,
     struct t_hashtable *hashtable;
     struct t_arraylist *list_messages;
 
-    if (!server)
+    /* ignore message if a callback disconnected from the server */
+    if (!irc_server_can_send (server))
         return NULL;
 
     weechat_va_format (format);
@@ -3542,6 +3566,13 @@ irc_server_sendf (struct t_irc_server *server, int flags, const char *tags,
             weechat_hashtable_free (hashtable);
         }
     }
+
+    /*
+     * do not return messages if a callback disconnected from the server:
+     * they are not sent, so they must not be displayed
+     */
+    if (list_messages && !irc_server_can_send (server))
+        weechat_arraylist_clear (list_messages);
 
     free (nick);
     free (command);
@@ -4247,15 +4278,19 @@ irc_server_timer_cb (const void *pointer, void *data, int remaining_calls)
                 && (ptr_server->lag_check_time.tv_sec == 0)
                 && (current_time >= ptr_server->lag_next_check))
             {
+                /*
+                 * set time before sending the message, because it is reset if
+                 * a callback disconnects from the server
+                 */
+                gettimeofday (&(ptr_server->lag_check_time), NULL);
+                ptr_server->lag = 0;
+                ptr_server->lag_last_refresh = 0;
                 irc_server_sendf (ptr_server,
                                   IRC_SERVER_SEND_OUTQ_PRIO_IMMEDIATE,
                                   NULL,  /* tags */
                                   "PING %s",
                                   (ptr_server->current_address) ?
                                   ptr_server->current_address : "weechat");
-                gettimeofday (&(ptr_server->lag_check_time), NULL);
-                ptr_server->lag = 0;
-                ptr_server->lag_last_refresh = 0;
             }
             else
             {
@@ -4614,6 +4649,10 @@ irc_server_login (struct t_irc_server *server)
     const char *capabilities;
     char *password, *username, *realname, *username2;
 
+    /* no login if a callback disconnected from the server */
+    if (!irc_server_can_send (server))
+        return;
+
     password = irc_server_eval_expression (
         server,
         IRC_SERVER_OPTION_STRING(server, IRC_SERVER_OPTION_PASSWORD));
@@ -4634,6 +4673,9 @@ irc_server_login (struct t_irc_server *server)
             "PASS %s%s",
             ((password[0] == ':') || (strchr (password, ' '))) ? ":" : "",
             password);
+        /* stop here if a callback disconnected from the server */
+        if (!irc_server_can_send (server))
+            goto end;
     }
 
     if (!server->nick)
@@ -4668,6 +4710,10 @@ irc_server_login (struct t_irc_server *server)
         (realname && realname[0]) ? realname : ((username2) ? username2 : "weechat"));
     free (username2);
 
+    /* no timer if a callback disconnected from the server */
+    if (!irc_server_can_send (server))
+        goto end;
+
     weechat_unhook (server->hook_timer_connection);
     server->hook_timer_connection = weechat_hook_timer (
         IRC_SERVER_OPTION_INTEGER (server, IRC_SERVER_OPTION_CONNECTION_TIMEOUT) * 1000,
@@ -4675,6 +4721,7 @@ irc_server_login (struct t_irc_server *server)
         &irc_server_timer_connection_cb,
         server, NULL);
 
+end:
     free (password);
     free (username);
     free (realname);

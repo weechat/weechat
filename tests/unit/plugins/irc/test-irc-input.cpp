@@ -20,9 +20,14 @@ extern "C"
 #include "src/core/core-string.h"
 #include "src/plugins/plugin.h"
 #include "src/plugins/irc/irc-channel.h"
+#include "src/plugins/irc/irc-config.h"
 #include "src/plugins/irc/irc-input.h"
 #include "src/plugins/irc/irc-server.h"
 #include "src/plugins/logger/logger-config.h"
+
+extern int irc_input_data (struct t_gui_buffer *buffer,
+                           const char *input_data, int flags,
+                           int force_user_message);
 }
 
 #define IRC_FAKE_SERVER "fake_input"
@@ -149,4 +154,35 @@ TEST(IrcInputWithServer, SendCb)
     run_cmd_quiet ("/mute /disconnect x");
     run_cmd_quiet ("/mute /server del x");
     CHECK_SENT("JOIN #test4");
+}
+
+/*
+ * Test functions:
+ *   irc_input_data (unknown command)
+ */
+
+TEST(IrcInputWithServer, DataUnknownCommand)
+{
+    config_file_option_set (irc_config_network_send_unknown_commands, "on", 1);
+
+    /* unknown command sent to the server */
+    string_dyn_copy (sent, NULL);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                irc_input_data (server->buffer, "/unknown_cmd arg", 0, 0));
+    CHECK_SENT("unknown_cmd arg");
+
+    /* not connected to server: an error is displayed, nothing is sent */
+    string_dyn_copy (sent, NULL);
+    server->is_connected = 0;
+    record_start ();
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                irc_input_data (server->buffer, "/unknown_cmd arg", 0, 0));
+    record_stop ();
+    server->is_connected = 1;
+    CHECK_SENT("");
+    LONGS_EQUAL(1, record_count_messages ());
+    CHECK(record_search (SRV_BUFFER, "=!=",
+                         "irc: you are not connected to server", ""));
+
+    config_file_option_reset (irc_config_network_send_unknown_commands, 1);
 }

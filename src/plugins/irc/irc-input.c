@@ -388,6 +388,13 @@ irc_input_data (struct t_gui_buffer *buffer, const char *input_data, int flags,
         {
             if (ptr_server)
             {
+                if (!ptr_server->is_connected)
+                {
+                    weechat_printf (buffer,
+                                    _("%s%s: you are not connected to server"),
+                                    weechat_prefix ("error"), IRC_PLUGIN_NAME);
+                    return WEECHAT_RC_OK;
+                }
                 irc_server_sendf (ptr_server,
                                   flags | IRC_SERVER_SEND_MULTILINE,
                                   NULL,

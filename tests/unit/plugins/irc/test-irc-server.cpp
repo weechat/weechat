@@ -36,25 +36,30 @@ extern "C"
 #include <unistd.h>
 #include <gnutls/gnutls.h>
 #include <gnutls/x509.h>
+#include "src/core/core-arraylist.h"
 #include "src/core/core-config-file.h"
 #include "src/core/core-hashtable.h"
 #include "src/core/core-hook.h"
 #include "src/core/core-infolist.h"
 #include "src/core/core-string.h"
 #include "src/core/hook/hook-info.h"
+#include "src/core/hook/hook-modifier.h"
 #include "src/core/hook/hook-print.h"
 #include "src/core/hook/hook-timer.h"
 #include "src/gui/gui-buffer.h"
 #include "src/plugins/plugin.h"
 #include "src/plugins/irc/irc-channel.h"
 #include "src/plugins/irc/irc-nick.h"
+#include "src/plugins/irc/irc-protocol.h"
 #include "src/plugins/irc/irc-raw.h"
 #include "src/plugins/irc/irc-redirect.h"
+#include "src/plugins/irc/irc-sasl.h"
 #include "src/plugins/irc/irc-server.h"
 
 extern int irc_server_fingerprint_search_algo_with_size (int size);
 extern char *irc_server_eval_fingerprint (struct t_irc_server *server);
 extern char *irc_server_build_autojoin (struct t_irc_server *server);
+extern void irc_server_login (struct t_irc_server *server);
 extern void irc_server_outqueue_free_msg (struct t_irc_outqueue *outqueue);
 extern void irc_server_outqueue_send_first_msg (struct t_irc_server *server,
                                                 int priority);
@@ -2124,6 +2129,277 @@ TEST(IrcServer, OutqueueSendOrder)
                                 &test_irc_server_signal_disconnect_cb,
                                 received, sizeof (received));
     STRCMP_EQUAL("PRIVMSG #chan :line1\r\n", received);
+}
+
+/*
+ * Modifier callback: disconnect from the server.
+ */
+
+char *
+test_irc_server_modifier_disconnect_cb (const void *pointer, void *data,
+                                        const char *modifier,
+                                        const char *modifier_data,
+                                        const char *string)
+{
+    struct t_irc_server *server;
+
+    /* make C++ compiler happy */
+    (void) data;
+    (void) modifier;
+    (void) modifier_data;
+    (void) string;
+
+    server = (struct t_irc_server *)pointer;
+
+    /* disconnect only once (on first message) */
+    if (irc_server_can_send (server))
+        irc_server_disconnect (server, 0, 0);
+
+    return NULL;
+}
+
+/*
+ * Test functions:
+ *   irc_server_send_one_msg (disconnection by a callback)
+ *   irc_server_sendf (list returned after disconnection by a callback)
+ *
+ * Messages must not stay in the queue, they would be sent on the next
+ * connection, and they must not be returned, they would be displayed.
+ */
+
+TEST(IrcServer, DisconnectInModifier)
+{
+    struct t_irc_server *server;
+    struct t_hook *hook;
+    struct t_arraylist *list_messages;
+    int i, j, sock[2];
+
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+    config_file_option_set (server->options[IRC_SERVER_OPTION_ANTI_FLOOD],
+                            "2000", 1);
+
+    for (i = 0; i < 2; i++)
+    {
+        LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sock));
+        server->sock = sock[0];
+        server->is_connected = 1;
+        if (i == 1)
+        {
+            /* multiline message */
+            hashtable_set (server->cap_list, "batch", NULL);
+            hashtable_set (server->cap_list, "message-tags", NULL);
+            hashtable_set (server->cap_list, "draft/multiline", NULL);
+        }
+
+        hook = hook_modifier (NULL, "irc_out_privmsg",
+                              &test_irc_server_modifier_disconnect_cb,
+                              server, NULL);
+        CHECK(hook);
+        list_messages = irc_server_sendf (
+            server,
+            IRC_SERVER_SEND_OUTQ_PRIO_HIGH
+            | IRC_SERVER_SEND_RETURN_LIST
+            | IRC_SERVER_SEND_MULTILINE,
+            NULL, "PRIVMSG #chan :line1\nline2\nline3");
+        unhook (hook);
+        close (sock[1]);
+
+        /* messages are not sent: there is nothing to display */
+        CHECK(list_messages);
+        LONGS_EQUAL(0, arraylist_size (list_messages));
+        arraylist_free (list_messages);
+
+        LONGS_EQUAL(-1, server->sock);
+        for (j = 0; j < IRC_SERVER_NUM_OUTQUEUES_PRIO; j++)
+        {
+            POINTERS_EQUAL(NULL, server->outqueue[j]);
+        }
+        POINTERS_EQUAL(NULL, server->hook_timer_anti_flood);
+    }
+
+    irc_server_free (server);
+}
+
+int test_irc_server_signal_count = 0;
+
+char test_irc_server_signal[256];
+
+char test_irc_server_signal_commands[1024];
+
+char test_irc_server_signal_data[1024];
+
+/*
+ * Callback for IRC signals: store the last signal and its data, and the
+ * list of commands (the part after the last "_" in signal name).
+ */
+
+int
+test_irc_server_signal_cb (const void *pointer, void *data,
+                           const char *signal, const char *type_data,
+                           void *signal_data)
+{
+    const char *pos;
+
+    /* make C++ compiler happy */
+    (void) pointer;
+    (void) data;
+    (void) type_data;
+
+    test_irc_server_signal_count++;
+    snprintf (test_irc_server_signal, sizeof (test_irc_server_signal),
+              "%s", signal);
+    snprintf (test_irc_server_signal_data,
+              sizeof (test_irc_server_signal_data),
+              "%s", (signal_data) ? (const char *)signal_data : "");
+    pos = strrchr (signal, '_');
+    if (test_irc_server_signal_commands[0])
+    {
+        strncat (test_irc_server_signal_commands, ",",
+                 sizeof (test_irc_server_signal_commands)
+                 - strlen (test_irc_server_signal_commands) - 1);
+    }
+    strncat (test_irc_server_signal_commands, (pos) ? pos + 1 : signal,
+             sizeof (test_irc_server_signal_commands)
+             - strlen (test_irc_server_signal_commands) - 1);
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Reset data of signals received.
+ */
+
+void
+test_irc_server_signal_reset ()
+{
+    test_irc_server_signal_count = 0;
+    test_irc_server_signal[0] = '\0';
+    test_irc_server_signal_data[0] = '\0';
+    test_irc_server_signal_commands[0] = '\0';
+}
+
+/*
+ * Test functions:
+ *   irc_server_can_send
+ *   irc_server_sendf (disconnection by a callback)
+ *   irc_server_login (disconnection by a callback)
+ *   irc_server_timer_cb (disconnection by a callback)
+ *   irc_protocol_cb_cap (disconnection by a callback)
+ */
+
+TEST(IrcServer, DisconnectInCallback)
+{
+    struct t_irc_server *server;
+    struct t_hook *hook, *hook_count;
+    int i, sock[2], num_read;
+    char received[4096];
+
+    LONGS_EQUAL(0, irc_server_can_send (NULL));
+
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+    LONGS_EQUAL(0, irc_server_can_send (server));
+    server->fake_server = 1;
+    LONGS_EQUAL(1, irc_server_can_send (server));
+    server->fake_server = 0;
+    config_file_option_set (server->options[IRC_SERVER_OPTION_ANTI_FLOOD],
+                            "0", 1);
+
+    hook_count = hook_signal (NULL, "server1,irc_out_*",
+                              &test_irc_server_signal_cb, NULL, NULL);
+    CHECK(hook_count);
+    hook = hook_signal (NULL, "server1,irc_out_*",
+                        &test_irc_server_signal_disconnect_cb, server, NULL);
+    CHECK(hook);
+
+    for (i = 0; i < 5; i++)
+    {
+        LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sock));
+        server->sock = sock[0];
+        LONGS_EQUAL(1, irc_server_can_send (server));
+        server->is_connected = (i < 2) ? 1 : 0;
+        test_irc_server_signal_reset ();
+        switch (i)
+        {
+            case 0:  /* second message is ignored */
+                irc_server_sendf (server, IRC_SERVER_SEND_OUTQ_PRIO_HIGH, NULL,
+                                  "TEST 1");
+                POINTERS_EQUAL(
+                    NULL,
+                    irc_server_sendf (server,
+                                      IRC_SERVER_SEND_OUTQ_PRIO_HIGH
+                                      | IRC_SERVER_SEND_RETURN_LIST,
+                                      NULL, "TEST 2"));
+                break;
+            case 1:  /* lag check */
+                server->lag_next_check = 0;
+                irc_server_timer_cb (NULL, NULL, 0);
+                LONGS_EQUAL(0, server->lag_check_time.tv_sec);
+                break;
+            case 2:  /* login without password */
+                irc_server_login (server);
+                break;
+            case 3:  /* login with password */
+                config_file_option_set (
+                    server->options[IRC_SERVER_OPTION_PASSWORD], "secret", 1);
+                irc_server_login (server);
+                POINTERS_EQUAL(NULL, server->nick);
+                break;
+            case 4:  /* SASL authentication */
+                config_file_option_set (
+                    server->options[IRC_SERVER_OPTION_SASL_MECHANISM],
+                    "scram-sha-256", 1);
+                server->cap_req_sasl = IRC_SERVER_CAP_REQ_SASL_PENDING;
+                record_start ();
+                irc_protocol_recv_command (server, ":server CAP * ACK :sasl",
+                                           "CAP", NULL, 0);
+                record_stop ();
+                LONGS_EQUAL(IRC_SASL_SCRAM_STATUS_NONE,
+                            server->sasl_scram_status);
+                break;
+        }
+        num_read = recv (sock[1], received, sizeof (received) - 1,
+                         MSG_DONTWAIT);
+        received[(num_read > 0) ? num_read : 0] = '\0';
+        close (sock[1]);
+        switch (i)
+        {
+            case 0:
+                STRCMP_EQUAL("TEST 1\r\n", received);
+                break;
+            case 1:
+                STRCMP_EQUAL("PING weechat\r\n", received);
+                break;
+            case 2:
+                STRNCMP_EQUAL("CAP LS ", received, 7);
+                break;
+            case 3:
+                STRCMP_EQUAL("PASS secret\r\n", received);
+                break;
+            case 4:
+                STRCMP_EQUAL("AUTHENTICATE SCRAM-SHA-256\r\n", received);
+                break;
+        }
+        LONGS_EQUAL(1, test_irc_server_signal_count);
+        LONGS_EQUAL(-1, server->sock);
+        LONGS_EQUAL(0, irc_server_can_send (server));
+        POINTERS_EQUAL(NULL, server->hook_timer_connection);
+        POINTERS_EQUAL(NULL, server->hook_timer_sasl);
+        LONGS_EQUAL(0, server->reconnect_start);
+    }
+
+    /* login when already disconnected: nothing is done */
+    config_file_option_reset (server->options[IRC_SERVER_OPTION_PASSWORD], 1);
+    test_irc_server_signal_reset ();
+    irc_server_login (server);
+    LONGS_EQUAL(0, test_irc_server_signal_count);
+    POINTERS_EQUAL(NULL, server->nick);
+    POINTERS_EQUAL(NULL, server->hook_timer_connection);
+
+    unhook (hook);
+    unhook (hook_count);
+    irc_server_free (server);
 }
 
 /*
