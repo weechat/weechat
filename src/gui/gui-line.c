@@ -653,7 +653,7 @@ gui_line_search_by_id (struct t_gui_buffer *buffer, int id)
 {
     struct t_gui_line *ptr_line;
 
-    if (!buffer || !buffer->own_lines)
+    if (!buffer || !gui_buffer_valid (buffer) || !buffer->own_lines)
         return NULL;
 
     for (ptr_line = buffer->own_lines->last_line; ptr_line;
