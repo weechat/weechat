@@ -115,6 +115,41 @@ irc_channel_get_list (struct t_irc_server *server)
 }
 
 /*
+ * Return a list with pointers to all private buffers of a server with a nick.
+ *
+ * Like in the list returned by function irc_channel_get_list, each pointer must
+ * be checked with function irc_channel_valid before it is used.
+ *
+ * Note: result must be freed after use.
+ */
+
+struct t_arraylist *
+irc_channel_get_list_private (struct t_irc_server *server, const char *nickname)
+{
+    struct t_arraylist *list;
+    struct t_irc_channel *ptr_channel;
+
+    if (!server || !nickname)
+        return NULL;
+
+    list = weechat_arraylist_new (4, 0, 1, NULL, NULL, NULL, NULL);
+    if (!list)
+        return NULL;
+
+    for (ptr_channel = server->channels; ptr_channel;
+         ptr_channel = ptr_channel->next_channel)
+    {
+        if ((ptr_channel->type == IRC_CHANNEL_TYPE_PRIVATE)
+            && (irc_server_strcasecmp (server, ptr_channel->name, nickname) == 0))
+        {
+            weechat_arraylist_add (list, ptr_channel);
+        }
+    }
+
+    return list;
+}
+
+/*
  * Search for a channel by name.
  *
  * Return pointer to channel found, NULL if not found.
@@ -824,21 +859,15 @@ irc_channel_set_topic_private_buffers (struct t_irc_server *server,
     struct t_arraylist *list_channels;
     int i, num_channels;
 
-    list_channels = irc_channel_get_list (server);
+    list_channels = irc_channel_get_list_private (server, nickname);
     num_channels = weechat_arraylist_size (list_channels);
     for (i = 0; i < num_channels; i++)
     {
         ptr_channel = (struct t_irc_channel *)weechat_arraylist_get (
             list_channels, i);
         /* the channel can be removed by a callback in a previous iteration */
-        if (!irc_channel_valid (server, ptr_channel))
-            continue;
-
-        if ((ptr_channel->type == IRC_CHANNEL_TYPE_PRIVATE)
-            && (irc_server_strcasecmp (server, ptr_channel->name, nickname) == 0))
-        {
+        if (irc_channel_valid (server, ptr_channel))
             irc_channel_set_topic (ptr_channel, topic);
-        }
     }
     weechat_arraylist_free (list_channels);
 }
@@ -1653,7 +1682,7 @@ irc_channel_display_nick_back_in_pv (struct t_irc_server *server,
     ctxt.address = nick_host;
     ctxt.command = strdup ("nick_back");
 
-    list_channels = irc_channel_get_list (server);
+    list_channels = irc_channel_get_list_private (server, nick_name);
     num_channels = weechat_arraylist_size (list_channels);
     for (i = 0; i < num_channels; i++)
     {
@@ -1663,9 +1692,7 @@ irc_channel_display_nick_back_in_pv (struct t_irc_server *server,
         if (!irc_channel_valid (server, ptr_channel))
             continue;
 
-        if ((ptr_channel->type == IRC_CHANNEL_TYPE_PRIVATE)
-            && ptr_channel->has_quit_server
-            && (irc_server_strcasecmp (server, ptr_channel->name, nick_name) == 0))
+        if (ptr_channel->has_quit_server)
         {
             if (weechat_config_boolean (irc_config_look_display_pv_back))
             {

@@ -23,16 +23,74 @@
 
 #include "CppUTest/TestHarness.h"
 
+#include "tests.h"
+
 extern "C"
 {
 #include <string.h>
+#include "src/core/core-arraylist.h"
+#include "src/gui/gui-buffer.h"
 #include "src/plugins/irc/irc-channel.h"
 #include "src/plugins/irc/irc-server.h"
+extern struct t_arraylist *irc_channel_get_list_private (struct t_irc_server *server,
+                                                         const char *nickname);
 }
 
 TEST_GROUP(IrcChannel)
 {
 };
+
+/*
+ * Test functions:
+ *   irc_channel_get_list_private
+ */
+
+TEST(IrcChannel, GetListPrivate)
+{
+    struct t_irc_server *server;
+    struct t_irc_channel *channel, *private1, *private2;
+    struct t_arraylist *list;
+
+    run_cmd_quiet ("/mute /server add test_list fake:127.0.0.1");
+    run_cmd_quiet ("/connect test_list");
+
+    server = irc_server_search ("test_list");
+    CHECK(server);
+
+    channel = irc_channel_new (server, IRC_CHANNEL_TYPE_CHANNEL, "#test", 0, 0);
+    CHECK(channel);
+    private1 = irc_channel_new (server, IRC_CHANNEL_TYPE_PRIVATE, "alice", 0, 0);
+    CHECK(private1);
+    private2 = irc_channel_new (server, IRC_CHANNEL_TYPE_PRIVATE, "bob", 0, 0);
+    CHECK(private2);
+
+    POINTERS_EQUAL(NULL, irc_channel_get_list_private (NULL, "bob"));
+    POINTERS_EQUAL(NULL, irc_channel_get_list_private (server, NULL));
+
+    list = irc_channel_get_list_private (server, "BOB");
+    CHECK(list);
+    LONGS_EQUAL(1, arraylist_size (list));
+    POINTERS_EQUAL(private2, arraylist_get (list, 0));
+    arraylist_free (list);
+
+    /* unknown nick or name of a channel */
+    list = irc_channel_get_list_private (server, "carol");
+    CHECK(list);
+    LONGS_EQUAL(0, arraylist_size (list));
+    arraylist_free (list);
+    list = irc_channel_get_list_private (server, "#test");
+    CHECK(list);
+    LONGS_EQUAL(0, arraylist_size (list));
+    arraylist_free (list);
+
+    while (server->channels)
+    {
+        gui_buffer_close (server->channels->buffer);
+    }
+
+    run_cmd_quiet ("/mute /disconnect test_list");
+    run_cmd_quiet ("/mute /server del test_list");
+}
 
 /*
  * Test functions:

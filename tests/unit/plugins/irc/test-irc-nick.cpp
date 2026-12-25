@@ -517,6 +517,56 @@ TEST(IrcNick, Search)
 
 /*
  * Test functions:
+ *   irc_nick_search_again
+ */
+
+TEST(IrcNick, SearchAgain)
+{
+    struct t_irc_server *server;
+    struct t_irc_channel *channel;
+    struct t_irc_nick *nick1, *nick2;
+
+    run_cmd_quiet ("/mute /server add test_search fake:127.0.0.1");
+    run_cmd_quiet ("/connect test_search");
+
+    server = irc_server_search ("test_search");
+    CHECK(server);
+
+    channel = irc_channel_new (server, IRC_CHANNEL_TYPE_CHANNEL, "#test", 0, 0);
+    CHECK(channel);
+
+    nick1 = irc_nick_new (server, channel, "alice", "user@host", NULL, 0, NULL, NULL);
+    CHECK(nick1);
+    nick2 = irc_nick_new (server, channel, "bob", "user@host", NULL, 0, NULL, NULL);
+    CHECK(nick2);
+
+    POINTERS_EQUAL(NULL, irc_nick_search_again (server, NULL, nick1, "alice"));
+    POINTERS_EQUAL(NULL, irc_nick_search_again (server, channel, nick1, NULL));
+
+    /* nick still in channel */
+    POINTERS_EQUAL(nick1, irc_nick_search_again (server, channel, nick1, "alice"));
+    POINTERS_EQUAL(nick2, irc_nick_search_again (server, channel, nick2, "BOB"));
+
+    /* nick unknown or with another name: search by name */
+    POINTERS_EQUAL(nick1, irc_nick_search_again (server, channel, NULL, "alice"));
+    POINTERS_EQUAL(nick2, irc_nick_search_again (server, channel, nick1, "bob"));
+    POINTERS_EQUAL(NULL, irc_nick_search_again (server, channel, nick1, "carol"));
+
+    /* nick removed (the pointer is not valid any more) */
+    irc_nick_free (server, channel, nick1);
+    POINTERS_EQUAL(NULL, irc_nick_search_again (server, channel, nick1, "alice"));
+    POINTERS_EQUAL(nick2, irc_nick_search_again (server, channel, nick1, "bob"));
+
+    irc_nick_free_all (server, channel);
+    if (channel->buffer)
+        gui_buffer_close (channel->buffer);
+
+    run_cmd_quiet ("/mute /disconnect test_search");
+    run_cmd_quiet ("/mute /server del test_search");
+}
+
+/*
+ * Test functions:
  *   irc_nick_count
  */
 

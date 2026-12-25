@@ -855,6 +855,30 @@ irc_nick_search (struct t_irc_server *server, struct t_irc_channel *channel,
 }
 
 /*
+ * Search again a nick in a channel, after a callback which could remove it
+ * (for example when a message is displayed).
+ *
+ * The nick found before the callback is returned if it is still in the channel
+ * with the same name; this is faster than searching the nick by name.
+ *
+ * Return pointer to nick found, NULL if not found.
+ */
+
+struct t_irc_nick *
+irc_nick_search_again (struct t_irc_server *server,
+                       struct t_irc_channel *channel,
+                       struct t_irc_nick *nick, const char *nickname)
+{
+    if (irc_nick_valid (channel, nick)
+        && (irc_server_strcasecmp (server, nick->name, nickname) == 0))
+    {
+        return nick;
+    }
+
+    return irc_nick_search (server, channel, nickname);
+}
+
+/*
  * Return number of nicks per mode on a channel, as an array of integers
  * whose size is the number of modes + 1 (for regular users).
  *
