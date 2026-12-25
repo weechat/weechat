@@ -5149,6 +5149,171 @@ TEST(IrcProtocolWithServer, close_buffer_renamed)
 }
 
 /*
+ * Signal callback: close the buffer received in signal data if it is the
+ * buffer of a channel or private on the server ("pointer").
+ */
+
+int
+test_irc_signal_close_channel_cb (const void *pointer, void *data,
+                                  const char *signal, const char *type_data,
+                                  void *signal_data)
+{
+    struct t_irc_channel *ptr_channel;
+
+    /* Make C++ compiler happy. */
+    (void) data;
+    (void) signal;
+    (void) type_data;
+
+    for (ptr_channel = ((struct t_irc_server *)pointer)->channels; ptr_channel;
+         ptr_channel = ptr_channel->next_channel)
+    {
+        if (ptr_channel->buffer == signal_data)
+        {
+            test_irc_count_close++;
+            gui_buffer_close (ptr_channel->buffer);
+            break;
+        }
+    }
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   irc_config_change_buffer_modes (buffer closed by a callback)
+ *   irc_config_change_look_pv_buffer (buffer closed by a callback)
+ *   irc_protocol_cb_324 (buffer closed by a callback)
+ *   irc_protocol_cb_mode (buffer closed by a callback)
+ *   irc_server_disconnect (buffer closed by a callback)
+ *   irc_server_rename (buffer closed by a callback)
+ *   irc_server_set_away (buffer closed by a callback)
+ *   irc_server_set_buffer_input_multiline (buffer closed by a callback)
+ *   irc_server_set_buffer_input_prompt (buffer closed by a callback)
+ *   irc_server_set_buffer_localvar (buffer closed by a callback)
+ *
+ * The buffers of channels and privates are closed by a callback when a
+ * property is changed on them.
+ */
+
+TEST(IrcProtocolWithServer, close_buffer_property_changed)
+{
+    struct
+    {
+        const char *action;            /* Message received, command, name   */
+                                       /* of option or function called.     */
+        const char *signal;            /* Signal on which buffer is closed. */
+        int count_close;               /* Number of buffers closed.         */
+    } tests[] = {
+        { "rename", "buffer_renamed", 4 },
+        { "rename", "buffer_localvar_changed", 4 },
+        { ":alice!user_a@host_a NICK alice2", "buffer_localvar_changed", 4 },
+        { ":alice!user_a@host_a NICK alice2", "input_prompt_changed", 4 },
+        { "/away test", "buffer_localvar_added", 4 },
+        { "/away", "buffer_localvar_removed", 4 },
+        { "multiline_on", "buffer_localvar_added", 4 },
+        { "multiline_off", "buffer_localvar_removed", 4 },
+        { ":alice!user_a@host_a MODE #test1 +nt", "buffer_modes_changed", 1 },
+        { ":server 324 alice #test1 +nt", "buffer_modes_changed", 1 },
+        { "option_modes", "buffer_modes_changed", 2 },
+        { "option_pv_buffer", "buffer_merged", 1 },
+        { "option_pv_buffer", "buffer_unmerged", 1 },
+        { "disconnect", "buffer_localvar_removed", 4 },
+        { NULL, NULL, 0 },
+    };
+    struct t_hook *hook;
+    int i;
+
+    SRV_INIT;
+
+    for (i = 0; tests[i].action; i++)
+    {
+        RECV(":alice!user_a@host_a JOIN #test1");
+        RECV(":alice!user_a@host_a JOIN #test2");
+        RECV(":bob!user_b@host_b PRIVMSG alice :hello");
+        RECV(":carl!user_c@host_c PRIVMSG alice :hello");
+        if (strcmp (tests[i].action, "option_modes") == 0)
+        {
+            RECV(":alice!user_a@host_a MODE #test1 +k key1");
+            RECV(":alice!user_a@host_a MODE #test2 +k key2");
+        }
+        else if (strcmp (tests[i].signal, "buffer_unmerged") == 0)
+        {
+            config_file_option_set (irc_config_look_pv_buffer,
+                                    "merge_by_server", 1);
+        }
+        else if ((strcmp (tests[i].action, "/away") == 0)
+                 || (strcmp (tests[i].action, "disconnect") == 0))
+        {
+            server_input_data ("irc.server." IRC_FAKE_SERVER, "/away test");
+        }
+        else if (strcmp (tests[i].action, "multiline_off") == 0)
+        {
+            irc_server_set_buffer_input_multiline (ptr_server, 1);
+        }
+        LONGS_EQUAL(2, irc_server_get_channel_count (ptr_server));
+        LONGS_EQUAL(2, irc_server_get_pv_count (ptr_server));
+
+        test_irc_count_close = 0;
+        hook = hook_signal (NULL, tests[i].signal,
+                            &test_irc_signal_close_channel_cb,
+                            ptr_server, NULL);
+        CHECK(hook);
+        if (strcmp (tests[i].action, "rename") == 0)
+            irc_server_rename (ptr_server, "new_name");
+        else if (strcmp (tests[i].action, "multiline_on") == 0)
+            irc_server_set_buffer_input_multiline (ptr_server, 1);
+        else if (strcmp (tests[i].action, "multiline_off") == 0)
+            irc_server_set_buffer_input_multiline (ptr_server, 0);
+        else if (strcmp (tests[i].action, "disconnect") == 0)
+            irc_server_disconnect (ptr_server, 0, 0);
+        else if (strcmp (tests[i].action, "option_modes") == 0)
+        {
+            config_file_option_set (irc_config_look_item_channel_modes_hide_args,
+                                    "*", 1);
+        }
+        else if (strcmp (tests[i].action, "option_pv_buffer") == 0)
+        {
+            config_file_option_set (
+                irc_config_look_pv_buffer,
+                (strcmp (tests[i].signal, "buffer_merged") == 0) ?
+                "merge_by_server" : "independent",
+                1);
+        }
+        else if (tests[i].action[0] == '/')
+        {
+            server_input_data ("irc.server." IRC_FAKE_SERVER,
+                               tests[i].action);
+        }
+        else
+        {
+            RECV(tests[i].action);
+        }
+        unhook (hook);
+        LONGS_EQUAL(tests[i].count_close, test_irc_count_close);
+        LONGS_EQUAL(4 - tests[i].count_close,
+                    irc_server_get_channel_count (ptr_server)
+                    + irc_server_get_pv_count (ptr_server));
+
+        /* Restore the initial state. */
+        if (strcmp (tests[i].action, "rename") == 0)
+            irc_server_rename (ptr_server, IRC_FAKE_SERVER);
+        else if (strncmp (tests[i].action, "multiline", 9) == 0)
+            irc_server_set_buffer_input_multiline (ptr_server, 0);
+        else if (strcmp (tests[i].action, "/away test") == 0)
+            server_input_data ("irc.server." IRC_FAKE_SERVER, "/away");
+        else if (strstr (tests[i].action, " NICK "))
+            RECV(":alice2!user_a@host_a NICK alice");
+        config_file_option_reset (irc_config_look_item_channel_modes_hide_args, 1);
+        config_file_option_reset (irc_config_look_pv_buffer, 1);
+        while (ptr_server->channels)
+        {
+            gui_buffer_close (ptr_server->channels->buffer);
+        }
+    }
+}
+
+/*
  * Signal callback: disconnect from the server.
  */
 
