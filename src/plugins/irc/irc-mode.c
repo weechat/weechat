@@ -504,8 +504,19 @@ irc_mode_channel_set (struct t_irc_server *server,
                                                     ptr_arg);
                         if (ptr_nick)
                         {
-                            irc_nick_set_mode (server, channel, ptr_nick,
-                                               (set_flag == '+'), pos[0]);
+                            if (!irc_nick_set_mode (server, channel, ptr_nick,
+                                                    (set_flag == '+'), pos[0]))
+                            {
+                                /*
+                                 * my nick or the channel has been removed by
+                                 * a callback
+                                 */
+                                smart_filter = 0;
+                                if (irc_channel_valid (server, channel))
+                                    break;
+                                weechat_string_free_split (argv);
+                                return smart_filter;
+                            }
                             /*
                              * disable smart filtering if mode is sent
                              * to me, or based on the nick speaking time

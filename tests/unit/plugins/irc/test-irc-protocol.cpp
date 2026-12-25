@@ -4750,6 +4750,115 @@ TEST(IrcProtocolWithServer, close_buffer_nick_other_channel)
 }
 
 /*
+ * Signal callback: on the Nth signal received for the buffer of a channel
+ * (N is in "pointer"), close the buffer if N is positive, or disconnect from
+ * the server if N is negative.
+ */
+
+int
+test_irc_signal_close_or_disconnect_cb (const void *pointer, void *data,
+                                        const char *signal,
+                                        const char *type_data,
+                                        void *signal_data)
+{
+    struct t_irc_server *server;
+    int number;
+
+    /* make C++ compiler happy */
+    (void) data;
+    (void) signal;
+    (void) type_data;
+
+    server = irc_server_search (IRC_FAKE_SERVER);
+    if (!server || !server->channels
+        || (server->channels->buffer != signal_data))
+    {
+        return WEECHAT_RC_OK;
+    }
+
+    number = *((int *)pointer);
+    test_irc_count_close++;
+    if (test_irc_count_close == number)
+        gui_buffer_close ((struct t_gui_buffer *)signal_data);
+    else if (test_irc_count_close == -1 * number)
+        irc_server_disconnect (server, 0, 0);
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   irc_nick_set_mode (nick or channel removed by a callback)
+ *   irc_mode_channel_set (nick or channel removed by a callback)
+ *   irc_protocol_cb_324 (nick or channel removed by a callback)
+ *   irc_protocol_cb_mode (nick or channel removed by a callback)
+ *
+ * The input prompt is changed when the modes of our own nick are changed: a
+ * callback then closes the buffer of the channel or disconnects from the
+ * server.
+ */
+
+TEST(IrcProtocolWithServer, close_buffer_nick_self_mode)
+{
+    struct
+    {
+        const char *names;             /* nicks on the channel              */
+        const char *message;           /* message received                  */
+        int number;                    /* number of signal where the        */
+                                       /* callback acts                    */
+    } tests[] = {
+        { "alice bob", ":bob!user_b@host_b MODE #test1 +ov alice bob", 1 },
+        { "alice bob", ":server 324 alice #test1 +ov alice bob", 1 },
+        { NULL, NULL, 0 },
+    };
+    struct t_hook *hook;
+    char message[1024];
+    int i, disconnect, number;
+
+    SRV_INIT;
+
+    for (i = 0; tests[i].message; i++)
+    {
+        for (disconnect = 0; disconnect < 2; disconnect++)
+        {
+            RECV(":alice!user_a@host_a JOIN #test1");
+            snprintf (message, sizeof (message),
+                      ":server 353 alice = #test1 :%s", tests[i].names);
+            RECV(message);
+
+            test_irc_count_close = 0;
+            number = (disconnect) ? -1 * tests[i].number : tests[i].number;
+            hook = hook_signal (NULL, "input_prompt_changed",
+                                &test_irc_signal_close_or_disconnect_cb,
+                                &number, NULL);
+            CHECK(hook);
+            RECV(tests[i].message);
+            unhook (hook);
+
+            CHECK(test_irc_count_close >= tests[i].number);
+            if (disconnect)
+            {
+                LONGS_EQUAL(0, ptr_server->is_connected);
+                CHECK(ptr_server->channels);
+                POINTERS_EQUAL(NULL, ptr_server->channels->nicks);
+            }
+            else
+            {
+                POINTERS_EQUAL(NULL, ptr_server->channels);
+            }
+
+            /* restore the initial state */
+            while (ptr_server->channels)
+            {
+                gui_buffer_close (ptr_server->channels->buffer);
+            }
+            ptr_server->is_connected = 1;
+            irc_server_set_nick (ptr_server, "alice");
+        }
+    }
+}
+
+/*
  * Signal callback: disconnect from the server.
  */
 

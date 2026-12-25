@@ -669,9 +669,14 @@ irc_nick_change (struct t_irc_server *server, struct t_irc_channel *channel,
 
 /*
  * Set a mode for a nick.
+ *
+ * Return:
+ *   1: OK (or unknown mode)
+ *   0: the nick or the channel has been removed by a callback (only if the nick
+ *      is our own nick)
  */
 
-void
+int
 irc_nick_set_mode (struct t_irc_server *server, struct t_irc_channel *channel,
                    struct t_irc_nick *nick, int set, char mode)
 {
@@ -680,7 +685,7 @@ irc_nick_set_mode (struct t_irc_server *server, struct t_irc_channel *channel,
 
     index = irc_server_get_prefix_mode_index (server, mode);
     if (index < 0)
-        return;
+        return 1;
 
     /* remove nick from nicklist */
     irc_nick_nicklist_remove (server, channel, nick);
@@ -697,7 +702,12 @@ irc_nick_set_mode (struct t_irc_server *server, struct t_irc_channel *channel,
         irc_server_set_buffer_input_prompt (server);
         weechat_bar_item_update ("irc_nick");
         weechat_bar_item_update ("irc_nick_host");
+        /* the buffer can be closed by a callback when the prompt is changed */
+        return (irc_channel_valid (server, channel)
+                && irc_nick_valid (channel, nick)) ? 1 : 0;
     }
+
+    return 1;
 }
 
 /*
