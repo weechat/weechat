@@ -950,9 +950,9 @@ TEST(GuiBuffer, NewUser)
  */
 
 int
-signal_buffer_opened_close_cb (const void *pointer, void *data,
-                               const char *signal, const char *type_data,
-                               void *signal_data)
+signal_buffer_close_cb (const void *pointer, void *data,
+                        const char *signal, const char *type_data,
+                        void *signal_data)
 {
     /* make C++ compiler happy */
     (void) data;
@@ -981,7 +981,7 @@ TEST(GuiBuffer, NewClosedByCallback)
     count = 0;
     buffers_count = gui_buffers_count;
     hook = hook_signal (NULL, "buffer_opened",
-                        &signal_buffer_opened_close_cb, &count, NULL);
+                        &signal_buffer_close_cb, &count, NULL);
     CHECK(hook);
 
     POINTERS_EQUAL(NULL, gui_buffer_new_user (TEST_BUFFER_NAME,
@@ -1065,7 +1065,7 @@ TEST(GuiBuffer, NewClosedByCallbackSwitch)
 
         count = 0;
         hook = hook_signal (NULL, "buffer_switch",
-                            &signal_buffer_opened_close_cb, &count, NULL);
+                            &signal_buffer_close_cb, &count, NULL);
         CHECK(hook);
         gui_buffer_new_props (NULL, TEST_BUFFER_NAME, properties,
                               NULL, NULL, NULL,
@@ -1093,6 +1093,43 @@ TEST(GuiBuffer, NewClosedByCallbackSwitch)
         "weechat.buffer.core." TEST_BUFFER_NAME ".title",
         NULL, NULL, &ptr_option, NULL);
     config_file_option_unset (ptr_option);
+}
+
+/*
+ * Test functions:
+ *   gui_buffer_set_name (buffer closed by a callback)
+ */
+
+TEST(GuiBuffer, SetNameClosedByCallback)
+{
+    const char *signals[] = {
+        "buffer_localvar_changed",
+        "buffer_renamed",
+        NULL
+    };
+    struct t_gui_buffer *buffer;
+    struct t_hook *hook;
+    int i, count, buffers_count;
+
+    buffers_count = gui_buffers_count;
+
+    for (i = 0; signals[i]; i++)
+    {
+        buffer = gui_buffer_new (NULL, TEST_BUFFER_NAME,
+                                 NULL, NULL, NULL,
+                                 NULL, NULL, NULL);
+        CHECK(buffer);
+        count = 0;
+        hook = hook_signal (NULL, signals[i],
+                            &signal_buffer_close_cb, &count, NULL);
+        CHECK(hook);
+        gui_buffer_set (buffer, "name", TEST_BUFFER_NAME2);
+        unhook (hook);
+
+        LONGS_EQUAL(1, count);
+        LONGS_EQUAL(buffers_count, gui_buffers_count);
+        LONGS_EQUAL(0, gui_buffer_valid (buffer));
+    }
 }
 
 /*
