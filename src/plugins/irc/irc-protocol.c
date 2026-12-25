@@ -1861,6 +1861,11 @@ IRC_PROTOCOL_CALLBACK(join)
                             _("%s%s: cannot create new channel \"%s\""),
                             weechat_prefix ("error"), IRC_PLUGIN_NAME,
                             ctxt->params[0]);
+            /*
+             * leave the channel on the server, otherwise its messages would
+             * be lost (the buffer can be closed by a callback)
+             */
+            irc_command_part_channel (ctxt->server, ctxt->params[0], NULL);
             return WEECHAT_RC_OK;
         }
     }
