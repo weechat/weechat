@@ -660,8 +660,8 @@ gui_layout_window_assign_buffer (struct t_gui_buffer *buffer)
                 && (strcmp (ptr_win->layout_buffer_name, buffer->name) == 0))
             {
                 gui_window_switch_to_buffer (ptr_win, buffer, 0);
-                /* the buffer can be closed by a callback */
-                if (!gui_buffer_valid (buffer))
+                /* the buffer or the window can be closed by a callback */
+                if (!gui_buffer_valid (buffer) || !gui_window_valid (ptr_win))
                     return;
             }
         }
@@ -693,6 +693,9 @@ gui_layout_window_assign_all_buffers (void)
                     break;
                 }
             }
+            /* the window can be closed by a callback */
+            if (!gui_window_valid (ptr_win))
+                return;
         }
     }
 }
@@ -732,7 +735,8 @@ gui_layout_window_apply_tree (struct t_gui_layout_window *layout_window,
                                           current_window);
         }
 
-        if (old_window != gui_current_window)
+        /* the window can be closed by a callback */
+        if ((old_window != gui_current_window) && gui_window_valid (old_window))
             gui_window_switch (old_window);
 
         if (layout_window->child1)
@@ -779,7 +783,11 @@ gui_layout_window_apply (struct t_gui_layout *layout,
 
     gui_layout_window_assign_all_buffers ();
 
-    gui_window_switch ((ptr_current_window) ? ptr_current_window : old_window);
+    /* the windows can be closed by a callback */
+    if (gui_window_valid (ptr_current_window))
+        gui_window_switch (ptr_current_window);
+    else if (gui_window_valid (old_window))
+        gui_window_switch (old_window);
 
     (void) hook_signal_send ("layout_windows_applied",
                              WEECHAT_HOOK_SIGNAL_STRING, layout->name);

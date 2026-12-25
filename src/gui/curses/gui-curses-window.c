@@ -1237,8 +1237,9 @@ gui_window_draw_separators (struct t_gui_window *window)
 /*
  * Switch to another buffer in a window.
  *
- * The callbacks of bar items and of signal "buffer_switch" can close the window
- * or the buffer, so they must be checked before they are used again.
+ * The callbacks of bar items and of signals "hotlist_changed" and
+ * "buffer_switch" can close the window or the buffer, so they must be checked
+ * before they are used again.
  */
 
 void
@@ -1307,6 +1308,12 @@ gui_window_switch_to_buffer (struct t_gui_window *window,
         && CONFIG_BOOLEAN(config_look_hotlist_update_on_buffer_switch))
     {
         gui_hotlist_remove_buffer (buffer, 0);
+        /*
+         * if a callback closed the window or switched to another buffer (for
+         * example by closing the buffer), everything is already done
+         */
+        if (!gui_window_valid (window) || (window->buffer != buffer))
+            return;
     }
 
     /* remove unused bars and add missing bars in window */
@@ -1410,15 +1417,22 @@ gui_window_switch (struct t_gui_window *window)
         gui_current_window = old_window;
         gui_window_switch_to_buffer (gui_current_window,
                                      gui_current_window->buffer, 1);
+        /* the window can be closed by a callback */
+        if (!gui_window_valid (window))
+            return;
         gui_current_window = window;
     }
 
     gui_window_switch_to_buffer (gui_current_window,
                                  gui_current_window->buffer, 1);
 
-    old_window->refresh_needed = 1;
-
-    gui_buffer_input_move_to_buffer (old_window->buffer, window->buffer);
+    /* the windows can be closed by a callback */
+    if (gui_window_valid (old_window))
+        old_window->refresh_needed = 1;
+    if (!gui_window_valid (window))
+        return;
+    if (gui_window_valid (old_window))
+        gui_buffer_input_move_to_buffer (old_window->buffer, window->buffer);
 
     (void) hook_signal_send ("window_switch",
                              WEECHAT_HOOK_SIGNAL_POINTER, gui_current_window);
@@ -1927,6 +1941,10 @@ gui_window_split_horizontal (struct t_gui_window *window, int percentage)
 
             /* create & draw separators */
             gui_window_draw_separators (gui_current_window);
+
+            /* the new window can be closed by a callback */
+            if (!gui_window_valid (new_window))
+                new_window = NULL;
         }
     }
 
@@ -1979,6 +1997,10 @@ gui_window_split_vertical (struct t_gui_window *window, int percentage)
 
             /* create & draw separators */
             gui_window_draw_separators (gui_current_window);
+
+            /* the new window can be closed by a callback */
+            if (!gui_window_valid (new_window))
+                new_window = NULL;
         }
     }
 
@@ -2466,7 +2488,9 @@ gui_window_swap (struct t_gui_window *window, int direction)
     {
         buffer1 = window->buffer;
         gui_window_switch_to_buffer (window, window2->buffer, 0);
-        gui_window_switch_to_buffer (window2, buffer1, 0);
+        /* the other window or the buffer can be closed by a callback */
+        if (gui_window_valid (window2) && gui_buffer_valid (buffer1))
+            gui_window_switch_to_buffer (window2, buffer1, 0);
     }
 }
 

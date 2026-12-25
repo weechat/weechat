@@ -3800,6 +3800,101 @@ gui_buffer_visited_add (struct t_gui_buffer *buffer)
 }
 
 /*
+ * Check if a buffer can be displayed in a window: it must exist and not be
+ * being closed.
+ *
+ * Return:
+ *   1: buffer can be displayed
+ *   0: buffer is NULL, does not exist or is being closed
+ */
+
+int
+gui_buffer_can_be_displayed (struct t_gui_buffer *buffer)
+{
+    return (buffer && gui_buffer_valid (buffer) && !buffer->closing) ? 1 : 0;
+}
+
+/*
+ * Search another buffer to display when a buffer is closed: the closest
+ * previous buffer (or the last buffer if there is none), ignoring the buffers
+ * being closed.
+ *
+ * Return pointer to buffer found, NULL if not found.
+ */
+
+struct t_gui_buffer *
+gui_buffer_search_other (struct t_gui_buffer *buffer)
+{
+    struct t_gui_buffer *ptr_buffer;
+
+    for (ptr_buffer = buffer->prev_buffer; ptr_buffer;
+         ptr_buffer = ptr_buffer->prev_buffer)
+    {
+        if (!ptr_buffer->closing)
+            return ptr_buffer;
+    }
+
+    for (ptr_buffer = last_gui_buffer; ptr_buffer && (ptr_buffer != buffer);
+         ptr_buffer = ptr_buffer->prev_buffer)
+    {
+        if (!ptr_buffer->closing)
+            return ptr_buffer;
+    }
+
+    return NULL;
+}
+
+/*
+ * Remove a buffer being closed from all windows, without calling any callback:
+ * windows still displaying the buffer display the first buffer which is not
+ * being closed (or the first buffer), and the scroll of buffer is removed.
+ */
+
+void
+gui_buffer_remove_from_windows (struct t_gui_buffer *buffer)
+{
+    struct t_gui_window *ptr_window;
+    struct t_gui_buffer *ptr_buffer, *new_buffer;
+
+    new_buffer = NULL;
+    for (ptr_buffer = gui_buffers; ptr_buffer;
+         ptr_buffer = ptr_buffer->next_buffer)
+    {
+        if (ptr_buffer == buffer)
+            continue;
+        if (!new_buffer)
+            new_buffer = ptr_buffer;
+        if (!ptr_buffer->closing)
+        {
+            new_buffer = ptr_buffer;
+            break;
+        }
+    }
+
+    for (ptr_window = gui_windows; ptr_window;
+         ptr_window = ptr_window->next_window)
+    {
+        if (ptr_window->buffer == buffer)
+        {
+            ptr_window->buffer = new_buffer;
+            if (!new_buffer)
+                continue;
+            gui_window_scroll_switch (ptr_window, new_buffer);
+            gui_buffer_set_active_buffer (new_buffer);
+            gui_buffer_compute_num_displayed ();
+            ptr_window->refresh_needed = 1;
+        }
+        /*
+         * the current scroll can be the one of the buffer closed even if
+         * another buffer is displayed (scroll is shared by merged buffers)
+         */
+        if (ptr_window->scroll && (ptr_window->scroll->buffer == buffer))
+            gui_window_scroll_switch (ptr_window, ptr_window->buffer);
+        gui_window_scroll_remove_buffer (ptr_window, buffer);
+    }
+}
+
+/*
  * Close a buffer.
  */
 
@@ -3864,40 +3959,28 @@ gui_buffer_close (struct t_gui_buffer *buffer)
         for (ptr_window = gui_windows; ptr_window;
              ptr_window = ptr_window->next_window)
         {
-            if ((buffer == ptr_window->buffer) &&
-                ((buffer->next_buffer) || (buffer->prev_buffer)))
-            {
-                /* switch to previous buffer */
-                if (gui_buffers != last_gui_buffer)
-                {
-                    if (ptr_back_to_buffer)
-                    {
-                        gui_window_switch_to_buffer (ptr_window,
-                                                     ptr_back_to_buffer,
-                                                     1);
-                    }
-                    else if (ptr_buffer_visited_buffer)
-                    {
-                        gui_window_switch_to_buffer (ptr_window,
-                                                     ptr_buffer_visited_buffer,
-                                                     1);
-                    }
-                    else if (ptr_window->buffer->prev_buffer)
-                    {
-                        gui_window_switch_to_buffer (ptr_window,
-                                                     ptr_window->buffer->prev_buffer,
-                                                     1);
-                    }
-                    else
-                    {
-                        gui_window_switch_to_buffer (ptr_window,
-                                                     last_gui_buffer,
-                                                     1);
-                    }
-                }
-                gui_window_scroll_remove_buffer (ptr_window, buffer);
-            }
+            if (ptr_window->buffer != buffer)
+                continue;
+            /*
+             * the buffers can be closed by a callback: never switch to a buffer
+             * which is closed or being closed
+             */
+            if (gui_buffer_can_be_displayed (ptr_back_to_buffer))
+                ptr_buffer = ptr_back_to_buffer;
+            else if (gui_buffer_can_be_displayed (ptr_buffer_visited_buffer))
+                ptr_buffer = ptr_buffer_visited_buffer;
+            else
+                ptr_buffer = gui_buffer_search_other (buffer);
+            if (!ptr_buffer)
+                break;
+            gui_window_switch_to_buffer (ptr_window, ptr_buffer, 1);
+            /* the window can be closed by a callback */
+            if (!gui_window_valid (ptr_window))
+                break;
         }
+
+        /* a callback can switch back to the buffer or close a window */
+        gui_buffer_remove_from_windows (buffer);
     }
 
     gui_hotlist_remove_buffer (buffer, 1);
@@ -4023,12 +4106,7 @@ gui_buffer_close (struct t_gui_buffer *buffer)
         gui_buffer_pointers = NULL;
     }
 
-    for (ptr_window = gui_windows; ptr_window;
-         ptr_window = ptr_window->next_window)
-    {
-        if (ptr_window->buffer == buffer)
-            ptr_window->buffer = gui_buffers;
-    }
+    gui_buffer_remove_from_windows (buffer);
 
     if (gui_buffer_last_displayed == buffer)
         gui_buffer_last_displayed = NULL;
@@ -4191,6 +4269,12 @@ gui_buffer_zoom (struct t_gui_buffer *buffer)
         ptr_window = gui_window_search_with_buffer (buffer);
         if (ptr_window)
             gui_window_switch_to_buffer (ptr_window, buffer, 1);
+        /* the buffer or other merged buffers can be closed by a callback */
+        if (!gui_buffer_valid (buffer)
+            || (gui_buffer_count_merged_buffers (buffer->number) < 2))
+        {
+            return;
+        }
     }
 
     /*
@@ -5297,6 +5381,9 @@ gui_buffer_jump_smart (struct t_gui_window *window)
         if (!gui_hotlist_initial_buffer)
             gui_hotlist_initial_buffer = window->buffer;
         gui_window_switch_to_buffer (window, gui_hotlist->buffer, 1);
+        /* the window can be closed by a callback */
+        if (!gui_window_valid (window))
+            return;
         gui_hotlist_remove_buffer (window->buffer, 0);
         scroll_to_bottom = 1;
     }
@@ -5320,9 +5407,10 @@ gui_buffer_jump_smart (struct t_gui_window *window)
 
     /*
      * scroll to bottom if window was scrolled (except if scrolled
-     * beyond the end)
+     * beyond the end); the window can be closed by a callback
      */
     if (scroll_to_bottom
+        && gui_window_valid (window)
         && window->scroll
         && window->scroll->start_line
         && (window->scroll->start_line_pos >= 0))
