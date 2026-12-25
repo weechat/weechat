@@ -4202,6 +4202,90 @@ TEST(IrcProtocolWithServer, close_buffer_opened)
 }
 
 /*
+ * Signal callback: close the buffer received in signal data when the callback
+ * is called for the Nth time (N is the integer in "pointer").
+ */
+
+int
+test_irc_signal_close_buffer_nth_cb (const void *pointer, void *data,
+                                     const char *signal, const char *type_data,
+                                     void *signal_data)
+{
+    /* make C++ compiler happy */
+    (void) data;
+    (void) signal;
+    (void) type_data;
+
+    test_irc_count_close++;
+    if (test_irc_count_close == *((int *)pointer))
+        gui_buffer_close ((struct t_gui_buffer *)signal_data);
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   irc_channel_pv_rename (buffer closed by a callback)
+ *   irc_protocol_cb_nick (buffer closed by a callback)
+ *   irc_protocol_cb_notice (buffer closed by a callback)
+ *   irc_protocol_cb_privmsg (buffer closed by a callback)
+ *
+ * The private buffer is closed by a callback while it is renamed.
+ */
+
+TEST(IrcProtocolWithServer, close_buffer_renamed)
+{
+    /*
+     * signals are sent when setting: name (both signals), short name
+     * ("buffer_renamed") and local variable "channel"
+     * ("buffer_localvar_changed")
+     */
+    const char *signals[] = {
+        "buffer_renamed",
+        "buffer_localvar_changed",
+        NULL
+    };
+    /* message received and message displayed on server buffer (optional) */
+    const char *messages[][2] = {
+        { ":bob!user@host NICK carl", NULL },
+        { ":Bob!user@host NOTICE alice :test notice", "test notice" },
+        { ":Bob!user@host PRIVMSG alice :test message", "test message" },
+        { NULL, NULL },
+    };
+    struct t_hook *hook;
+    int i, j, close_at;
+
+    SRV_INIT;
+
+    for (i = 0; signals[i]; i++)
+    {
+        for (close_at = 1; close_at <= 2; close_at++)
+        {
+            for (j = 0; messages[j][0]; j++)
+            {
+                RECV(":bob!user@host PRIVMSG alice :hello");
+                CHECK(ptr_server->channels);
+                test_irc_count_close = 0;
+                hook = hook_signal (NULL, signals[i],
+                                    &test_irc_signal_close_buffer_nth_cb,
+                                    &close_at, NULL);
+                CHECK(hook);
+                RECV(messages[j][0]);
+                unhook (hook);
+                LONGS_EQUAL(close_at, test_irc_count_close);
+                POINTERS_EQUAL(NULL, ptr_server->channels);
+                if (messages[j][1])
+                {
+                    CHECK(record_search_msg_regex (
+                              "irc.server." IRC_FAKE_SERVER,
+                              messages[j][1]));
+                }
+            }
+        }
+    }
+}
+
+/*
  * Signal callback: disconnect from the server.
  */
 

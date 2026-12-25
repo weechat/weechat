@@ -2455,6 +2455,10 @@ IRC_PROTOCOL_CALLBACK(nick)
                     /* rename private buffer */
                     irc_channel_pv_rename (ctxt->server, ptr_channel, nick);
 
+                    /* the buffer can be closed by a callback */
+                    if (!irc_channel_valid (ctxt->server, ptr_channel))
+                        break;
+
                     /* display message */
                     if (weechat_config_boolean (irc_config_look_display_pv_nick_change))
                     {
@@ -2848,12 +2852,17 @@ IRC_PROTOCOL_CALLBACK(notice)
                 }
             }
 
+            /* rename buffer if open with nick case not matching */
+            if (ptr_channel && (strcmp (ptr_channel->name, ctxt->nick) != 0))
+            {
+                irc_channel_pv_rename (ctxt->server, ptr_channel, ctxt->nick);
+                /* the buffer can be closed by a callback */
+                if (!irc_channel_valid (ctxt->server, ptr_channel))
+                    ptr_channel = NULL;
+            }
+
             if (ptr_channel)
             {
-                /* rename buffer if open with nick case not matching */
-                if (strcmp (ptr_channel->name, ctxt->nick) != 0)
-                    irc_channel_pv_rename (ctxt->server, ptr_channel, ctxt->nick);
-
                 if (weechat_config_boolean (irc_config_look_typing_status_nicks))
                 {
                     irc_typing_channel_set_nick (ptr_channel, ctxt->nick,
@@ -3429,7 +3438,12 @@ IRC_PROTOCOL_CALLBACK(privmsg)
         {
             /* rename buffer if open with nick case not matching */
             if (strcmp (ptr_channel->name, remote_nick) != 0)
+            {
                 irc_channel_pv_rename (ctxt->server, ptr_channel, remote_nick);
+                /* the buffer can be closed by a callback */
+                if (!irc_channel_valid (ctxt->server, ptr_channel))
+                    ptr_channel = NULL;
+            }
         }
         else if (!ctxt->nick_is_me || !cap_echo_message
                  || weechat_config_boolean (irc_config_look_open_pv_buffer_echo_msg))

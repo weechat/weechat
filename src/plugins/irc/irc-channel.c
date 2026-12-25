@@ -565,6 +565,9 @@ irc_channel_new (struct t_irc_server *server, int channel_type,
 
 /*
  * Rename a private buffer.
+ *
+ * Note: the channel can be removed by a callback (for example if its buffer is
+ * closed), so the caller must check it with function irc_channel_valid.
  */
 
 void
@@ -591,8 +594,16 @@ irc_channel_pv_rename (struct t_irc_server *server,
     if (buffer_name)
     {
         weechat_buffer_set (channel->buffer, "name", buffer_name);
-        weechat_buffer_set (channel->buffer, "short_name", channel->name);
-        weechat_buffer_set (channel->buffer, "localvar_set_channel", channel->name);
+        /* the channel can be removed by a callback */
+        if (irc_channel_valid (server, channel))
+        {
+            weechat_buffer_set (channel->buffer, "short_name", channel->name);
+        }
+        if (irc_channel_valid (server, channel))
+        {
+            weechat_buffer_set (channel->buffer,
+                                "localvar_set_channel", channel->name);
+        }
         free (buffer_name);
     }
 }
