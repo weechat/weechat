@@ -195,6 +195,9 @@ irc_channel_apply_props (void *data,
 
 /*
  * Create a buffer for a channel.
+ *
+ * Return pointer to buffer, NULL if error or if the buffer was closed by a
+ * callback.
  */
 
 struct t_gui_buffer *
@@ -206,6 +209,7 @@ irc_channel_create_buffer (struct t_irc_server *server,
 {
     struct t_gui_buffer *ptr_buffer, *ptr_buffer_for_merge;
     struct t_hashtable *buffer_props;
+    struct t_hdata *hdata_buffer;
     int buffer_created, current_buffer_number, buffer_position;
     int autojoin_join, manual_join, noswitch;
     const char *ptr_short_name;
@@ -454,6 +458,19 @@ irc_channel_create_buffer (struct t_irc_server *server,
         }
     }
 
+    /*
+     * The buffer can be closed by a callback (signals "buffer_opened",
+     * "logger_backlog", "buffer_switch", ...).
+     */
+    hdata_buffer = weechat_hdata_get ("buffer");
+    if (!weechat_hdata_check_pointer (
+            hdata_buffer,
+            weechat_hdata_get_list (hdata_buffer, "gui_buffers"),
+            ptr_buffer))
+    {
+        ptr_buffer = NULL;
+    }
+
 end:
     weechat_hashtable_free (buffer_props);
     free (buffer_name);
@@ -463,7 +480,8 @@ end:
 /*
  * Create a new channel in a server.
  *
- * Return pointer to new channel, NULL if error.
+ * Return pointer to new channel, NULL if error or if the channel was removed
+ * by a callback (for example if its buffer was closed).
  */
 
 struct t_irc_channel *
@@ -556,6 +574,10 @@ irc_channel_new (struct t_irc_server *server, int channel_type,
         (channel_type == IRC_CHANNEL_TYPE_CHANNEL) ?
         "irc_channel_opened" : "irc_pv_opened",
         WEECHAT_HOOK_SIGNAL_POINTER, ptr_buffer);
+
+    /* The channel can be removed by a callback. */
+    if (!irc_channel_valid (server, new_channel))
+        return NULL;
 
     /* All is OK, return address of new channel. */
     return new_channel;

@@ -4968,6 +4968,103 @@ test_irc_signal_close_all_cb (const void *pointer, void *data,
 }
 
 /*
+ * Signal callback: close the buffer received in signal data.
+ */
+
+int
+test_irc_signal_close_buffer_cb (const void *pointer, void *data,
+                                 const char *signal, const char *type_data,
+                                 void *signal_data)
+{
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) signal;
+    (void) type_data;
+
+    test_irc_count_close++;
+    gui_buffer_close ((struct t_gui_buffer *)signal_data);
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   irc_channel_create_buffer (buffer closed by a callback)
+ *   irc_channel_new (buffer closed by a callback)
+ *   irc_protocol_cb_join (buffer closed by a callback)
+ *
+ * The buffer of the channel or private is closed by a callback as soon as it
+ * is opened.
+ */
+
+TEST(IrcProtocolWithServer, close_buffer_opened)
+{
+    const char *signals[] = {
+        "buffer_opened",
+        "logger_backlog",
+        "buffer_switch",
+        "irc_channel_opened;irc_pv_opened",
+        NULL
+    };
+    const char *messages[] = {
+        ":alice!user@host JOIN #test",
+        ":bob!user@host PRIVMSG alice :hello",
+        ":bob!user@host PRIVMSG alice :\01ACTION is testing\01",
+        ":bob!user@host NOTICE alice :hello",
+        NULL
+    };
+    struct t_hook *hook;
+    int i, j, count;
+
+    SRV_INIT;
+
+    /* Display notices in private buffers and switch to new buffers. */
+    config_file_option_set (irc_config_look_notice_as_pv, "always", 1);
+    config_file_option_set (irc_config_look_buffer_switch_autojoin, "on", 1);
+    config_file_option_set (ptr_server->options[IRC_SERVER_OPTION_AUTOJOIN],
+                            "#test", 1);
+    config_file_option_set (ptr_server->options[IRC_SERVER_OPTION_MSG_PART],
+                            "bye", 1);
+
+    for (i = 0; signals[i]; i++)
+    {
+        hook = hook_signal (NULL, signals[i],
+                            &test_irc_signal_close_buffer_cb, NULL, NULL);
+        CHECK(hook);
+        test_irc_count_close = 0;
+        count = 0;
+        for (j = 0; messages[j]; j++)
+        {
+            /* There is no switch to a new private buffer. */
+            if ((j > 0) && (strcmp (signals[i], "buffer_switch") == 0))
+                break;
+            RECV(messages[j]);
+            LONGS_EQUAL(++count, test_irc_count_close);
+            POINTERS_EQUAL(NULL, ptr_server->channels);
+            if (j == 0)
+            {
+                /* The channel is left on the server. */
+                CHECK_SENT("PART #test :bye");
+            }
+        }
+
+        /* Command /query, without and with text. */
+        server_input_data ("irc.server." IRC_FAKE_SERVER, "/query bob");
+        LONGS_EQUAL(++count, test_irc_count_close);
+        POINTERS_EQUAL(NULL, ptr_server->channels);
+        server_input_data ("irc.server." IRC_FAKE_SERVER, "/query bob hello");
+        LONGS_EQUAL(++count, test_irc_count_close);
+        POINTERS_EQUAL(NULL, ptr_server->channels);
+
+        unhook (hook);
+    }
+
+    config_file_option_reset (irc_config_look_notice_as_pv, 1);
+    config_file_option_reset (irc_config_look_buffer_switch_autojoin, 1);
+}
+
+/*
  * Signal callback: disconnect from the server.
  */
 
