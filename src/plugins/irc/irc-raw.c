@@ -27,6 +27,7 @@ struct t_gui_buffer *irc_raw_buffer = NULL;
 int irc_raw_messages_count = 0;
 struct t_irc_raw_message *irc_raw_messages = NULL;
 struct t_irc_raw_message *last_irc_raw_message = NULL;
+int irc_raw_refresh_running = 0;       /* 1 if messages are being displayed */
 
 char *irc_raw_filter = NULL;
 struct t_hashtable *irc_raw_filter_hashtable_options = NULL;
@@ -337,6 +338,7 @@ void
 irc_raw_refresh (int clear)
 {
     struct t_irc_raw_message *ptr_raw_message;
+    int i, num_messages, old_refresh_running;
 
     if (!irc_raw_buffer)
         return;
@@ -344,12 +346,21 @@ irc_raw_refresh (int clear)
     if (clear)
         weechat_buffer_clear (irc_raw_buffer);
 
-    /* Print messages in list. */
-    for (ptr_raw_message = irc_raw_messages; ptr_raw_message;
-         ptr_raw_message = ptr_raw_message->next_message)
+    /*
+     * Print messages in list: a callback can add new raw messages when a
+     * message is displayed, so old messages are not removed during the loop
+     * and the new ones (already displayed) are ignored.
+     */
+    old_refresh_running = irc_raw_refresh_running;
+    irc_raw_refresh_running = 1;
+    num_messages = irc_raw_messages_count;
+    ptr_raw_message = irc_raw_messages;
+    for (i = 0; (i < num_messages) && ptr_raw_message; i++)
     {
         irc_raw_message_print (ptr_raw_message);
+        ptr_raw_message = ptr_raw_message->next_message;
     }
+    irc_raw_refresh_running = old_refresh_running;
 
     irc_raw_set_title ();
 }
@@ -515,6 +526,10 @@ irc_raw_message_remove_old (void)
 {
     int max_messages;
 
+    /* Keep all messages if they are being displayed. */
+    if (irc_raw_refresh_running)
+        return;
+
     max_messages = weechat_config_integer (irc_config_look_raw_messages);
     while (irc_raw_messages && (irc_raw_messages_count >= max_messages))
     {
@@ -589,8 +604,12 @@ irc_raw_print (struct t_irc_server *server, int flags,
     {
         if (irc_raw_buffer)
             irc_raw_message_print (new_raw_message);
+        /*
+         * The message can be already freed, if a callback added another raw
+         * message when it was displayed.
+         */
         if (weechat_config_integer (irc_config_look_raw_messages) == 0)
-            irc_raw_message_free (new_raw_message);
+            irc_raw_message_remove_old ();
     }
 
     if (weechat_irc_plugin->debug >= 2)
@@ -606,7 +625,7 @@ irc_raw_print (struct t_irc_server *server, int flags,
             if (irc_raw_buffer)
                 irc_raw_message_print (new_raw_message);
             if (weechat_config_integer (irc_config_look_raw_messages) == 0)
-                irc_raw_message_free (new_raw_message);
+                irc_raw_message_remove_old ();
         }
     }
 }

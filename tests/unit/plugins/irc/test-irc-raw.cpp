@@ -16,8 +16,10 @@ extern "C"
 #include <stdlib.h>
 #include <string.h>
 #include "src/core/core-config-file.h"
+#include "src/core/core-hook.h"
 #include "src/core/core-infolist.h"
 #include "src/core/core-string.h"
+#include "src/core/hook/hook-print.h"
 #include "src/gui/gui-buffer.h"
 #include "src/gui/gui-color.h"
 #include "src/gui/gui-line.h"
@@ -357,6 +359,82 @@ TEST(IrcRawWithServer, Filter)
     POINTERS_EQUAL(NULL, irc_raw_filter);
     LONGS_EQUAL(4, irc_raw_buffer->own_lines->lines_count);
     STRCMP_EQUAL("IRC raw messages | Filter: *", irc_raw_buffer->title);
+}
+
+/*
+ * Print callback: add another raw message.
+ */
+
+int
+test_irc_raw_print_cb (const void *pointer, void *data,
+                       struct t_gui_buffer *buffer,
+                       time_t date, int date_usec,
+                       int tags_count, const char **tags,
+                       int displayed, int highlight,
+                       const char *prefix, const char *message)
+{
+    /* Make C++ compiler happy. */
+    (void) data;
+    (void) buffer;
+    (void) date;
+    (void) date_usec;
+    (void) tags_count;
+    (void) tags;
+    (void) displayed;
+    (void) highlight;
+    (void) prefix;
+    (void) message;
+
+    irc_raw_print ((struct t_irc_server *)pointer, IRC_RAW_FLAG_SEND, "other");
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   irc_raw_message_remove_old
+ *   irc_raw_print (message added by a callback)
+ *   irc_raw_refresh (message added by a callback)
+ */
+
+TEST(IrcRawWithServer, MessageAddedByCallback)
+{
+    struct t_hook *hook;
+
+    irc_raw_open (0);
+    hook = hook_print (NULL, irc_raw_buffer, NULL, NULL, 1,
+                       &test_irc_raw_print_cb, server, NULL);
+    CHECK(hook);
+
+    /* Raw messages are not kept in memory. */
+    config_file_option_set (irc_config_look_raw_messages, "0", 1);
+    irc_raw_print (server, IRC_RAW_FLAG_SEND, "test");
+    LONGS_EQUAL(2, irc_raw_buffer->own_lines->lines_count);
+    LONGS_EQUAL(0, irc_raw_messages_count);
+    POINTERS_EQUAL(NULL, irc_raw_messages);
+    POINTERS_EQUAL(NULL, last_irc_raw_message);
+
+    /* Same test with debug (binary messages). */
+    weechat_irc_plugin->debug = 2;
+    irc_raw_print (server, IRC_RAW_FLAG_SEND, "test");
+    weechat_irc_plugin->debug = old_debug;
+    LONGS_EQUAL(0, irc_raw_messages_count);
+    POINTERS_EQUAL(NULL, irc_raw_messages);
+
+    /* List of messages is full when the buffer is refreshed. */
+    config_file_option_set (irc_config_look_raw_messages, "2", 1);
+    add (IRC_RAW_FLAG_SEND, "test1");
+    add (IRC_RAW_FLAG_SEND, "test2");
+    irc_raw_refresh (1);
+    LONGS_EQUAL(4, irc_raw_buffer->own_lines->lines_count);
+    LONGS_EQUAL(4, irc_raw_messages_count);
+    unhook (hook);
+
+    /* Old messages are removed when a new one is added. */
+    add (IRC_RAW_FLAG_SEND, "test3");
+    LONGS_EQUAL(2, irc_raw_messages_count);
+    STRCMP_EQUAL("other", irc_raw_messages->message);
+    STRCMP_EQUAL("test3", last_irc_raw_message->message);
 }
 
 /*
