@@ -1129,6 +1129,7 @@ irc_notify_hsignal_cb (const void *pointer, void *data, const char *signal,
                     free (irc_cmd);
                     free (arguments);
                 }
+                weechat_string_free_split (messages);
             }
             if (!away_message_updated && !no_such_nick)
             {
