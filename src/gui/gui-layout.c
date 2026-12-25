@@ -645,6 +645,9 @@ gui_layout_window_assign_buffer (struct t_gui_buffer *buffer)
                 && (strcmp (ptr_win->layout_buffer_name, buffer->name) == 0))
             {
                 gui_window_switch_to_buffer (ptr_win, buffer, 0);
+                /* The buffer can be closed by a callback. */
+                if (!gui_buffer_valid (buffer))
+                    return;
             }
         }
     }

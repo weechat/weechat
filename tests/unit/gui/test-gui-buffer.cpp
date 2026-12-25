@@ -1160,6 +1160,92 @@ TEST(GuiBuffer, NewClosedByCallback)
 
 /*
  * Test functions:
+ *   gui_buffer_new_props_with_id (buffer closed by a callback)
+ *   gui_buffer_apply_config_properties (buffer closed by a callback)
+ *   gui_layout_window_assign_buffer (buffer closed by a callback)
+ *
+ * The buffer is closed by a callback of signal "buffer_switch" while it is
+ * created.
+ */
+
+TEST(GuiBuffer, NewClosedByCallbackSwitch)
+{
+    struct t_gui_window *window;
+    struct t_hashtable *properties;
+    struct t_config_option *ptr_option;
+    struct t_hook *hook;
+    int i, count, buffers_count;
+
+    buffers_count = gui_buffers_count;
+
+    for (i = 0; i < 3; i++)
+    {
+        window = NULL;
+        properties = NULL;
+        switch (i)
+        {
+            case 0:  /* buffer assigned to two windows by the layout */
+                window = gui_window_split_horizontal (gui_current_window, 50);
+                CHECK(window);
+                gui_window_set_layout_plugin_name (gui_windows, "core");
+                gui_window_set_layout_buffer_name (gui_windows,
+                                                   TEST_BUFFER_NAME);
+                gui_window_set_layout_plugin_name (gui_windows->next_window,
+                                                   "core");
+                gui_window_set_layout_buffer_name (gui_windows->next_window,
+                                                   TEST_BUFFER_NAME);
+                break;
+            case 1:  /* property "display" */
+                properties = hashtable_new (32,
+                                            WEECHAT_HASHTABLE_STRING,
+                                            WEECHAT_HASHTABLE_STRING,
+                                            NULL, NULL);
+                CHECK(properties);
+                hashtable_set (properties, "display", "1");
+                hashtable_set (properties, "title", "test");
+                break;
+            case 2:  /* property "display" in configuration */
+                config_file_option_set_with_string (
+                    "weechat.buffer.core." TEST_BUFFER_NAME ".display", "1");
+                config_file_option_set_with_string (
+                    "weechat.buffer.core." TEST_BUFFER_NAME ".title", "test");
+                break;
+        }
+
+        count = 0;
+        hook = hook_signal (NULL, "buffer_switch",
+                            &signal_buffer_opened_close_cb, &count, NULL);
+        CHECK(hook);
+        gui_buffer_new_props (NULL, TEST_BUFFER_NAME, properties,
+                              NULL, NULL, NULL,
+                              NULL, NULL, NULL);
+        unhook (hook);
+
+        LONGS_EQUAL(1, count);
+        LONGS_EQUAL(buffers_count, gui_buffers_count);
+        POINTERS_EQUAL(NULL, gui_buffer_search ("core", TEST_BUFFER_NAME));
+        POINTERS_EQUAL(gui_buffers, gui_current_window->buffer);
+
+        if (window)
+        {
+            gui_layout_window_reset ();
+            gui_window_merge_all (gui_current_window);
+        }
+        hashtable_free (properties);
+    }
+
+    config_file_search_with_string (
+        "weechat.buffer.core." TEST_BUFFER_NAME ".display",
+        NULL, NULL, &ptr_option, NULL);
+    config_file_option_unset (ptr_option);
+    config_file_search_with_string (
+        "weechat.buffer.core." TEST_BUFFER_NAME ".title",
+        NULL, NULL, &ptr_option, NULL);
+    config_file_option_unset (ptr_option);
+}
+
+/*
+ * Test functions:
  *   gui_buffer_user_set_callbacks
  */
 

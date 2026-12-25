@@ -865,6 +865,9 @@ gui_buffer_apply_config_properties (struct t_gui_buffer *buffer)
     for (ptr_option = weechat_config_section_buffer->options; ptr_option;
          ptr_option = ptr_option->next_option)
     {
+        /* The buffer can be closed by a callback (property "display"). */
+        if (!gui_buffer_valid (buffer))
+            break;
         gui_buffer_apply_config_option_property (buffer, ptr_option);
     }
 }
@@ -874,6 +877,10 @@ gui_buffer_apply_config_properties (struct t_gui_buffer *buffer)
  * using id (this function is for internal use only).
  *
  * Return pointer to new buffer, NULL if error.
+ *
+ * Note: if the buffer is closed by a callback during its creation, the pointer
+ * returned is not valid any more (NULL is not returned, because the callbacks
+ * data are already freed and the caller frees them when NULL is returned).
  */
 
 struct t_gui_buffer *
@@ -1109,6 +1116,10 @@ gui_buffer_new_props_with_id (long long id,
 
     /* Apply properties (from options weechat.buffer.*). */
     gui_buffer_apply_config_properties (new_buffer);
+
+    /* The buffer can be closed by a callback of signal "buffer_switch". */
+    if (!gui_buffer_valid (new_buffer))
+        return new_buffer;
 
     new_buffer->opening = 0;
 
