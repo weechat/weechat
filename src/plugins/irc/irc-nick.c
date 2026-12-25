@@ -511,10 +511,15 @@ irc_nick_get_color_for_nicklist (struct t_irc_server *server,
  * Add a nick to buffer nicklist.
  *
  * If the nick is our own nick, the input prompt of channel and the bar item
- * "irc_nick_prefix" are refreshed (our own nick prefixes may have changed).
+ * "irc_nick_prefix" are refreshed (our own nick prefixes may have changed): a
+ * callback can then remove the nick or the channel.
+ *
+ * Return:
+ *   1: the nick is still in the channel
+ *   0: the nick or the channel has been removed by a callback
  */
 
-void
+int
 irc_nick_nicklist_add (struct t_irc_server *server,
                        struct t_irc_channel *channel,
                        struct t_irc_nick *nick)
@@ -538,7 +543,11 @@ irc_nick_nicklist_add (struct t_irc_server *server,
         && (irc_server_strcasecmp (server, nick->name, server->nick) == 0))
     {
         irc_channel_refresh_self_prefix (server, channel);
+        return (irc_channel_valid (server, channel)
+                && irc_nick_valid (channel, nick)) ? 1 : 0;
     }
+
+    return 1;
 }
 
 /*
@@ -822,7 +831,10 @@ irc_nick_new_in_channel (struct t_irc_server *server,
 /*
  * Add a new nick in channel.
  *
- * Return pointer to new nick, NULL if error.
+ * Return pointer to new nick, NULL if error or if the nick or the channel has
+ * been removed by a callback (only if the nick is our own nick): in this case
+ * the channel must be checked with function irc_channel_valid before it is
+ * used again.
  */
 
 struct t_irc_nick *
@@ -849,9 +861,8 @@ irc_nick_new (struct t_irc_server *server, struct t_irc_channel *channel,
         irc_nick_set_prefixes (server, ptr_nick, prefixes);
 
         /* Add new nick in nicklist. */
-        irc_nick_nicklist_add (server, channel, ptr_nick);
-
-        return ptr_nick;
+        return (irc_nick_nicklist_add (server, channel, ptr_nick)) ?
+            ptr_nick : NULL;
     }
 
     new_nick = irc_nick_new_in_channel (server, channel, nickname, host,
@@ -860,17 +871,20 @@ irc_nick_new (struct t_irc_server *server, struct t_irc_channel *channel,
         return NULL;
 
     /* Add nick to buffer nicklist. */
-    irc_nick_nicklist_add (server, channel, new_nick);
-
-    /* All is OK, return address of new nick. */
-    return new_nick;
+    return (irc_nick_nicklist_add (server, channel, new_nick)) ?
+        new_nick : NULL;
 }
 
 /*
  * Change nickname.
+ *
+ * Return:
+ *   1: OK
+ *   0: the nick or the channel has been removed by a callback (only if the nick
+ *      is our own nick)
  */
 
-void
+int
 irc_nick_change (struct t_irc_server *server, struct t_irc_channel *channel,
                  struct t_irc_nick *nick, const char *new_nick)
 {
@@ -894,14 +908,19 @@ irc_nick_change (struct t_irc_server *server, struct t_irc_channel *channel,
         nick->color = irc_nick_find_color (nick->name);
 
     /* Add nick in nicklist. */
-    irc_nick_nicklist_add (server, channel, nick);
+    return irc_nick_nicklist_add (server, channel, nick);
 }
 
 /*
  * Set a mode for a nick.
+ *
+ * Return:
+ *   1: OK (or unknown mode)
+ *   0: the nick or the channel has been removed by a callback (only if the nick
+ *      is our own nick)
  */
 
-void
+int
 irc_nick_set_mode (struct t_irc_server *server, struct t_irc_channel *channel,
                    struct t_irc_nick *nick, int set, char mode)
 {
@@ -910,7 +929,7 @@ irc_nick_set_mode (struct t_irc_server *server, struct t_irc_channel *channel,
 
     index = irc_server_get_prefix_mode_index (server, mode);
     if (index < 0)
-        return;
+        return 1;
 
     /* Remove nick from nicklist. */
     irc_nick_nicklist_remove (server, channel, nick);
@@ -920,13 +939,16 @@ irc_nick_set_mode (struct t_irc_server *server, struct t_irc_channel *channel,
     irc_nick_set_prefix (server, nick, set, prefix_chars[index]);
 
     /* Add nick in nicklist (input prompt is refreshed if nick is me). */
-    irc_nick_nicklist_add (server, channel, nick);
+    if (!irc_nick_nicklist_add (server, channel, nick))
+        return 0;
 
     if (irc_server_strcasecmp (server, nick->name, server->nick) == 0)
     {
         weechat_bar_item_update ("irc_nick");
         weechat_bar_item_update ("irc_nick_host");
     }
+
+    return 1;
 }
 
 /*

@@ -1950,6 +1950,10 @@ IRC_PROTOCOL_CALLBACK(join)
         (pos_account) ? pos_account : NULL,
         (pos_realname) ? pos_realname : NULL);
 
+    /* My nick or the channel can be removed by a callback. */
+    if (ctxt->nick_is_me && !ptr_nick)
+        return WEECHAT_RC_OK;
+
     /* Rename the nick if it was in list with a different case. */
     irc_channel_nick_speaking_rename_if_present (ctxt->server, ptr_channel, ctxt->nick);
 
@@ -2557,7 +2561,13 @@ IRC_PROTOCOL_CALLBACK(nick)
 
                     /* Change nick and display message on channel. */
                     old_color = strdup (ptr_nick->color);
-                    irc_nick_change (ctxt->server, ptr_channel, ptr_nick, nick);
+                    if (!irc_nick_change (ctxt->server, ptr_channel, ptr_nick,
+                                          nick))
+                    {
+                        /* Nick or channel removed by a callback. */
+                        free (old_color);
+                        break;
+                    }
                     if (ctxt->nick_is_me)
                     {
                         /* Temporary disable hotlist. */
@@ -6833,6 +6843,14 @@ IRC_PROTOCOL_CALLBACK(353)
                 if (!irc_nick_new (ctxt->server, ptr_channel, nickname, pos_host,
                                    prefixes, 0, NULL, NULL))
                 {
+                    /* My nick or the channel can be removed by a callback. */
+                    if (!irc_channel_valid (ctxt->server, ptr_channel)
+                        || !ptr_channel->nicks)
+                    {
+                        free (nickname);
+                        free (prefixes);
+                        break;
+                    }
                     weechat_printf (
                         ctxt->server->buffer,
                         _("%s%s: cannot create nick \"%s\" for channel \"%s\""),

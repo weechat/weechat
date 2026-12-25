@@ -82,12 +82,12 @@ extern struct t_irc_nick *irc_nick_new (struct t_irc_server *server,
                                         int away,
                                         const char *account,
                                         const char *realname);
-extern void irc_nick_change (struct t_irc_server *server,
-                             struct t_irc_channel *channel,
-                             struct t_irc_nick *nick, const char *new_nick);
-extern void irc_nick_set_mode (struct t_irc_server *server,
-                               struct t_irc_channel *channel,
-                               struct t_irc_nick *nick, int set, char mode);
+extern int irc_nick_change (struct t_irc_server *server,
+                            struct t_irc_channel *channel,
+                            struct t_irc_nick *nick, const char *new_nick);
+extern int irc_nick_set_mode (struct t_irc_server *server,
+                              struct t_irc_channel *channel,
+                              struct t_irc_nick *nick, int set, char mode);
 extern void irc_nick_realloc_prefixes (struct t_irc_server *server,
                                        int old_length, int new_length);
 extern void irc_nick_free (struct t_irc_server *server,
