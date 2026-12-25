@@ -1817,9 +1817,17 @@ gui_buffer_set_name (struct t_gui_buffer *buffer, const char *name)
 
     gui_buffer_local_var_add (buffer, "name", name);
 
+    /* The buffer can be closed by a callback. */
+    if (!gui_buffer_valid (buffer))
+        return;
+
     (void) gui_buffer_send_signal (buffer,
                                    "buffer_renamed",
                                    WEECHAT_HOOK_SIGNAL_POINTER, buffer);
+
+    /* The buffer can be closed by a callback. */
+    if (!gui_buffer_valid (buffer))
+        return;
 
     if (buffer->old_full_name)
     {
