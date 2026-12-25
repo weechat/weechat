@@ -65,6 +65,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - guile: fix script name displayed in error when another script with the same name is already registered
 - guile: fix memory leaks in API functions when the conversion of a string fails
 - guile: fix conversion of alist with pairs like `(("key" . "value"))` to hashtable in API functions and callbacks ([#1490](https://github.com/weechat/weechat/issues/1490))
+- irc: fix use after free when a callback closes a buffer where another IRC message (join, quit, topic, …) or a sent message is displayed
 - irc: fix use after free when a callback closes the buffer where a message or notice is displayed
 - irc: fix crash when the server is deleted during the check of the TLS certificate
 - irc: fix memory leak of TLS session when a connection is cancelled

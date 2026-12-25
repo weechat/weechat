@@ -476,8 +476,16 @@ irc_command_me_channel (struct t_irc_server *server,
                         const char *channel_name,
                         const char *arguments)
 {
-    char **list_arguments;
+    char **list_arguments, *channel_name2;
     int i, count_arguments;
+
+    /*
+     * copy the channel name: the buffer can be closed by a callback when a
+     * message is displayed
+     */
+    channel_name2 = strdup (channel_name);
+    if (!channel_name2)
+        return;
 
     list_arguments = weechat_string_split ((arguments) ? arguments : "",
                                            "\n", NULL, 0, 0, &count_arguments);
@@ -485,16 +493,17 @@ irc_command_me_channel (struct t_irc_server *server,
     {
         for (i = 0; i < count_arguments; i++)
         {
-            irc_command_me_channel_message (server, channel_name,
+            irc_command_me_channel_message (server, channel_name2,
                                             list_arguments[i]);
         }
     }
     else
     {
-        irc_command_me_channel_message (server, channel_name, "");
+        irc_command_me_channel_message (server, channel_name2, "");
     }
 
     weechat_string_free_split (list_arguments);
+    free (channel_name2);
 }
 
 /*
@@ -505,13 +514,23 @@ void
 irc_command_me_all_channels (struct t_irc_server *server, const char *arguments)
 {
     struct t_irc_channel *ptr_channel;
+    struct t_arraylist *list_channels;
+    int i, num_channels;
 
-    for (ptr_channel = server->channels; ptr_channel;
-         ptr_channel = ptr_channel->next_channel)
+    list_channels = irc_channel_get_list (server);
+    num_channels = weechat_arraylist_size (list_channels);
+    for (i = 0; i < num_channels; i++)
     {
+        ptr_channel = (struct t_irc_channel *)weechat_arraylist_get (
+            list_channels, i);
+        /* the channel can be removed by a callback in a previous iteration */
+        if (!irc_channel_valid (server, ptr_channel))
+            continue;
+
         if (ptr_channel->type == IRC_CHANNEL_TYPE_CHANNEL)
             irc_command_me_channel (server, ptr_channel->name, arguments);
     }
+    weechat_arraylist_free (list_channels);
 }
 
 /*
@@ -556,7 +575,8 @@ IRC_COMMAND_CALLBACK(action)
     {
         if (strcmp (targets[i], "*") == 0)
         {
-            if (!ptr_channel
+            /* the channel can be removed by a callback (previous target) */
+            if (!irc_channel_valid (ptr_server, ptr_channel)
                 || ((ptr_channel->type != IRC_CHANNEL_TYPE_CHANNEL)
                     && (ptr_channel->type != IRC_CHANNEL_TYPE_PRIVATE)))
             {
@@ -1315,10 +1335,19 @@ irc_command_display_away (struct t_irc_server *server, const char *string1,
                           const char *string2)
 {
     struct t_irc_channel *ptr_channel;
+    struct t_arraylist *list_channels;
+    int i, num_channels;
 
-    for (ptr_channel = server->channels; ptr_channel;
-         ptr_channel = ptr_channel->next_channel)
+    list_channels = irc_channel_get_list (server);
+    num_channels = weechat_arraylist_size (list_channels);
+    for (i = 0; i < num_channels; i++)
     {
+        ptr_channel = (struct t_irc_channel *)weechat_arraylist_get (
+            list_channels, i);
+        /* the channel can be removed by a callback in a previous iteration */
+        if (!irc_channel_valid (server, ptr_channel))
+            continue;
+
         if ((ptr_channel->type == IRC_CHANNEL_TYPE_CHANNEL)
             || (ptr_channel->type == IRC_CHANNEL_TYPE_PRIVATE))
         {
@@ -1335,6 +1364,7 @@ irc_command_display_away (struct t_irc_server *server, const char *string1,
                                       IRC_COLOR_CHAT_DELIMITERS);
         }
     }
+    weechat_arraylist_free (list_channels);
 }
 
 /*
@@ -1951,8 +1981,8 @@ IRC_COMMAND_CALLBACK(connect)
 
 IRC_COMMAND_CALLBACK(ctcp)
 {
-    char **targets, *ctcp_type, str_time[512];
-    const char *ctcp_target, *ctcp_args;
+    char **targets, *ctcp_target, *ctcp_type, str_time[512];
+    const char *ctcp_args;
     int num_targets, arg_target, arg_type, arg_args, i;
     struct timeval tv;
 
@@ -2009,11 +2039,16 @@ IRC_COMMAND_CALLBACK(ctcp)
 
     for (i = 0; i < num_targets; i++)
     {
-        ctcp_target = targets[i];
+        /*
+         * copy the target: with "*" it is the name of a channel whose buffer
+         * can be closed by a callback when the message is displayed
+         */
+        ctcp_target = NULL;
 
         if (strcmp (targets[i], "*") == 0)
         {
-            if (!ptr_channel
+            /* the channel can be removed by a callback (previous target) */
+            if (!irc_channel_valid (ptr_server, ptr_channel)
                 || ((ptr_channel->type != IRC_CHANNEL_TYPE_CHANNEL)
                     && (ptr_channel->type != IRC_CHANNEL_TYPE_PRIVATE)))
             {
@@ -2022,10 +2057,15 @@ IRC_COMMAND_CALLBACK(ctcp)
                     _("%s%s: \"%s\" command can only be executed in a channel "
                       "or private buffer"),
                     weechat_prefix ("error"), IRC_PLUGIN_NAME, "ctcp *");
-                ctcp_target = NULL;
             }
             else
-                ctcp_target = ptr_channel->name;
+            {
+                ctcp_target = strdup (ptr_channel->name);
+            }
+        }
+        else
+        {
+            ctcp_target = strdup (targets[i]);
         }
 
         if (ctcp_target)
@@ -2046,6 +2086,7 @@ IRC_COMMAND_CALLBACK(ctcp)
                     1);  /* decode_colors */
             }
             irc_ctcp_send (ptr_server, ctcp_target, ctcp_type, ctcp_args);
+            free (ctcp_target);
         }
     }
 
@@ -3872,7 +3913,7 @@ IRC_COMMAND_CALLBACK(motd)
 
 IRC_COMMAND_CALLBACK(msg)
 {
-    char **targets;
+    char **targets, *channel_name;
     int num_targets, i, arg_target, arg_text;
 
     IRC_BUFFER_GET_SERVER_CHANNEL(buffer);
@@ -3908,7 +3949,8 @@ IRC_COMMAND_CALLBACK(msg)
     {
         if (strcmp (targets[i], "*") == 0)
         {
-            if (!ptr_channel
+            /* the channel can be removed by a callback (previous target) */
+            if (!irc_channel_valid (ptr_server, ptr_channel)
                 || ((ptr_channel->type != IRC_CHANNEL_TYPE_CHANNEL)
                     && (ptr_channel->type != IRC_CHANNEL_TYPE_PRIVATE)))
             {
@@ -3920,6 +3962,13 @@ IRC_COMMAND_CALLBACK(msg)
             }
             else
             {
+                /*
+                 * copy the channel name: the buffer can be closed by a
+                 * callback when the message is displayed
+                 */
+                channel_name = strdup (ptr_channel->name);
+                if (!channel_name)
+                    continue;
                 /* display only if capability "echo-message" is NOT enabled */
                 if (!weechat_hashtable_has_key (ptr_server->cap_list, "echo-message"))
                 {
@@ -3928,7 +3977,7 @@ IRC_COMMAND_CALLBACK(msg)
                         0,  /* date */
                         0,  /* date_usec */
                         NULL,  /* tags */
-                        ptr_channel->name,
+                        channel_name,
                         NULL,  /* address */
                         "privmsg",
                         NULL,  /* ctcp_type */
@@ -3940,7 +3989,8 @@ IRC_COMMAND_CALLBACK(msg)
                                   | IRC_SERVER_SEND_MULTILINE,
                                   NULL,
                                   "PRIVMSG %s :%s",
-                                  ptr_channel->name, argv_eol[arg_text]);
+                                  channel_name, argv_eol[arg_text]);
+                free (channel_name);
             }
         }
         else
@@ -6782,19 +6832,6 @@ IRC_COMMAND_CALLBACK(wallchops)
         return WEECHAT_RC_ERROR;
     }
 
-    weechat_printf (
-        ptr_channel->buffer,
-        "%s%s%sOp%s -> %s%s%s: %s",
-        weechat_prefix ("network"),
-        IRC_COLOR_NOTICE,
-        /* TRANSLATORS: "Notice" is command name in IRC protocol (translation is frequently the same word) */
-        _("Notice"),
-        IRC_COLOR_RESET,
-        IRC_COLOR_CHAT_CHANNEL,
-        ptr_channel->name,
-        IRC_COLOR_RESET,
-        argv_eol[pos_args]);
-
     support_wallchops = irc_server_get_isupport_value (ptr_server,
                                                        "WALLCHOPS");
     support_statusmsg = irc_server_get_isupport_value (ptr_server,
@@ -6833,8 +6870,31 @@ IRC_COMMAND_CALLBACK(wallchops)
                                   NULL,
                                   "NOTICE %s :%s",
                                   ptr_nick->name, argv_eol[pos_args]);
+                /* the buffer can be closed by a callback */
+                if (!irc_channel_valid (ptr_server, ptr_channel))
+                    break;
             }
         }
+    }
+
+    /*
+     * display the message after the notices are sent, because the buffer can
+     * be closed by a callback when a message is displayed
+     */
+    if (irc_channel_valid (ptr_server, ptr_channel))
+    {
+        weechat_printf (
+            ptr_channel->buffer,
+            "%s%s%sOp%s -> %s%s%s: %s",
+            weechat_prefix ("network"),
+            IRC_COLOR_NOTICE,
+            /* TRANSLATORS: "Notice" is command name in IRC protocol (translation is frequently the same word) */
+            _("Notice"),
+            IRC_COLOR_RESET,
+            IRC_COLOR_CHAT_CHANNEL,
+            ptr_channel->name,
+            IRC_COLOR_RESET,
+            argv_eol[pos_args]);
     }
 
     return WEECHAT_RC_OK;

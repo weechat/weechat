@@ -459,11 +459,12 @@ irc_protocol_print_error_warning_msg (struct t_irc_protocol_ctxt *ctxt,
 IRC_PROTOCOL_CALLBACK(account)
 {
     struct t_irc_channel *ptr_channel;
+    struct t_arraylist *list_channels;
     struct t_irc_nick *ptr_nick;
     struct t_irc_channel_speaking *ptr_nick_speaking;
     const char *pos_account;
     char str_account[512];
-    int cap_account_notify, smart_filter;
+    int cap_account_notify, smart_filter, i, num_channels;
 
     IRC_PROTOCOL_MIN_PARAMS(1);
 
@@ -483,9 +484,16 @@ IRC_PROTOCOL_CALLBACK(account)
     cap_account_notify = weechat_hashtable_has_key (ctxt->server->cap_list,
                                                     "account-notify");
 
-    for (ptr_channel = ctxt->server->channels; ptr_channel;
-         ptr_channel = ptr_channel->next_channel)
+    list_channels = irc_channel_get_list (ctxt->server);
+    num_channels = weechat_arraylist_size (list_channels);
+    for (i = 0; i < num_channels; i++)
     {
+        ptr_channel = (struct t_irc_channel *)weechat_arraylist_get (
+            list_channels, i);
+        /* the channel can be removed by a callback in a previous iteration */
+        if (!irc_channel_valid (ctxt->server, ptr_channel))
+            continue;
+
         switch (ptr_channel->type)
         {
             case IRC_CHANNEL_TYPE_PRIVATE:
@@ -538,13 +546,24 @@ IRC_PROTOCOL_CALLBACK(account)
                             IRC_COLOR_MESSAGE_ACCOUNT,
                             (pos_account) ? str_account : NULL);
                     }
-                    free (ptr_nick->account);
-                    ptr_nick->account = (cap_account_notify && pos_account) ?
-                        strdup (pos_account) : NULL;
+                    /*
+                     * the buffer can be closed by a callback when the message
+                     * is displayed: check the channel and search the nick again
+                     */
+                    if (!irc_channel_valid (ctxt->server, ptr_channel))
+                        continue;
+                    ptr_nick = irc_nick_search (ctxt->server, ptr_channel, ctxt->nick);
+                    if (ptr_nick)
+                    {
+                        free (ptr_nick->account);
+                        ptr_nick->account = (cap_account_notify && pos_account) ?
+                            strdup (pos_account) : NULL;
+                    }
                 }
                 break;
         }
     }
+    weechat_arraylist_free (list_channels);
 
     return WEECHAT_RC_OK;
 }
@@ -1436,9 +1455,10 @@ IRC_PROTOCOL_CALLBACK(cap)
 
 IRC_PROTOCOL_CALLBACK(chghost)
 {
-    int smart_filter;
+    int smart_filter, i, num_channels;
     char *str_host, str_tags[512];
     struct t_irc_channel *ptr_channel;
+    struct t_arraylist *list_channels;
     struct t_irc_nick *ptr_nick;
     struct t_irc_channel_speaking *ptr_nick_speaking;
 
@@ -1450,9 +1470,16 @@ IRC_PROTOCOL_CALLBACK(chghost)
     if (ctxt->nick_is_me)
         irc_server_set_host (ctxt->server, (str_host) ? str_host : "?");
 
-    for (ptr_channel = ctxt->server->channels; ptr_channel;
-         ptr_channel = ptr_channel->next_channel)
+    list_channels = irc_channel_get_list (ctxt->server);
+    num_channels = weechat_arraylist_size (list_channels);
+    for (i = 0; i < num_channels; i++)
     {
+        ptr_channel = (struct t_irc_channel *)weechat_arraylist_get (
+            list_channels, i);
+        /* the channel can be removed by a callback in a previous iteration */
+        if (!irc_channel_valid (ctxt->server, ptr_channel))
+            continue;
+
         switch (ptr_channel->type)
         {
             case IRC_CHANNEL_TYPE_PRIVATE:
@@ -1518,11 +1545,19 @@ IRC_PROTOCOL_CALLBACK(chghost)
                             IRC_COLOR_CHAT_HOST,
                             (str_host) ? IRC_COLOR_MSG(str_host) : "?");
                     }
+                    /*
+                     * the buffer can be closed by a callback when the message
+                     * is displayed: check the channel and search the nick again
+                     */
+                    if (!irc_channel_valid (ctxt->server, ptr_channel))
+                        continue;
+                    ptr_nick = irc_nick_search (ctxt->server, ptr_channel, ctxt->nick);
                     irc_nick_set_host (ptr_nick, (str_host) ? str_host : "?");
                 }
                 break;
         }
     }
+    weechat_arraylist_free (list_channels);
 
     free (str_host);
 
@@ -1907,11 +1942,19 @@ IRC_PROTOCOL_CALLBACK(join)
             IRC_COLOR_MESSAGE_JOIN);
 
         /*
+         * the buffer can be closed by a callback when the message is
+         * displayed: check the channel and search the nick again
+         */
+        if (!irc_channel_valid (ctxt->server, ptr_channel))
+            ptr_channel = NULL;
+        ptr_nick = irc_nick_search (ctxt->server, ptr_channel, ctxt->nick);
+
+        /*
          * if join is smart filtered, save the nick in hashtable, and if nick
          * is speaking shortly after the join, it will be unmasked
          * (option irc.look.smart_filter_join_unmask)
          */
-        if (smart_filter)
+        if (ptr_channel && smart_filter)
         {
             irc_channel_join_smart_filtered_add (ptr_channel, ctxt->nick,
                                                  time (NULL));
@@ -1921,7 +1964,7 @@ IRC_PROTOCOL_CALLBACK(join)
         if (!ctxt->nick_is_me)
         {
             irc_channel_display_nick_back_in_pv (ctxt->server, ptr_nick, ctxt->nick);
-            irc_channel_set_topic_private_buffers (ctxt->server, ptr_nick, ctxt->nick,
+            irc_channel_set_topic_private_buffers (ctxt->server, ctxt->nick,
                                                    ctxt->address);
         }
     }
@@ -2019,6 +2062,14 @@ IRC_PROTOCOL_CALLBACK(kick)
             IRC_COLOR_MESSAGE_KICK);
     }
 
+    /*
+     * the buffer can be closed by a callback when the message is displayed:
+     * check the channel and search the nick again
+     */
+    if (!irc_channel_valid (ctxt->server, ptr_channel))
+        return WEECHAT_RC_OK;
+    ptr_nick_kicked = irc_nick_search (ctxt->server, ptr_channel, ctxt->params[1]);
+
     if (irc_server_strcasecmp (ctxt->server, ctxt->params[1], ctxt->server->nick) == 0)
     {
         /*
@@ -2088,7 +2139,9 @@ IRC_PROTOCOL_CALLBACK(kick)
 IRC_PROTOCOL_CALLBACK(kill)
 {
     const char *pos_comment;
+    int i, num_channels;
     struct t_irc_channel *ptr_channel;
+    struct t_arraylist *list_channels;
     struct t_irc_nick *ptr_nick, *ptr_nick_killed;
 
     IRC_PROTOCOL_MIN_PARAMS(1);
@@ -2096,9 +2149,16 @@ IRC_PROTOCOL_CALLBACK(kill)
 
     pos_comment = (ctxt->num_params > 1) ? ctxt->params[1] : NULL;
 
-    for (ptr_channel = ctxt->server->channels; ptr_channel;
-         ptr_channel = ptr_channel->next_channel)
+    list_channels = irc_channel_get_list (ctxt->server);
+    num_channels = weechat_arraylist_size (list_channels);
+    for (i = 0; i < num_channels; i++)
     {
+        ptr_channel = (struct t_irc_channel *)weechat_arraylist_get (
+            list_channels, i);
+        /* the channel can be removed by a callback in a previous iteration */
+        if (!irc_channel_valid (ctxt->server, ptr_channel))
+            continue;
+
         ptr_nick = irc_nick_search (ctxt->server, ptr_channel, ctxt->nick);
         ptr_nick_killed = irc_nick_search (ctxt->server, ptr_channel, ctxt->params[0]);
 
@@ -2137,6 +2197,14 @@ IRC_PROTOCOL_CALLBACK(kill)
                 IRC_COLOR_MESSAGE_KICK);
         }
 
+        /*
+         * the buffer can be closed by a callback when the message is
+         * displayed: check the channel and search the nick again
+         */
+        if (!irc_channel_valid (ctxt->server, ptr_channel))
+            continue;
+        ptr_nick_killed = irc_nick_search (ctxt->server, ptr_channel, ctxt->params[0]);
+
         if (irc_server_strcasecmp (ctxt->server, ctxt->params[0], ctxt->server->nick) == 0)
         {
             /*
@@ -2160,6 +2228,7 @@ IRC_PROTOCOL_CALLBACK(kill)
                 irc_nick_free (ctxt->server, ptr_channel, ptr_nick_killed);
         }
     }
+    weechat_arraylist_free (list_channels);
 
     return WEECHAT_RC_OK;
 }
@@ -2291,9 +2360,10 @@ IRC_PROTOCOL_CALLBACK(mode)
 IRC_PROTOCOL_CALLBACK(nick)
 {
     struct t_irc_channel *ptr_channel, *ptr_channel_new_nick;
+    struct t_arraylist *list_channels;
     struct t_irc_nick *ptr_nick, *ptr_nick_found;
     char *nick, *old_color, *new_color, str_tags[512];
-    int smart_filter;
+    int smart_filter, i, num_channels;
     struct t_irc_channel_speaking *ptr_nick_speaking;
 
     IRC_PROTOCOL_MIN_PARAMS(1);
@@ -2314,8 +2384,6 @@ IRC_PROTOCOL_CALLBACK(nick)
         irc_server_set_nick (ctxt->server, nick);
         irc_server_set_host (ctxt->server, ctxt->address);
     }
-
-    ptr_nick_found = NULL;
 
     /* first display message in server buffer if it's local nick */
     if (ctxt->nick_is_me)
@@ -2344,9 +2412,16 @@ IRC_PROTOCOL_CALLBACK(nick)
 
     ptr_channel_new_nick = irc_channel_search (ctxt->server, nick);
 
-    for (ptr_channel = ctxt->server->channels; ptr_channel;
-         ptr_channel = ptr_channel->next_channel)
+    list_channels = irc_channel_get_list (ctxt->server);
+    num_channels = weechat_arraylist_size (list_channels);
+    for (i = 0; i < num_channels; i++)
     {
+        ptr_channel = (struct t_irc_channel *)weechat_arraylist_get (
+            list_channels, i);
+        /* the channel can be removed by a callback in a previous iteration */
+        if (!irc_channel_valid (ctxt->server, ptr_channel))
+            continue;
+
         switch (ptr_channel->type)
         {
             case IRC_CHANNEL_TYPE_PRIVATE:
@@ -2414,8 +2489,6 @@ IRC_PROTOCOL_CALLBACK(nick)
                 ptr_nick = irc_nick_search (ctxt->server, ptr_channel, ctxt->nick);
                 if (ptr_nick)
                 {
-                    ptr_nick_found = ptr_nick;
-
                     /* set host in nick if needed */
                     irc_nick_set_host (ptr_nick, ctxt->address);
 
@@ -2479,14 +2552,21 @@ IRC_PROTOCOL_CALLBACK(nick)
                                 nick,
                                 IRC_COLOR_RESET);
                         }
-                        irc_channel_nick_speaking_rename (ptr_channel,
-                                                          ctxt->nick, nick);
-                        irc_channel_nick_speaking_time_rename (ctxt->server,
-                                                               ptr_channel,
-                                                               ctxt->nick, nick);
-                        irc_channel_join_smart_filtered_rename (ptr_channel,
-                                                                ctxt->nick,
-                                                                nick);
+                        /*
+                         * the buffer can be closed by a callback when the
+                         * message is displayed
+                         */
+                        if (irc_channel_valid (ctxt->server, ptr_channel))
+                        {
+                            irc_channel_nick_speaking_rename (ptr_channel,
+                                                              ctxt->nick, nick);
+                            irc_channel_nick_speaking_time_rename (ctxt->server,
+                                                                   ptr_channel,
+                                                                   ctxt->nick, nick);
+                            irc_channel_join_smart_filtered_rename (ptr_channel,
+                                                                    ctxt->nick,
+                                                                    nick);
+                        }
                     }
 
                     free (old_color);
@@ -2494,12 +2574,25 @@ IRC_PROTOCOL_CALLBACK(nick)
                 break;
         }
     }
+    weechat_arraylist_free (list_channels);
 
     if (!ctxt->nick_is_me)
     {
+        /*
+         * search the new nick in channels still opened (a buffer can be closed
+         * by a callback when a message is displayed)
+         */
+        ptr_nick_found = NULL;
+        for (ptr_channel = ctxt->server->channels; ptr_channel;
+             ptr_channel = ptr_channel->next_channel)
+        {
+            ptr_nick_found = irc_nick_search (ctxt->server, ptr_channel, nick);
+            if (ptr_nick_found)
+                break;
+        }
         irc_channel_display_nick_back_in_pv (ctxt->server, ptr_nick_found, nick);
-        irc_channel_set_topic_private_buffers (ctxt->server, ptr_nick_found,
-                                               nick, ctxt->address);
+        irc_channel_set_topic_private_buffers (ctxt->server, nick,
+                                               ctxt->address);
     }
 
     free (nick);
@@ -2945,6 +3038,17 @@ IRC_PROTOCOL_CALLBACK(part)
         }
     }
 
+    /*
+     * the buffer can be closed by a callback when the message is displayed:
+     * check the channel and search the nick again
+     */
+    if (!irc_channel_valid (ctxt->server, ptr_channel))
+    {
+        free (str_comment);
+        return WEECHAT_RC_OK;
+    }
+    ptr_nick = irc_nick_search (ctxt->server, ptr_channel, ctxt->nick);
+
     /* part request was issued by local client ? */
     if (ctxt->nick_is_me)
     {
@@ -3344,6 +3448,12 @@ IRC_PROTOCOL_CALLBACK(privmsg)
                                            ctxt->server->nick, remote_nick) == 0)))
         {
             irc_channel_set_topic (ptr_channel, ctxt->address);
+            /*
+             * the buffer can be closed by a callback when the warning about
+             * the address changed is displayed
+             */
+            if (!irc_channel_valid (ctxt->server, ptr_channel))
+                ptr_channel = NULL;
         }
 
         if (ctxt->nick_is_me)
@@ -3410,8 +3520,10 @@ IRC_PROTOCOL_CALLBACK(privmsg)
                 irc_nick_as_prefix (
                     ctxt->server, NULL, ctxt->nick,
                     (ctxt->nick_is_me) ?
-                    IRC_COLOR_CHAT_NICK_SELF : irc_nick_color_for_pv (ptr_channel,
-                                                                      ctxt->nick)),
+                    IRC_COLOR_CHAT_NICK_SELF :
+                    ((ptr_channel) ?
+                     irc_nick_color_for_pv (ptr_channel, ctxt->nick) :
+                     IRC_COLOR_CHAT_NICK_OTHER)),
                 IRC_COLOR_MSG((msg_args2) ? msg_args2 : msg_args));
         }
         free (msg_args2);
@@ -3447,9 +3559,10 @@ IRC_PROTOCOL_CALLBACK(quit)
 {
     char *str_quit_msg;
     struct t_irc_channel *ptr_channel;
+    struct t_arraylist *list_channels;
     struct t_irc_nick *ptr_nick;
     struct t_irc_channel_speaking *ptr_nick_speaking;
-    int display_host;
+    int display_host, i, num_channels;
 
     IRC_PROTOCOL_MIN_PARAMS(0);
     IRC_PROTOCOL_CHECK_NICK;
@@ -3457,9 +3570,16 @@ IRC_PROTOCOL_CALLBACK(quit)
     str_quit_msg = (ctxt->num_params > 0) ?
         irc_protocol_string_params (ctxt->params, 0, ctxt->num_params - 1) : NULL;
 
-    for (ptr_channel = ctxt->server->channels; ptr_channel;
-         ptr_channel = ptr_channel->next_channel)
+    list_channels = irc_channel_get_list (ctxt->server);
+    num_channels = weechat_arraylist_size (list_channels);
+    for (i = 0; i < num_channels; i++)
     {
+        ptr_channel = (struct t_irc_channel *)weechat_arraylist_get (
+            list_channels, i);
+        /* the channel can be removed by a callback in a previous iteration */
+        if (!irc_channel_valid (ctxt->server, ptr_channel))
+            continue;
+
         if (weechat_config_boolean (irc_config_look_typing_status_nicks))
         {
             irc_typing_channel_set_nick (ptr_channel, ctxt->nick,
@@ -3552,6 +3672,13 @@ IRC_PROTOCOL_CALLBACK(quit)
                         IRC_COLOR_MESSAGE_QUIT);
                 }
             }
+            /*
+             * the buffer can be closed by a callback when the message is
+             * displayed: check the channel and search the nick again
+             */
+            if (!irc_channel_valid (ctxt->server, ptr_channel))
+                continue;
+            ptr_nick = irc_nick_search (ctxt->server, ptr_channel, ctxt->nick);
             if (!ctxt->nick_is_me && ptr_nick)
             {
                 irc_channel_join_smart_filtered_remove (ptr_channel,
@@ -3561,6 +3688,7 @@ IRC_PROTOCOL_CALLBACK(quit)
                 irc_nick_free (ctxt->server, ptr_channel, ptr_nick);
         }
     }
+    weechat_arraylist_free (list_channels);
 
     free (str_quit_msg);
 
@@ -3577,8 +3705,9 @@ IRC_PROTOCOL_CALLBACK(quit)
 
 IRC_PROTOCOL_CALLBACK(setname)
 {
-    int setname_enabled, smart_filter;
+    int setname_enabled, smart_filter, i, num_channels;
     struct t_irc_channel *ptr_channel;
+    struct t_arraylist *list_channels;
     struct t_irc_nick *ptr_nick;
     struct t_irc_channel_speaking *ptr_nick_speaking;
     char *str_realname;
@@ -3592,9 +3721,16 @@ IRC_PROTOCOL_CALLBACK(setname)
 
     setname_enabled = (weechat_hashtable_has_key (ctxt->server->cap_list, "setname"));
 
-    for (ptr_channel = ctxt->server->channels; ptr_channel;
-            ptr_channel = ptr_channel->next_channel)
+    list_channels = irc_channel_get_list (ctxt->server);
+    num_channels = weechat_arraylist_size (list_channels);
+    for (i = 0; i < num_channels; i++)
     {
+        ptr_channel = (struct t_irc_channel *)weechat_arraylist_get (
+            list_channels, i);
+        /* the channel can be removed by a callback in a previous iteration */
+        if (!irc_channel_valid (ctxt->server, ptr_channel))
+            continue;
+
         switch (ptr_channel->type)
         {
             case IRC_CHANNEL_TYPE_PRIVATE:
@@ -3654,7 +3790,14 @@ IRC_PROTOCOL_CALLBACK(setname)
                             IRC_COLOR_CHAT_DELIMITERS,
                             IRC_COLOR_RESET);
                     }
-                    if (setname_enabled)
+                    /*
+                     * the buffer can be closed by a callback when the message
+                     * is displayed: check the channel and search the nick again
+                     */
+                    if (!irc_channel_valid (ctxt->server, ptr_channel))
+                        continue;
+                    ptr_nick = irc_nick_search (ctxt->server, ptr_channel, ctxt->nick);
+                    if (ptr_nick && setname_enabled)
                     {
                         free (ptr_nick->realname);
                         ptr_nick->realname = strdup (str_realname);
@@ -3663,6 +3806,7 @@ IRC_PROTOCOL_CALLBACK(setname)
                 break;
         }
     }
+    weechat_arraylist_free (list_channels);
 
     if (!ctxt->ignore_remove && ctxt->nick_is_me)
     {
@@ -3954,7 +4098,8 @@ IRC_PROTOCOL_CALLBACK(topic)
         }
     }
 
-    if (ptr_channel)
+    /* the buffer can be closed by a callback when the message is displayed */
+    if (irc_channel_valid (ctxt->server, ptr_channel))
     {
         irc_channel_set_topic (ptr_channel,
                                (str_topic && str_topic[0]) ? str_topic : NULL);
@@ -4354,7 +4499,11 @@ IRC_PROTOCOL_CALLBACK(301)
             IRC_COLOR_CHAT_DELIMITERS,
             IRC_COLOR_RESET,
             IRC_COLOR_MSG(str_away_msg));
-        if (ptr_channel)
+        /*
+         * the buffer can be closed by a callback when the message is
+         * displayed
+         */
+        if (irc_channel_valid (ctxt->server, ptr_channel))
         {
             free (ptr_channel->away_message);
             ptr_channel->away_message = strdup (str_away_msg);
@@ -4987,7 +5136,8 @@ IRC_PROTOCOL_CALLBACK(324)
             IRC_COLOR_CHAT_DELIMITERS);
     }
 
-    if (ptr_channel)
+    /* the buffer can be closed by a callback when the message is displayed */
+    if (irc_channel_valid (ctxt->server, ptr_channel))
         weechat_hashtable_set (ptr_channel->join_msg_received, ctxt->command, "1");
 
     free (str_modes);
@@ -5154,7 +5304,8 @@ IRC_PROTOCOL_CALLBACK(329)
             weechat_util_get_time_string (&datetime));
     }
 
-    if (ptr_channel)
+    /* the buffer can be closed by a callback when the message is displayed */
+    if (irc_channel_valid (ctxt->server, ptr_channel))
         weechat_hashtable_set (ptr_channel->join_msg_received, ctxt->command, "1");
 
     return WEECHAT_RC_OK;
@@ -5310,7 +5461,8 @@ IRC_PROTOCOL_CALLBACK(332)
             IRC_COLOR_RESET);
     }
 
-    if (ptr_channel)
+    /* the buffer can be closed by a callback when the message is displayed */
+    if (irc_channel_valid (ctxt->server, ptr_channel))
         weechat_hashtable_set (ptr_channel->join_msg_received, ctxt->command, "1");
 
     free (str_topic);
@@ -5435,7 +5587,8 @@ IRC_PROTOCOL_CALLBACK(333)
         }
     }
 
-    if (ptr_channel)
+    /* the buffer can be closed by a callback when the message is displayed */
+    if (irc_channel_valid (ctxt->server, ptr_channel))
         weechat_hashtable_set (ptr_channel->join_msg_received, ctxt->command, "1");
 
     return WEECHAT_RC_OK;
@@ -6734,9 +6887,13 @@ IRC_PROTOCOL_CALLBACK(366)
             }
         }
 
-        /* display the number of nicks per mode on channel */
-        if (weechat_hashtable_has_key (ptr_channel->join_msg_received, "366")
-            || weechat_hashtable_has_key (irc_config_hashtable_display_join_message, "366"))
+        /*
+         * display the number of nicks per mode on channel (the buffer can be
+         * closed by a callback when the previous message is displayed)
+         */
+        if (irc_channel_valid (ctxt->server, ptr_channel)
+            && (weechat_hashtable_has_key (ptr_channel->join_msg_received, "366")
+                || weechat_hashtable_has_key (irc_config_hashtable_display_join_message, "366")))
         {
             string = irc_protocol_get_string_channel_nicks_count (ctxt->server,
                                                                   ptr_channel);
@@ -6772,7 +6929,8 @@ IRC_PROTOCOL_CALLBACK(366)
             free (channel_name_lower);
         }
 
-        if (!weechat_hashtable_has_key (ptr_channel->join_msg_received, ctxt->command))
+        if (irc_channel_valid (ctxt->server, ptr_channel)
+            && !weechat_hashtable_has_key (ptr_channel->join_msg_received, ctxt->command))
         {
             irc_command_mode_server (ctxt->server, "MODE", ptr_channel, NULL,
                                      IRC_SERVER_SEND_OUTQ_PRIO_LOW);
@@ -6797,7 +6955,7 @@ IRC_PROTOCOL_CALLBACK(366)
         free (str_params);
     }
 
-    if (ptr_channel)
+    if (irc_channel_valid (ctxt->server, ptr_channel))
     {
         weechat_hashtable_set (ptr_channel->join_msg_received, "353", "1");
         weechat_hashtable_set (ptr_channel->join_msg_received, "366", "1");

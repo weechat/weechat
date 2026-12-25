@@ -291,6 +291,7 @@ irc_input_send_user_message (struct t_gui_buffer *buffer, int flags,
                              const char *tags, char *message)
 {
     int i, action, list_size;
+    char *channel_name;
     struct t_arraylist *list_messages;
 
     IRC_BUFFER_GET_SERVER_CHANNEL(buffer);
@@ -305,12 +306,21 @@ irc_input_send_user_message (struct t_gui_buffer *buffer, int flags,
                         weechat_prefix ("error"), IRC_PLUGIN_NAME);
         return;
     }
+
+    /*
+     * copy the channel name: the buffer can be closed by a callback when a
+     * message is displayed
+     */
+    channel_name = strdup (ptr_channel->name);
+    if (!channel_name)
+        return;
+
     list_messages = irc_server_sendf (ptr_server,
                                       flags | IRC_SERVER_SEND_RETURN_LIST
                                       | IRC_SERVER_SEND_MULTILINE,
                                       tags,
                                       "PRIVMSG %s :%s",
-                                      ptr_channel->name, message);
+                                      channel_name, message);
     if (list_messages)
     {
         /* display only if capability "echo-message" is NOT enabled */
@@ -326,7 +336,7 @@ irc_input_send_user_message (struct t_gui_buffer *buffer, int flags,
                     0,  /* date */
                     0,  /* date_usec */
                     NULL,  /* tags */
-                    ptr_channel->name,
+                    channel_name,
                     NULL,  /* address */
                     "privmsg",
                     (action) ? "action" : NULL,
@@ -336,6 +346,8 @@ irc_input_send_user_message (struct t_gui_buffer *buffer, int flags,
         }
         weechat_arraylist_free (list_messages);
     }
+
+    free (channel_name);
 }
 
 /*

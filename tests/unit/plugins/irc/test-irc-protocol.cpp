@@ -29,6 +29,7 @@
 extern "C"
 {
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <sys/time.h>
@@ -3777,6 +3778,301 @@ TEST(IrcProtocolWithServer, notice_privmsg_close_buffer)
                         + irc_server_get_pv_count (ptr_server));
         }
     }
+}
+
+/*
+ * Line callback: close all channels and private buffers of the server.
+ */
+
+struct t_hashtable *
+test_irc_line_close_all_cb (const void *pointer, void *data,
+                            struct t_hashtable *line)
+{
+    struct t_irc_server *server;
+
+    /* make C++ compiler happy */
+    (void) data;
+    (void) line;
+
+    server = (struct t_irc_server *)pointer;
+
+    test_irc_count_close++;
+    while (server->channels)
+    {
+        gui_buffer_close (server->channels->buffer);
+    }
+
+    return NULL;
+}
+
+/*
+ * Line callback: close the first channel of the server.
+ */
+
+struct t_hashtable *
+test_irc_line_close_first_cb (const void *pointer, void *data,
+                              struct t_hashtable *line)
+{
+    /* make C++ compiler happy */
+    (void) data;
+    (void) line;
+
+    test_irc_count_close++;
+    gui_buffer_close (((struct t_irc_server *)pointer)->channels->buffer);
+
+    return NULL;
+}
+
+/*
+ * Close all channels and private buffers of the server, then open 2 channels
+ * and 3 private buffers.
+ */
+
+void
+test_irc_open_buffers (struct t_irc_server *server)
+{
+    const char *channels[] = { "#test1", "#test2", NULL };
+    const char *join_msg[] = { "324", "329", "332", "333", "353", "366", NULL };
+    struct t_irc_channel *ptr_channel;
+    int i, j;
+
+    while (server->channels)
+    {
+        gui_buffer_close (server->channels->buffer);
+    }
+    server->is_connected = 1;
+    irc_server_set_nick (server, "alice");
+    for (i = 0; channels[i]; i++)
+    {
+        ptr_channel = irc_channel_new (server,
+                                       IRC_CHANNEL_TYPE_CHANNEL,
+                                       channels[i], 0, 0);
+        CHECK(ptr_channel);
+        irc_nick_new (server, ptr_channel, "alice", "user@host",
+                      NULL, 0, NULL, NULL);
+        irc_nick_new (server, ptr_channel, "bob", "user@host",
+                      NULL, 0, NULL, NULL);
+        irc_nick_new (server, ptr_channel, "carl", "user@host",
+                      NULL, 0, NULL, NULL);
+        for (j = 0; join_msg[j]; j++)
+        {
+            hashtable_set (ptr_channel->join_msg_received,
+                           join_msg[j], "1");
+        }
+    }
+    ptr_channel = irc_channel_new (server, IRC_CHANNEL_TYPE_PRIVATE,
+                                   "bob", 0, 0);
+    CHECK(ptr_channel);
+    irc_channel_set_topic (ptr_channel, "user@host");
+    ptr_channel = irc_channel_new (server, IRC_CHANNEL_TYPE_PRIVATE,
+                                   "dan", 0, 0);
+    CHECK(ptr_channel);
+    irc_channel_set_topic (ptr_channel, "user@host_dan");
+    ptr_channel->has_quit_server = 1;
+    ptr_channel = irc_channel_new (server, IRC_CHANNEL_TYPE_PRIVATE,
+                                   "zoe", 0, 0);
+    CHECK(ptr_channel);
+    ptr_channel->has_quit_server = 1;
+}
+
+/*
+ * Test functions:
+ *   irc_channel_get_list
+ *   irc_channel_set_topic_private_buffers (buffer closed by a callback)
+ *   irc_channel_display_nick_back_in_pv (buffer closed by a callback)
+ *   irc_command_display_away (buffer closed by a callback)
+ *   irc_command_me_all_channels (buffer closed by a callback)
+ *   irc_command_me_channel (buffer closed by a callback)
+ *   irc_command_send_privmsg (buffer closed by a callback)
+ *   irc_command_ctcp (buffer closed by a callback)
+ *   irc_command_wallchops (buffer closed by a callback)
+ *   irc_input_send_user_message (buffer closed by a callback)
+ *   irc_protocol_cb_xxx (buffer closed by a callback)
+ *   irc_server_disconnect (buffer closed by a callback)
+ */
+
+TEST(IrcProtocolWithServer, close_buffer)
+{
+    /*
+     * messages received from the server (if starting with ":"), or commands
+     * and text sent on buffer of channel #test1 ("LONG" is replaced by a long
+     * text, split in multiple messages)
+     */
+    const char *messages[] = {
+        ":bob!user@host ACCOUNT bob_account",
+        ":bob!user@host CHGHOST user2 host2",
+        ":bob!user@host SETNAME :new realname",
+        ":carol!user@host JOIN #test1",
+        ":dan!user@host JOIN #test1",
+        ":bob!user@host2 JOIN #test1",
+        ":bob!user@host KICK #test1 carl :reason",
+        ":bob!user@host KICK #test1 alice :reason",
+        ":bob!user@host KILL carl :reason",
+        ":bob!user@host KILL alice :reason",
+        ":bob!user@host NICK bob2",
+        ":carl!user@host NICK dan",
+        ":alice!user@host NICK alice2",
+        ":bob!user@host PART #test1 :bye",
+        ":alice!user@host PART #test1 :bye",
+        ":bob!user@host QUIT :bye",
+        ":bob!user@host TOPIC #test1 :new topic",
+        ":bob!user@host2 PRIVMSG alice :address has changed",
+        ":server 301 alice bob :I am away",
+        ":server 324 alice #test1 +nt",
+        ":server 329 alice #test1 1205327894",
+        ":server 332 alice #test1 :the topic",
+        ":server 333 alice #test1 bob!user@host 1205428096",
+        ":server 366 alice #test1 :End of /NAMES list",
+        "LONG",
+        "/me LONG",
+        "/action *,* test",
+        "/msg *,* test",
+        "/msg * LONG",
+        "/ctcp *,* VERSION",
+        "/wallchops test",
+        "/away local",
+        "/away channel",
+        "/disconnect " IRC_FAKE_SERVER,
+        NULL,
+    };
+    char *long_msg, *input;
+    int i;
+    struct t_irc_channel *ptr_channel;
+    struct t_arraylist *list;
+
+    POINTERS_EQUAL(NULL, irc_channel_get_list (NULL));
+
+    SRV_INIT;
+
+    list = irc_channel_get_list (ptr_server);
+    CHECK(list);
+    LONGS_EQUAL(0, arraylist_size (list));
+    arraylist_free (list);
+
+    long_msg = string_repeat ("abcdefghi ", 60);
+    CHECK(long_msg);
+
+    config_file_option_set (irc_config_look_display_pv_warning_address, "on", 1);
+    hashtable_set (ptr_server->cap_list, "account-notify", NULL);
+    hashtable_set (ptr_server->cap_list, "setname", NULL);
+
+    for (i = 0; messages[i]; i++)
+    {
+        /* away displayed on local buffers, or sent to channels */
+        record_start ();
+        config_file_option_set (
+            irc_config_look_display_away,
+            (strcmp (messages[i], "/away channel") == 0) ? "channel" : "local",
+            1);
+        record_stop ();
+
+        test_irc_open_buffers (ptr_server);
+
+        list = irc_channel_get_list (ptr_server);
+        LONGS_EQUAL(5, arraylist_size (list));
+        POINTERS_EQUAL(ptr_server->channels, arraylist_get (list, 0));
+        POINTERS_EQUAL(ptr_server->last_channel, arraylist_get (list, 4));
+        arraylist_free (list);
+
+        /* receive or send the message: all buffers are closed */
+        test_irc_count_close = 0;
+        test_irc_hook_close = hook_line (
+            NULL, "formatted", "irc." IRC_FAKE_SERVER ".*", NULL,
+            &test_irc_line_close_all_cb, ptr_server, NULL);
+        CHECK(test_irc_hook_close);
+        if (messages[i][0] == ':')
+        {
+            RECV(messages[i]);
+        }
+        else
+        {
+            input = string_replace (messages[i], "LONG", long_msg);
+            CHECK(input);
+            server_input_data ("irc." IRC_FAKE_SERVER ".#test1", input);
+            free (input);
+        }
+        unhook (test_irc_hook_close);
+        test_irc_hook_close = NULL;
+
+        /* check that all buffers have been closed */
+        if (test_irc_count_close == 0)
+            FAIL(messages[i]);
+        POINTERS_EQUAL(NULL, ptr_server->channels);
+    }
+
+    /* all buffers are closed when "is back on server" is displayed */
+    test_irc_open_buffers (ptr_server);
+    test_irc_count_close = 0;
+    test_irc_hook_close = hook_line (
+        NULL, "formatted", "irc." IRC_FAKE_SERVER ".*", "irc_nick_back",
+        &test_irc_line_close_all_cb, ptr_server, NULL);
+    RECV(":dan!user@host_dan JOIN #test1");
+    unhook (test_irc_hook_close);
+    test_irc_hook_close = NULL;
+    LONGS_EQUAL(1, test_irc_count_close);
+    POINTERS_EQUAL(NULL, ptr_server->channels);
+
+    /* all buffers are closed when the change of address is displayed */
+    test_irc_open_buffers (ptr_server);
+    test_irc_count_close = 0;
+    test_irc_hook_close = hook_line (
+        NULL, "formatted", "irc." IRC_FAKE_SERVER ".*", "warning_nick_address",
+        &test_irc_line_close_all_cb, ptr_server, NULL);
+    RECV(":dan!user@host JOIN #test1");
+    unhook (test_irc_hook_close);
+    test_irc_hook_close = NULL;
+    LONGS_EQUAL(1, test_irc_count_close);
+    POINTERS_EQUAL(NULL, ptr_server->channels);
+
+    /*
+     * only the channel with the nick is closed when "is back on server" is
+     * displayed: the private buffers are still updated
+     */
+    test_irc_open_buffers (ptr_server);
+    test_irc_count_close = 0;
+    test_irc_hook_close = hook_line (
+        NULL, "formatted", "irc." IRC_FAKE_SERVER ".*", "irc_nick_back",
+        &test_irc_line_close_first_cb, ptr_server, NULL);
+    RECV(":dan!user@host_dan JOIN #test1");
+    unhook (test_irc_hook_close);
+    test_irc_hook_close = NULL;
+    LONGS_EQUAL(1, test_irc_count_close);
+    POINTERS_EQUAL(NULL, irc_channel_search (ptr_server, "#test1"));
+    ptr_channel = irc_channel_search (ptr_server, "dan");
+    CHECK(ptr_channel);
+    LONGS_EQUAL(0, ptr_channel->has_quit_server);
+    ptr_channel = irc_channel_search (ptr_server, "zoe");
+    CHECK(ptr_channel);
+    LONGS_EQUAL(1, ptr_channel->has_quit_server);
+    while (ptr_server->channels)
+    {
+        gui_buffer_close (ptr_server->channels->buffer);
+    }
+
+    /* only the first channel is closed: the other one is still updated */
+    ptr_server->is_connected = 1;
+    irc_server_set_nick (ptr_server, "alice");
+    RECV(":alice!user@host JOIN #test1");
+    RECV(":bob!user@host JOIN #test1");
+    RECV(":alice!user@host JOIN #test2");
+    RECV(":bob!user@host JOIN #test2");
+    test_irc_count_close = 0;
+    test_irc_hook_close = hook_line (
+        NULL, "formatted", "irc." IRC_FAKE_SERVER ".#test1", NULL,
+        &test_irc_line_close_cb, NULL, NULL);
+    RECV(":bob!user@host QUIT :bye");
+    unhook (test_irc_hook_close);
+    test_irc_hook_close = NULL;
+    LONGS_EQUAL(1, test_irc_count_close);
+    POINTERS_EQUAL(NULL, irc_channel_search (ptr_server, "#test1"));
+    ptr_channel = irc_channel_search (ptr_server, "#test2");
+    CHECK(ptr_channel);
+    CHECK(irc_nick_search (ptr_server, ptr_channel, "alice"));
+    POINTERS_EQUAL(NULL, irc_nick_search (ptr_server, ptr_channel, "bob"));
+
+    free (long_msg);
+    config_file_option_reset (irc_config_look_display_away, 1);
+    config_file_option_reset (irc_config_look_display_pv_warning_address, 1);
 }
 
 /*
