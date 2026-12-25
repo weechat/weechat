@@ -10,6 +10,10 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ## [Unreleased]
 
+### Changed
+
+- core: use a hashtable to check buffer pointers faster
+
 ### Fixed
 
 - core: fix use after free when a signal callback closes a new buffer
