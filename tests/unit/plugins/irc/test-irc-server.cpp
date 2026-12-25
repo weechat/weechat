@@ -2891,6 +2891,98 @@ TEST(IrcServer, NoReconnectAwayRemoved)
 }
 
 /*
+ * Signal callback: close the buffer of a server ("pointer").
+ */
+
+int
+test_irc_server_close_server_buffer_cb (const void *pointer, void *data,
+                                        const char *signal,
+                                        const char *type_data,
+                                        void *signal_data)
+{
+    /* make C++ compiler happy */
+    (void) data;
+    (void) signal;
+    (void) type_data;
+    (void) signal_data;
+
+    if (((struct t_irc_server *)pointer)->buffer)
+        gui_buffer_close (((struct t_irc_server *)pointer)->buffer);
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   irc_server_connect (stopped by a callback)
+ *
+ * A callback closes the server buffer or disconnects from the server before the
+ * connection.
+ */
+
+TEST(IrcServer, ConnectStoppedByCallback)
+{
+    struct t_irc_server *server;
+    struct t_hook *hook;
+    int i;
+
+    config_file_option_set (irc_config_look_buffer_open_before_autojoin,
+                            "on", 1);
+
+    for (i = 0; i < 4; i++)
+    {
+        server = irc_server_alloc ("server1");
+        CHECK(server);
+        config_file_option_set (server->options[IRC_SERVER_OPTION_ADDRESSES],
+                                "fake:127.0.0.1", 1);
+        LONGS_EQUAL(1, server->fake_server);
+        config_file_option_set (server->options[IRC_SERVER_OPTION_AUTOJOIN],
+                                "#test1", 1);
+        irc_server_create_buffer (server);
+        CHECK(server->buffer);
+        hook = NULL;
+        switch (i)
+        {
+            case 0:  /* no callback */
+                break;
+            case 1:  /* message displayed: close the server buffer */
+                hook = hook_print (NULL, server->buffer, NULL,
+                                   "connecting to server", 1,
+                                   &test_irc_server_print_close_buffer_cb,
+                                   NULL, NULL);
+                CHECK(hook);
+                break;
+            case 2:  /* channel buffer opened: close the server buffer */
+                hook = hook_signal (NULL, "buffer_opened",
+                                    &test_irc_server_close_server_buffer_cb,
+                                    server, NULL);
+                CHECK(hook);
+                break;
+            case 3:  /* channel buffer opened: disconnect */
+                hook = hook_signal (NULL, "buffer_opened",
+                                    &test_irc_server_signal_disconnect_cb,
+                                    server, NULL);
+                CHECK(hook);
+                break;
+        }
+        record_start ();
+        LONGS_EQUAL(1, irc_server_connect (server));
+        record_stop ();
+        unhook (hook);
+
+        /* the nick is set on login */
+        LONGS_EQUAL((i == 0) ? 1 : 0, (server->nick) ? 1 : 0);
+        LONGS_EQUAL((i == 0) ? 0 : 1, server->disconnected);
+        LONGS_EQUAL(((i == 1) || (i == 2)) ? 0 : 1, (server->buffer) ? 1 : 0);
+        LONGS_EQUAL(0, server->reconnect_start);
+
+        irc_server_free (server);
+    }
+
+    config_file_option_reset (irc_config_look_buffer_open_before_autojoin, 1);
+}
+
+/*
  * Test functions:
  *   irc_server_autojoin_channels (disconnection by a callback)
  *   irc_server_disconnect (command and auto-join delayed)

@@ -1388,11 +1388,15 @@ irc_channel_join_smart_filtered_remove (struct t_irc_channel *channel,
 
 /*
  * Unmask a smart filtered join if nick is in hashtable "join_smart_filtered",
- * then removes nick from hashtable.
+ * then remove nick from hashtable.
+ *
+ * The channel can be removed by a callback when a line is updated, so it must
+ * be checked with function irc_channel_valid before it is used again.
  */
 
 void
-irc_channel_join_smart_filtered_unmask (struct t_irc_channel *channel,
+irc_channel_join_smart_filtered_unmask (struct t_irc_server *server,
+                                        struct t_irc_channel *channel,
                                         const char *nick)
 {
     int unmask_delay, length_tags, nick_found, join, account;
@@ -1557,6 +1561,12 @@ irc_channel_join_smart_filtered_unmask (struct t_irc_channel *channel,
                         weechat_hashtable_free (hashtable);
                     }
                     free (new_tags);
+                    /* the buffer can be closed by a callback */
+                    if (!irc_channel_valid (server, channel))
+                    {
+                        free (nick_to_search);
+                        return;
+                    }
                 }
 
                 /*

@@ -2804,13 +2804,23 @@ IRC_PROTOCOL_CALLBACK(notice)
              * "join_smart_filtered" of channel
              */
             if (ptr_channel)
-                irc_channel_join_smart_filtered_unmask (ptr_channel, ctxt->nick);
+            {
+                irc_channel_join_smart_filtered_unmask (ctxt->server,
+                                                        ptr_channel,
+                                                        ctxt->nick);
+                /* the buffer can be closed by a callback */
+                if (!irc_channel_valid (ctxt->server, ptr_channel))
+                    ptr_channel = NULL;
+            }
 
             if (ptr_channel
                 && weechat_config_boolean (irc_config_look_typing_status_nicks))
             {
                 irc_typing_channel_set_nick (ptr_channel, ctxt->nick,
                                              IRC_CHANNEL_TYPING_STATE_OFF);
+                /* the buffer can be closed by a callback */
+                if (!irc_channel_valid (ctxt->server, ptr_channel))
+                    ptr_channel = NULL;
             }
 
             ptr_nick = irc_nick_search (ctxt->server, ptr_channel, ctxt->nick);
@@ -2899,14 +2909,18 @@ IRC_PROTOCOL_CALLBACK(notice)
                     ptr_channel = NULL;
             }
 
+            if (ptr_channel
+                && weechat_config_boolean (irc_config_look_typing_status_nicks))
+            {
+                irc_typing_channel_set_nick (ptr_channel, ctxt->nick,
+                                             IRC_CHANNEL_TYPING_STATE_OFF);
+                /* the buffer can be closed by a callback */
+                if (!irc_channel_valid (ctxt->server, ptr_channel))
+                    ptr_channel = NULL;
+            }
+
             if (ptr_channel)
             {
-                if (weechat_config_boolean (irc_config_look_typing_status_nicks))
-                {
-                    irc_typing_channel_set_nick (ptr_channel, ctxt->nick,
-                                                 IRC_CHANNEL_TYPING_STATE_OFF);
-                }
-
                 if (!ptr_channel->topic)
                     irc_channel_set_topic (ptr_channel, ctxt->address);
 
@@ -3117,7 +3131,9 @@ IRC_PROTOCOL_CALLBACK(part)
         if (weechat_config_boolean (irc_config_look_typing_status_nicks))
             irc_typing_channel_reset (ptr_channel);
 
-        irc_nick_free_all (ctxt->server, ptr_channel);
+        /* the buffer can be closed by a callback */
+        if (irc_channel_valid (ctxt->server, ptr_channel))
+            irc_nick_free_all (ctxt->server, ptr_channel);
 
         /* the buffer can be closed by a callback */
         if (!irc_channel_valid (ctxt->server, ptr_channel))
@@ -3151,6 +3167,14 @@ IRC_PROTOCOL_CALLBACK(part)
         {
             irc_typing_channel_set_nick (ptr_channel, ctxt->nick,
                                          IRC_CHANNEL_TYPING_STATE_OFF);
+            /* the buffer can be closed by a callback */
+            if (!irc_channel_valid (ctxt->server, ptr_channel))
+            {
+                free (str_comment);
+                return WEECHAT_RC_OK;
+            }
+            ptr_nick = irc_nick_search_again (ctxt->server, ptr_channel,
+                                              ptr_nick, ctxt->nick);
         }
         if (ptr_nick)
         {
@@ -3339,7 +3363,11 @@ IRC_PROTOCOL_CALLBACK(privmsg)
              * unmask a smart filtered join if it is in hashtable
              * "join_smart_filtered" of channel
              */
-            irc_channel_join_smart_filtered_unmask (ptr_channel, ctxt->nick);
+            irc_channel_join_smart_filtered_unmask (ctxt->server, ptr_channel,
+                                                    ctxt->nick);
+            /* the buffer can be closed by a callback */
+            if (!irc_channel_valid (ctxt->server, ptr_channel))
+                goto end;
 
             /* CTCP to channel */
             if (msg_args[0] == '\001')
@@ -3363,6 +3391,9 @@ IRC_PROTOCOL_CALLBACK(privmsg)
             {
                 irc_typing_channel_set_nick (ptr_channel, ctxt->nick,
                                              IRC_CHANNEL_TYPING_STATE_OFF);
+                /* the buffer can be closed by a callback */
+                if (!irc_channel_valid (ctxt->server, ptr_channel))
+                    goto end;
             }
 
             ptr_nick = irc_nick_search (ctxt->server, ptr_channel, ctxt->nick);
@@ -3513,6 +3544,9 @@ IRC_PROTOCOL_CALLBACK(privmsg)
         {
             irc_typing_channel_set_nick (ptr_channel, ctxt->nick,
                                          IRC_CHANNEL_TYPING_STATE_OFF);
+            /* the buffer can be closed by a callback */
+            if (!irc_channel_valid (ctxt->server, ptr_channel))
+                ptr_channel = NULL;
         }
 
         if (ptr_channel
@@ -3658,6 +3692,9 @@ IRC_PROTOCOL_CALLBACK(quit)
         {
             irc_typing_channel_set_nick (ptr_channel, ctxt->nick,
                                          IRC_CHANNEL_TYPING_STATE_OFF);
+            /* the buffer can be closed by a callback */
+            if (!irc_channel_valid (ctxt->server, ptr_channel))
+                continue;
         }
 
         if (ptr_channel->type == IRC_CHANNEL_TYPE_PRIVATE)
@@ -4073,15 +4110,22 @@ IRC_PROTOCOL_CALLBACK(topic)
         irc_protocol_string_params (ctxt->params, 1, ctxt->num_params - 1) : NULL;
 
     ptr_channel = irc_channel_search (ctxt->server, ctxt->params[0]);
-    ptr_nick = irc_nick_search (ctxt->server, ptr_channel, ctxt->nick);
-    ptr_buffer = (ptr_channel) ? ptr_channel->buffer : ctxt->server->buffer;
 
     /*
      * unmask a smart filtered join if it is in hashtable
      * "join_smart_filtered" of channel
      */
     if (ptr_channel)
-        irc_channel_join_smart_filtered_unmask (ptr_channel, ctxt->nick);
+    {
+        irc_channel_join_smart_filtered_unmask (ctxt->server, ptr_channel,
+                                                ctxt->nick);
+        /* the buffer can be closed by a callback */
+        if (!irc_channel_valid (ctxt->server, ptr_channel))
+            ptr_channel = NULL;
+    }
+
+    ptr_nick = irc_nick_search (ctxt->server, ptr_channel, ctxt->nick);
+    ptr_buffer = (ptr_channel) ? ptr_channel->buffer : ctxt->server->buffer;
 
     if (str_topic && str_topic[0])
     {
