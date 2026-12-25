@@ -8287,6 +8287,10 @@ TEST(IrcProtocolWithServer, 467)
 
 TEST(IrcProtocolWithServer, 470)
 {
+    struct t_gui_buffer *ptr_buffer;
+    struct t_hook *hook;
+    time_t time_join;
+
     SRV_INIT;
 
     /* not enough parameters */
@@ -8305,6 +8309,65 @@ TEST(IrcProtocolWithServer, 470)
     RECV(":server 470 alice #test #test2 : \002Forwarding to another channel ");
     CHECK_SRV("--", "#test: #test2  Forwarding to another channel ",
               "irc_470,irc_numeric,nick_server,log3");
+
+    /*
+     * buffer of channel not joined (opened before the join): buffer,
+     * autojoin and joins (manual, noswitch) renamed with the new channel
+     */
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".autojoin_dynamic "
+                   "on");
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".autojoin "
+                   "\"#chan1,#other\"");
+    ptr_buffer = irc_channel_create_buffer (ptr_server,
+                                            IRC_CHANNEL_TYPE_CHANNEL,
+                                            "#chan1", 0, 0);
+    CHECK(ptr_buffer);
+    time_join = time (NULL);
+    hashtable_set (ptr_server->join_manual, "#chan1", &time_join);
+    hashtable_set (ptr_server->join_noswitch, "#chan1", &time_join);
+    RECV(":server 470 alice #chan1 ##chan1 :Forwarding to another channel");
+    CHECK_SRV("--", "#chan1: ##chan1 Forwarding to another channel",
+              "irc_470,irc_numeric,nick_server,log3");
+    STRCMP_EQUAL("irc." IRC_FAKE_SERVER ".##chan1",
+                 gui_buffer_get_string (ptr_buffer, "full_name"));
+    STRCMP_EQUAL("##chan1", gui_buffer_get_string (ptr_buffer, "short_name"));
+    STRCMP_EQUAL("##chan1",
+                 gui_buffer_get_string (ptr_buffer, "localvar_channel"));
+    STRCMP_EQUAL("##chan1,#other",
+                 CONFIG_STRING(ptr_server->options[IRC_SERVER_OPTION_AUTOJOIN]));
+    CHECK(!hashtable_has_key (ptr_server->join_manual, "#chan1"));
+    CHECK(hashtable_has_key (ptr_server->join_manual, "##chan1"));
+    CHECK(!hashtable_has_key (ptr_server->join_noswitch, "#chan1"));
+    CHECK(hashtable_has_key (ptr_server->join_noswitch, "##chan1"));
+
+    /* short name changed by the user: not updated */
+    gui_buffer_set (ptr_buffer, "short_name", "custom");
+    RECV(":server 470 alice ##chan1 #chan3 :Forwarding to another channel");
+    STRCMP_EQUAL("irc." IRC_FAKE_SERVER ".#chan3",
+                 gui_buffer_get_string (ptr_buffer, "full_name"));
+    STRCMP_EQUAL("custom", gui_buffer_get_string (ptr_buffer, "short_name"));
+    STRCMP_EQUAL("#chan3",
+                 gui_buffer_get_string (ptr_buffer, "localvar_channel"));
+    gui_buffer_close (ptr_buffer);
+
+    /* buffer closed by a callback when it is renamed */
+    run_cmd_quiet ("/mute /set irc.server." IRC_FAKE_SERVER ".autojoin "
+                   "\"#chan1,#other\"");
+    ptr_buffer = irc_channel_create_buffer (ptr_server,
+                                            IRC_CHANNEL_TYPE_CHANNEL,
+                                            "#chan1", 0, 0);
+    CHECK(ptr_buffer);
+    hashtable_set (ptr_server->join_manual, "#chan1", &time_join);
+    hook = hook_signal (NULL, "buffer_renamed",
+                        &test_irc_signal_close_buffer_cb, NULL, NULL);
+    CHECK(hook);
+    RECV(":server 470 alice #chan1 ##chan1 :Forwarding to another channel");
+    unhook (hook);
+    LONGS_EQUAL(0, gui_buffer_valid (ptr_buffer));
+    STRCMP_EQUAL("##chan1,#other",
+                 CONFIG_STRING(ptr_server->options[IRC_SERVER_OPTION_AUTOJOIN]));
+    CHECK(!hashtable_has_key (ptr_server->join_manual, "#chan1"));
+    CHECK(hashtable_has_key (ptr_server->join_manual, "##chan1"));
 }
 
 /*

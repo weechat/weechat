@@ -7514,6 +7514,7 @@ IRC_PROTOCOL_CALLBACK(438)
 IRC_PROTOCOL_CALLBACK(470)
 {
     struct t_gui_buffer *ptr_buffer;
+    struct t_hdata *hdata_buffer;
     struct t_gui_lines *own_lines;
     const char *short_name, *localvar_channel;
     char *old_channel_lower, *new_channel_lower, *buffer_name;
@@ -7549,22 +7550,31 @@ IRC_PROTOCOL_CALLBACK(470)
             /*
              * check if logger backlog should be displayed for the new channel
              * name: it is displayed only if the buffer is currently completely
-             * empty (no messages at all)
+             * empty (no messages at all) and if it was not closed by a callback
+             * during the update of its properties
              */
-            lines_count = 0;
-            own_lines = weechat_hdata_pointer (weechat_hdata_get ("buffer"),
-                                               ptr_buffer, "own_lines");
-            if (own_lines)
+            hdata_buffer = weechat_hdata_get ("buffer");
+            if (weechat_hdata_check_pointer (
+                    hdata_buffer,
+                    weechat_hdata_get_list (hdata_buffer, "gui_buffers"),
+                    ptr_buffer))
             {
-                lines_count = weechat_hdata_integer (
-                    weechat_hdata_get ("lines"),
-                    own_lines, "lines_count");
-            }
-            if (lines_count == 0)
-            {
-                (void) weechat_hook_signal_send ("logger_backlog",
-                                                 WEECHAT_HOOK_SIGNAL_POINTER,
-                                                 ptr_buffer);
+                lines_count = 0;
+                own_lines = weechat_hdata_pointer (hdata_buffer,
+                                                   ptr_buffer, "own_lines");
+                if (own_lines)
+                {
+                    lines_count = weechat_hdata_integer (
+                        weechat_hdata_get ("lines"),
+                        own_lines, "lines_count");
+                }
+                if (lines_count == 0)
+                {
+                    (void) weechat_hook_signal_send (
+                        "logger_backlog",
+                        WEECHAT_HOOK_SIGNAL_POINTER,
+                        ptr_buffer);
+                }
             }
             if (IRC_SERVER_OPTION_BOOLEAN(ctxt->server,
                                           IRC_SERVER_OPTION_AUTOJOIN_DYNAMIC))
