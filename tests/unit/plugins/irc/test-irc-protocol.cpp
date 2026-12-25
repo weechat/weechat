@@ -4584,6 +4584,109 @@ TEST(IrcProtocolWithServer, close_buffer_nicks_removed)
 }
 
 /*
+ * Signal callback: close all buffers of type "channel".
+ */
+
+int
+test_irc_signal_close_type_channel_cb (const void *pointer, void *data,
+                                       const char *signal,
+                                       const char *type_data,
+                                       void *signal_data)
+{
+    struct t_gui_buffer *ptr_buffer, *ptr_next_buffer;
+    const char *ptr_type;
+
+    /* make C++ compiler happy */
+    (void) pointer;
+    (void) data;
+    (void) signal;
+    (void) type_data;
+    (void) signal_data;
+
+    ptr_buffer = gui_buffers;
+    while (ptr_buffer)
+    {
+        ptr_next_buffer = ptr_buffer->next_buffer;
+        ptr_type = gui_buffer_get_string (ptr_buffer, "localvar_type");
+        if (ptr_type && (strcmp (ptr_type, "channel") == 0)
+            && !ptr_buffer->closing)
+        {
+            test_irc_count_close++;
+            gui_buffer_close (ptr_buffer);
+        }
+        ptr_buffer = ptr_next_buffer;
+    }
+
+    return WEECHAT_RC_OK;
+}
+
+/*
+ * Test functions:
+ *   irc_buffer_close_cb (buffer closed by a callback)
+ *   irc_buffer_close_server_channels (buffer closed by a callback)
+ *
+ * When the server buffer is closed, the first channel buffer is closed by
+ * the irc plugin and the other ones by a callback.
+ */
+
+TEST(IrcProtocolWithServer, close_buffer_server_closed)
+{
+    struct t_hook *hook;
+    struct t_gui_buffer *buffer;
+    char name[64];
+    int i, j, buffers_count;
+
+    SRV_INIT;
+
+    for (i = 0; i < 2; i++)
+    {
+        if (!ptr_server->buffer)
+            irc_server_create_buffer (ptr_server);
+        CHECK(ptr_server->buffer);
+        ptr_server->is_connected = 1;
+        irc_server_set_nick (ptr_server, "alice");
+        buffers_count = gui_buffers_count;
+        for (j = 0; j < 3; j++)
+        {
+            snprintf (name, sizeof (name), "#test%d", j);
+            if (i == 0)
+            {
+                irc_channel_new (ptr_server, IRC_CHANNEL_TYPE_CHANNEL,
+                                 name, 0, 0);
+            }
+            else
+            {
+                /* buffer which is not in the list of channels */
+                buffer = gui_buffer_new (ptr_server->buffer->plugin, name,
+                                         NULL, NULL, NULL, NULL, NULL, NULL);
+                CHECK(buffer);
+                gui_buffer_set (buffer, "localvar_set_type", "channel");
+                gui_buffer_set (buffer, "localvar_set_server",
+                                ptr_server->name);
+            }
+        }
+        LONGS_EQUAL(buffers_count + 3, gui_buffers_count);
+        LONGS_EQUAL((i == 0) ? 3 : 0,
+                    irc_server_get_channel_count (ptr_server));
+
+        test_irc_count_close = 0;
+        hook = hook_signal (NULL, "buffer_closed",
+                            &test_irc_signal_close_type_channel_cb,
+                            NULL, NULL);
+        CHECK(hook);
+        gui_buffer_close (ptr_server->buffer);
+        unhook (hook);
+
+        LONGS_EQUAL(2, test_irc_count_close);
+        POINTERS_EQUAL(NULL, ptr_server->buffer);
+        POINTERS_EQUAL(NULL, ptr_server->channels);
+        LONGS_EQUAL(buffers_count - 1, gui_buffers_count);
+    }
+
+    irc_server_create_buffer (ptr_server);
+}
+
+/*
  * Signal callback: disconnect from the server.
  */
 
