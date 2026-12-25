@@ -430,7 +430,16 @@ gui_bar_item_get_value (struct t_gui_bar *bar, struct t_gui_window *window,
                 window,
                 buffer,
                 NULL);
-            if ((debug_long_callbacks > 0) && (start_time.tv_sec > 0))
+            /* the bar can be removed or changed by the callback */
+            if (!gui_bar_valid (bar)
+                || (item >= bar->items_count)
+                || (subitem >= bar->items_subcount[item]))
+            {
+                free (item_value);
+                return NULL;
+            }
+            if ((debug_long_callbacks > 0) && (start_time.tv_sec > 0)
+                && gui_bar_item_valid (ptr_item))
             {
                 gettimeofday (&end_time, NULL);
                 time_diff = util_timeval_diff (&start_time, &end_time);
@@ -959,6 +968,12 @@ gui_bar_item_input_text_cb (const void *pointer, void *data,
                                         str_buffer,
                                         (buffer->input_buffer) ?
                                         buffer->input_buffer : "");
+        /* the buffer can be closed by a callback */
+        if (!gui_buffer_valid (buffer))
+        {
+            free (ptr_input);
+            return NULL;
+        }
     }
     if (!ptr_input)
     {
@@ -1010,6 +1025,12 @@ gui_bar_item_input_text_cb (const void *pointer, void *data,
                                          (ptr_input) ? ptr_input : "");
         free (ptr_input);
         ptr_input = ptr_input2;
+        /* the buffer can be closed by a callback */
+        if (!gui_buffer_valid (buffer))
+        {
+            free (ptr_input);
+            return NULL;
+        }
     }
 
     /* add matching text found in history (in history search mode) */

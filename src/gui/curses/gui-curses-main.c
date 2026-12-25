@@ -335,7 +335,12 @@ gui_main_refreshes (void)
     for (ptr_bar = gui_bars; ptr_bar; ptr_bar = ptr_bar->next_bar)
     {
         if (ptr_bar->bar_refresh_needed)
+        {
             gui_bar_draw (ptr_bar);
+            /* the bar can be removed by a callback */
+            if (!gui_bar_valid (ptr_bar))
+                break;
+        }
     }
 
     /* refresh window if needed (if asked during refresh of bars) */
@@ -351,6 +356,9 @@ gui_main_refreshes (void)
         if (ptr_win->refresh_needed)
         {
             gui_window_switch_to_buffer (ptr_win, ptr_win->buffer, 0);
+            /* the window can be removed by a callback */
+            if (!gui_window_valid (ptr_win))
+                break;
             gui_chat_draw (ptr_win->buffer, 1);
             ptr_win->refresh_needed = 0;
         }
@@ -375,6 +383,9 @@ gui_main_refreshes (void)
             if (ptr_bar->bar_refresh_needed)
             {
                 gui_bar_draw (ptr_bar);
+                /* the bar can be removed by a callback */
+                if (!gui_bar_valid (ptr_bar))
+                    break;
             }
         }
 
