@@ -77,6 +77,35 @@ irc_notify_valid (struct t_irc_server *server, struct t_irc_notify *notify)
 }
 
 /*
+ * Return list of notify of a server (pointers are copied, so that the list can
+ * be used while notify are added or removed on server).
+ *
+ * Note: result must be freed after use.
+ */
+
+struct t_arraylist *
+irc_notify_get_list (struct t_irc_server *server)
+{
+    struct t_arraylist *list;
+    struct t_irc_notify *ptr_notify;
+
+    if (!server)
+        return NULL;
+
+    list = weechat_arraylist_new (16, 0, 1, NULL, NULL, NULL, NULL);
+    if (!list)
+        return NULL;
+
+    for (ptr_notify = server->notify_list; ptr_notify;
+         ptr_notify = ptr_notify->next_notify)
+    {
+        weechat_arraylist_add (list, ptr_notify);
+    }
+
+    return list;
+}
+
+/*
  * Search for a notify.
  *
  * Return pointer to notify found, NULL if not found.
@@ -217,6 +246,10 @@ irc_notify_new (struct t_irc_server *server, const char *nick, int check_away)
 void
 irc_notify_check_now (struct t_irc_notify *notify)
 {
+    struct t_irc_server *ptr_server;
+
+    ptr_server = notify->server;
+
     /* Don't send anything if we are not connected to the server. */
     if (!notify->server->is_connected)
         return;
@@ -234,6 +267,10 @@ irc_notify_check_now (struct t_irc_notify *notify)
         irc_server_sendf (notify->server, IRC_SERVER_SEND_OUTQ_PRIO_LOW, NULL,
                           "ISON :%s", notify->nick);
     }
+
+    /* The notify can be removed by a callback when the message is sent. */
+    if (!irc_notify_valid (ptr_server, notify))
+        return;
 
     if (notify->check_away)
     {
@@ -421,6 +458,25 @@ irc_notify_free (struct t_irc_server *server, struct t_irc_notify *notify,
     (void) weechat_hook_signal_send ("irc_notify_removing",
                                      WEECHAT_HOOK_SIGNAL_POINTER, notify);
 
+    /* The notify can be removed by a callback. */
+    if (!irc_notify_valid (server, notify))
+        return;
+
+    /*
+     * Remove notify from list (before the message is sent, so that a callback
+     * cannot remove the same notify).
+     */
+    if (notify->prev_notify)
+        (notify->prev_notify)->next_notify = notify->next_notify;
+    if (notify->next_notify)
+        (notify->next_notify)->prev_notify = notify->prev_notify;
+    if (server->notify_list == notify)
+        server->notify_list = notify->next_notify;
+    if (server->last_notify == notify)
+        server->last_notify = notify->prev_notify;
+    if (server->notify_count > 0)
+        server->notify_count--;
+
     /* Free data. */
     if (notify->nick)
     {
@@ -436,21 +492,7 @@ irc_notify_free (struct t_irc_server *server, struct t_irc_notify *notify,
         free (notify->nick);
     }
     free (notify->away_message);
-
-    /* Remove notify from list. */
-    if (notify->prev_notify)
-        (notify->prev_notify)->next_notify = notify->next_notify;
-    if (notify->next_notify)
-        (notify->next_notify)->prev_notify = notify->prev_notify;
-    if (server->notify_list == notify)
-        server->notify_list = notify->next_notify;
-    if (server->last_notify == notify)
-        server->last_notify = notify->prev_notify;
-
     free (notify);
-
-    if (server->notify_count > 0)
-        server->notify_count--;
 
     (void) weechat_hook_signal_send ("irc_notify_removed",
                                      WEECHAT_HOOK_SIGNAL_STRING, NULL);
@@ -533,9 +575,10 @@ irc_notify_display (struct t_irc_server *server, struct t_gui_buffer *buffer,
 void
 irc_notify_display_list (struct t_irc_server *server)
 {
+    struct t_arraylist *list_notify;
     struct t_irc_notify *ptr_notify;
     struct t_irc_server *ptr_server;
-    int count;
+    int i, list_size, count;
 
     if (server)
     {
@@ -547,11 +590,16 @@ irc_notify_display_list (struct t_irc_server *server)
                             IRC_COLOR_CHAT_SERVER,
                             server->name,
                             IRC_COLOR_RESET);
-            for (ptr_notify = server->notify_list; ptr_notify;
-                 ptr_notify = ptr_notify->next_notify)
+            list_notify = irc_notify_get_list (server);
+            list_size = weechat_arraylist_size (list_notify);
+            for (i = 0; i < list_size; i++)
             {
-                irc_notify_display (server, server->buffer, ptr_notify);
+                ptr_notify = (struct t_irc_notify *)weechat_arraylist_get (
+                    list_notify, i);
+                if (irc_notify_valid (server, ptr_notify))
+                    irc_notify_display (server, server->buffer, ptr_notify);
             }
+            weechat_arraylist_free (list_notify);
         }
         else
         {
@@ -565,17 +613,22 @@ irc_notify_display_list (struct t_irc_server *server)
         for (ptr_server = irc_servers; ptr_server;
              ptr_server = ptr_server->next_server)
         {
-            for (ptr_notify = ptr_server->notify_list; ptr_notify;
-                 ptr_notify = ptr_notify->next_notify)
+            list_notify = irc_notify_get_list (ptr_server);
+            list_size = weechat_arraylist_size (list_notify);
+            for (i = 0; i < list_size; i++)
             {
                 if (count == 0)
                 {
                     weechat_printf (NULL, "");
                     weechat_printf (NULL, _("Notify list for all servers:"));
                 }
-                irc_notify_display (ptr_server, NULL, ptr_notify);
+                ptr_notify = (struct t_irc_notify *)weechat_arraylist_get (
+                    list_notify, i);
+                if (irc_notify_valid (ptr_server, ptr_notify))
+                    irc_notify_display (ptr_server, NULL, ptr_notify);
                 count++;
             }
+            weechat_arraylist_free (list_notify);
         }
         if (count == 0)
         {
@@ -681,6 +734,8 @@ void
 irc_notify_set_is_on_server (struct t_irc_notify *notify, const char *host,
                              int is_on_server)
 {
+    struct t_irc_server *ptr_server;
+
     if (!notify)
         return;
 
@@ -688,10 +743,20 @@ irc_notify_set_is_on_server (struct t_irc_notify *notify, const char *host,
     if (notify->is_on_server == is_on_server)
         return;
 
+    ptr_server = notify->server;
+
     irc_notify_display_is_on (notify->server, notify->nick, host,
                               notify, is_on_server);
 
+    /* The notify can be removed by a callback when the message is displayed. */
+    if (!irc_notify_valid (ptr_server, notify))
+        return;
+
     irc_notify_send_signal (notify, (is_on_server) ? "join" : "quit", NULL);
+
+    /* The notify can be removed by a callback of the signal. */
+    if (!irc_notify_valid (ptr_server, notify))
+        return;
 
     notify->is_on_server = is_on_server;
 }
@@ -704,6 +769,9 @@ void
 irc_notify_set_away_message (struct t_irc_notify *notify,
                              const char *away_message)
 {
+    struct t_irc_server *ptr_server;
+    const char *ptr_type;
+
     if (!notify)
         return;
 
@@ -712,6 +780,8 @@ irc_notify_set_away_message (struct t_irc_notify *notify,
         || (notify->away_message && away_message
             && (strcmp (notify->away_message, away_message) == 0)))
         return;
+
+    ptr_server = notify->server;
 
     if (!notify->away_message && away_message)
     {
@@ -726,7 +796,7 @@ irc_notify_set_away_message (struct t_irc_notify *notify,
             notify->nick,
             IRC_COLOR_RESET,
             away_message);
-        irc_notify_send_signal (notify, "away", away_message);
+        ptr_type = "away";
     }
     else if (notify->away_message && !away_message)
     {
@@ -740,9 +810,9 @@ irc_notify_set_away_message (struct t_irc_notify *notify,
             irc_nick_color_for_msg (notify->server, 1, NULL, notify->nick),
             notify->nick,
             IRC_COLOR_RESET);
-        irc_notify_send_signal (notify, "back", NULL);
+        ptr_type = "back";
     }
-    else if (notify->away_message && away_message)
+    else
     {
         weechat_printf_date_tags (
             notify->server->buffer,
@@ -755,11 +825,53 @@ irc_notify_set_away_message (struct t_irc_notify *notify,
             notify->nick,
             IRC_COLOR_RESET,
             away_message);
-        irc_notify_send_signal (notify, "still_away", away_message);
+        ptr_type = "still_away";
     }
+
+    /* The notify can be removed by a callback when the message is displayed. */
+    if (!irc_notify_valid (ptr_server, notify))
+        return;
+
+    irc_notify_send_signal (notify, ptr_type, away_message);
+
+    /* The notify can be removed by a callback of the signal. */
+    if (!irc_notify_valid (ptr_server, notify))
+        return;
 
     free (notify->away_message);
     notify->away_message = (away_message) ? strdup (away_message) : NULL;
+}
+
+/*
+ * Set nick as connected in notify list of server (nick received in answer to
+ * command "ison").
+ */
+
+void
+irc_notify_ison_nick_received (struct t_irc_server *server, const char *nick)
+{
+    struct t_arraylist *list_notify;
+    struct t_irc_notify *ptr_notify;
+    int i, list_size;
+
+    list_notify = irc_notify_get_list (server);
+    list_size = weechat_arraylist_size (list_notify);
+    for (i = 0; i < list_size; i++)
+    {
+        ptr_notify = (struct t_irc_notify *)weechat_arraylist_get (
+            list_notify, i);
+        if (irc_notify_valid (server, ptr_notify)
+            && (irc_server_strcasecmp (server, ptr_notify->nick, nick) == 0))
+        {
+            /*
+             * Set the flag first, because the notify can be removed by a
+             * callback when the message is displayed.
+             */
+            ptr_notify->ison_received = 1;
+            irc_notify_set_is_on_server (ptr_notify, NULL, 1);
+        }
+    }
+    weechat_arraylist_free (list_notify);
 }
 
 /*
@@ -773,7 +885,8 @@ irc_notify_hsignal_cb (const void *pointer, void *data, const char *signal,
     const char *error, *server, *pattern, *command, *output, *ptr_args;
     char **messages, **nicks_sent, **nicks_recv, *irc_cmd, *arguments, *pos;
     int i, j, num_messages, num_nicks_sent, num_nicks_recv, nick_was_sent;
-    int away_message_updated, no_such_nick;
+    int k, list_size, away_message_updated, no_such_nick;
+    struct t_arraylist *list_notify;
     struct t_irc_server *ptr_server;
     struct t_irc_notify *ptr_notify;
 
@@ -892,20 +1005,8 @@ irc_notify_hsignal_cb (const void *pointer, void *data, const char *signal,
                             {
                                 for (j = 0; j < num_nicks_recv; j++)
                                 {
-                                    for (ptr_notify = ptr_server->notify_list;
-                                         ptr_notify;
-                                         ptr_notify = ptr_notify->next_notify)
-                                    {
-                                        if (irc_server_strcasecmp (ptr_server,
-                                                                   ptr_notify->nick,
-                                                                   nicks_recv[j]) == 0)
-                                        {
-                                            irc_notify_set_is_on_server (ptr_notify,
-                                                                         NULL,
-                                                                         1);
-                                            ptr_notify->ison_received = 1;
-                                        }
-                                    }
+                                    irc_notify_ison_nick_received (
+                                        ptr_server, nicks_recv[j]);
                                 }
                                 weechat_string_free_split (nicks_recv);
                             }
@@ -914,10 +1015,14 @@ irc_notify_hsignal_cb (const void *pointer, void *data, const char *signal,
                     free (arguments);
                 }
             }
-            for (ptr_notify = ptr_server->notify_list;
-                 ptr_notify;
-                 ptr_notify = ptr_notify->next_notify)
+            list_notify = irc_notify_get_list (ptr_server);
+            list_size = weechat_arraylist_size (list_notify);
+            for (k = 0; k < list_size; k++)
             {
+                ptr_notify = (struct t_irc_notify *)weechat_arraylist_get (
+                    list_notify, k);
+                if (!irc_notify_valid (ptr_server, ptr_notify))
+                    continue;
                 if (!ptr_notify->ison_received)
                 {
                     nick_was_sent = 0;
@@ -936,8 +1041,8 @@ irc_notify_hsignal_cb (const void *pointer, void *data, const char *signal,
                         irc_notify_set_is_on_server (ptr_notify, NULL, 0);
                     }
                 }
-
             }
+            weechat_arraylist_free (list_notify);
             weechat_string_free_split (nicks_sent);
             weechat_string_free_split (messages);
         }
@@ -996,6 +1101,9 @@ irc_notify_hsignal_cb (const void *pointer, void *data, const char *signal,
                                 pos++;
                                 /* Nick is away. */
                                 irc_notify_set_away_message (ptr_notify, pos);
+                                /* The notify can be removed by a callback. */
+                                if (!irc_notify_valid (ptr_server, ptr_notify))
+                                    ptr_notify = NULL;
                                 away_message_updated = 1;
                             }
                         }
@@ -1082,8 +1190,10 @@ int
 irc_notify_timer_whois_cb (const void *pointer, void *data,
                            int remaining_calls)
 {
+    struct t_arraylist *list_notify;
     struct t_irc_server *ptr_server;
-    struct t_irc_notify *ptr_notify, *ptr_next_notify;
+    struct t_irc_notify *ptr_notify;
+    int i, list_size;
 
     /* Make C compiler happy. */
     (void) pointer;
@@ -1095,10 +1205,18 @@ irc_notify_timer_whois_cb (const void *pointer, void *data,
     {
         if (ptr_server->is_connected && ptr_server->notify_list)
         {
-            ptr_notify = ptr_server->notify_list;
-            while (ptr_notify)
+            /*
+             * Use a copy of the list: a notify can be removed by a callback
+             * when a message is sent.
+             */
+            list_notify = irc_notify_get_list (ptr_server);
+            list_size = weechat_arraylist_size (list_notify);
+            for (i = 0; i < list_size; i++)
             {
-                ptr_next_notify = ptr_notify->next_notify;
+                ptr_notify = (struct t_irc_notify *)weechat_arraylist_get (
+                    list_notify, i);
+                if (!irc_notify_valid (ptr_server, ptr_notify))
+                    continue;
 
                 if (ptr_notify->check_away)
                 {
@@ -1113,9 +1231,8 @@ irc_notify_timer_whois_cb (const void *pointer, void *data,
                                       IRC_SERVER_SEND_OUTQ_PRIO_LOW, NULL,
                                       "WHOIS :%s", ptr_notify->nick);
                 }
-
-                ptr_notify = ptr_next_notify;
             }
+            weechat_arraylist_free (list_notify);
         }
     }
 
