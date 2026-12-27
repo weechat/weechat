@@ -3072,14 +3072,14 @@ diese manuell einzugeben.
 ===== Verschlüsselung
 
 Die Daten werden in drei Schritten verschlüsselt:
-
-// TRANSLATION MISSING
-. Derive a key from the passphrase with Argon2id (with a random salt if
-  option _sec.crypt.salt_ is on).
-. errechnet einen Hash über die Daten die verschlüsselt werden sollen.
-// TRANSLATION MISSING
-. Encrypt the hash + data (output is: "WeeChat2" + parameters of
-  Argon2id + salt + initialization vector + encrypted hash/data).
+. leitet mithilfe von Argon2id einen Schlüssel aus der
+  Passphrase ab (unter Verwendung eines zufälligen Salts,
+  sofern die Option _sec.crypt.salt_ aktiviert ist).
+. errechnet einen Hash über die Daten die verschlüsselt
+  werden sollen.
+. verschlüsselt den Hash sowie die Daten (Ausgabe:
+  "WeeChat2" + Parameter von Argon2id + Salt +
+  Initialisierungsvektor + verschlüsselter Hash/verschlüsselte Daten).
 
 [NOTE]
 Der Cipher Block Modus ist _CFB_.
@@ -3098,11 +3098,11 @@ libera = "57656543686174320000000200004C0000000001E0292102F8C3F4A70DF3CDB5FFEEC3
 
 Die Entschlüsselung findet in drei Schritten statt:
 
-// TRANSLATION MISSING
-. Derive a key with Argon2id, using salt, parameters and passphrase.
-// TRANSLATION MISSING
-. Decrypt hash + data, using the initialization vector.
-. überprüft ob der entschlüsselte Hash mit dem Hash der entschlüsselten Daten übereinstimmt.
+. leitet mithilfe von Argon2id einen Schlüssel ab – unter Verwendung
+  von Salt, Parametern und Passphrase.
+. Hash und Daten mithilfe des Initialisierungsvektors entschlüsseln.
+. überprüft ob der entschlüsselte Hash mit dem Hash der entschlüsselten
+  Daten übereinstimmt.
 
 [[secured_data_manage]]
 ==== Umgang mit sensiblen Daten
