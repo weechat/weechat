@@ -343,6 +343,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - irc: fix memory leak when a message MODE is received with only spaces in the arguments
 - irc: reject targets with a newline in commands `/action`, `/ctcp`, `/msg`, `/notice` and `/query`
 - irc: remove carriage return chars in messages sent to the server
+- irc: fix buffer overflow when the lag check time of a server read in upgrade file has an unexpected size
 - irc: stop connection to server if a callback closes the server buffer or disconnects from server
 - irc: fix use after free when a callback closes a channel buffer on typing signals or when a smart filtered join is unmasked
 - irc: fix use after free when a callback closes the buffer of a channel forwarded to another one (message 470)
