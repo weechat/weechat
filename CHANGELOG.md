@@ -151,6 +151,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix buffer overflow when the creation time of a hotlist entry read in upgrade file has an unexpected size
 - core: fix highlight missed when it overlaps itself in the text
 - core: fix out-of-bounds read in search of buffer by partial name with chars having a different size in upper and lower case
 - core: fix out-of-bounds read in emphasis of text with chars having a different size in upper and lower case
