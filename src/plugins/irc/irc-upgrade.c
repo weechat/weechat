@@ -687,8 +687,12 @@ irc_upgrade_read_cb (const void *pointer, void *data,
                     irc_upgrade_current_server->lag = weechat_infolist_integer (infolist, "lag");
                     irc_upgrade_current_server->lag_displayed = weechat_infolist_integer (infolist, "lag_displayed");
                     buf = weechat_infolist_buffer (infolist, "lag_check_time", &size);
-                    if (buf)
-                        memcpy (&(irc_upgrade_current_server->lag_check_time), buf, size);
+                    if (buf
+                        && (size == (int)sizeof (irc_upgrade_current_server->lag_check_time)))
+                    {
+                        memcpy (&(irc_upgrade_current_server->lag_check_time),
+                                buf, size);
+                    }
                     irc_upgrade_current_server->lag_next_check = weechat_infolist_time (infolist, "lag_next_check");
                     irc_upgrade_current_server->lag_last_refresh = weechat_infolist_time (infolist, "lag_last_refresh");
                     irc_upgrade_current_server->last_away_check = weechat_infolist_time (infolist, "last_away_check");

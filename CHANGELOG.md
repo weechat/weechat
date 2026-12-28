@@ -95,6 +95,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - guile: fix script name displayed in error when another script with the same name is already registered
 - guile: fix memory leaks in API functions when the conversion of a string fails
 - guile: fix conversion of alist with pairs like `(("key" . "value"))` to hashtable in API functions and callbacks ([#1490](https://github.com/weechat/weechat/issues/1490))
+- irc: fix buffer overflow when the lag check time of a server read in upgrade file has an unexpected size
 - irc: fix out-of-bounds read of channel keys in purge of pending joins
 - irc: fix memory leak when a message MODE is received with only spaces in the arguments
 - irc: reject targets with a newline in commands `/action`, `/ctcp`, `/msg`, `/notice` and `/query`
