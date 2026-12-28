@@ -156,6 +156,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - core: consider code points above U+10FFFF as invalid UTF-8 chars
 - core: create configuration files, upgrade files and file written by command `/pipe` directly with permissions 0600
 - core: fix freeze in function file_compare when one of the files is a FIFO
+- core: fix buffer overflow when the creation time of a hotlist entry read in upgrade file has an unexpected size
 - core: fix crash when a callback closes a buffer or window while a window is split, merged or closed or a buffer is cleared
 - core: fix crash when a callback closes a buffer or window while a buffer is closed or displayed in a window
 - core: fix use after free when a callback of bar item closes the buffer or window, or removes the bar

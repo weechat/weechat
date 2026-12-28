@@ -1161,6 +1161,18 @@ TEST(CoreUpgrade, ReadHotlist)
     CHECK(infolist_new_var_string (ptr_item, "buffer_name",
                                    TEST_BUFFER_NAME "2"));
 
+    /* Invalid size of creation time (ignored). */
+    ptr_item = infolist_new_item (infolist);
+    CHECK(ptr_item);
+    CHECK(infolist_new_var_integer (ptr_item, "priority",
+                                    GUI_HOTLIST_MESSAGE));
+    CHECK(infolist_new_var_buffer (ptr_item, "creation_time",
+                                   &creation_time,
+                                   sizeof (creation_time) - 1));
+    CHECK(infolist_new_var_string (ptr_item, "plugin_name", "core"));
+    CHECK(infolist_new_var_string (ptr_item, "buffer_name",
+                                   TEST_BUFFER_NAME "2"));
+
     /* No buffer name (ignored). */
     ptr_item = infolist_new_item (infolist);
     CHECK(ptr_item);
