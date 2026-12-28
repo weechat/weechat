@@ -848,7 +848,7 @@ upgrade_weechat_read_hotlist (struct t_infolist *infolist)
         if (ptr_buffer)
         {
             buf = infolist_buffer (infolist, "creation_time", &size);
-            if (buf)
+            if (buf && (size == (int)sizeof (creation_time)))
             {
                 memcpy (&creation_time, buf, size);
                 new_hotlist = gui_hotlist_add (
