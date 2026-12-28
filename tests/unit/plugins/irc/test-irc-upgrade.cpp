@@ -20,6 +20,7 @@ extern "C"
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <gnutls/gnutls.h>
 #include "src/core/core-config-file.h"
 #include "src/core/core-hashtable.h"
@@ -619,6 +620,32 @@ TEST(IrcUpgrade, ReadInvalidMultilineLimits)
                 server->multiline_max_bytes);
     LONGS_EQUAL(IRC_SERVER_MULTILINE_DEFAULT_MAX_LINES,
                 server->multiline_max_lines);
+}
+
+TEST(IrcUpgrade, ReadInvalidLagCheckTime)
+{
+    struct t_infolist *infolist;
+    struct t_infolist_item *item;
+    struct timeval lag_check_time;
+
+    /* Size of lag check time not matching "struct timeval": ignored. */
+    lag_check_time.tv_sec = 1700000000;
+    lag_check_time.tv_usec = 123456;
+    infolist = infolist_new (NULL);
+    item = infolist_new_item (infolist);
+    infolist_new_var_string (item, "name", IRC_FAKE_SERVER);
+    infolist_new_var_string (item, "buffer_name", "server." IRC_FAKE_SERVER);
+    infolist_new_var_integer (item, "fake_server", 1);
+    infolist_new_var_integer (item, "sock", -1);
+    infolist_new_var_buffer (item, "lag_check_time", &lag_check_time,
+                             sizeof (lag_check_time) - 1);
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                irc_upgrade_read_cb (NULL, NULL, NULL,
+                                     IRC_UPGRADE_TYPE_SERVER, infolist));
+    infolist_free (infolist);
+    POINTERS_EQUAL(server, irc_upgrade_current_server);
+    LONGS_EQUAL(0, server->lag_check_time.tv_sec);
+    LONGS_EQUAL(0, server->lag_check_time.tv_usec);
 }
 
 /*
