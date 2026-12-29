@@ -1135,6 +1135,75 @@ TEST(Scripts, PythonHashtableTypes)
     STRCMP_EQUAL("va//", value);
     free (value);
 }
+
+/*
+ * Tests display of errors in python scripts: sys.excepthook is not called (it
+ * can be replaced by the system) and SystemExit does not exit the process.
+ */
+
+TEST(Scripts, PythonDisplayError)
+{
+#ifdef HAVE_PYTHON
+    char *path_dir, path[PATH_MAX], str_command[PATH_MAX + 128], *value;
+    const char *errors[][2] = {
+        { "1 / 0", "ZeroDivisionError: division by zero" },
+        { "sys.exit(3)", "SystemExit: 3" },
+        { NULL, NULL },
+    };
+    char str_code[1024], str_error[256];
+    int i;
+
+    path_dir = string_eval_path_home ("${weechat_data_dir}/test_python_error",
+                                      NULL, NULL, NULL);
+    CHECK(path_dir);
+    dir_rmtree (path_dir);
+    LONGS_EQUAL(1, dir_mkdir_parents (path_dir, 0755));
+    snprintf (path, sizeof (path), "%s/python_error.py", path_dir);
+    snprintf (str_command, sizeof (str_command), "/python load %s", path);
+
+    for (i = 0; errors[i][0]; i++)
+    {
+        /* error when a script file is loaded */
+        snprintf (str_code, sizeof (str_code),
+                  "import sys\n"
+                  "import weechat\n"
+                  "sys.excepthook = lambda *args: print('hook' + '_called')\n"
+                  "weechat.register('python_error', 'me', '0.1', 'GPL3', "
+                  "'', '', '')\n"
+                  "print('file: ' + __file__.split('/')[-1])\n"
+                  "%s\n",
+                  errors[i][0]);
+        LONGS_EQUAL(1, test_scripts_write_file (path, str_code));
+        record_start ();
+        run_cmd_quiet (str_command);
+        record_stop ();
+        LONGS_EQUAL(0, test_scripts_is_loaded ("python", "python_error"));
+        RECORD_CHECK_MSG("core.weechat", "",
+                         "python: stdout/stderr (python_error): "
+                         "file: python_error.py", NULL);
+        snprintf (str_error, sizeof (str_error),
+                  "python: stdout/stderr (python_error): %s", errors[i][1]);
+        RECORD_CHECK_MSG("core.weechat", "", str_error, NULL);
+
+        /* error when code is evaluated */
+        snprintf (str_code, sizeof (str_code),
+                  "import sys; "
+                  "sys.excepthook = lambda *args: print('hook' + '_called'); "
+                  "print('test'); "
+                  "%s",
+                  errors[i][0]);
+        value = hook_info_get (NULL, "python_eval", str_code);
+        CHECK(value);
+        LONGS_EQUAL(0, strncmp (value, "test", 4));
+        CHECK(strstr (value, errors[i][1]));
+        POINTERS_EQUAL(NULL, strstr (value, "hook_called"));
+        free (value);
+    }
+
+    dir_rmtree (path_dir);
+    free (path_dir);
+#endif /* HAVE_PYTHON */
+}
 #endif /* HAVE_PYTHON */
 
 /*

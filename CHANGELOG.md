@@ -117,6 +117,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - lua: fix crash when a table with keys which are not strings is converted to a hashtable
 - php: fix arguments of function hook_info_hashtable
 - php: fix crash when a value which is not an array is used as hashtable
+- python: do not call sys.excepthook and do not exit WeeChat on SystemExit when an error is displayed (for example when a script calls sys.exit)
 - python: fix error when a dict with keys or values which are not strings is converted to a hashtable
 - relay: fix memory leak when reading remotes in configuration file
 - relay: fix memory leak when the URL of a remote relay is invalid in configuration file
