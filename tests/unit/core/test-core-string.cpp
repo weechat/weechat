@@ -30,6 +30,12 @@ extern "C"
 #include "src/gui/gui-color.h"
 #include "src/plugins/plugin.h"
 
+extern void config_set_word_chars (
+    const char *str_word_chars,
+    struct t_config_look_word_char_item **word_chars, int *word_chars_count);
+extern int string_is_word_char (
+    const char *string, struct t_config_look_word_char_item *word_chars,
+    int word_chars_count);
 extern int string_match_word (const char *string, const char *word,
                               int length_word, int case_sensitive);
 extern const char *string_match_search_word (const char *string,
@@ -246,6 +252,12 @@ TEST(CoreString, ToLower)
     WEE_TEST_STR("€", string_tolower ("€"));
     WEE_TEST_STR("[⛄]", string_tolower ("[⛄]"));
     WEE_TEST_STR("abc€def⛄ghi_é_jkl", string_tolower ("ABC€DEF⛄GHI_É_JKL"));
+
+    /* Invalid Unicode chars (U+D800 and U+110000) are kept unchanged. */
+    WEE_TEST_STR("a\xed\xa0\x80" "b",
+                 string_tolower ("A\xed\xa0\x80" "B"));
+    WEE_TEST_STR("a\xf4\x90\x80\x80" "b",
+                 string_tolower ("A\xf4\x90\x80\x80" "B"));
 }
 
 /*
@@ -266,6 +278,12 @@ TEST(CoreString, ToUpper)
     WEE_TEST_STR("€", string_toupper ("€"));
     WEE_TEST_STR("[⛄]", string_toupper ("[⛄]"));
     WEE_TEST_STR("ABC€DEF⛄GHI_É_JKL", string_toupper ("abc€def⛄ghi_é_jkl"));
+
+    /* Invalid Unicode chars (U+D800 and U+110000) are kept unchanged. */
+    WEE_TEST_STR("A\xed\xa0\x80" "B",
+                 string_toupper ("a\xed\xa0\x80" "b"));
+    WEE_TEST_STR("A\xf4\x90\x80\x80" "B",
+                 string_toupper ("a\xf4\x90\x80\x80" "b"));
 }
 
 /*
@@ -1341,6 +1359,10 @@ TEST(CoreString, ConvertEscapedChars)
                  string_convert_escaped_chars ("\\U00123zzz"));
     WEE_TEST_STR("",
                  string_convert_escaped_chars ("\\U12345678")); /* Invalid */
+    WEE_TEST_STR("\xf4\x8f\xbf\xbf",
+                 string_convert_escaped_chars ("\\U0010FFFF"));
+    WEE_TEST_STR("ab", string_convert_escaped_chars ("a\\U00110000" "b"));
+    WEE_TEST_STR("a-b", string_convert_escaped_chars ("a\\uD800-b"));
     WEE_TEST_STR("Uzzy", string_convert_escaped_chars ("\\Uzzy"));
     WEE_TEST_STR("\\~zzy", string_convert_escaped_chars ("\\~zzy"));
 }
@@ -1386,6 +1408,59 @@ TEST(CoreString, IsWordChar)
     WEE_IS_WORD_CHAR(1, "-abc");
     WEE_IS_WORD_CHAR(1, "_abc");
     WEE_IS_WORD_CHAR(1, "|abc");
+}
+
+/*
+ * Test functions:
+ *   config_set_word_chars
+ *   string_is_word_char
+ */
+
+TEST(CoreString, IsWordCharItems)
+{
+    struct t_config_look_word_char_item *word_chars;
+    const char *chars[4] = { "a", " ", "é", "€" };
+    /* Value of option and expected result for each char above. */
+    const char *items[][2] = {
+        { "*", "1111" },
+        { "!*", "0000" },
+        { "a", "1000" },
+        { "!a,*", "0111" },
+        { "alpha", "1010" },
+        { "a-z", "1000" },
+        { "\\u0000-\\u007F", "1100" },
+        { "\\u00A1-\\u00FF", "0010" },
+        { "\\u00A1-\\U0010FFFF", "0011" },
+        /* Invalid Unicode char: nothing is matched. */
+        { "\\uD800", "0000" },
+        { "\\U00110000", "0000" },
+        { "\\uD800-\\uDFFF", "0000" },
+        { "\\u00A1-\\U00110000", "0000" },
+        { "!\\uD800,*", "1111" },
+        { "!\\uD800-\\uDFFF,*", "1111" },
+        { NULL, NULL },
+    };
+    char result[5];
+    int i, j, count;
+
+    word_chars = NULL;
+    count = 0;
+
+    for (i = 0; items[i][0]; i++)
+    {
+        config_set_word_chars (items[i][0], &word_chars, &count);
+        for (j = 0; j < 4; j++)
+        {
+            result[j] = (string_is_word_char (chars[j], word_chars, count)) ?
+                '1' : '0';
+        }
+        result[4] = '\0';
+        STRCMP_EQUAL(items[i][1], result);
+    }
+
+    config_set_word_chars (NULL, &word_chars, &count);
+    POINTERS_EQUAL(NULL, word_chars);
+    LONGS_EQUAL(0, count);
 }
 
 /*

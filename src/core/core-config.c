@@ -541,6 +541,7 @@ config_set_word_chars (const char *str_word_chars,
     {
         /* Init structure. */
         (*word_chars)[i].exclude = 0;
+        (*word_chars)[i].any = 0;
         (*word_chars)[i].wc_class = (wctype_t)0;
         (*word_chars)[i].char1 = 0;
         (*word_chars)[i].char2 = 0;
@@ -552,7 +553,11 @@ config_set_word_chars (const char *str_word_chars,
             ptr_item++;
         }
 
-        if (strcmp (ptr_item, "*") != 0)
+        if (strcmp (ptr_item, "*") == 0)
+        {
+            (*word_chars)[i].any = 1;
+        }
+        else
         {
             pos = strchr (ptr_item, '-');
             if (pos && (pos > ptr_item) && pos[1])

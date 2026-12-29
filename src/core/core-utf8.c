@@ -376,8 +376,9 @@ utf8_char_int (const char *string)
  * The string must have a size >= 5
  * (4 bytes for the UTF-8 char + the final '\0').
  *
- * In case of error (if unicode value is > 0x1FFFFF), the string is set to an
- * empty string (string[0] == '\0').
+ * If the unicode value is 0 or is not a valid Unicode char (surrogate: U+D800 to
+ * U+DFFF, or value > U+10FFFF), the string is set to an empty string
+ * (string[0] == '\0').
  *
  * Return the number of bytes in the UTF-8 char (not counting the final '\0').
  */
@@ -397,6 +398,11 @@ utf8_int_string (unsigned int unicode_value, char *string)
     if (unicode_value == 0)
     {
         /* NUL char */
+    }
+    else if (((unicode_value >= 0xD800) && (unicode_value <= 0xDFFF))
+             || (unicode_value > 0x10FFFF))
+    {
+        /* Not a valid Unicode char */
     }
     else if (unicode_value <= 0x007F)
     {
@@ -422,7 +428,7 @@ utf8_int_string (unsigned int unicode_value, char *string)
         string[3] = '\0';
         num_bytes = 3;
     }
-    else if (unicode_value <= 0x1FFFFF)
+    else
     {
         /* UTF-8, 4 bytes: 11110vvv 10vvvvvv 10vvvvvv 10vvvvvv */
         string[0] = 0xF0 | ((unicode_value >> 18) & 0x07);
