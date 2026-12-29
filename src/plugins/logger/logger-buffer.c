@@ -278,8 +278,8 @@ logger_buffer_create_log_file (struct t_logger_buffer *logger_buffer)
         return 0;
     }
 
-    /* Get file inode. */
-    rc = stat (logger_buffer->log_filename, &statbuf);
+    /* Get inode of the opened file. */
+    rc = fstat (fileno (logger_buffer->log_file), &statbuf);
     if (rc != 0)
     {
         weechat_printf_date_tags (
