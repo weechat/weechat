@@ -120,6 +120,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - php: fix function upgrade_new with an empty callback (write mode)
 - php: fix arguments of function hook_info_hashtable
 - php: fix crash when a value which is not an array is used as hashtable
+- python: fix crash when a script loads another script during its initialization
 - python: do not call sys.excepthook and do not exit WeeChat on SystemExit when an error is displayed (for example when a script calls sys.exit)
 - python: fix error when a dict with keys or values which are not strings is converted to a hashtable
 - relay: fix memory leak when reading remotes in configuration file

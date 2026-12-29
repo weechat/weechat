@@ -1474,6 +1474,18 @@ TEST(Scripts, NestedLoad)
           "this is ( not perl\n",
           "weechat::register('nested_good', 'me', '0.1', 'GPL3', '', '', '');\n" },
 #endif
+#ifdef HAVE_PYTHON
+        { "python", "py",
+          "import weechat\n"
+          "weechat.register('nested_outer', 'me', '0.1', 'GPL3', '', '', '')\n"
+          "weechat.command('', '/python load %s/nested_bad.py')\n"
+          "weechat.prnt('', 'nested: after bad')\n"
+          "weechat.command('', '/python load %s/nested_good.py')\n"
+          "weechat.prnt('', 'nested: after good')\n",
+          "this is ( not python\n",
+          "import weechat\n"
+          "weechat.register('nested_good', 'me', '0.1', 'GPL3', '', '', '')\n" },
+#endif
         { NULL, NULL, NULL, NULL, NULL }
     };
     char *path_dir, path[PATH_MAX], content[(PATH_MAX * 2) + 1024];
