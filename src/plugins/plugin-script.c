@@ -1363,11 +1363,14 @@ plugin_script_remove_file (struct t_weechat_plugin *weechat_plugin,
  *   3. moves script file from "install" dir to language dir
  *   4. makes link in autoload dir (if option "-a" is given)
  *   5. loads script (if it was loaded).
+ *
+ * Parameter "scripts" is a pointer to the first script of the list, which can
+ * change when a script is unloaded or loaded.
  */
 
 void
 plugin_script_action_install (struct t_weechat_plugin *weechat_plugin,
-                              struct t_plugin_script *scripts,
+                              struct t_plugin_script **scripts,
                               void (*script_unload)(struct t_plugin_script *script),
                               struct t_plugin_script *(*script_load)(const char *filename,
                                                                      const char *code),
@@ -1428,7 +1431,7 @@ plugin_script_action_install (struct t_weechat_plugin *weechat_plugin,
                 {
                     /* Unload script, if script is loaded. */
                     script_loaded = 0;
-                    ptr_script = plugin_script_search_by_full_name (scripts,
+                    ptr_script = plugin_script_search_by_full_name (*scripts,
                                                                     base_name);
                     if (ptr_script)
                     {
@@ -1528,11 +1531,14 @@ plugin_script_action_install (struct t_weechat_plugin *weechat_plugin,
  * This function does following tasks:
  *   1. unloads script (if script is loaded)
  *   2. removes script file(s).
+ *
+ * Parameter "scripts" is a pointer to the first script of the list, which can
+ * change when a script is unloaded or loaded.
  */
 
 void
 plugin_script_action_remove (struct t_weechat_plugin *weechat_plugin,
-                             struct t_plugin_script *scripts,
+                             struct t_plugin_script **scripts,
                              void (*script_unload)(struct t_plugin_script *script),
                              int *quiet,
                              char **list)
@@ -1565,7 +1571,7 @@ plugin_script_action_remove (struct t_weechat_plugin *weechat_plugin,
             }
 
             /* Unload script, if script is loaded. */
-            ptr_script = plugin_script_search_by_full_name (scripts, ptr_name);
+            ptr_script = plugin_script_search_by_full_name (*scripts, ptr_name);
             if (ptr_script)
                 (*script_unload) (ptr_script);
 

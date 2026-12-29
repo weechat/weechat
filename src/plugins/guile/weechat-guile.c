@@ -1188,7 +1188,7 @@ weechat_guile_timer_action_cb (const void *pointer, void *data,
         if (pointer == &guile_action_install_list)
         {
             plugin_script_action_install (weechat_guile_plugin,
-                                          guile_scripts,
+                                          &guile_scripts,
                                           &weechat_guile_unload,
                                           &weechat_guile_load,
                                           &guile_quiet,
@@ -1197,7 +1197,7 @@ weechat_guile_timer_action_cb (const void *pointer, void *data,
         else if (pointer == &guile_action_remove_list)
         {
             plugin_script_action_remove (weechat_guile_plugin,
-                                         guile_scripts,
+                                         &guile_scripts,
                                          &weechat_guile_unload,
                                          &guile_quiet,
                                          &guile_action_remove_list);

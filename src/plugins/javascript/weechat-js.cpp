@@ -960,7 +960,7 @@ weechat_js_timer_action_cb (const void *pointer, void *data,
         if (pointer == &js_action_install_list)
         {
             plugin_script_action_install (weechat_js_plugin,
-                                          js_scripts,
+                                          &js_scripts,
                                           &weechat_js_unload,
                                           &weechat_js_load,
                                           &js_quiet,
@@ -969,7 +969,7 @@ weechat_js_timer_action_cb (const void *pointer, void *data,
         else if (pointer == &js_action_remove_list)
         {
             plugin_script_action_remove (weechat_js_plugin,
-                                         js_scripts,
+                                         &js_scripts,
                                          &weechat_js_unload,
                                          &js_quiet,
                                          &js_action_remove_list);

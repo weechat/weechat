@@ -37,6 +37,9 @@ char test_plugin_script_calls[4096];
 /* Last signal "python_script_installed" or "python_script_removed". */
 char test_plugin_script_signal[4096];
 
+/* List of scripts used by callback test_plugin_script_free_cb. */
+struct t_plugin_script *test_plugin_script_list = NULL;
+
 /*
  * Callback for script unload: save the call.
  */
@@ -56,6 +59,49 @@ test_plugin_script_unload_cb (struct t_plugin_script *script)
     strncat (test_plugin_script_calls, script->name,
              sizeof (test_plugin_script_calls)
              - strlen (test_plugin_script_calls) - 1);
+}
+
+/*
+ * Callback for script unload: save the call, remove the script from list
+ * "test_plugin_script_list" and free it, like the scripting plugins do.
+ */
+
+void
+test_plugin_script_free_cb (struct t_plugin_script *script)
+{
+    test_plugin_script_unload_cb (script);
+
+    if (script->prev_script)
+        (script->prev_script)->next_script = script->next_script;
+    if (script->next_script)
+        (script->next_script)->prev_script = script->prev_script;
+    if (test_plugin_script_list == script)
+        test_plugin_script_list = script->next_script;
+
+    free (script->filename);
+    free (script->name);
+    free (script);
+}
+
+/*
+ * Build list "test_plugin_script_list" with two fake scripts: "go.py" (first
+ * script in list) and "new.py", considered as loaded.
+ */
+
+void
+test_plugin_script_build_list (void)
+{
+    struct t_plugin_script *script1, *script2;
+
+    script1 = (struct t_plugin_script *)calloc (1, sizeof (*script1));
+    script1->filename = strdup ("/path/to/go.py");
+    script1->name = strdup ("go");
+    script2 = (struct t_plugin_script *)calloc (1, sizeof (*script2));
+    script2->filename = strdup ("/path/to/new.py");
+    script2->name = strdup ("new");
+    script1->next_script = script2;
+    script2->prev_script = script1;
+    test_plugin_script_list = script1;
 }
 
 /*
@@ -321,12 +367,15 @@ TEST(PluginScript, RemoveFile)
 TEST(PluginScript, ActionInstall)
 {
     char *list, *filename, *filename2, str_expected[4096], target[1024];
+    struct t_plugin_script *no_script;
 
     CHECK(plugin);
 
+    no_script = NULL;
+
     /* No list: nothing done. */
     list = NULL;
-    plugin_script_action_install (plugin, script,
+    plugin_script_action_install (plugin, &script,
                                   &test_plugin_script_unload_cb,
                                   &test_plugin_script_load_cb,
                                   &quiet, &list);
@@ -335,7 +384,7 @@ TEST(PluginScript, ActionInstall)
 
     /* Empty names: ignored. */
     list = strdup ("-,-q,-q -,-a -q -");
-    plugin_script_action_install (plugin, script,
+    plugin_script_action_install (plugin, &script,
                                   &test_plugin_script_unload_cb,
                                   &test_plugin_script_load_cb,
                                   &quiet, &list);
@@ -349,7 +398,7 @@ TEST(PluginScript, ActionInstall)
     write_file ("test_install/new.py", "print('new')\n");
     filename = get_path ("test_install/new.py");
     list = strdup (filename);
-    plugin_script_action_install (plugin, NULL,
+    plugin_script_action_install (plugin, &no_script,
                                   &test_plugin_script_unload_cb,
                                   &test_plugin_script_load_cb,
                                   &quiet, &list);
@@ -369,7 +418,7 @@ TEST(PluginScript, ActionInstall)
     write_file ("test_install/new.py", "print('new')\n");
     snprintf (str_expected, sizeof (str_expected), "-q -a %s", filename);
     list = strdup (str_expected);
-    plugin_script_action_install (plugin, NULL,
+    plugin_script_action_install (plugin, &no_script,
                                   &test_plugin_script_unload_cb,
                                   &test_plugin_script_load_cb,
                                   &quiet, &list);
@@ -386,7 +435,7 @@ TEST(PluginScript, ActionInstall)
     write_file ("test_install/new.py", "print('new2')\n");
     snprintf (str_expected, sizeof (str_expected), "-a %s", filename);
     list = strdup (str_expected);
-    plugin_script_action_install (plugin, script,
+    plugin_script_action_install (plugin, &script,
                                   &test_plugin_script_unload_cb,
                                   &test_plugin_script_load_cb,
                                   &quiet, &list);
@@ -406,7 +455,7 @@ TEST(PluginScript, ActionInstall)
     filename = get_path ("test_install/go.py");
     snprintf (str_expected, sizeof (str_expected), "-q %s", filename);
     list = strdup (str_expected);
-    plugin_script_action_install (plugin, script,
+    plugin_script_action_install (plugin, &script,
                                   &test_plugin_script_unload_cb,
                                   &test_plugin_script_load_cb,
                                   &quiet, &list);
@@ -424,7 +473,7 @@ TEST(PluginScript, ActionInstall)
     snprintf (str_expected, sizeof (str_expected),
               "-q %s,-q %s", filename2, filename);
     list = strdup (str_expected);
-    plugin_script_action_install (plugin, NULL,
+    plugin_script_action_install (plugin, &no_script,
                                   &test_plugin_script_unload_cb,
                                   &test_plugin_script_load_cb,
                                   &quiet, &list);
@@ -435,6 +484,30 @@ TEST(PluginScript, ActionInstall)
     snprintf (str_expected, sizeof (str_expected),
               "python_script_installed|%s", filename);
     STRCMP_EQUAL(str_expected, test_plugin_script_signal);
+    free (filename);
+    free (filename2);
+
+    /* Several scripts loaded: the first one in list is freed on unload. */
+    record_start ();
+    test_plugin_script_calls[0] = '\0';
+    test_plugin_script_build_list ();
+    write_file ("test_install/go.py", "print('go4')\n");
+    write_file ("test_install/new.py", "print('new4')\n");
+    filename = get_path ("test_install/go.py");
+    filename2 = get_path ("test_install/new.py");
+    snprintf (str_expected, sizeof (str_expected),
+              "-q %s,-q %s", filename, filename2);
+    list = strdup (str_expected);
+    plugin_script_action_install (plugin, &test_plugin_script_list,
+                                  &test_plugin_script_free_cb,
+                                  &test_plugin_script_load_cb,
+                                  &quiet, &list);
+    STRCMP_EQUAL("unload:go,load:go.py,unload:new,load:new.py",
+                 test_plugin_script_calls);
+    POINTERS_EQUAL(NULL, test_plugin_script_list);
+    CHECK(file_exists ("python/go.py"));
+    CHECK(file_exists ("python/new.py"));
+    RECORD_CHECK_NO_MSG();
     free (filename);
     free (filename2);
 }
@@ -452,14 +525,14 @@ TEST(PluginScript, ActionRemove)
 
     /* No list: nothing done. */
     list = NULL;
-    plugin_script_action_remove (plugin, script,
+    plugin_script_action_remove (plugin, &script,
                                  &test_plugin_script_unload_cb,
                                  &quiet, &list);
     LONGS_EQUAL(1, quiet);
 
     /* Script not found. */
     list = strdup ("unknown.py");
-    plugin_script_action_remove (plugin, script,
+    plugin_script_action_remove (plugin, &script,
                                  &test_plugin_script_unload_cb,
                                  &quiet, &list);
     POINTERS_EQUAL(NULL, list);
@@ -479,7 +552,7 @@ TEST(PluginScript, ActionRemove)
     remove_file ("python/autoload/dummy");
     make_symlink ("../go.py", "python/autoload/go.py");
     list = strdup ("-q go.py,-q new.py");
-    plugin_script_action_remove (plugin, script,
+    plugin_script_action_remove (plugin, &script,
                                  &test_plugin_script_unload_cb,
                                  &quiet, &list);
     STRCMP_EQUAL("unload:go", test_plugin_script_calls);
@@ -487,6 +560,21 @@ TEST(PluginScript, ActionRemove)
     CHECK(!file_exists ("python/autoload/go.py"));
     CHECK(!file_exists ("python/new.py"));
     STRCMP_EQUAL("python_script_removed|new.py", test_plugin_script_signal);
+    RECORD_CHECK_NO_MSG();
+
+    /* Several scripts loaded: the first one in list is freed on unload. */
+    test_plugin_script_calls[0] = '\0';
+    test_plugin_script_build_list ();
+    write_file ("python/go.py", "print('go')\n");
+    write_file ("python/new.py", "print('new')\n");
+    list = strdup ("-q go.py,-q new.py");
+    plugin_script_action_remove (plugin, &test_plugin_script_list,
+                                 &test_plugin_script_free_cb,
+                                 &quiet, &list);
+    STRCMP_EQUAL("unload:go,unload:new", test_plugin_script_calls);
+    POINTERS_EQUAL(NULL, test_plugin_script_list);
+    CHECK(!file_exists ("python/go.py"));
+    CHECK(!file_exists ("python/new.py"));
     RECORD_CHECK_NO_MSG();
 }
 

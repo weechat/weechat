@@ -1203,7 +1203,7 @@ weechat_perl_timer_action_cb (const void *pointer, void *data,
         if (pointer == &perl_action_install_list)
         {
             plugin_script_action_install (weechat_perl_plugin,
-                                          perl_scripts,
+                                          &perl_scripts,
                                           &weechat_perl_unload,
                                           &weechat_perl_load,
                                           &perl_quiet,
@@ -1212,7 +1212,7 @@ weechat_perl_timer_action_cb (const void *pointer, void *data,
         else if (pointer == &perl_action_remove_list)
         {
             plugin_script_action_remove (weechat_perl_plugin,
-                                         perl_scripts,
+                                         &perl_scripts,
                                          &weechat_perl_unload,
                                          &perl_quiet,
                                          &perl_action_remove_list);

@@ -1210,7 +1210,7 @@ weechat_ruby_timer_action_cb (const void *pointer, void *data,
         if (pointer == &ruby_action_install_list)
         {
             plugin_script_action_install (weechat_ruby_plugin,
-                                          ruby_scripts,
+                                          &ruby_scripts,
                                           &weechat_ruby_unload,
                                           &weechat_ruby_load,
                                           &ruby_quiet,
@@ -1219,7 +1219,7 @@ weechat_ruby_timer_action_cb (const void *pointer, void *data,
         else if (pointer == &ruby_action_remove_list)
         {
             plugin_script_action_remove (weechat_ruby_plugin,
-                                         ruby_scripts,
+                                         &ruby_scripts,
                                          &weechat_ruby_unload,
                                          &ruby_quiet,
                                          &ruby_action_remove_list);

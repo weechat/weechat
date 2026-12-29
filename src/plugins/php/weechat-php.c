@@ -1309,7 +1309,7 @@ weechat_php_timer_action_cb (const void *pointer, void *data,
         if (pointer == &php_action_install_list)
         {
             plugin_script_action_install (weechat_php_plugin,
-                                          php_scripts,
+                                          &php_scripts,
                                           &weechat_php_unload,
                                           &weechat_php_load,
                                           &php_quiet,
@@ -1318,7 +1318,7 @@ weechat_php_timer_action_cb (const void *pointer, void *data,
         else if (pointer == &php_action_remove_list)
         {
             plugin_script_action_remove (weechat_php_plugin,
-                                         php_scripts,
+                                         &php_scripts,
                                          &weechat_php_unload,
                                          &php_quiet,
                                          &php_action_remove_list);

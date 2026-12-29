@@ -185,14 +185,14 @@ extern void plugin_script_completion (struct t_weechat_plugin *weechat_plugin,
                                       struct t_plugin_script *scripts);
 extern void plugin_script_action_add (char **action_list, const char *name);
 extern void plugin_script_action_install (struct t_weechat_plugin *weechat_plugin,
-                                          struct t_plugin_script *scripts,
+                                          struct t_plugin_script **scripts,
                                           void (*script_unload)(struct t_plugin_script *script),
                                           struct t_plugin_script *(*script_load)(const char *filename,
                                                                                  const char *code),
                                           int *quiet,
                                           char **list);
 extern void plugin_script_action_remove (struct t_weechat_plugin *weechat_plugin,
-                                         struct t_plugin_script *scripts,
+                                         struct t_plugin_script **scripts,
                                          void (*script_unload)(struct t_plugin_script *script),
                                          int *quiet,
                                          char **list);

@@ -1586,7 +1586,7 @@ weechat_python_timer_action_cb (const void *pointer, void *data,
         if (pointer == &python_action_install_list)
         {
             plugin_script_action_install (weechat_python_plugin,
-                                          python_scripts,
+                                          &python_scripts,
                                           &weechat_python_unload,
                                           &weechat_python_load,
                                           &python_quiet,
@@ -1595,7 +1595,7 @@ weechat_python_timer_action_cb (const void *pointer, void *data,
         else if (pointer == &python_action_remove_list)
         {
             plugin_script_action_remove (weechat_python_plugin,
-                                         python_scripts,
+                                         &python_scripts,
                                          &weechat_python_unload,
                                          &python_quiet,
                                          &python_action_remove_list);
