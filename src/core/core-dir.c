@@ -1102,6 +1102,47 @@ error:
 }
 
 /*
+ * Create a private file for writing: it is readable and writable only by the
+ * user as soon as it is created (permissions 0600), so there is no need to
+ * change its permissions later.
+ *
+ * If the file already exists, it is removed first: the existing file could
+ * have other permissions, be opened by another process or be a symbolic link
+ * (the link is removed, its target is unchanged).
+ *
+ * Return the file opened for writing, NULL if error (errno is set).
+ */
+
+FILE *
+dir_create_private_file (const char *filename)
+{
+    FILE *file;
+    int fd, saved_errno;
+
+    if (!filename || !filename[0])
+    {
+        errno = EINVAL;
+        return NULL;
+    }
+
+    unlink (filename);
+    fd = open (filename, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (fd < 0)
+        return NULL;
+
+    file = fdopen (fd, "wb");
+    if (!file)
+    {
+        saved_errno = errno;
+        close (fd);
+        unlink (filename);
+        errno = saved_errno;
+    }
+
+    return file;
+}
+
+/*
  * Copy a file to another location.
  *
  * The source must be a regular file (for example a directory or a FIFO is
