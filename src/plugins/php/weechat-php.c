@@ -699,6 +699,7 @@ weechat_php_exec (struct t_plugin_script *script, int ret_type,
                                     function);
                 }
             }
+            zval_ptr_dtor (&zretval);
         }
         else
         {

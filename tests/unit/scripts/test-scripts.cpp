@@ -1804,6 +1804,41 @@ TEST(Scripts, PhpUpgradeNewWrite)
 #endif /* HAVE_PHP */
 
 /*
+ * Tests that values returned by callbacks are freed in php (string and array).
+ */
+
+#ifdef HAVE_PHP
+TEST(Scripts, PhpCallbackReturnFree)
+{
+    test_scripts_load_code (
+        "php", "test_php_free.php",
+        "<?php\n"
+        "weechat_register('php_free', 'me', '0.1', 'GPL3', '', '', '');\n"
+        "function php_free_modifier_cb($data, $modifier, $modifier_data, "
+        "$string) { return $string; }\n"
+        "function php_free_info_cb($data, $info_name, $hashtable) "
+        "{ return array('key' => str_repeat('y', 1000)); }\n"
+        "weechat_hook_modifier('php_free', 'php_free_modifier_cb', '');\n"
+        "weechat_hook_info_hashtable('php_free', '', '', '', "
+        "'php_free_info_cb', '');\n"
+        "$string = str_repeat('x', 1000);\n"
+        "$memory = memory_get_usage();\n"
+        "for ($i = 0; $i < 100; $i++)\n"
+        "    weechat_hook_modifier_exec('php_free', '', $string);\n"
+        "$diff = memory_get_usage() - $memory;\n"
+        "weechat_print('', 'string: ' . (($diff < 50000) ? 'ok' : $diff));\n"
+        "$memory = memory_get_usage();\n"
+        "for ($i = 0; $i < 100; $i++)\n"
+        "    weechat_info_get_hashtable('php_free', array());\n"
+        "$diff = memory_get_usage() - $memory;\n"
+        "weechat_print('', 'array: ' . (($diff < 50000) ? 'ok' : $diff));\n");
+    run_cmd_quiet ("/php unload php_free");
+    RECORD_CHECK_MSG("core.weechat", "", "string: ok", NULL);
+    RECORD_CHECK_MSG("core.weechat", "", "array: ok", NULL);
+}
+#endif /* HAVE_PHP */
+
+/*
  * Tests that hashes created from hashtables are freed in perl: argument of a
  * callback and value returned by an API function.
  */
