@@ -416,6 +416,8 @@ weechat_php_hashtable_to_array (struct t_hashtable *hashtable, zval *arr)
  * converted to NULL and items with a value which is neither a string nor null
  * are ignored.
  *
+ * If the value is not an array, an empty hashtable is returned.
+ *
  * Note: hashtable must be freed after use.
  */
 
@@ -433,6 +435,9 @@ weechat_php_array_to_hashtable (zval *arr,
                                        NULL, NULL);
     if (!hashtable)
         return NULL;
+
+    if (Z_TYPE_P(arr) != IS_ARRAY)
+        return hashtable;
 
     ZEND_HASH_FOREACH_STR_KEY_VAL(Z_ARRVAL_P(arr), key, val) {
         if (!key)

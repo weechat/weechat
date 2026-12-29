@@ -1177,6 +1177,13 @@ TEST(Scripts, HashtableWrongType)
           "weechat.hook_hsignal_send('hashtable_type', nil)\n"
           "weechat.string_eval_expression('a', 'b', 12345, nil)\n" },
 #endif
+#ifdef HAVE_PHP
+        { "php", "php",
+          "<?php\n"
+          "weechat_register('hashtable_type', 'me', '0.1', 'GPL3', '', '', '');\n"
+          "function test_type_line_cb($data, $line) { return 'abc'; }\n"
+          "weechat_hook_line('', '', '', 'test_type_line_cb', '');\n" },
+#endif
         { NULL, NULL, NULL }
     };
     char *path_dir, path[PATH_MAX], str_command[PATH_MAX + 128];
@@ -1201,11 +1208,14 @@ TEST(Scripts, HashtableWrongType)
         LONGS_EQUAL(1, test_scripts_is_loaded (languages[i][0],
                                                "hashtable_type"));
 
-        /* callback of hook_info_hashtable */
-        hashtable = hook_info_get_hashtable (NULL, "hashtable_type", NULL);
-        CHECK(hashtable);
-        LONGS_EQUAL(0, hashtable->items_count);
-        hashtable_free (hashtable);
+        /* callback of hook_info_hashtable (not used in the php script) */
+        if (strcmp (languages[i][0], "php") != 0)
+        {
+            hashtable = hook_info_get_hashtable (NULL, "hashtable_type", NULL);
+            CHECK(hashtable);
+            LONGS_EQUAL(0, hashtable->items_count);
+            hashtable_free (hashtable);
+        }
 
         /* callback of hook_line: the line is unchanged */
         record_start ();
