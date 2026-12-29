@@ -1181,6 +1181,12 @@ weechat_plugin_init (struct t_weechat_plugin *plugin, int argc, char *argv[])
     tcl_eval_send_input = 0;
     tcl_eval_exec_commands = 0;
 
+    /*
+     * Initialize the Tcl library (required by Tcl ≥ 9.1), before any Tcl
+     * interpreter is created.
+     */
+    Tcl_FindExecutable (NULL);
+
     /* Set interpreter name and version. */
     weechat_hashtable_set (plugin->variables, "interpreter_name",
                            plugin->name);
