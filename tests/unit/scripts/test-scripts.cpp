@@ -42,6 +42,7 @@ extern "C"
 #include "src/core/core-string.h"
 #include "src/core/core-hook.h"
 #include "src/core/core-util.h"
+#include "src/gui/gui-buffer.h"
 #include "src/plugins/plugin.h"
 }
 
@@ -411,6 +412,101 @@ TEST(Scripts, API)
     free (test_scripts_dir);
 
     printf ("TEST(Scripts, API)");
+}
+
+/*
+ * Tests load of a script which is registered, creates a buffer and then fails:
+ * the script is removed, and the close callback of its buffer is called before
+ * the interpreter is deleted.
+ */
+
+TEST(Scripts, LoadErrorCloseBuffer)
+{
+    /* language, extension, code of script */
+    const char *languages[][3] = {
+#ifdef HAVE_PYTHON
+        { "python", "py",
+          "import weechat\n"
+          "def close_cb(data, buffer):\n"
+          "    weechat.prnt('', 'load_error: close')\n"
+          "    return weechat.WEECHAT_RC_OK\n"
+          "weechat.register('load_error', 'me', '0.1', 'GPL3', '', '', '')\n"
+          "weechat.buffer_new('load_error', '', '', 'close_cb', '')\n"
+          "raise Exception('error')\n" },
+#endif
+#ifdef HAVE_TCL
+        { "tcl", "tcl",
+          "proc close_cb {data buffer} {\n"
+          "  weechat::print {} {load_error: close}\n"
+          "  return $::weechat::WEECHAT_RC_OK\n"
+          "}\n"
+          "weechat::register load_error me 0.1 GPL3 {} {} {}\n"
+          "weechat::buffer_new load_error {} {} close_cb {}\n"
+          "error error\n" },
+#endif
+#ifdef HAVE_JAVASCRIPT
+        { "javascript", "js",
+          "function close_cb(data, buffer) {\n"
+          "  weechat.print('', 'load_error: close');\n"
+          "  return weechat.WEECHAT_RC_OK;\n"
+          "}\n"
+          "weechat.register('load_error', 'me', '0.1', 'GPL3', '', '', '');\n"
+          "weechat.buffer_new('load_error', '', '', 'close_cb', '');\n"
+          "throw 'error';\n" },
+#endif
+        { NULL, NULL, NULL }
+    };
+    char *path_dir, path[PATH_MAX], str_command[PATH_MAX + 128];
+    char str_buffer[128];
+    int i, turnoff_memleak, loaded;
+    struct t_gui_buffer *ptr_buffer;
+
+    path_dir = string_eval_path_home ("${weechat_data_dir}/test_load_error",
+                                      NULL, NULL, NULL);
+    CHECK(path_dir);
+    dir_rmtree (path_dir);
+    LONGS_EQUAL(1, dir_mkdir_parents (path_dir, 0755));
+
+    for (i = 0; languages[i][0]; i++)
+    {
+        snprintf (path, sizeof (path), "%s/load_error.%s",
+                  path_dir, languages[i][1]);
+        LONGS_EQUAL(1, test_scripts_write_file (path, languages[i][2]));
+
+        /*
+         * TODO: fix memory leaks in javascript plugin
+         * and keep memory leak detection enabled
+         */
+        turnoff_memleak = (strcmp (languages[i][0], "javascript") == 0);
+
+        if (turnoff_memleak)
+            MemoryLeakWarningPlugin::turnOffNewDeleteOverloads();
+
+        record_start ();
+        snprintf (str_command, sizeof (str_command),
+                  "/%s load %s", languages[i][0], path);
+        run_cmd_quiet (str_command);
+        record_stop ();
+
+        loaded = test_scripts_is_loaded (languages[i][0], "load_error");
+        snprintf (str_buffer, sizeof (str_buffer),
+                  "%s.load_error", languages[i][0]);
+        ptr_buffer = gui_buffer_search_by_full_name (str_buffer);
+
+        /*
+         * enable memory leak detection again before checks:
+         * a failed check exits the test immediately
+         */
+        if (turnoff_memleak)
+            MemoryLeakWarningPlugin::turnOnThreadSafeNewDeleteOverloads();
+
+        RECORD_CHECK_MSG("core.weechat", "", "load_error: close", NULL);
+        LONGS_EQUAL(0, loaded);
+        POINTERS_EQUAL(NULL, ptr_buffer);
+    }
+
+    dir_rmtree (path_dir);
+    free (path_dir);
 }
 
 /*
