@@ -3248,6 +3248,34 @@ irc_server_outqueue_send (struct t_irc_server *server)
 }
 
 /*
+ * Remove all "\r" chars in a message (the string is changed in place).
+ *
+ * The only line separator in a message sent to the server is "\n", so any "\r"
+ * must be removed: some servers use it as end of line, and would then consider
+ * the text after it as another command.
+ */
+
+void
+irc_server_remove_cr (char *message)
+{
+    char *ptr_src, *ptr_dst;
+
+    if (!message)
+        return;
+
+    ptr_dst = message;
+    for (ptr_src = message; ptr_src[0]; ptr_src++)
+    {
+        if (ptr_src[0] != '\r')
+        {
+            ptr_dst[0] = ptr_src[0];
+            ptr_dst++;
+        }
+    }
+    ptr_dst[0] = '\0';
+}
+
+/*
  * Send one message to IRC server.
  *
  * If flag contains outqueue priority value, then messages are in a queue and
@@ -3373,6 +3401,9 @@ irc_server_send_one_msg (struct t_irc_server *server, int flags,
 
     if (msg_encoded)
         ptr_msg = msg_encoded;
+
+    /* remove "\r" chars, which can be added by a modifier */
+    irc_server_remove_cr (ptr_msg);
 
     /*
      * do not queue messages if a callback disconnected from the server,
@@ -3507,6 +3538,11 @@ irc_server_sendf (struct t_irc_server *server, int flags, const char *tags,
         if (pos)
             pos[0] = '\0';
     }
+    else
+    {
+        /* if multiline is allowed, only \n is a line separator */
+        irc_server_remove_cr (vbuffer);
+    }
 
     /* run modifier "irc_out1_xxx" (like "irc_out_xxx", but before split) */
     irc_message_parse (server,
@@ -3532,6 +3568,9 @@ irc_server_sendf (struct t_irc_server *server, int flags, const char *tags,
     new_msg = weechat_hook_modifier_exec (str_modifier,
                                           server->name,
                                           vbuffer);
+
+    /* remove "\r" chars, which can be added by the modifier */
+    irc_server_remove_cr (new_msg);
 
     /* no changes in new message */
     if (new_msg && (strcmp (vbuffer, new_msg) == 0))

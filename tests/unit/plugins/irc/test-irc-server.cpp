@@ -64,6 +64,7 @@ extern void irc_server_login (struct t_irc_server *server);
 extern void irc_server_outqueue_free_msg (struct t_irc_outqueue *outqueue);
 extern void irc_server_outqueue_send_first_msg (struct t_irc_server *server,
                                                 int priority);
+extern void irc_server_remove_cr (char *message);
 extern void irc_server_free_tls_cert (struct t_irc_server *server);
 extern void irc_server_close_connection (struct t_irc_server *server);
 extern int irc_server_gnutls_callback (const void *pointer, void *data,
@@ -83,6 +84,10 @@ extern void irc_server_outqueue_send (struct t_irc_server *server);
 extern int irc_server_connect_cb (const void *pointer, void *data,
                                   int status, int gnutls_rc, int sock,
                                   const char *error, const char *ip_address);
+extern void irc_server_send_one_msg (struct t_irc_server *server, int flags,
+                                     const char *message, const char *nick,
+                                     const char *command, const char *channel,
+                                     const char *tags);
 }
 
 #define IRC_FAKE_SERVER "fake"
@@ -156,6 +161,28 @@ test_irc_server_timer_cb (const void *pointer, void *data,
     (void) remaining_calls;
 
     return WEECHAT_RC_OK;
+}
+
+/*
+ * Callback for IRC modifiers: add "\r" and an IRC command at the end.
+ */
+
+char *
+test_irc_server_modifier_cr_cb (const void *pointer, void *data,
+                                const char *modifier,
+                                const char *modifier_data,
+                                const char *string)
+{
+    char *result;
+
+    /* make C++ compiler happy */
+    (void) pointer;
+    (void) data;
+    (void) modifier;
+    (void) modifier_data;
+
+    string_asprintf (&result, "%s\rQUIT", string);
+    return result;
 }
 
 /*
@@ -1940,7 +1967,35 @@ TEST(IrcServer, OutqueueSend)
 
 TEST(IrcServer, SendOneMsg)
 {
-    /* TODO: write tests */
+    struct t_irc_server *server;
+    struct t_hook *hook;
+
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+    server->fake_server = 1;
+
+    /* multiple lines: one message queued per line, "\r" is removed */
+    irc_server_send_one_msg (server, IRC_SERVER_SEND_OUTQ_PRIO_HIGH,
+                             "PING :a\rb\r\nPING :c", NULL, "PING", NULL, NULL);
+    CHECK(server->outqueue[1]);
+    STRCMP_EQUAL("PING :ab\r\n", server->outqueue[1]->message_after_mod);
+    CHECK(server->outqueue[1]->next_outqueue);
+    STRCMP_EQUAL("PING :c\r\n",
+                 server->outqueue[1]->next_outqueue->message_after_mod);
+    irc_server_outqueue_free_all (server, 1);
+
+    /* "\r" added by a modifier: removed */
+    hook = hook_modifier (NULL, "irc_out_PING",
+                          &test_irc_server_modifier_cr_cb, NULL, NULL);
+    CHECK(hook);
+    irc_server_send_one_msg (server, IRC_SERVER_SEND_OUTQ_PRIO_HIGH,
+                             "PING :x", NULL, "PING", NULL, NULL);
+    CHECK(server->outqueue[1]);
+    STRCMP_EQUAL("PING :xQUIT\r\n", server->outqueue[1]->message_after_mod);
+    irc_server_outqueue_free_all (server, 1);
+    unhook (hook);
+
+    irc_server_free (server);
 }
 
 /*
@@ -3162,12 +3217,77 @@ TEST(IrcServer, OutqueueSendInCallback)
 
 /*
  * Test functions:
+ *   irc_server_remove_cr
+ */
+
+TEST(IrcServer, RemoveCr)
+{
+    char str_empty[] = "", str_no_cr[] = "abc\ndef", str_only_cr[] = "\r\r";
+    char str_cr[] = "\rabc\r\n\r\rdef\r";
+
+    irc_server_remove_cr (NULL);
+
+    irc_server_remove_cr (str_empty);
+    STRCMP_EQUAL("", str_empty);
+
+    irc_server_remove_cr (str_no_cr);
+    STRCMP_EQUAL("abc\ndef", str_no_cr);
+
+    irc_server_remove_cr (str_only_cr);
+    STRCMP_EQUAL("", str_only_cr);
+
+    irc_server_remove_cr (str_cr);
+    STRCMP_EQUAL("abc\ndef", str_cr);
+}
+
+/*
+ * Test functions:
  *   irc_server_sendf
  */
 
 TEST(IrcServer, Sendf)
 {
-    /* TODO: write tests */
+    struct t_irc_server *server;
+    struct t_hook *hook_out, *hook_mod;
+    struct t_arraylist *list;
+
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+    server->fake_server = 1;
+
+    hook_out = hook_signal (NULL, "server1,irc_out_*",
+                            &test_irc_server_signal_cb, NULL, NULL);
+    CHECK(hook_out);
+
+    /* multiline not allowed: only the first line is sent */
+    test_irc_server_signal_reset ();
+    irc_server_sendf (server, 0, NULL, "PRIVMSG #test :line1\rline2");
+    STRCMP_EQUAL("PRIVMSG #test :line1", test_irc_server_signal_data);
+
+    /* multiline allowed: "\r" is removed */
+    test_irc_server_signal_reset ();
+    list = irc_server_sendf (server,
+                             IRC_SERVER_SEND_MULTILINE
+                             | IRC_SERVER_SEND_RETURN_LIST,
+                             NULL, "PRIVMSG #test :line1\rQUIT\r\nline2\r");
+    CHECK(list);
+    LONGS_EQUAL(2, arraylist_size (list));
+    STRCMP_EQUAL("line1QUIT", (const char *)arraylist_get (list, 0));
+    STRCMP_EQUAL("line2", (const char *)arraylist_get (list, 1));
+    arraylist_free (list);
+    STRCMP_EQUAL("PRIVMSG #test :line2", test_irc_server_signal_data);
+
+    /* "\r" added by modifier "irc_out1_xxx": removed */
+    hook_mod = hook_modifier (NULL, "irc_out1_PRIVMSG",
+                              &test_irc_server_modifier_cr_cb, NULL, NULL);
+    CHECK(hook_mod);
+    test_irc_server_signal_reset ();
+    irc_server_sendf (server, 0, NULL, "PRIVMSG #test :hello");
+    STRCMP_EQUAL("PRIVMSG #test :helloQUIT", test_irc_server_signal_data);
+    unhook (hook_mod);
+
+    unhook (hook_out);
+    irc_server_free (server);
 }
 
 /*
