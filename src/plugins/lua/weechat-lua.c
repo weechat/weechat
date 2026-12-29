@@ -141,6 +141,8 @@ weechat_lua_pushhashtable (lua_State *interpreter, struct t_hashtable *hashtable
  *
  * Items with a key which is not a string are ignored.
  *
+ * If the value is not a table, an empty hashtable is returned.
+ *
  * Note: hashtable must be freed after use.
  */
 
@@ -154,6 +156,9 @@ weechat_lua_tohashtable (lua_State *interpreter, int index, int size,
                                        NULL, NULL);
     if (!hashtable)
         return NULL;
+
+    if (!lua_istable (interpreter, index))
+        return hashtable;
 
     lua_pushnil (interpreter);
     while (lua_next (interpreter, index - 1) != 0)
