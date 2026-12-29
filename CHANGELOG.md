@@ -16,6 +16,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: consider code points above U+10FFFF as invalid UTF-8 chars
 - core: create configuration files, upgrade files and file written by command `/pipe` directly with permissions 0600
 - core: fix freeze in function file_compare when one of the files is a FIFO
 - core: fix use after free and double free when a signal callback deletes a filter
