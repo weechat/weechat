@@ -1692,6 +1692,15 @@ TEST(Scripts, HashtableWrongType)
           "def info_cb(data, info_name, hashtable) return 42 end\n"
           "def line_cb(data, line) return 'abc' end\n" },
 #endif
+#ifdef HAVE_TCL
+        { "tcl", "tcl",
+          "weechat::register hashtable_type me 0.1 GPL3 {} {} {}\n"
+          "proc info_cb {data info_name hashtable} { return 42 }\n"
+          "proc line_cb {data line} { return abc }\n"
+          "weechat::hook_info_hashtable hashtable_type {} {} {} info_cb {}\n"
+          "weechat::hook_line {} {} {} line_cb {}\n"
+          "weechat::hook_hsignal_send hashtable_type abc\n" },
+#endif
         { NULL, NULL, NULL }
     };
     char *path_dir, path[PATH_MAX], str_command[PATH_MAX + 128];

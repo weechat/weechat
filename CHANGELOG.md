@@ -489,6 +489,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - spell: skip IRC hex color codes and strikethrough attribute before checking words
 - spell: do not skip the comma in IRC color code `^C,NN` without foreground, skip the two digits of background in color code `^CNN,NN`
 - spell: apply changes on options spell.option.* immediately, without reloading the plugin ([#1241](https://github.com/weechat/weechat/issues/1241))
+- tcl: fix crash when a value which is not a dict is used as hashtable
 - tcl: fix errors when a script loads another script during its initialization
 - tcl: return 0 instead of raising an error in functions mkdir_home, mkdir and mkdir_parents when the directory cannot be created
 - tcl: add missing function completion_free
