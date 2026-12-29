@@ -404,10 +404,13 @@ weechat_js_load (const char *filename, const char *code)
                             weechat_prefix ("error"), JS_PLUGIN_NAME,
                             filename);
         }
-        delete js_current_interpreter;
         free (source);
 
-        /* If script was registered, remove it from list. */
+        /*
+         * If script was registered, remove it from list; this must be done
+         * before the interpreter is deleted, because callbacks of the script
+         * can be called (for example the close callback of its buffers).
+         */
         if (js_current_script)
         {
             plugin_script_remove (weechat_js_plugin,
@@ -416,6 +419,7 @@ weechat_js_load (const char *filename, const char *code)
             js_current_script = NULL;
         }
 
+        delete js_current_interpreter;
         goto end;
     }
 
@@ -438,9 +442,12 @@ weechat_js_load (const char *filename, const char *code)
                             weechat_prefix ("error"), JS_PLUGIN_NAME,
                             filename);
         }
-        delete js_current_interpreter;
 
-        /* If script was registered, remove it from list. */
+        /*
+         * If script was registered, remove it from list; this must be done
+         * before the interpreter is deleted, because callbacks of the script
+         * can be called (for example the close callback of its buffers).
+         */
         if (js_current_script)
         {
             plugin_script_remove (weechat_js_plugin,
@@ -448,6 +455,8 @@ weechat_js_load (const char *filename, const char *code)
                                   js_current_script);
             js_current_script = NULL;
         }
+
+        delete js_current_interpreter;
         goto end;
     }
 
