@@ -115,6 +115,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - lua: fix crash when a value which is not a table is used as hashtable
 - lua: fix crash when a script fails to load after creating a buffer with a close callback
 - lua: fix crash when a table with keys which are not strings is converted to a hashtable
+- php: fix arguments of function hook_info_hashtable
 - php: fix crash when a value which is not an array is used as hashtable
 - python: fix error when a dict with keys or values which are not strings is converted to a hashtable
 - relay: fix memory leak when reading remotes in configuration file

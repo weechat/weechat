@@ -1,5 +1,5 @@
 /* This is a generated file, edit the .stub.php file instead.
- * Stub hash: b20e387bfdf7c5496a25b4a07f5d3eed456f7992 */
+ * Stub hash: 9ba6f066fa31884fb0154559a5ff05131a188f98 */
 
 ZEND_BEGIN_ARG_INFO_EX(arginfo_weechat_register, 0, 0, 7)
 	ZEND_ARG_INFO(0, p0)
@@ -273,7 +273,7 @@ ZEND_END_ARG_INFO()
 
 #define arginfo_weechat_hook_info arginfo_weechat_print_datetime_tags
 
-#define arginfo_weechat_hook_info_hashtable arginfo_weechat_register
+#define arginfo_weechat_hook_info_hashtable arginfo_weechat_print_y_datetime_tags
 
 #define arginfo_weechat_hook_infolist arginfo_weechat_print_y_datetime_tags
 
