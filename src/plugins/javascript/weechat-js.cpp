@@ -351,7 +351,7 @@ weechat_js_load (const char *filename, const char *code)
     {
         weechat_printf (NULL,
                         weechat_gettext ("%s%s: unable to load file \"%s\""),
-                        weechat_prefix ("error"), JS_PLUGIN_NAME);
+                        weechat_prefix ("error"), JS_PLUGIN_NAME, filename);
         free (source);
 
         /*
