@@ -1207,7 +1207,7 @@ weechat_lua_timer_action_cb (const void *pointer, void *data,
         if (pointer == &lua_action_install_list)
         {
             plugin_script_action_install (weechat_lua_plugin,
-                                          lua_scripts,
+                                          &lua_scripts,
                                           &weechat_lua_unload,
                                           &weechat_lua_load,
                                           &lua_quiet,
@@ -1216,7 +1216,7 @@ weechat_lua_timer_action_cb (const void *pointer, void *data,
         else if (pointer == &lua_action_remove_list)
         {
             plugin_script_action_remove (weechat_lua_plugin,
-                                         lua_scripts,
+                                         &lua_scripts,
                                          &weechat_lua_unload,
                                          &lua_quiet,
                                          &lua_action_remove_list);

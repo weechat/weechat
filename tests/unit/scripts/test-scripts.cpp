@@ -155,6 +155,26 @@ test_scripts_info_hashtable_null_value_cb (const void *pointer, void *data,
 }
 
 /*
+ * Run the timers until the file is removed, or until timeout (in milliseconds)
+ * is reached.
+ */
+
+void
+test_scripts_wait_file_removed (const char *path, int timeout)
+{
+    struct timeval time_start, time_now;
+
+    gettimeofday (&time_start, NULL);
+    while (access (path, F_OK) == 0)
+    {
+        hook_timer_exec ();
+        gettimeofday (&time_now, NULL);
+        if (util_timeval_diff (&time_start, &time_now) >= (long long)timeout * 1000)
+            break;
+    }
+}
+
+/*
  * Write code of a script in a file, load it (messages displayed are recorded)
  * and remove the file.
  */
@@ -1649,4 +1669,120 @@ TEST(Scripts, NestedLoad)
 
     dir_rmtree (path_dir);
     free (path_dir);
+}
+
+/*
+ * Tests install and remove of several scripts at once, when all of them are
+ * loaded: the first script in the list of scripts is unloaded first.
+ *
+ * The code is common to all languages: only the ones with a fast load of
+ * scripts are tested.
+ */
+
+TEST(Scripts, InstallRemoveSeveral)
+{
+    /*
+     * language, extension, code of script (the two "%s" are replaced by the
+     * name of script and the message displayed)
+     */
+    const char *languages[][3] = {
+#ifdef HAVE_RUBY
+        { "ruby", "rb",
+          "def weechat_init\n"
+          "  Weechat.register('%s', 'me', '0.1', 'GPL3', '', '', '')\n"
+          "  Weechat.print('', '%s')\n"
+          "  return Weechat::WEECHAT_RC_OK\n"
+          "end\n" },
+#endif
+#ifdef HAVE_LUA
+        { "lua", "lua",
+          "weechat.register('%s', 'me', '0.1', 'GPL3', '', '', '')\n"
+          "weechat.print('', '%s')\n" },
+#endif
+#ifdef HAVE_PHP
+        { "php", "php",
+          "<?php\n"
+          "weechat_register('%s', 'me', '0.1', 'GPL3', '', '', '');\n"
+          "weechat_print('', '%s');\n" },
+#endif
+        { NULL, NULL, NULL }
+    };
+    const char *names[2] = { "action_a", "action_b" };
+    char *data_dir, *path_install, path[2][PATH_MAX], path2[2][PATH_MAX];
+    char content[PATH_MAX + 128], str_signal[128], str_name[128];
+    int i, j, installed[2], loaded[2];
+
+    data_dir = string_eval_path_home ("${weechat_data_dir}", NULL, NULL, NULL);
+    CHECK(data_dir);
+    path_install = string_eval_path_home ("${weechat_data_dir}/test_action",
+                                          NULL, NULL, NULL);
+    CHECK(path_install);
+    dir_rmtree (path_install);
+    LONGS_EQUAL(1, dir_mkdir_parents (path_install, 0755));
+
+    for (i = 0; languages[i][0]; i++)
+    {
+        /* load the scripts */
+        for (j = 0; j < 2; j++)
+        {
+            snprintf (path[j], sizeof (path[j]), "%s/%s/%s.%s",
+                      data_dir, languages[i][0], names[j], languages[i][1]);
+            snprintf (content, sizeof (content), languages[i][2],
+                      names[j], "action: old");
+            test_scripts_write_file (path[j], content);
+            snprintf (content, sizeof (content), "/%s load %s",
+                      languages[i][0], path[j]);
+            run_cmd_quiet (content);
+        }
+
+        /* install a new version of the scripts: they are loaded again */
+        record_start ();
+        snprintf (str_signal, sizeof (str_signal),
+                  "%s_script_install", languages[i][0]);
+        for (j = 0; j < 2; j++)
+        {
+            snprintf (path2[j], sizeof (path2[j]), "%s/%s.%s",
+                      path_install, names[j], languages[i][1]);
+            snprintf (str_name, sizeof (str_name), "action: new %s", names[j]);
+            snprintf (content, sizeof (content), languages[i][2],
+                      names[j], str_name);
+            test_scripts_write_file (path2[j], content);
+            hook_signal_send (str_signal, WEECHAT_HOOK_SIGNAL_STRING, path2[j]);
+        }
+        test_scripts_wait_file_removed (path2[1], 1000);
+        record_stop ();
+        for (j = 0; j < 2; j++)
+        {
+            installed[j] = test_scripts_is_loaded (languages[i][0], names[j]);
+        }
+
+        /* remove the scripts: they are unloaded */
+        snprintf (str_signal, sizeof (str_signal),
+                  "%s_script_remove", languages[i][0]);
+        for (j = 0; j < 2; j++)
+        {
+            snprintf (str_name, sizeof (str_name),
+                      "%s.%s", names[j], languages[i][1]);
+            hook_signal_send (str_signal, WEECHAT_HOOK_SIGNAL_STRING, str_name);
+        }
+        test_scripts_wait_file_removed (path[1], 1000);
+        for (j = 0; j < 2; j++)
+        {
+            loaded[j] = test_scripts_is_loaded (languages[i][0], names[j]);
+        }
+
+        RECORD_CHECK_MSG("core.weechat", "", "action: new action_a", NULL);
+        RECORD_CHECK_MSG("core.weechat", "", "action: new action_b", NULL);
+        for (j = 0; j < 2; j++)
+        {
+            LONGS_EQUAL(1, installed[j]);
+            LONGS_EQUAL(0, loaded[j]);
+            LONGS_EQUAL(-1, access (path[j], F_OK));
+            LONGS_EQUAL(-1, access (path2[j], F_OK));
+        }
+    }
+
+    dir_rmtree (path_install);
+    free (path_install);
+    free (data_dir);
 }

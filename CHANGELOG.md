@@ -152,6 +152,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - script: fix install of scripts left from a previous failed install
 - script: fix display of missing info in detail of script
 - script: fix crash on script buffer when option script.look.columns is long
+- scripts: fix crash when several scripts are installed or removed at once
 - scripts: fix out-of-bounds read with option "-" in install and autoload of scripts
 - scripts: fix memory leak when a script file can not be removed
 - tcl: fix errors when a script loads another script during its initialization

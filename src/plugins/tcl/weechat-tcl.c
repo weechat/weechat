@@ -872,7 +872,7 @@ weechat_tcl_timer_action_cb (const void *pointer, void *data,
         if (pointer == &tcl_action_install_list)
         {
             plugin_script_action_install (weechat_tcl_plugin,
-                                          tcl_scripts,
+                                          &tcl_scripts,
                                           &weechat_tcl_unload,
                                           &weechat_tcl_load,
                                           &tcl_quiet,
@@ -881,7 +881,7 @@ weechat_tcl_timer_action_cb (const void *pointer, void *data,
         else if (pointer == &tcl_action_remove_list)
         {
             plugin_script_action_remove (weechat_tcl_plugin,
-                                         tcl_scripts,
+                                         &tcl_scripts,
                                          &weechat_tcl_unload,
                                          &tcl_quiet,
                                          &tcl_action_remove_list);
