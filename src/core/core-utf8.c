@@ -121,7 +121,7 @@ utf8_is_valid (const char *string, int length, char **error)
         }
         /*
          * UTF-8, 4 bytes, should be: 11110vvv 10vvvvvv 10vvvvvv 10vvvvvv
-         * and in range: U+10000 - U+1FFFFF.
+         * and in range: U+10000 - U+10FFFF.
          */
         else if (((unsigned char)(string[0]) & 0xF8) == 0xF0)
         {
@@ -133,7 +133,7 @@ utf8_is_valid (const char *string, int length, char **error)
                 goto invalid;
             }
             code_point = utf8_char_int (string);
-            if ((code_point < 0x10000) || (code_point > 0x1FFFFF))
+            if ((code_point < 0x10000) || (code_point > 0x10FFFF))
                 goto invalid;
             string += 4;
         }

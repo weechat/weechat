@@ -263,7 +263,7 @@ TEST(CoreUtf8, Validity)
     LONGS_EQUAL(1, utf8_is_valid ("\xef\xbf\xbf", 1, NULL));
     LONGS_EQUAL(1, utf8_is_valid ("\xef\xbf\xbf", 2, NULL));
 
-    /* 4 bytes: code point must be in range: U+10000-1FFFFF */
+    /* 4 bytes: code point must be in range: U+10000-10FFFF */
 
     /* U+0 */
     LONGS_EQUAL(0, utf8_is_valid ("\xf0\x80\x80\x80", -1, NULL));
@@ -283,11 +283,25 @@ TEST(CoreUtf8, Validity)
     LONGS_EQUAL(1, utf8_is_valid ("\xf0\x90\x80\x80", 1, NULL));
     LONGS_EQUAL(1, utf8_is_valid ("\xf0\x90\x80\x80", 2, NULL));
 
+    /* U+10FFFF */
+    LONGS_EQUAL(1, utf8_is_valid ("\xf4\x8f\xbf\xbf", -1, NULL));
+    LONGS_EQUAL(1, utf8_is_valid ("\xf4\x8f\xbf\xbf", 0, NULL));
+    LONGS_EQUAL(1, utf8_is_valid ("\xf4\x8f\xbf\xbf", 1, NULL));
+    LONGS_EQUAL(1, utf8_is_valid ("\xf4\x8f\xbf\xbf", 2, NULL));
+
+    /* U+110000 */
+    LONGS_EQUAL(0, utf8_is_valid ("\xf4\x90\x80\x80", -1, NULL));
+    LONGS_EQUAL(0, utf8_is_valid ("\xf4\x90\x80\x80", 0, NULL));
+    LONGS_EQUAL(0, utf8_is_valid ("\xf4\x90\x80\x80", 1, NULL));
+    LONGS_EQUAL(0, utf8_is_valid ("\xf4\x90\x80\x80", 2, NULL));
+    LONGS_EQUAL(0, utf8_is_valid ("abc\xf4\x90\x80\x80", -1, &error));
+    STRCMP_EQUAL("\xf4\x90\x80\x80", error);
+
     /* U+1FFFFF */
-    LONGS_EQUAL(1, utf8_is_valid ("\xf7\xbf\xbf\xbf", -1, NULL));
-    LONGS_EQUAL(1, utf8_is_valid ("\xf7\xbf\xbf\xbf", 0, NULL));
-    LONGS_EQUAL(1, utf8_is_valid ("\xf7\xbf\xbf\xbf", 1, NULL));
-    LONGS_EQUAL(1, utf8_is_valid ("\xf7\xbf\xbf\xbf", 2, NULL));
+    LONGS_EQUAL(0, utf8_is_valid ("\xf7\xbf\xbf\xbf", -1, NULL));
+    LONGS_EQUAL(0, utf8_is_valid ("\xf7\xbf\xbf\xbf", 0, NULL));
+    LONGS_EQUAL(0, utf8_is_valid ("\xf7\xbf\xbf\xbf", 1, NULL));
+    LONGS_EQUAL(0, utf8_is_valid ("\xf7\xbf\xbf\xbf", 2, NULL));
 }
 
 /*
@@ -308,6 +322,12 @@ TEST(CoreUtf8, Normalize)
     str = strdup (UTF8_NOEL_INVALID2);
     utf8_normalize (str, '?');
     STRCMP_EQUAL(UTF8_NOEL_INVALID2_NORM, str);
+    free (str);
+
+    /* U+10FFFF is valid, U+110000 is not. */
+    str = strdup ("a\xf4\x8f\xbf\xbf b\xf4\x90\x80\x80");
+    utf8_normalize (str, '?');
+    STRCMP_EQUAL("a\xf4\x8f\xbf\xbf b????", str);
     free (str);
 }
 

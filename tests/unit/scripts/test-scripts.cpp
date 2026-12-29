@@ -1674,6 +1674,52 @@ TEST(Scripts, PythonHashtableTypes)
 #endif /* HAVE_PYTHON */
 
 /*
+ * Tests strings received by a python callback: "str" if the string is UTF-8
+ * valid, "bytes" otherwise.
+ */
+
+#ifdef HAVE_PYTHON
+TEST(Scripts, PythonCallbackString)
+{
+    const char *strings[][2] = {
+        { "abc", "str" },
+        { "no\xc3\xabl", "str" },
+        { "no\xebl", "bytes" },
+        /* Last Unicode char (U+10FFFF) and first value after it (U+110000). */
+        { "\xf4\x8f\xbf\xbf", "str" },
+        { "\xf4\x90\x80\x80", "bytes" },
+        { NULL, NULL },
+    };
+    char *value;
+    int i;
+
+    value = hook_info_get (
+        NULL, "python_eval",
+        "import __main__; "
+        "__main__.test_string_cb = lambda data, modifier, modifier_data, "
+        "string: type(string).__name__; "
+        "__main__.test_string_hook = weechat.hook_modifier("
+        "'test_python_string', 'test_string_cb', '')");
+    STRCMP_EQUAL("", value);
+    free (value);
+
+    for (i = 0; strings[i][0]; i++)
+    {
+        value = hook_modifier_exec (NULL, "test_python_string", "",
+                                    strings[i][0]);
+        STRCMP_EQUAL(strings[i][1], value);
+        free (value);
+    }
+
+    value = hook_info_get (NULL, "python_eval",
+                           "import __main__; "
+                           "weechat.unhook(__main__.test_string_hook)");
+    STRCMP_EQUAL("", value);
+    free (value);
+}
+#endif /* HAVE_PYTHON */
+
+/*
  * Tests callbacks which return a value of another type instead of a hashtable
  * (and API functions called with such value, if the language allows it): the
  * value is converted to an empty hashtable.
