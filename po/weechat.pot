@@ -23,7 +23,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-12 10:36+0100\n"
+"POT-Creation-Date: 2026-12-29 23:27+0100\n"
 "PO-Revision-Date: 2014-08-16 10:27+0200\n"
 "Last-Translator: Sébastien Helleu <flashcode@flashtux.org>\n"
 "Language-Team: weechat-dev <weechat-dev@nongnu.org>\n"
@@ -7873,6 +7873,10 @@ msgid ""
 msgstr ""
 
 #, c-format
+msgid "%s%s: newline is not allowed in target of command \"%s\""
+msgstr ""
+
+#, c-format
 msgid ""
 "%s%s: \"%s\" command can only be executed in a channel or private buffer"
 msgstr ""
@@ -11545,17 +11549,17 @@ msgstr ""
 msgid "%s%s: disconnected from server"
 msgstr ""
 
+#, c-format
+msgid ""
+"%s%s: disconnecting from server because upgrade can't work for servers "
+"connected via TLS"
+msgstr ""
+
 msgid "IRC (Internet Relay Chat) protocol"
 msgstr ""
 
 #, c-format
 msgid "%s%s: failed to save upgrade data"
-msgstr ""
-
-#, c-format
-msgid ""
-"%s%s: disconnecting from server because upgrade can't work for servers "
-"connected via TLS"
 msgstr ""
 
 #, c-format
@@ -12678,10 +12682,6 @@ msgid "%sremote[%s]: error: %s%s%s%s"
 msgstr ""
 
 #, c-format
-msgid "%sremote[%s]: not enough memory"
-msgstr ""
-
-#, c-format
 msgid "%sremote[%s]: error decoding websocket frame"
 msgstr ""
 
@@ -12729,6 +12729,10 @@ msgstr ""
 
 #, c-format
 msgid "%sremote[%s]: TLS handshake failed"
+msgstr ""
+
+#, c-format
+msgid "%sremote[%s]: not enough memory"
 msgstr ""
 
 #, c-format

@@ -22,7 +22,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-12 10:36+0100\n"
+"POT-Creation-Date: 2026-12-29 23:27+0100\n"
 "PO-Revision-Date: 2026-07-05 12:29+0200\n"
 "Last-Translator: Ivan Pešić <ivan.pesic@gmail.com>\n"
 "Language-Team: Serbian <ivan.pesic@gmail.com>\n"
@@ -9546,6 +9546,11 @@ msgid ""
 "server"
 msgstr "%s%s: команда /%s не може да се изврши, сервер не подржава режим „%s”"
 
+#, fuzzy, c-format
+#| msgid "%s%s: error: name is not allowed for protocol \"%s\""
+msgid "%s%s: newline is not allowed in target of command \"%s\""
+msgstr "%s%s: грешка: име није дозвољено за протокол „%s”"
+
 #, c-format
 msgid ""
 "%s%s: \"%s\" command can only be executed in a channel or private buffer"
@@ -13814,13 +13819,6 @@ msgstr "%s%s: поновно успостављање везе са сервер
 msgid "%s%s: disconnected from server"
 msgstr "%s%s: прекинута је веза са сервером"
 
-msgid "IRC (Internet Relay Chat) protocol"
-msgstr "IRC (Internet Relay Chat) протокол"
-
-#, c-format
-msgid "%s%s: failed to save upgrade data"
-msgstr "%s%s: није успело чување података о ажурирању"
-
 #, c-format
 msgid ""
 "%s%s: disconnecting from server because upgrade can't work for servers "
@@ -13828,6 +13826,13 @@ msgid ""
 msgstr ""
 "%s%s: веза са сервером се прекида јер ажурирање не функционише за сервере "
 "који су повезани преко TLS"
+
+msgid "IRC (Internet Relay Chat) protocol"
+msgstr "IRC (Internet Relay Chat) протокол"
+
+#, c-format
+msgid "%s%s: failed to save upgrade data"
+msgstr "%s%s: није успело чување података о ажурирању"
 
 #, c-format
 msgid ""
@@ -15107,10 +15112,6 @@ msgid "%sremote[%s]: error: %s%s%s%s"
 msgstr "%sудаљени[%s]: грешка: %s%s%s%s"
 
 #, c-format
-msgid "%sremote[%s]: not enough memory"
-msgstr "%sудаљени[%s]: нема довољно слободне меморије"
-
-#, c-format
 msgid "%sremote[%s]: error decoding websocket frame"
 msgstr "%sудаљени[%s]: грешка код декодирања вебсокет оквира"
 
@@ -15162,6 +15163,10 @@ msgstr "%sудаљени[%s]: грешка TLS иницијализације"
 #, c-format
 msgid "%sremote[%s]: TLS handshake failed"
 msgstr "%sудаљени[%s]: није успело TLS руковање"
+
+#, c-format
+msgid "%sremote[%s]: not enough memory"
+msgstr "%sудаљени[%s]: нема довољно слободне меморије"
 
 #, c-format
 msgid "%sremote[%s]: timeout"

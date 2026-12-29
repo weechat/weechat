@@ -22,7 +22,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-12 10:36+0100\n"
+"POT-Creation-Date: 2026-12-29 23:27+0100\n"
 "PO-Revision-Date: 2026-07-05 12:28+0200\n"
 "Last-Translator: Vasco Almeida <vascomalmeida@sapo.pt>\n"
 "Language-Team: Portuguese <weechat-dev@nongnu.org>\n"
@@ -9247,6 +9247,11 @@ msgid ""
 "server"
 msgstr ""
 
+#, fuzzy, c-format
+#| msgid "%s%s: error: name is not allowed for protocol \"%s\""
+msgid "%s%s: newline is not allowed in target of command \"%s\""
+msgstr "%s%s: erro: o nome não é permitido no protocolo \"%s\""
+
 #, c-format
 msgid ""
 "%s%s: \"%s\" command can only be executed in a channel or private buffer"
@@ -13891,14 +13896,6 @@ msgstr "%s%s: a reconectar ao servidor..."
 msgid "%s%s: disconnected from server"
 msgstr "%s%s: desconectado do servidor"
 
-msgid "IRC (Internet Relay Chat) protocol"
-msgstr "Protocolo IRC (Internet Relay Chat)"
-
-#, fuzzy, c-format
-#| msgid "%s%s: failed to rename trigger \"%s\""
-msgid "%s%s: failed to save upgrade data"
-msgstr "%s%s: falha ao mudar o nome do acionador \"%s\""
-
 #, fuzzy, c-format
 #| msgid ""
 #| "%s%s: disconnecting from server because upgrade can't work for servers "
@@ -13909,6 +13906,14 @@ msgid ""
 msgstr ""
 "%s%s: a desconectar do servidor porque a atualização não funciona com "
 "servidores conectados via SSL"
+
+msgid "IRC (Internet Relay Chat) protocol"
+msgstr "Protocolo IRC (Internet Relay Chat)"
+
+#, fuzzy, c-format
+#| msgid "%s%s: failed to rename trigger \"%s\""
+msgid "%s%s: failed to save upgrade data"
+msgstr "%s%s: falha ao mudar o nome do acionador \"%s\""
 
 #, fuzzy, c-format
 msgid ""
@@ -15190,11 +15195,6 @@ msgid "%sremote[%s]: error: %s%s%s%s"
 msgstr "%s    erro: %s%s%s%s"
 
 #, fuzzy, c-format
-#| msgid "%s%s: not enough memory"
-msgid "%sremote[%s]: not enough memory"
-msgstr "%s%s: memória insuficiente"
-
-#, fuzzy, c-format
 #| msgid "%s%s: error decoding websocket frame for client %s%s%s"
 msgid "%sremote[%s]: error decoding websocket frame"
 msgstr "%s%s: erro ao descodificar frame do websocket do cliente %s%s%s"
@@ -15259,6 +15259,11 @@ msgstr "%s%s: erro de inicialização TLS"
 #| msgid "%s%s: TLS handshake failed"
 msgid "%sremote[%s]: TLS handshake failed"
 msgstr "%s%s: falha de TLS handshake"
+
+#, fuzzy, c-format
+#| msgid "%s%s: not enough memory"
+msgid "%sremote[%s]: not enough memory"
+msgstr "%s%s: memória insuficiente"
 
 #, fuzzy, c-format
 #| msgid "%s%s: timeout"

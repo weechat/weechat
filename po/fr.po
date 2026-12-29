@@ -23,7 +23,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-12 10:36+0100\n"
+"POT-Creation-Date: 2026-12-29 23:27+0100\n"
 "PO-Revision-Date: 2026-11-04 23:51+0100\n"
 "Last-Translator: Sébastien Helleu <flashcode@flashtux.org>\n"
 "Language-Team: French <flashcode@flashtux.org>\n"
@@ -9874,6 +9874,11 @@ msgstr ""
 "pas supporté par le serveur"
 
 #, c-format
+msgid "%s%s: newline is not allowed in target of command \"%s\""
+msgstr ""
+"%s%s : le retour chariot est interdit dans la cible de la commande \"%s\""
+
+#, c-format
 msgid ""
 "%s%s: \"%s\" command can only be executed in a channel or private buffer"
 msgstr ""
@@ -14243,13 +14248,6 @@ msgstr "%s%s : reconnexion au serveur..."
 msgid "%s%s: disconnected from server"
 msgstr "%s%s : déconnecté du serveur"
 
-msgid "IRC (Internet Relay Chat) protocol"
-msgstr "Protocole IRC (Internet Relay Chat)"
-
-#, c-format
-msgid "%s%s: failed to save upgrade data"
-msgstr "%s%s : impossible de sauvegarder les données de mise à jour"
-
 #, c-format
 msgid ""
 "%s%s: disconnecting from server because upgrade can't work for servers "
@@ -14257,6 +14255,13 @@ msgid ""
 msgstr ""
 "%s%s : déconnexion du serveur car la mise à jour ne peut pas fonctionner "
 "avec les serveurs connectés via TLS"
+
+msgid "IRC (Internet Relay Chat) protocol"
+msgstr "Protocole IRC (Internet Relay Chat)"
+
+#, c-format
+msgid "%s%s: failed to save upgrade data"
+msgstr "%s%s : impossible de sauvegarder les données de mise à jour"
 
 #, c-format
 msgid ""
@@ -15567,10 +15572,6 @@ msgid "%sremote[%s]: error: %s%s%s%s"
 msgstr "%sremote[%s] : erreur : %s%s%s%s"
 
 #, c-format
-msgid "%sremote[%s]: not enough memory"
-msgstr "%sremote[%s] : pas assez de mémoire"
-
-#, c-format
 msgid "%sremote[%s]: error decoding websocket frame"
 msgstr "%sremote[%s] : erreur de décodage de la trame websocket"
 
@@ -15622,6 +15623,10 @@ msgstr "%sremote[%s] : erreur d'initialisation TLS"
 #, c-format
 msgid "%sremote[%s]: TLS handshake failed"
 msgstr "%sremote[%s] : la poignée de main (\"handshake\") de TLS a échoué"
+
+#, c-format
+msgid "%sremote[%s]: not enough memory"
+msgstr "%sremote[%s] : pas assez de mémoire"
 
 #, c-format
 msgid "%sremote[%s]: timeout"

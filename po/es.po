@@ -24,7 +24,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-12 10:36+0100\n"
+"POT-Creation-Date: 2026-12-29 23:27+0100\n"
 "PO-Revision-Date: 2026-10-30 13:41+0100\n"
 "Last-Translator: Santiago Forero <santiago@forero.xyz>\n"
 "Language-Team: Spanish <weechat-dev@nongnu.org>\n"
@@ -8970,6 +8970,11 @@ msgid ""
 "server"
 msgstr ""
 
+#, fuzzy, c-format
+#| msgid "%s%s: error: name is not allowed for protocol \"%s\""
+msgid "%s%s: newline is not allowed in target of command \"%s\""
+msgstr "%s%s: error: nombre no es permitido para el protocolo \"%s\""
+
 #, c-format
 msgid ""
 "%s%s: \"%s\" command can only be executed in a channel or private buffer"
@@ -13470,13 +13475,6 @@ msgstr "%s%s: reconectando al servidor..."
 msgid "%s%s: disconnected from server"
 msgstr "%s%s: desconectado del servidor"
 
-msgid "IRC (Internet Relay Chat) protocol"
-msgstr "Protocolo IRC (Internet Relay Chat)"
-
-#, fuzzy, c-format
-msgid "%s%s: failed to save upgrade data"
-msgstr "%sError: no se pudo crear la barra \"%s\""
-
 #, fuzzy, c-format
 #| msgid ""
 #| "%s%s: disconnecting from server because upgrade can't work for servers "
@@ -13487,6 +13485,13 @@ msgid ""
 msgstr ""
 "%s%s: desconectando del servidor porque la actualización no puede funcionar "
 "con servidores conectados a través de SSL"
+
+msgid "IRC (Internet Relay Chat) protocol"
+msgstr "Protocolo IRC (Internet Relay Chat)"
+
+#, fuzzy, c-format
+msgid "%s%s: failed to save upgrade data"
+msgstr "%sError: no se pudo crear la barra \"%s\""
 
 #, fuzzy, c-format
 msgid ""
@@ -14786,11 +14791,6 @@ msgid "%sremote[%s]: error: %s%s%s%s"
 msgstr "%s    error: %s%s%s%s"
 
 #, fuzzy, c-format
-#| msgid "%s%s: not enough memory"
-msgid "%sremote[%s]: not enough memory"
-msgstr "%s%s: no hay suficiente memoria"
-
-#, fuzzy, c-format
 msgid "%sremote[%s]: error decoding websocket frame"
 msgstr "%s%s: leyendo datos en socket para el cliente %s%s%s: error %d %s"
 
@@ -14854,6 +14854,11 @@ msgstr "%s%s: error de inicialización de TLS"
 #| msgid "%s%s: TLS handshake failed"
 msgid "%sremote[%s]: TLS handshake failed"
 msgstr "%s%s: el saludo TLS ha fallado"
+
+#, fuzzy, c-format
+#| msgid "%s%s: not enough memory"
+msgid "%sremote[%s]: not enough memory"
+msgstr "%s%s: no hay suficiente memoria"
 
 #, fuzzy, c-format
 #| msgid "%s%s: timeout"

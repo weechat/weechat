@@ -22,7 +22,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-12 10:36+0100\n"
+"POT-Creation-Date: 2026-12-29 23:27+0100\n"
 "PO-Revision-Date: 2026-07-05 12:28+0200\n"
 "Last-Translator: AYANOKOUZI, Ryuunosuke <i38w7i3@yahoo.co.jp>\n"
 "Language-Team: Japanese <weechat-dev@nongnu.org>\n"
@@ -9276,6 +9276,11 @@ msgstr ""
 "%s%s: コマンド /%s を実行できません、このサーバはチャンネルモード \"%s\" をサ"
 "ポートしません"
 
+#, fuzzy, c-format
+#| msgid "%s%s: error: name is not allowed for protocol \"%s\""
+msgid "%s%s: newline is not allowed in target of command \"%s\""
+msgstr "%s%s: エラー: プロトコル \"%s\" では name を使えません"
+
 #, c-format
 msgid ""
 "%s%s: \"%s\" command can only be executed in a channel or private buffer"
@@ -13967,14 +13972,6 @@ msgstr "%s%s: サーバに再接続中..."
 msgid "%s%s: disconnected from server"
 msgstr "%s%s: サーバから切断"
 
-msgid "IRC (Internet Relay Chat) protocol"
-msgstr "IRC (インターネットリレーチャット) プロトコル"
-
-#, fuzzy, c-format
-#| msgid "%s%s: failed to rename trigger \"%s\""
-msgid "%s%s: failed to save upgrade data"
-msgstr "%s%s: トリガ \"%s\" の名前変更に失敗しました"
-
 #, fuzzy, c-format
 #| msgid ""
 #| "%s%s: disconnecting from server because upgrade can't work for servers "
@@ -13984,6 +13981,14 @@ msgid ""
 "connected via TLS"
 msgstr ""
 "%s%s: SSL 接続サーバでは upgrade が利かないため、サーバとの接続を切断中"
+
+msgid "IRC (Internet Relay Chat) protocol"
+msgstr "IRC (インターネットリレーチャット) プロトコル"
+
+#, fuzzy, c-format
+#| msgid "%s%s: failed to rename trigger \"%s\""
+msgid "%s%s: failed to save upgrade data"
+msgstr "%s%s: トリガ \"%s\" の名前変更に失敗しました"
 
 #, fuzzy, c-format
 msgid ""
@@ -15286,11 +15291,6 @@ msgid "%sremote[%s]: error: %s%s%s%s"
 msgstr "%s    エラー: %s%s%s%s"
 
 #, fuzzy, c-format
-#| msgid "%s%s: not enough memory"
-msgid "%sremote[%s]: not enough memory"
-msgstr "%s%s: メモリが足りません"
-
-#, fuzzy, c-format
 #| msgid "%s%s: error decoding websocket frame for client %s%s%s"
 msgid "%sremote[%s]: error decoding websocket frame"
 msgstr ""
@@ -15356,6 +15356,11 @@ msgstr "%s%s: TLS 初期化エラー"
 #| msgid "%s%s: TLS handshake failed"
 msgid "%sremote[%s]: TLS handshake failed"
 msgstr "%s%s: TLS ハンドシェイクに失敗"
+
+#, fuzzy, c-format
+#| msgid "%s%s: not enough memory"
+msgid "%sremote[%s]: not enough memory"
+msgstr "%s%s: メモリが足りません"
 
 #, fuzzy, c-format
 #| msgid "%s%s: timeout"

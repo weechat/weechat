@@ -23,7 +23,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-12 10:36+0100\n"
+"POT-Creation-Date: 2026-12-29 23:27+0100\n"
 "PO-Revision-Date: 2026-07-05 12:28+0200\n"
 "Last-Translator: Aleksey V Zapparov AKA ixti <ixti@member.fsf.org>\n"
 "Language-Team: Russian <weechat-dev@nongnu.org>\n"
@@ -8459,6 +8459,10 @@ msgid ""
 msgstr ""
 
 #, fuzzy, c-format
+msgid "%s%s: newline is not allowed in target of command \"%s\""
+msgstr "%s неизвестная функция клавиши \"%s\"\n"
+
+#, fuzzy, c-format
 msgid ""
 "%s%s: \"%s\" command can only be executed in a channel or private buffer"
 msgstr ""
@@ -12668,18 +12672,18 @@ msgstr "%s: Повторное соединение...\n"
 msgid "%s%s: disconnected from server"
 msgstr "Отключен от сервера!\n"
 
+#, c-format
+msgid ""
+"%s%s: disconnecting from server because upgrade can't work for servers "
+"connected via TLS"
+msgstr ""
+
 msgid "IRC (Internet Relay Chat) protocol"
 msgstr ""
 
 #, fuzzy, c-format
 msgid "%s%s: failed to save upgrade data"
 msgstr "%s не могу сохранить конфигурационный файл pluginов\n"
-
-#, c-format
-msgid ""
-"%s%s: disconnecting from server because upgrade can't work for servers "
-"connected via TLS"
-msgstr ""
 
 #, c-format
 msgid ""
@@ -13910,10 +13914,6 @@ msgid "%sremote[%s]: error: %s%s%s%s"
 msgstr "%sСервер: %s%s\n"
 
 #, fuzzy, c-format
-msgid "%sremote[%s]: not enough memory"
-msgstr "Недостаточно памяти для новой строчки\n"
-
-#, fuzzy, c-format
 msgid "%sremote[%s]: error decoding websocket frame"
 msgstr "%s ошибка при отправке данных IRC серверу\n"
 
@@ -13964,6 +13964,10 @@ msgstr "%s ошибка инициализации gnutls\n"
 #, fuzzy, c-format
 msgid "%sremote[%s]: TLS handshake failed"
 msgstr "%s инициализация gnutls не удалось\n"
+
+#, fuzzy, c-format
+msgid "%sremote[%s]: not enough memory"
+msgstr "Недостаточно памяти для новой строчки\n"
 
 #, fuzzy, c-format
 msgid "%sremote[%s]: timeout"

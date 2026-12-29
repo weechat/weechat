@@ -46,7 +46,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-12 10:36+0100\n"
+"POT-Creation-Date: 2026-12-29 23:27+0100\n"
 "PO-Revision-Date: 2026-07-05 12:28+0200\n"
 "Last-Translator: Érico Nogueira <ericonr@disroot.org>\n"
 "Language-Team: Portuguese (Brazil) <weechat-dev@nongnu.org>\n"
@@ -8854,6 +8854,10 @@ msgid ""
 "server"
 msgstr ""
 
+#, fuzzy, c-format
+msgid "%s%s: newline is not allowed in target of command \"%s\""
+msgstr "%s%s: erro: protocolo \"%s\" desconhecido"
+
 #, c-format
 msgid ""
 "%s%s: \"%s\" command can only be executed in a channel or private buffer"
@@ -13018,18 +13022,18 @@ msgstr "%s: reconectando ao servidor..."
 msgid "%s%s: disconnected from server"
 msgstr "%s%s: desconectado do servidor"
 
+#, c-format
+msgid ""
+"%s%s: disconnecting from server because upgrade can't work for servers "
+"connected via TLS"
+msgstr ""
+
 msgid "IRC (Internet Relay Chat) protocol"
 msgstr ""
 
 #, fuzzy, c-format
 msgid "%s%s: failed to save upgrade data"
 msgstr "%sErro: falha ao criar a barra \"%s\""
-
-#, c-format
-msgid ""
-"%s%s: disconnecting from server because upgrade can't work for servers "
-"connected via TLS"
-msgstr ""
 
 #, c-format
 msgid ""
@@ -14300,11 +14304,6 @@ msgid "%sremote[%s]: error: %s%s%s%s"
 msgstr "%s%s: erro: %s"
 
 #, fuzzy, c-format
-#| msgid "%s%s: not enough memory"
-msgid "%sremote[%s]: not enough memory"
-msgstr "%s%s: memória insuficiente"
-
-#, fuzzy, c-format
 msgid "%sremote[%s]: error decoding websocket frame"
 msgstr "%s%s: lendo dados no socket: erro %d %s"
 
@@ -14368,6 +14367,11 @@ msgstr "%s%s: erro de inicialização do TLS"
 #| msgid "%s%s: TLS handshake failed"
 msgid "%sremote[%s]: TLS handshake failed"
 msgstr "%s%s: handshake TLS falhou"
+
+#, fuzzy, c-format
+#| msgid "%s%s: not enough memory"
+msgid "%sremote[%s]: not enough memory"
+msgstr "%s%s: memória insuficiente"
 
 #, fuzzy, c-format
 msgid "%sremote[%s]: timeout"

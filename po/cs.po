@@ -23,7 +23,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-12 10:36+0100\n"
+"POT-Creation-Date: 2026-12-29 23:27+0100\n"
 "PO-Revision-Date: 2026-07-05 12:29+0200\n"
 "Last-Translator: Ondřej Súkup <mimi.vx@gmail.com>\n"
 "Language-Team: Czech <weechat-dev@nongnu.org>\n"
@@ -8792,6 +8792,10 @@ msgid ""
 "server"
 msgstr ""
 
+#, fuzzy, c-format
+msgid "%s%s: newline is not allowed in target of command \"%s\""
+msgstr "%s%s: chyba: neznámý protokol \"%s\""
+
 #, c-format
 msgid ""
 "%s%s: \"%s\" command can only be executed in a channel or private buffer"
@@ -13178,13 +13182,6 @@ msgstr "%s%s: připojuji se znovu k serveru..."
 msgid "%s%s: disconnected from server"
 msgstr "%s%s: odpojen od serveru"
 
-msgid "IRC (Internet Relay Chat) protocol"
-msgstr "IRC (Internet Relay Chat) protokol"
-
-#, fuzzy, c-format
-msgid "%s%s: failed to save upgrade data"
-msgstr "%sChyba: nemohu přejmenovat filter \"%s\" na \"%s\""
-
 #, fuzzy, c-format
 #| msgid ""
 #| "%s%s: disconnecting from server because upgrade can't work for servers "
@@ -13195,6 +13192,13 @@ msgid ""
 msgstr ""
 "%s%s: odpojuji se od serveru, protože aktualizace nefunguje pro servery "
 "připojené přes SSL"
+
+msgid "IRC (Internet Relay Chat) protocol"
+msgstr "IRC (Internet Relay Chat) protokol"
+
+#, fuzzy, c-format
+msgid "%s%s: failed to save upgrade data"
+msgstr "%sChyba: nemohu přejmenovat filter \"%s\" na \"%s\""
 
 #, fuzzy, c-format
 msgid ""
@@ -14472,11 +14476,6 @@ msgid "%sremote[%s]: error: %s%s%s%s"
 msgstr "%s    chyba: %s%s%s%s"
 
 #, fuzzy, c-format
-#| msgid "%s%s: not enough memory"
-msgid "%sremote[%s]: not enough memory"
-msgstr "%s%s: nedostatek paměti"
-
-#, fuzzy, c-format
 msgid "%sremote[%s]: error decoding websocket frame"
 msgstr "%s%s: čtu data ze soketu: chyba %d %s"
 
@@ -14540,6 +14539,11 @@ msgstr "%s%s: chyba inicializace TLS"
 #| msgid "%s%s: TLS handshake failed"
 msgid "%sremote[%s]: TLS handshake failed"
 msgstr "%s%s: TLS handshake selhal"
+
+#, fuzzy, c-format
+#| msgid "%s%s: not enough memory"
+msgid "%sremote[%s]: not enough memory"
+msgstr "%s%s: nedostatek paměti"
 
 #, fuzzy, c-format
 #| msgid "%s%s: timeout"

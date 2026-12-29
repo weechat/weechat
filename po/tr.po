@@ -23,7 +23,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-12 10:36+0100\n"
+"POT-Creation-Date: 2026-12-29 23:27+0100\n"
 "PO-Revision-Date: 2026-07-05 12:29+0200\n"
 "Last-Translator: Emir SARI <emir_sari@icloud.com>\n"
 "Language-Team: Turkish <emir_sari@icloud.com>\n"
@@ -9242,6 +9242,11 @@ msgstr ""
 "%s%s: /%s komutu yürütülemiyor, \"%s\" kanal kipi sunucu tarafından "
 "desteklenmiyor"
 
+#, fuzzy, c-format
+#| msgid "%s%s: error: name is not allowed for protocol \"%s\""
+msgid "%s%s: newline is not allowed in target of command \"%s\""
+msgstr "%s%s: Hata: \"%s\" protokolü için ada izin verilmiyor"
+
 #, c-format
 msgid ""
 "%s%s: \"%s\" command can only be executed in a channel or private buffer"
@@ -14000,14 +14005,6 @@ msgstr "%s%s: Sunucuya yeniden bağlanılıyor..."
 msgid "%s%s: disconnected from server"
 msgstr "%s%s: Sunucu bağlantısı kesildi"
 
-msgid "IRC (Internet Relay Chat) protocol"
-msgstr "IRC (Internet Relay Chat) protokolü"
-
-#, fuzzy, c-format
-#| msgid "%s%s: failed to rename trigger \"%s\""
-msgid "%s%s: failed to save upgrade data"
-msgstr "%s%s: \"%s\" tetiği yeniden adlandırılamadı"
-
 #, fuzzy, c-format
 #| msgid ""
 #| "%s%s: disconnecting from server because upgrade can't work for servers "
@@ -14018,6 +14015,14 @@ msgid ""
 msgstr ""
 "%s%s: Sunucu bağlantısı kesiliyor; çünkü yükseltme işlemi SSL üzerinden "
 "bağlanılan sunucular için çalışmaz"
+
+msgid "IRC (Internet Relay Chat) protocol"
+msgstr "IRC (Internet Relay Chat) protokolü"
+
+#, fuzzy, c-format
+#| msgid "%s%s: failed to rename trigger \"%s\""
+msgid "%s%s: failed to save upgrade data"
+msgstr "%s%s: \"%s\" tetiği yeniden adlandırılamadı"
 
 #, fuzzy, c-format
 #| msgid ""
@@ -15360,11 +15365,6 @@ msgid "%sremote[%s]: error: %s%s%s%s"
 msgstr "%s    hata: %s%s%s%s"
 
 #, fuzzy, c-format
-#| msgid "%s%s: not enough memory"
-msgid "%sremote[%s]: not enough memory"
-msgstr "%s%s: Yetersiz bellek"
-
-#, fuzzy, c-format
 #| msgid "%s%s: error decoding websocket frame for client %s%s%s"
 msgid "%sremote[%s]: error decoding websocket frame"
 msgstr "%s%s: %s%s%s istemcisi için web soketi çerçevesi kodu çözülürken hata"
@@ -15429,6 +15429,11 @@ msgstr "%s%s: TLS başlatma hatası"
 #| msgid "%s%s: TLS handshake failed"
 msgid "%sremote[%s]: TLS handshake failed"
 msgstr "%s%s: TLS el sıkışması başarısız"
+
+#, fuzzy, c-format
+#| msgid "%s%s: not enough memory"
+msgid "%sremote[%s]: not enough memory"
+msgstr "%s%s: Yetersiz bellek"
 
 #, fuzzy, c-format
 #| msgid "%s%s: timeout"

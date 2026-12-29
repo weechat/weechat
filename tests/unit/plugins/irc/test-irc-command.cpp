@@ -28,11 +28,47 @@
 
 extern "C"
 {
+#include <stdio.h>
 #include <string.h>
+#include "src/core/core-hook.h"
 #include "src/core/core-string.h"
+#include "src/gui/gui-buffer.h"
+#include "src/plugins/plugin.h"
+#include "src/plugins/irc/irc-channel.h"
 #include "src/plugins/irc/irc-command.h"
+#include "src/plugins/irc/irc-server.h"
 
 extern char **irc_command_mode_masks_convert_ranges (char **argv, int arg_start);
+extern int irc_command_check_target (struct t_irc_server *server,
+                                     const char *command, const char *target);
+}
+
+#define IRC_FAKE_SERVER "fake_cmd"
+
+/* number of messages sent to the server, and the last one */
+int test_irc_command_sent_count = 0;
+char test_irc_command_sent[1024];
+
+/*
+ * Callback for signal "xxx,irc_out1_yyy": save the message sent to the server.
+ */
+
+int
+test_irc_command_out1_cb (const void *pointer, void *data,
+                          const char *signal, const char *type_data,
+                          void *signal_data)
+{
+    /* make C++ compiler happy */
+    (void) pointer;
+    (void) data;
+    (void) signal;
+    (void) type_data;
+
+    test_irc_command_sent_count++;
+    snprintf (test_irc_command_sent, sizeof (test_irc_command_sent),
+              "%s", (const char *)signal_data);
+
+    return WEECHAT_RC_OK;
 }
 
 TEST_GROUP(IrcCommand)
@@ -138,6 +174,82 @@ TEST(IrcCommand, MeChannel)
 TEST(IrcCommand, MeAllChannels)
 {
     /* TODO: write tests */
+}
+
+/*
+ * Test functions:
+ *   irc_command_check_target
+ *   irc_command_action (invalid target)
+ *   irc_command_ctcp (invalid target)
+ *   irc_command_msg (invalid target)
+ *   irc_command_notice (invalid target)
+ *   irc_command_query (invalid target)
+ */
+
+TEST(IrcCommand, CheckTarget)
+{
+    const char *commands[] = { "action", "ctcp", "msg", "notice", "query",
+                               NULL };
+    const char *targets[] = { "bob\nJOIN", "bob,carol\rJOIN", NULL };
+    char command[256], error[256];
+    struct t_irc_server *server;
+    struct t_hook *hook;
+    int i, j;
+
+    run_cmd_quiet ("/mute /server add " IRC_FAKE_SERVER " fake:127.0.0.1 "
+                   "-nicks=alice -anti_flood=0");
+    run_cmd_quiet ("/mute /connect " IRC_FAKE_SERVER);
+    server = irc_server_search (IRC_FAKE_SERVER);
+    CHECK(server);
+    run_cmd_quiet ("/command -buffer irc.server." IRC_FAKE_SERVER " irc "
+                   "/server fakerecv \":server 001 alice :Welcome\"");
+    LONGS_EQUAL(1, server->is_connected);
+    hook = hook_signal (NULL, IRC_FAKE_SERVER ",irc_out1_*",
+                        &test_irc_command_out1_cb, NULL, NULL);
+    CHECK(hook);
+
+    LONGS_EQUAL(1, irc_command_check_target (server, "msg", ""));
+    LONGS_EQUAL(1, irc_command_check_target (server, "msg", "#test,bob"));
+    LONGS_EQUAL(0, irc_command_check_target (server, "msg", "#test\n"));
+    LONGS_EQUAL(0, irc_command_check_target (server, "msg", "#test\rJOIN"));
+
+    /* allow newlines in commands (they are not split in multiple inputs) */
+    gui_buffer_set (gui_buffers, "input_multiline", "1");
+    gui_buffer_set (server->buffer, "input_multiline", "1");
+
+    for (i = 0; commands[i]; i++)
+    {
+        snprintf (error, sizeof (error),
+                  "irc: newline is not allowed in target of command \"%s\"",
+                  commands[i]);
+        for (j = 0; targets[j]; j++)
+        {
+            snprintf (command, sizeof (command),
+                      "/command -buffer irc.server." IRC_FAKE_SERVER " irc "
+                      "/%s %s #other hello", commands[i], targets[j]);
+            test_irc_command_sent_count = 0;
+            record_start ();
+            run_cmd_quiet (command);
+            record_stop ();
+            LONGS_EQUAL(0, test_irc_command_sent_count);
+            CHECK(record_search ("irc.server." IRC_FAKE_SERVER, "=!=", error,
+                                 NULL));
+        }
+    }
+    POINTERS_EQUAL(NULL, irc_channel_search (server, "bob"));
+
+    /* newline in text is allowed (message received before split) */
+    run_cmd_quiet ("/command -buffer irc.server." IRC_FAKE_SERVER " irc "
+                   "/msg bob line1\nline2");
+    LONGS_EQUAL(1, test_irc_command_sent_count);
+    STRCMP_EQUAL("PRIVMSG bob :line1\nline2", test_irc_command_sent);
+
+    gui_buffer_set (gui_buffers, "input_multiline", "0");
+    gui_buffer_set (server->buffer, "input_multiline", "0");
+
+    unhook (hook);
+    run_cmd_quiet ("/mute /disconnect " IRC_FAKE_SERVER);
+    run_cmd_quiet ("/mute /server del " IRC_FAKE_SERVER);
 }
 
 /*

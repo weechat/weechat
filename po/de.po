@@ -26,7 +26,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-12 10:36+0100\n"
+"POT-Creation-Date: 2026-12-29 23:27+0100\n"
 "PO-Revision-Date: 2026-10-30 13:39+0100\n"
 "Last-Translator: Nils Görs <weechatter@arcor.de>\n"
 "Language-Team: German <weechatter@arcor.de>\n"
@@ -10032,6 +10032,11 @@ msgstr ""
 "%s%s: der Befehl /%s kann nicht ausgeführt werden, da der Kanal Modus \"%s\" "
 "nicht vom Server unterstützt wird"
 
+#, fuzzy, c-format
+#| msgid "%s%s: error: name is not allowed for protocol \"%s\""
+msgid "%s%s: newline is not allowed in target of command \"%s\""
+msgstr "%s%s: Fehler: dieser Name ist für das Protokoll \"%s\" nicht erlaubt"
+
 #, c-format
 msgid ""
 "%s%s: \"%s\" command can only be executed in a channel or private buffer"
@@ -14520,13 +14525,6 @@ msgstr "%s%s: Neu verbinden zum Server..."
 msgid "%s%s: disconnected from server"
 msgstr "%s%s: vom Server getrennt"
 
-msgid "IRC (Internet Relay Chat) protocol"
-msgstr "IRC (Internet Relay Chat) Protokoll"
-
-#, c-format
-msgid "%s%s: failed to save upgrade data"
-msgstr "%s%s: Fehler beim Speichern der Upgrade-Daten"
-
 #, c-format
 msgid ""
 "%s%s: disconnecting from server because upgrade can't work for servers "
@@ -14534,6 +14532,13 @@ msgid ""
 msgstr ""
 "%s%s: Verbindung zum Server wird getrennt. Ein Upgrade ist bei einer "
 "bestehenden TLS-Verbindung nicht möglich"
+
+msgid "IRC (Internet Relay Chat) protocol"
+msgstr "IRC (Internet Relay Chat) Protokoll"
+
+#, c-format
+msgid "%s%s: failed to save upgrade data"
+msgstr "%s%s: Fehler beim Speichern der Upgrade-Daten"
 
 #, c-format
 msgid ""
@@ -15866,10 +15871,6 @@ msgid "%sremote[%s]: error: %s%s%s%s"
 msgstr "%sremote[%s]: Fehler: %s%s%s%s"
 
 #, c-format
-msgid "%sremote[%s]: not enough memory"
-msgstr "%sremote[%s]: nicht genügend Speicher"
-
-#, c-format
 msgid "%sremote[%s]: error decoding websocket frame"
 msgstr "%sremote[%s]: Fehler beim Dekodieren des WebSocket Frame"
 
@@ -15921,6 +15922,10 @@ msgstr "%sremote[%s]: TLS Initialisierungsfehler"
 #, c-format
 msgid "%sremote[%s]: TLS handshake failed"
 msgstr "%sremote[%s]: TLS Handshake fehlgeschlagen"
+
+#, c-format
+msgid "%sremote[%s]: not enough memory"
+msgstr "%sremote[%s]: nicht genügend Speicher"
 
 #, c-format
 msgid "%sremote[%s]: timeout"
