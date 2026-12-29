@@ -483,6 +483,32 @@ irc_command_me_channel_message (struct t_irc_server *server,
 }
 
 /*
+ * Check that a target given by the user in a command (nick, channel or list of
+ * them) does not contain any newline or carriage return: the text after it
+ * would be sent to the server as another command.
+ *
+ * If the target is invalid, an error is displayed on the server buffer.
+ *
+ * Return:
+ *   1: target is valid
+ *   0: target is invalid
+ */
+
+int
+irc_command_check_target (struct t_irc_server *server, const char *command,
+                          const char *target)
+{
+    if (!strpbrk (target, "\r\n"))
+        return 1;
+
+    weechat_printf (
+        server->buffer,
+        _("%s%s: newline is not allowed in target of command \"%s\""),
+        weechat_prefix ("error"), IRC_PLUGIN_NAME, command);
+    return 0;
+}
+
+/*
  * Send a CTCP ACTION to a channel.
  */
 
@@ -577,6 +603,9 @@ IRC_COMMAND_CALLBACK(action)
     }
 
     IRC_COMMAND_CHECK_SERVER("action", 1, 1);
+
+    if (!irc_command_check_target (ptr_server, "action", argv[arg_target]))
+        return WEECHAT_RC_ERROR;
 
     targets = weechat_string_split (argv[arg_target], ",", NULL,
                                     WEECHAT_STRING_SPLIT_STRIP_LEFT
@@ -2023,6 +2052,9 @@ IRC_COMMAND_CALLBACK(ctcp)
     }
 
     IRC_COMMAND_CHECK_SERVER("ctcp", 1, 1);
+
+    if (!irc_command_check_target (ptr_server, "ctcp", argv[arg_target]))
+        return WEECHAT_RC_ERROR;
 
     targets = weechat_string_split (argv[arg_target], ",", NULL,
                                     WEECHAT_STRING_SPLIT_STRIP_LEFT
@@ -4113,6 +4145,9 @@ IRC_COMMAND_CALLBACK(msg)
 
     IRC_COMMAND_CHECK_SERVER("msg", 1, 1);
 
+    if (!irc_command_check_target (ptr_server, "msg", argv[arg_target]))
+        return WEECHAT_RC_ERROR;
+
     targets = weechat_string_split (argv[arg_target], ",", NULL,
                                     WEECHAT_STRING_SPLIT_STRIP_LEFT
                                     | WEECHAT_STRING_SPLIT_STRIP_RIGHT
@@ -4314,6 +4349,9 @@ IRC_COMMAND_CALLBACK(notice)
     }
 
     IRC_COMMAND_CHECK_SERVER("notice", 1, 1);
+
+    if (!irc_command_check_target (ptr_server, "notice", argv[arg_target]))
+        return WEECHAT_RC_ERROR;
 
     list_messages = irc_server_sendf (
         ptr_server,
@@ -4872,6 +4910,9 @@ IRC_COMMAND_CALLBACK(query)
         WEECHAT_COMMAND_ERROR;
 
     IRC_COMMAND_CHECK_SERVER("query", 1, 1);
+
+    if (!irc_command_check_target (ptr_server, "query", argv[arg_nick]))
+        return WEECHAT_RC_ERROR;
 
     nicks = weechat_string_split (argv[arg_nick], ",", NULL,
                                   WEECHAT_STRING_SPLIT_STRIP_LEFT

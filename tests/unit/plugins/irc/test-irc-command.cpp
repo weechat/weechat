@@ -33,6 +33,8 @@ extern "C"
 #include "src/plugins/logger/logger-config.h"
 
 extern char **irc_command_mode_masks_convert_ranges (char **argv, int arg_start);
+extern int irc_command_check_target (struct t_irc_server *server,
+                                     const char *command, const char *target);
 extern void irc_command_display_away (struct t_irc_server *server,
                                       const char *string1,
                                       const char *string2);
@@ -807,6 +809,60 @@ TEST(IrcCommandWithServer, MessagesToServer)
     CMD_SRV("/setname");
     CMD_SRV("/wallops");
     CHECK_SENT("");
+}
+
+/*
+ * Test functions:
+ *   irc_command_check_target
+ *   irc_command_action (invalid target)
+ *   irc_command_ctcp (invalid target)
+ *   irc_command_msg (invalid target)
+ *   irc_command_notice (invalid target)
+ *   irc_command_query (invalid target)
+ */
+
+TEST(IrcCommandWithServer, CheckTarget)
+{
+    const char *commands[] = { "action", "ctcp", "msg", "notice", "query",
+                               NULL };
+    char command[256], error[256];
+    int i;
+
+    LONGS_EQUAL(1, irc_command_check_target (server, "msg", ""));
+    LONGS_EQUAL(1, irc_command_check_target (server, "msg", "#test,bob"));
+    LONGS_EQUAL(0, irc_command_check_target (server, "msg", "#test\n"));
+    LONGS_EQUAL(0, irc_command_check_target (server, "msg", "#test\rJOIN"));
+
+    /* Allow newlines in commands (they are not split in multiple inputs). */
+    gui_buffer_set (gui_buffers, "input_multiline", "1");
+    gui_buffer_set (server->buffer, "input_multiline", "1");
+
+    for (i = 0; commands[i]; i++)
+    {
+        snprintf (error, sizeof (error),
+                  "irc: newline is not allowed in target of command \"%s\"",
+                  commands[i]);
+        snprintf (command, sizeof (command),
+                  "/%s bob\nJOIN #other hello", commands[i]);
+        CMD_SRV(command);
+        CHECK_SENT("");
+        CHECK_SRV_ERROR(error);
+        snprintf (command, sizeof (command),
+                  "/%s bob,carol\rJOIN #other hello", commands[i]);
+        CMD_SRV(command);
+        CHECK_SENT("");
+        CHECK_SRV_ERROR(error);
+    }
+    POINTERS_EQUAL(NULL, irc_channel_search (server, "bob"));
+
+    /* Newline in text is allowed (message received before split). */
+    CMD_SRV("/msg bob line1\nline2");
+    CHECK_SENT("PRIVMSG bob :line1\nline2");
+    CMD_SRV("/notice bob line1\nline2");
+    CHECK_SENT("NOTICE bob :line1\nline2");
+
+    gui_buffer_set (gui_buffers, "input_multiline", "0");
+    gui_buffer_set (server->buffer, "input_multiline", "0");
 }
 
 /*

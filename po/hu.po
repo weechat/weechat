@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-22 22:56+0100\n"
+"POT-Creation-Date: 2026-12-29 23:25+0100\n"
 "PO-Revision-Date: 2026-11-28 15:34+0100\n"
 "Last-Translator: Andras Voroskoi <voroskoi@frugalware.org>\n"
 "Language-Team: Hungarian <weechat-dev@nongnu.org>\n"
@@ -8522,6 +8522,10 @@ msgid ""
 "%s%s: cannot execute command /%s, channel mode \"%s\" is not supported by "
 "server"
 msgstr ""
+
+#, fuzzy, c-format
+msgid "%s%s: newline is not allowed in target of command \"%s\""
+msgstr "%s ismeretlen billentyűparancs \"%s\"\n"
 
 #, fuzzy, c-format
 msgid ""

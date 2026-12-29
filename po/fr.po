@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
-"POT-Creation-Date: 2026-12-22 22:56+0100\n"
+"POT-Creation-Date: 2026-12-29 23:25+0100\n"
 "PO-Revision-Date: 2026-12-14 21:30+0100\n"
 "Last-Translator: Sébastien Helleu <flashcode@flashtux.org>\n"
 "Language-Team: French <flashcode@flashtux.org>\n"
@@ -10013,6 +10013,11 @@ msgid ""
 msgstr ""
 "%s%s : impossible d'exécuter la commande /%s, le mode de canal \"%s\" n'est "
 "pas supporté par le serveur"
+
+#, c-format
+msgid "%s%s: newline is not allowed in target of command \"%s\""
+msgstr ""
+"%s%s : le retour chariot est interdit dans la cible de la commande \"%s\""
 
 #, c-format
 msgid ""
