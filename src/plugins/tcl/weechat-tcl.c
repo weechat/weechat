@@ -1180,6 +1180,12 @@ weechat_plugin_init (struct t_weechat_plugin *plugin, int argc, char *argv[])
     tcl_eval_send_input = 0;
     tcl_eval_exec_commands = 0;
 
+    /*
+     * Initialize the Tcl library (required by Tcl ≥ 9.1), before any Tcl
+     * interpreter is created.
+     */
+    Tcl_FindExecutable (NULL);
+
     /* Set interpreter name and version. */
     weechat_hashtable_set (plugin->variables, "interpreter_name",
                            plugin->name);
@@ -1243,6 +1249,13 @@ weechat_plugin_end (struct t_weechat_plugin *plugin)
     }
     plugin_script_end (plugin, &tcl_data);
     tcl_quiet = old_tcl_quiet;
+
+    /*
+     * Finalize Tcl: run the exit handlers and unload the extensions loaded
+     * by scripts (for example tdom or sqlite3), which would otherwise stay
+     * loaded with data of this Tcl library, unloaded with the plugin.
+     */
+    Tcl_Finalize ();
 
     /* Free some data. */
     if (tcl_action_install_list)
