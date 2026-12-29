@@ -77,6 +77,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - api: fix value of variable "items_count" in infolist "bar_window"
 - fset: fix import of lines longer than 4 KB with command `/fset -import`
 - fset: fix integer overflow in `/fset -add -2147483648`
+- guile: fix crash when a script loads another script during its initialization
 - guile: fix error when a hashtable with a NULL value is converted to an alist
 - guile: fix script name displayed in error when another script with the same name is already registered
 - guile: fix memory leaks in API functions when the conversion of a string fails

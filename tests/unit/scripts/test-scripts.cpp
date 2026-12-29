@@ -1496,6 +1496,16 @@ TEST(Scripts, NestedLoad)
           "this is ( not lua\n",
           "weechat.register('nested_good', 'me', '0.1', 'GPL3', '', '', '')\n" },
 #endif
+#ifdef HAVE_GUILE
+        { "guile", "scm",
+          "(weechat:register \"nested_outer\" \"me\" \"0.1\" \"GPL3\" \"\" \"\" \"\")\n"
+          "(weechat:command \"\" \"/guile load %s/nested_bad.scm\")\n"
+          "(weechat:print \"\" \"nested: after bad\")\n"
+          "(weechat:command \"\" \"/guile load %s/nested_good.scm\")\n"
+          "(weechat:print \"\" \"nested: after good\")\n",
+          "(this is not ( scheme\n",
+          "(weechat:register \"nested_good\" \"me\" \"0.1\" \"GPL3\" \"\" \"\" \"\")\n" },
+#endif
         { NULL, NULL, NULL, NULL, NULL }
     };
     char *path_dir, path[PATH_MAX], content[(PATH_MAX * 2) + 1024];
