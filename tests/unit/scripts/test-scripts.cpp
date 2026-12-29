@@ -1506,6 +1506,18 @@ TEST(Scripts, NestedLoad)
           "(this is not ( scheme\n",
           "(weechat:register \"nested_good\" \"me\" \"0.1\" \"GPL3\" \"\" \"\" \"\")\n" },
 #endif
+#ifdef HAVE_PHP
+        { "php", "php",
+          "<?php\n"
+          "weechat_register('nested_outer', 'me', '0.1', 'GPL3', '', '', '');\n"
+          "weechat_command('', '/php load %s/nested_bad.php');\n"
+          "weechat_print('', 'nested: after bad');\n"
+          "weechat_command('', '/php load %s/nested_good.php');\n"
+          "weechat_print('', 'nested: after good');\n",
+          "<?php\nthis is ( not php\n",
+          "<?php\n"
+          "weechat_register('nested_good', 'me', '0.1', 'GPL3', '', '', '');\n" },
+#endif
         { NULL, NULL, NULL, NULL, NULL }
     };
     char *path_dir, path[PATH_MAX], content[(PATH_MAX * 2) + 1024];
