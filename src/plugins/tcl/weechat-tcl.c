@@ -1161,6 +1161,35 @@ weechat_tcl_signal_script_action_cb (const void *pointer, void *data,
 }
 
 /*
+ * Set the standard channels of Tcl (stdin, stdout, stderr) to "/dev/null",
+ * so that Tcl never reads or writes the terminal used by WeeChat.
+ *
+ * Output of command "puts" on stdout and stderr is still displayed in WeeChat
+ * (see function weechat_tcl_output).
+ */
+
+void
+weechat_tcl_std_channels_init (void)
+{
+    int types[3] = { TCL_STDIN, TCL_STDOUT, TCL_STDERR };
+    Tcl_Channel channel;
+    int i;
+
+    for (i = 0; i < 3; i++)
+    {
+        channel = Tcl_OpenFileChannel (NULL, "/dev/null",
+                                       (types[i] == TCL_STDIN) ? "r" : "w",
+                                       0);
+        if (channel)
+        {
+            Tcl_SetStdChannel (channel, types[i]);
+            /* Keep the channel open until Tcl is finalized. */
+            Tcl_RegisterChannel (NULL, channel);
+        }
+    }
+}
+
+/*
  * Initialize tcl plugin.
  */
 
@@ -1185,6 +1214,8 @@ weechat_plugin_init (struct t_weechat_plugin *plugin, int argc, char *argv[])
      * interpreter is created.
      */
     Tcl_FindExecutable (NULL);
+
+    weechat_tcl_std_channels_init ();
 
     /* Set interpreter name and version. */
     weechat_hashtable_set (plugin->variables, "interpreter_name",
