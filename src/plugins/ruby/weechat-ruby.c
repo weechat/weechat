@@ -213,6 +213,8 @@ weechat_ruby_hash_foreach_cb (VALUE key, VALUE value, VALUE arg)
 /*
  * Convert a ruby hash to a WeeChat hashtable.
  *
+ * If the value is not a hash, an empty hashtable is returned.
+ *
  * Note: hashtable must be freed after use.
  */
 
@@ -226,6 +228,9 @@ weechat_ruby_hash_to_hashtable (VALUE hash, int size, const char *type_keys,
                                        NULL, NULL);
     if (!hashtable)
         return NULL;
+
+    if (!RB_TYPE_P(hash, T_HASH))
+        return hashtable;
 
     rb_hash_foreach (hash, &weechat_ruby_hash_foreach_cb,
                      (unsigned long)hashtable);
