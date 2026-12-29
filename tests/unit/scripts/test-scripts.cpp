@@ -1518,6 +1518,22 @@ TEST(Scripts, NestedLoad)
           "<?php\n"
           "weechat_register('nested_good', 'me', '0.1', 'GPL3', '', '', '');\n" },
 #endif
+#ifdef HAVE_RUBY
+        { "ruby", "rb",
+          "def weechat_init\n"
+          "  Weechat.register('nested_outer', 'me', '0.1', 'GPL3', '', '', '')\n"
+          "  Weechat.command('', '/ruby load %s/nested_bad.rb')\n"
+          "  Weechat.print('', 'nested: after bad')\n"
+          "  Weechat.command('', '/ruby load %s/nested_good.rb')\n"
+          "  Weechat.print('', 'nested: after good')\n"
+          "  return Weechat::WEECHAT_RC_OK\n"
+          "end\n",
+          "def (\n",
+          "def weechat_init\n"
+          "  Weechat.register('nested_good', 'me', '0.1', 'GPL3', '', '', '')\n"
+          "  return Weechat::WEECHAT_RC_OK\n"
+          "end\n" },
+#endif
         { NULL, NULL, NULL, NULL, NULL }
     };
     char *path_dir, path[PATH_MAX], content[(PATH_MAX * 2) + 1024];
