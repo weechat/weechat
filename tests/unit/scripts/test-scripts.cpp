@@ -32,6 +32,7 @@ extern "C"
 #include "src/core/core-hook.h"
 #include "src/core/core-util.h"
 #include "src/gui/gui-buffer.h"
+#include "src/gui/gui-chat.h"
 #include "src/plugins/plugin.h"
 }
 
@@ -1627,3 +1628,92 @@ TEST(Scripts, PythonHashtableTypes)
     free (value);
 }
 #endif /* HAVE_PYTHON */
+
+/*
+ * Tests callbacks which return a value of another type instead of a hashtable
+ * (and API functions called with such value, if the language allows it): the
+ * value is converted to an empty hashtable.
+ */
+
+TEST(Scripts, HashtableWrongType)
+{
+    /* Language, extension, code of script. */
+    const char *languages[][3] = {
+#ifdef HAVE_PYTHON
+        { "python", "py",
+          "import weechat\n"
+          "weechat.register('hashtable_type', 'me', '0.1', 'GPL3', '', '', '')\n"
+          "def info_cb(data, info_name, hashtable): return 42\n"
+          "def line_cb(data, line): return 'abc'\n"
+          "weechat.hook_info_hashtable('hashtable_type', '', '', '', "
+          "'info_cb', '')\n"
+          "weechat.hook_line('', '', '', 'line_cb', '')\n" },
+#endif
+#ifdef HAVE_PERL
+        { "perl", "pl",
+          "weechat::register('hashtable_type', 'me', '0.1', 'GPL3', '', '', '');\n"
+          "sub info_cb { return 42; }\n"
+          "sub line_cb { return 'abc'; }\n"
+          "weechat::hook_info_hashtable('hashtable_type', '', '', '', "
+          "'info_cb', '');\n"
+          "weechat::hook_line('', '', '', 'line_cb', '');\n" },
+#endif
+#ifdef HAVE_LUA
+        { "lua", "lua",
+          "weechat.register('hashtable_type', 'me', '0.1', 'GPL3', '', '', '')\n"
+          "function info_cb(data, info_name, hashtable) return 42 end\n"
+          "function line_cb(data, line) return 'abc' end\n"
+          "weechat.hook_info_hashtable('hashtable_type', '', '', '', "
+          "'info_cb', '')\n"
+          "weechat.hook_line('', '', '', 'line_cb', '')\n"
+          "weechat.hook_hsignal_send('hashtable_type', nil)\n"
+          "weechat.string_eval_expression('a', 'b', 12345, nil)\n" },
+#endif
+        { NULL, NULL, NULL }
+    };
+    char *path_dir, path[PATH_MAX], str_command[PATH_MAX + 128];
+    struct t_hashtable *hashtable;
+    int i;
+
+    path_dir = string_eval_path_home ("${weechat_data_dir}/test_hashtable_type",
+                                      NULL, NULL, NULL);
+    CHECK(path_dir);
+    dir_rmtree (path_dir);
+    LONGS_EQUAL(1, dir_mkdir_parents (path_dir, 0755));
+
+    for (i = 0; languages[i][0]; i++)
+    {
+        snprintf (path, sizeof (path), "%s/hashtable_type.%s",
+                  path_dir, languages[i][1]);
+        LONGS_EQUAL(1, test_scripts_write_file (path, languages[i][2]));
+
+        snprintf (str_command, sizeof (str_command),
+                  "/%s load %s", languages[i][0], path);
+        run_cmd_quiet (str_command);
+        LONGS_EQUAL(1, test_scripts_is_loaded (languages[i][0],
+                                               "hashtable_type"));
+
+        /* Callback of hook_info_hashtable. */
+        hashtable = hook_info_get_hashtable (NULL, "hashtable_type", NULL);
+        CHECK(hashtable);
+        LONGS_EQUAL(0, hashtable->items_count);
+        hashtable_free (hashtable);
+
+        /* Callback of hook_line: the line is unchanged. */
+        record_start ();
+        gui_chat_printf (NULL, "hashtable_type: %s", languages[i][0]);
+        record_stop ();
+        snprintf (str_command, sizeof (str_command),
+                  "hashtable_type: %s", languages[i][0]);
+        RECORD_CHECK_MSG("core.weechat", "", str_command, NULL);
+
+        snprintf (str_command, sizeof (str_command),
+                  "/%s unload hashtable_type", languages[i][0]);
+        run_cmd_quiet (str_command);
+        LONGS_EQUAL(0, test_scripts_is_loaded (languages[i][0],
+                                               "hashtable_type"));
+    }
+
+    dir_rmtree (path_dir);
+    free (path_dir);
+}
