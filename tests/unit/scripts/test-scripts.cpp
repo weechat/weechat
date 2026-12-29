@@ -1680,6 +1680,18 @@ TEST(Scripts, HashtableWrongType)
           "'test_type_info_cb', '');\n"
           "weechat_hook_line('', '', '', 'test_type_line_cb', '');\n" },
 #endif
+#ifdef HAVE_RUBY
+        { "ruby", "rb",
+          "def weechat_init\n"
+          "  Weechat.register('hashtable_type', 'me', '0.1', 'GPL3', '', '', '')\n"
+          "  Weechat.hook_info_hashtable('hashtable_type', '', '', '', "
+          "'info_cb', '')\n"
+          "  Weechat.hook_line('', '', '', 'line_cb', '')\n"
+          "  return Weechat::WEECHAT_RC_OK\n"
+          "end\n"
+          "def info_cb(data, info_name, hashtable) return 42 end\n"
+          "def line_cb(data, line) return 'abc' end\n" },
+#endif
         { NULL, NULL, NULL }
     };
     char *path_dir, path[PATH_MAX], str_command[PATH_MAX + 128];
