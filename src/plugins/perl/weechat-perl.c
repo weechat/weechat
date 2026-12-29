@@ -637,10 +637,12 @@ weechat_perl_load (const char *filename, const char *code)
                         weechat_gettext ("%s%s: error: %s"),
                         weechat_prefix ("error"), PERL_PLUGIN_NAME,
                         SvPV_nolen (ERRSV));
-#ifdef MULTIPLICITY
-        perl_destruct (perl_current_interpreter);
-        perl_free (perl_current_interpreter);
-#endif /* MULTIPLICITY */
+
+        /*
+         * If script was registered, remove it from list; this must be done
+         * before the interpreter is deleted, because callbacks of the script
+         * can be called (for example the close callback of its buffers).
+         */
         if (perl_current_script && (perl_current_script != &temp_script))
         {
             plugin_script_remove (weechat_perl_plugin,
@@ -649,6 +651,10 @@ weechat_perl_load (const char *filename, const char *code)
             perl_current_script = NULL;
         }
 
+#ifdef MULTIPLICITY
+        perl_destruct (perl_current_interpreter);
+        perl_free (perl_current_interpreter);
+#endif /* MULTIPLICITY */
         goto end;
     }
 
