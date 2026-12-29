@@ -25,12 +25,19 @@
 
 extern "C"
 {
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include "src/core/core-config-file.h"
+#include "src/core/core-string.h"
 #include "src/plugins/xfer/xfer.h"
 #include "src/plugins/xfer/xfer-config.h"
 #include "src/plugins/xfer/xfer-file.h"
+
+extern struct t_xfer *xfer_alloc (void);
+extern int xfer_file_is_used (struct t_xfer *xfer, const char *filename);
+extern int xfer_file_check_suffix (struct t_xfer *xfer, int suffix);
 }
 
 TEST_GROUP(XferFile)
@@ -107,12 +114,134 @@ TEST(XferFile, Resume)
 
 /*
  * Test functions:
+ *   xfer_file_is_used
+ */
+
+TEST(XferFile, IsUsed)
+{
+    struct t_xfer *xfer1, *xfer2;
+
+    xfer1 = xfer_alloc ();
+    CHECK(xfer1);
+    xfer1->type = XFER_TYPE_FILE_RECV_ACTIVE;
+    xfer1->status = XFER_STATUS_WAITING;
+    xfer1->local_filename = strdup ("/tmp/file.txt");
+    xfer1->temp_local_filename = strdup ("/tmp/file.txt.part");
+    xfer2 = xfer_alloc ();
+    CHECK(xfer2);
+    xfer2->type = XFER_TYPE_FILE_RECV_PASSIVE;
+    xfer2->status = XFER_STATUS_WAITING;
+
+    /* filename used by another xfer */
+    LONGS_EQUAL(1, xfer_file_is_used (xfer2, "/tmp/file.txt"));
+    LONGS_EQUAL(1, xfer_file_is_used (xfer2, "/tmp/file.txt.part"));
+    LONGS_EQUAL(0, xfer_file_is_used (xfer2, "/tmp/file.txt.1"));
+
+    /* filename used by the xfer itself */
+    LONGS_EQUAL(0, xfer_file_is_used (xfer1, "/tmp/file.txt"));
+
+    /* connecting or active */
+    xfer1->status = XFER_STATUS_CONNECTING;
+    LONGS_EQUAL(1, xfer_file_is_used (xfer2, "/tmp/file.txt"));
+    xfer1->status = XFER_STATUS_ACTIVE;
+    LONGS_EQUAL(1, xfer_file_is_used (xfer2, "/tmp/file.txt"));
+
+    /* file sent */
+    xfer1->type = XFER_TYPE_FILE_SEND_PASSIVE;
+    LONGS_EQUAL(0, xfer_file_is_used (xfer2, "/tmp/file.txt"));
+    xfer1->type = XFER_TYPE_FILE_RECV_ACTIVE;
+
+    /* ended */
+    xfer1->status = XFER_STATUS_DONE;
+    LONGS_EQUAL(0, xfer_file_is_used (xfer2, "/tmp/file.txt"));
+    xfer1->status = XFER_STATUS_FAILED;
+    LONGS_EQUAL(0, xfer_file_is_used (xfer2, "/tmp/file.txt"));
+    xfer1->status = XFER_STATUS_ABORTED;
+    LONGS_EQUAL(0, xfer_file_is_used (xfer2, "/tmp/file.txt"));
+
+    xfer_free (xfer1);
+    xfer_free (xfer2);
+}
+
+/*
+ * Test functions:
  *   xfer_file_check_suffix
  */
 
 TEST(XferFile, CheckSuffix)
 {
-    /* TODO: write tests */
+    struct t_xfer *xfer1, *xfer2;
+    char *path, *path_part, *path_suffix;
+    unsigned long long start_resume;
+    int rc_pending, rc_active, rc_suffix, rc_failed;
+    FILE *file;
+
+    path = string_eval_path_home ("${weechat_data_dir}/test_xfer_suffix.txt",
+                                  NULL, NULL, NULL);
+    path_part = string_eval_path_home (
+        "${weechat_data_dir}/test_xfer_suffix.txt.part", NULL, NULL, NULL);
+    path_suffix = string_eval_path_home (
+        "${weechat_data_dir}/test_xfer_suffix.txt.1", NULL, NULL, NULL);
+    unlink (path);
+    unlink (path_part);
+
+    xfer1 = xfer_alloc ();
+    CHECK(xfer1);
+    xfer1->type = XFER_TYPE_FILE_RECV_ACTIVE;
+    xfer1->status = XFER_STATUS_WAITING;
+    xfer1->size = 100;
+    xfer1->local_filename = strdup (path);
+    xfer2 = xfer_alloc ();
+    CHECK(xfer2);
+    xfer2->type = XFER_TYPE_FILE_RECV_ACTIVE;
+    xfer2->status = XFER_STATUS_WAITING;
+    xfer2->size = 100;
+    xfer2->local_filename = strdup (path);
+
+    /* first xfer: no file, filename not used by another xfer */
+    xfer2->status = XFER_STATUS_ABORTED;
+    LONGS_EQUAL(1, xfer_file_check_suffix (xfer1, 0));
+    STRCMP_EQUAL(path, xfer1->local_filename);
+    STRCMP_EQUAL(path_part, xfer1->temp_local_filename);
+    xfer2->status = XFER_STATUS_WAITING;
+
+    /* second xfer with same filename, the first one is still waiting */
+    rc_pending = xfer_file_check_suffix (xfer2, 0);
+
+    /* the first one is active: the partial file must not be resumed */
+    file = fopen (path_part, "w");
+    CHECK(file);
+    fputs ("abc", file);
+    fclose (file);
+    xfer1->status = XFER_STATUS_ACTIVE;
+    rc_active = xfer_file_check_suffix (xfer2, 0);
+    start_resume = xfer2->start_resume;
+
+    /* the first one has failed: the partial file is resumed */
+    xfer1->status = XFER_STATUS_FAILED;
+    rc_failed = xfer_file_check_suffix (xfer2, 0);
+    unlink (path_part);
+    LONGS_EQUAL(0, rc_pending);
+    LONGS_EQUAL(0, rc_active);
+    UNSIGNED_LONGS_EQUAL(0, start_resume);
+    LONGS_EQUAL(1, rc_failed);
+    UNSIGNED_LONGS_EQUAL(3, xfer2->start_resume);
+    STRCMP_EQUAL(path, xfer2->local_filename);
+    STRCMP_EQUAL(path_part, xfer2->temp_local_filename);
+
+    /* next suffix is available */
+    free (xfer2->temp_local_filename);
+    xfer2->temp_local_filename = NULL;
+    xfer1->status = XFER_STATUS_ACTIVE;
+    rc_suffix = xfer_file_check_suffix (xfer2, 1);
+    LONGS_EQUAL(1, rc_suffix);
+    STRCMP_EQUAL(path_suffix, xfer2->local_filename);
+
+    xfer_free (xfer1);
+    xfer_free (xfer2);
+    free (path);
+    free (path_part);
+    free (path_suffix);
 }
 
 /*

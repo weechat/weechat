@@ -132,6 +132,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - script: fix crash on script buffer when option script.look.columns is long
 - scripts: fix out-of-bounds read with option "-" in install and autoload of scripts
 - scripts: fix memory leak when a script file can not be removed
+- xfer: fix file corrupted or overwritten when two files with the same name are received
 
 ### Security
 
