@@ -1162,6 +1162,59 @@ weechat_tcl_signal_script_action_cb (const void *pointer, void *data,
 }
 
 /*
+ * Set the standard channels of Tcl (stdin, stdout, stderr) to "/dev/null",
+ * so that scripts do not read or write the terminal used by WeeChat.
+ *
+ * The standard channels are specific to each thread: the ones of threads
+ * created by scripts (with the Tcl extension "Thread") are not changed.
+ *
+ * Output of command "puts" on stdout and stderr is still displayed in WeeChat
+ * (see function weechat_tcl_output).
+ */
+
+void
+weechat_tcl_std_channels_init (void)
+{
+    int types[3] = { TCL_STDIN, TCL_STDOUT, TCL_STDERR };
+    Tcl_Channel channel;
+    int i;
+
+    for (i = 0; i < 3; i++)
+    {
+        channel = Tcl_OpenFileChannel (NULL, "/dev/null",
+                                       (types[i] == TCL_STDIN) ? "r" : "w",
+                                       0);
+        if (channel)
+        {
+            Tcl_SetStdChannel (channel, types[i]);
+            /* Add a reference, removed when the plugin is unloaded. */
+            Tcl_RegisterChannel (NULL, channel);
+        }
+    }
+}
+
+/*
+ * Release the standard channels of Tcl (stdin, stdout, stderr), set by
+ * function weechat_tcl_std_channels_init.
+ */
+
+void
+weechat_tcl_std_channels_end (void)
+{
+    int types[3] = { TCL_STDIN, TCL_STDOUT, TCL_STDERR };
+    Tcl_Channel channel;
+    int i;
+
+    for (i = 0; i < 3; i++)
+    {
+        /* The channel is NULL if it has been closed by a script. */
+        channel = Tcl_GetStdChannel (types[i]);
+        if (channel)
+            Tcl_UnregisterChannel (NULL, channel);
+    }
+}
+
+/*
  * Initialize tcl plugin.
  */
 
@@ -1186,6 +1239,8 @@ weechat_plugin_init (struct t_weechat_plugin *plugin, int argc, char *argv[])
      * interpreter is created.
      */
     Tcl_FindExecutable (NULL);
+
+    weechat_tcl_std_channels_init ();
 
     /* Set interpreter name and version. */
     weechat_hashtable_set (plugin->variables, "interpreter_name",
@@ -1250,6 +1305,8 @@ weechat_plugin_end (struct t_weechat_plugin *plugin)
     }
     plugin_script_end (plugin, &tcl_data);
     tcl_quiet = old_tcl_quiet;
+
+    weechat_tcl_std_channels_end ();
 
     /* Free some data. */
     if (tcl_action_install_list)
