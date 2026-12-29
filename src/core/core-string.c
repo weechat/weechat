@@ -379,6 +379,8 @@ char *
 string_tolower (const char *string)
 {
     char **result, utf_char[5];
+    const char *ptr_start;
+    int code_point;
 
     if (!string)
         return NULL;
@@ -406,9 +408,17 @@ string_tolower (const char *string)
         else
         {
             /* char ≥ 2 bytes, use `towlower` */
-            utf8_int_string (towlower (utf8_char_int (string)), utf_char);
+            ptr_start = string;
+            string = utf8_next_char (string);
+            code_point = utf8_char_int (ptr_start);
+            if ((utf8_int_string (towlower (code_point), utf_char) == 0)
+                && (code_point != 0))
+            {
+                /* not a valid Unicode char: keep it unchanged */
+                memcpy (utf_char, ptr_start, string - ptr_start);
+                utf_char[string - ptr_start] = '\0';
+            }
             string_dyn_concat (result, utf_char, -1);
-            string = (char *)utf8_next_char (string);
         }
     }
     return string_dyn_free (result, 0);
@@ -422,6 +432,8 @@ char *
 string_toupper (const char *string)
 {
     char **result, utf_char[5];
+    const char *ptr_start;
+    int code_point;
 
     if (!string)
         return NULL;
@@ -449,9 +461,17 @@ string_toupper (const char *string)
         else
         {
             /* char ≥ 2 bytes, use `towupper` */
-            utf8_int_string (towupper (utf8_char_int (string)), utf_char);
+            ptr_start = string;
+            string = utf8_next_char (string);
+            code_point = utf8_char_int (ptr_start);
+            if ((utf8_int_string (towupper (code_point), utf_char) == 0)
+                && (code_point != 0))
+            {
+                /* not a valid Unicode char: keep it unchanged */
+                memcpy (utf_char, ptr_start, string - ptr_start);
+                utf_char[string - ptr_start] = '\0';
+            }
             string_dyn_concat (result, utf_char, -1);
-            string = (char *)utf8_next_char (string);
         }
     }
     return string_dyn_free (result, 0);
@@ -1552,22 +1572,18 @@ string_is_word_char (const char *string,
 
     for (i = 0; i < word_chars_count; i++)
     {
-        if (word_chars[i].wc_class != (wctype_t)0)
+        if (word_chars[i].any)
+        {
+            match = 1;
+        }
+        else if (word_chars[i].wc_class != (wctype_t)0)
         {
             match = iswctype (c, word_chars[i].wc_class);
         }
         else
         {
-            if ((word_chars[i].char1 == 0)
-                && (word_chars[i].char2 == 0))
-            {
-                match = 1;
-            }
-            else
-            {
-                match = ((c >= word_chars[i].char1) &&
-                         (c <= word_chars[i].char2));
-            }
+            match = ((c >= word_chars[i].char1) &&
+                     (c <= word_chars[i].char2));
         }
         if (match)
             return (word_chars[i].exclude) ? 0 : 1;

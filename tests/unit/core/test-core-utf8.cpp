@@ -517,6 +517,22 @@ TEST(CoreUtf8, Convert)
     STRCMP_EQUAL(UNICODE_CJK_YELLOW, result);
     LONGS_EQUAL(4, utf8_int_string (0x24b62, result));
     STRCMP_EQUAL(UNICODE_HAN_CHAR, result);
+    LONGS_EQUAL(3, utf8_int_string (0xd7ff, result));
+    STRCMP_EQUAL("\xed\x9f\xbf", result);
+    LONGS_EQUAL(0, utf8_int_string (0xd800, result));
+    STRCMP_EQUAL("", result);
+    LONGS_EQUAL(0, utf8_int_string (0xdfff, result));
+    STRCMP_EQUAL("", result);
+    LONGS_EQUAL(3, utf8_int_string (0xe000, result));
+    STRCMP_EQUAL("\xee\x80\x80", result);
+    LONGS_EQUAL(4, utf8_int_string (0x10ffff, result));
+    STRCMP_EQUAL("\xf4\x8f\xbf\xbf", result);
+    LONGS_EQUAL(0, utf8_int_string (0x110000, result));
+    STRCMP_EQUAL("", result);
+    LONGS_EQUAL(0, utf8_int_string (0x1fffff, result));
+    STRCMP_EQUAL("", result);
+    LONGS_EQUAL(0, utf8_int_string (0xffffffff, result));
+    STRCMP_EQUAL("", result);
 }
 
 /*

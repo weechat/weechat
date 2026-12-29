@@ -129,6 +129,7 @@ enum t_config_look_save_layout_on_exit
 struct t_config_look_word_char_item
 {
     char exclude;                      /* 1 if char is NOT a word char      */
+    char any;                          /* 1 if any char matches ("*")       */
     wctype_t wc_class;                 /* class of wide characters (wctype) */
     wint_t char1;                      /* first char of range               */
     wint_t char2;                      /* second char of range              */
