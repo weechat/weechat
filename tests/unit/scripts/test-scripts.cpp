@@ -1435,5 +1435,17 @@ TEST(Scripts, RubyException)
         "end\n");
     run_cmd_quiet ("/ruby unload ruby_exc");
     RECORD_CHECK_MSG("core.weechat", "", "exception: nil", NULL);
+
+    /* exception without backtrace */
+    test_scripts_load_code (
+        "ruby", "test_ruby_exception.rb",
+        "class ::TestNoBacktrace < StandardError\n"
+        "  def backtrace; nil; end\n"
+        "end\n"
+        "def weechat_init\n"
+        "  raise TestNoBacktrace, 'boom'\n"
+        "end\n");
+    RECORD_CHECK_MSG("core.weechat", "=!=",
+                     "ruby: error: boom (TestNoBacktrace)", NULL);
 }
 #endif /* HAVE_RUBY */

@@ -136,6 +136,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - relay: fix relay name of clients restored after `/upgrade`
 - relay/irc: fix stack buffer overflow when the hsignal of an IRC redirection has a pattern longer than 127 chars
 - relay/api: fix websocket upgrade received after other requests on the same connection or split in multiple parts ([#2390](https://github.com/weechat/weechat/issues/2390))
+- ruby: fix crash when an exception has no backtrace, display the class name of exception instead of its singleton class
 - ruby: clear exception after an error, so that it is not set as cause of the next exception and not displayed again when the plugin is unloaded
 - ruby: fix crash when a value which is not a hash is used as hashtable
 - ruby: fix crash when a hashtable with a NULL value is converted to a hash
