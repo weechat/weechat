@@ -1078,7 +1078,7 @@ dir_file_copy (const char *from, const char *to)
 {
     FILE *src, *dst;
     char *buffer;
-    int rc, dst_regular, saved_errno, fd, flags;
+    int rc, dst_regular, saved_errno, fd_src, fd, flags;
     size_t count;
     struct stat st;
     mode_t src_mode;
@@ -1088,6 +1088,7 @@ dir_file_copy (const char *from, const char *to)
     src = NULL;
     dst = NULL;
     dst_regular = 0;
+    fd_src = -1;
 
     if (!from || !from[0] || !to || !to[0])
     {
@@ -1101,26 +1102,25 @@ dir_file_copy (const char *from, const char *to)
 
     /*
      * the source must be a regular file (not a directory, a device or a FIFO):
-     * checked before opening it (opening a FIFO without writer would block)
-     * and after (in case the file was replaced in the meantime)
+     * open it in non-blocking mode (opening a FIFO without writer would block
+     * otherwise), check the opened file, then switch to blocking mode
      */
-    if (stat (from, &st) != 0)
+    fd_src = open (from, O_RDONLY | O_NONBLOCK);
+    if (fd_src < 0)
+        goto end;
+    if (fstat (fd_src, &st) != 0)
         goto end;
     if (!S_ISREG(st.st_mode))
     {
         errno = (S_ISDIR(st.st_mode)) ? EISDIR : EINVAL;
         goto end;
     }
-    src = fopen (from, "rb");
+    flags = fcntl (fd_src, F_GETFL);
+    if ((flags < 0) || (fcntl (fd_src, F_SETFL, flags & ~O_NONBLOCK) < 0))
+        goto end;
+    src = fdopen (fd_src, "rb");
     if (!src)
         goto end;
-    if (fstat (fileno (src), &st) != 0)
-        goto end;
-    if (!S_ISREG(st.st_mode))
-    {
-        errno = (S_ISDIR(st.st_mode)) ? EISDIR : EINVAL;
-        goto end;
-    }
     src_mode = st.st_mode & 0777;
     /*
      * create the destination file with the permissions of the source, in
@@ -1165,6 +1165,8 @@ end:
     free (buffer);
     if (src)
         fclose (src);
+    else if (fd_src >= 0)
+        close (fd_src);
     if (dst)
     {
         if (fclose (dst) != 0)
