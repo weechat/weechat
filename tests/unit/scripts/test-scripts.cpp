@@ -1380,3 +1380,35 @@ TEST(Scripts, PhpUpgradeNewWrite)
     free (path);
 }
 #endif /* HAVE_PHP */
+
+/*
+ * Tests that hashes created from hashtables are freed in perl: argument of a
+ * callback and value returned by an API function.
+ */
+
+#ifdef HAVE_PERL
+TEST(Scripts, PerlHashtableFree)
+{
+    test_scripts_load_code (
+        "perl", "test_perl_free.pl",
+        "weechat::register('perl_free', 'me', '0.1', 'GPL3', '', '', '');\n"
+        "sub TestFree::DESTROY {\n"
+        "    weechat::print('', 'hash freed: ' . $_[0]->{'id'});\n"
+        "}\n"
+        "sub info_cb {\n"
+        "    my ($data, $info_name, $hashtable) = @_;\n"
+        "    bless $hashtable, 'TestFree';\n"
+        "    return { 'id' => 'returned' };\n"
+        "}\n"
+        "weechat::hook_info_hashtable('perl_free', '', '', '', "
+        "'info_cb', '');\n"
+        "{\n"
+        "    my $hash = weechat::info_get_hashtable('perl_free', "
+        "{ 'id' => 'argument' });\n"
+        "    bless $hash, 'TestFree';\n"
+        "}\n");
+    run_cmd_quiet ("/perl unload perl_free");
+    RECORD_CHECK_MSG("core.weechat", "", "hash freed: argument", NULL);
+    RECORD_CHECK_MSG("core.weechat", "", "hash freed: returned", NULL);
+}
+#endif /* HAVE_PERL */
