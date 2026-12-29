@@ -1182,6 +1182,7 @@ TEST(CoreDir, SearchFullLibName)
 /*
  * Test functions:
  *   dir_file_get_content
+ *   dir_open_regular_file
  *   dir_file_copy
  */
 
@@ -1580,7 +1581,7 @@ TEST(CoreDir, FileCompare)
 {
     char *path1, *path2, *content;
     const char *content_small = "line 1\nline 2\nend";
-    int length, i;
+    int length, i, rc, rc2;
     FILE *f;
 
     /* File not found */
@@ -1592,6 +1593,26 @@ TEST(CoreDir, FileCompare)
                                    NULL, NULL, NULL);
     path2 = string_eval_path_home ("${weechat_data_dir}/test_compare_file2.txt",
                                    NULL, NULL, NULL);
+
+    /*
+     * One file is a FIFO: refused (without blocking), even if the other file
+     * is empty (same size)
+     */
+    test_dir_write_file (path1, "", 0);
+    LONGS_EQUAL(0, mkfifo (path2, 0600));
+    rc = dir_file_compare (path1, path2);
+    rc2 = dir_file_compare (path2, path1);
+    unlink (path2);
+    LONGS_EQUAL(2, rc);
+    LONGS_EQUAL(2, rc2);
+
+    /* One file is a directory: refused */
+    LONGS_EQUAL(0, mkdir (path2, 0700));
+    rc = dir_file_compare (path1, path2);
+    rc2 = dir_file_compare (path2, path1);
+    rmdir (path2);
+    LONGS_EQUAL(2, rc);
+    LONGS_EQUAL(2, rc2);
 
     /* Empty files */
     test_dir_write_file (path1, "", 0);

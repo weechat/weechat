@@ -1036,6 +1036,55 @@ error:
 }
 
 /*
+ * Open a regular file for reading.
+ *
+ * The file is opened in non-blocking mode (opening a FIFO without writer would
+ * block otherwise), the opened file is checked, then it is switched to blocking
+ * mode: there is no check on the filename before opening it, because the file
+ * could be replaced in the meantime.
+ *
+ * The status of the opened file is stored in *st.
+ *
+ * Return the opened file, NULL if error (errno is set: EISDIR for a directory,
+ * EINVAL for another file which is not a regular file).
+ */
+
+FILE *
+dir_open_regular_file (const char *filename, struct stat *st)
+{
+    FILE *file;
+    int fd, flags, saved_errno;
+
+    fd = open (filename, O_RDONLY | O_NONBLOCK);
+    if (fd < 0)
+        return NULL;
+
+    if (fstat (fd, st) != 0)
+        goto error;
+    if (!S_ISREG(st->st_mode))
+    {
+        errno = (S_ISDIR(st->st_mode)) ? EISDIR : EINVAL;
+        goto error;
+    }
+
+    flags = fcntl (fd, F_GETFL);
+    if ((flags < 0) || (fcntl (fd, F_SETFL, flags & ~O_NONBLOCK) < 0))
+        goto error;
+
+    file = fdopen (fd, "rb");
+    if (!file)
+        goto error;
+
+    return file;
+
+error:
+    saved_errno = errno;
+    close (fd);
+    errno = saved_errno;
+    return NULL;
+}
+
+/*
  * Copy a file to another location.
  *
  * The source must be a regular file (for example a directory or a FIFO is
@@ -1061,7 +1110,7 @@ dir_file_copy (const char *from, const char *to)
 {
     FILE *src, *dst;
     char *buffer;
-    int rc, dst_regular, saved_errno, fd_src, fd, flags;
+    int rc, dst_regular, saved_errno, fd, flags;
     size_t count;
     struct stat st;
     mode_t src_mode;
@@ -1071,7 +1120,6 @@ dir_file_copy (const char *from, const char *to)
     src = NULL;
     dst = NULL;
     dst_regular = 0;
-    fd_src = -1;
 
     if (!from || !from[0] || !to || !to[0])
     {
@@ -1083,25 +1131,8 @@ dir_file_copy (const char *from, const char *to)
     if (!buffer)
         goto end;
 
-    /*
-     * The source must be a regular file (not a directory, a device or a FIFO):
-     * open it in non-blocking mode (opening a FIFO without writer would block
-     * otherwise), check the opened file, then switch to blocking mode.
-     */
-    fd_src = open (from, O_RDONLY | O_NONBLOCK);
-    if (fd_src < 0)
-        goto end;
-    if (fstat (fd_src, &st) != 0)
-        goto end;
-    if (!S_ISREG(st.st_mode))
-    {
-        errno = (S_ISDIR(st.st_mode)) ? EISDIR : EINVAL;
-        goto end;
-    }
-    flags = fcntl (fd_src, F_GETFL);
-    if ((flags < 0) || (fcntl (fd_src, F_SETFL, flags & ~O_NONBLOCK) < 0))
-        goto end;
-    src = fdopen (fd_src, "rb");
+    /* The source must be a regular file (not a directory, a device or a FIFO). */
+    src = dir_open_regular_file (from, &st);
     if (!src)
         goto end;
     src_mode = st.st_mode & 0777;
@@ -1148,8 +1179,6 @@ end:
     free (buffer);
     if (src)
         fclose (src);
-    else if (fd_src >= 0)
-        close (fd_src);
     if (dst)
     {
         if (fclose (dst) != 0)
@@ -1449,6 +1478,9 @@ dir_file_compress (const char *filename_input,
  * Compare the content of two files (the attributes of the files like the
  * permissions or timestamp are ignored).
  *
+ * Both files must be regular files (for example a directory or a FIFO is
+ * refused, without blocking).
+ *
  * Comparison is done like this:
  *   1. if sizes are different, return 1 (different content)
  *   2. if sizes are the same, read both files until a difference is found
@@ -1456,7 +1488,7 @@ dir_file_compress (const char *filename_input,
  * Return:
  *   0: both files exist and their content is exactly the same
  *   1: content is different
- *   2: other error (file not found, read error)
+ *   2: other error (file not found, not a regular file, read error)
  */
 
 int
@@ -1477,26 +1509,16 @@ dir_file_compare (const char *filename1, const char *filename2)
     f1 = NULL;
     f2 = NULL;
 
-    /* Get size of first file. */
-    if (access (filename1, R_OK) != 0)
-    {
-        rc = 2;
-        goto end;
-    }
-    if (stat (filename1, &st) != 0)
+    /* Open files and get their size. */
+    f1 = dir_open_regular_file (filename1, &st);
+    if (!f1)
     {
         rc = 2;
         goto end;
     }
     size1 = st.st_size;
-
-    /* Get size of second file. */
-    if (access (filename2, R_OK) != 0)
-    {
-        rc = 2;
-        goto end;
-    }
-    if (stat (filename2, &st) != 0)
+    f2 = dir_open_regular_file (filename2, &st);
+    if (!f2)
     {
         rc = 2;
         goto end;
@@ -1507,19 +1529,6 @@ dir_file_compare (const char *filename1, const char *filename2)
     {
         /* Different size, so different content */
         rc = 1;
-        goto end;
-    }
-
-    f1 = fopen (filename1, "r");
-    if (!f1)
-    {
-        rc = 2;
-        goto end;
-    }
-    f2 = fopen (filename2, "r");
-    if (!f2)
-    {
-        rc = 2;
         goto end;
     }
 
