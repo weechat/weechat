@@ -1412,3 +1412,28 @@ TEST(Scripts, PerlHashtableFree)
     RECORD_CHECK_MSG("core.weechat", "", "hash freed: returned", NULL);
 }
 #endif /* HAVE_PERL */
+
+/*
+ * Tests display of exceptions in ruby scripts.
+ */
+
+#ifdef HAVE_RUBY
+TEST(Scripts, RubyException)
+{
+    /* the exception must be cleared after an error */
+    test_scripts_load_code (
+        "ruby", "test_ruby_exception.rb",
+        "def weechat_init\n"
+        "  raise 'boom'\n"
+        "end\n");
+    test_scripts_load_code (
+        "ruby", "test_ruby_exception.rb",
+        "def weechat_init\n"
+        "  Weechat.register('ruby_exc', 'me', '0.1', 'GPL3', '', '', '')\n"
+        "  Weechat.print('', 'exception: ' + $!.inspect)\n"
+        "  return Weechat::WEECHAT_RC_OK\n"
+        "end\n");
+    run_cmd_quiet ("/ruby unload ruby_exc");
+    RECORD_CHECK_MSG("core.weechat", "", "exception: nil", NULL);
+}
+#endif /* HAVE_RUBY */
