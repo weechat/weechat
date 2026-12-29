@@ -1449,3 +1449,99 @@ TEST(Scripts, RubyException)
                      "ruby: error: boom (TestNoBacktrace)", NULL);
 }
 #endif /* HAVE_RUBY */
+
+/*
+ * Tests load of scripts by a script during its initialization: the outer
+ * script loads a script with an error, then a valid script, and must still
+ * be able to call the API after each load.
+ */
+
+TEST(Scripts, NestedLoad)
+{
+    /*
+     * language, extension, code of outer script (the two "%s" are replaced
+     * by the directory with scripts), code of script with an error, code of
+     * valid script
+     */
+    const char *languages[][5] = {
+#ifdef HAVE_PERL
+        { "perl", "pl",
+          "weechat::register('nested_outer', 'me', '0.1', 'GPL3', '', '', '');\n"
+          "weechat::command('', '/perl load %s/nested_bad.pl');\n"
+          "weechat::print('', 'nested: after bad');\n"
+          "weechat::command('', '/perl load %s/nested_good.pl');\n"
+          "weechat::print('', 'nested: after good');\n",
+          "this is ( not perl\n",
+          "weechat::register('nested_good', 'me', '0.1', 'GPL3', '', '', '');\n" },
+#endif
+        { NULL, NULL, NULL, NULL, NULL }
+    };
+    char *path_dir, path[PATH_MAX], content[(PATH_MAX * 2) + 1024];
+    char str_hdata[128], str_command[PATH_MAX + 128];
+    struct t_hdata *hdata;
+    void *scripts;
+    int i, outer_loaded, good_loaded;
+
+    path_dir = string_eval_path_home ("${weechat_data_dir}/test_nested_load",
+                                      NULL, NULL, NULL);
+    CHECK(path_dir);
+    dir_rmtree (path_dir);
+    LONGS_EQUAL(1, dir_mkdir_parents (path_dir, 0755));
+
+    for (i = 0; languages[i][0]; i++)
+    {
+        /* write the scripts */
+        snprintf (content, sizeof (content), languages[i][2],
+                  path_dir, path_dir);
+        snprintf (path, sizeof (path), "%s/nested_outer.%s",
+                  path_dir, languages[i][1]);
+        LONGS_EQUAL(1, test_scripts_write_file (path, content));
+        snprintf (path, sizeof (path), "%s/nested_bad.%s",
+                  path_dir, languages[i][1]);
+        LONGS_EQUAL(1, test_scripts_write_file (path, languages[i][3]));
+        snprintf (path, sizeof (path), "%s/nested_good.%s",
+                  path_dir, languages[i][1]);
+        LONGS_EQUAL(1, test_scripts_write_file (path, languages[i][4]));
+
+        /* load the outer script, which loads the two other scripts */
+        record_start ();
+        snprintf (str_command, sizeof (str_command),
+                  "/%s load %s/nested_outer.%s",
+                  languages[i][0], path_dir, languages[i][1]);
+        run_cmd (str_command);
+        record_stop ();
+
+        /* check which scripts are loaded */
+        snprintf (str_hdata, sizeof (str_hdata),
+                  "%s_script", languages[i][0]);
+        hdata = hook_hdata_get (NULL, str_hdata);
+        scripts = hdata_get_list (hdata, "scripts");
+        snprintf (str_command, sizeof (str_command),
+                  "${%s_script.name} == nested_outer", languages[i][0]);
+        outer_loaded = (hdata_search (hdata, scripts, str_command,
+                                      NULL, NULL, NULL, 1) != NULL);
+        snprintf (str_command, sizeof (str_command),
+                  "${%s_script.name} == nested_good", languages[i][0]);
+        good_loaded = (hdata_search (hdata, scripts, str_command,
+                                     NULL, NULL, NULL, 1) != NULL);
+
+        /* unload the scripts */
+        snprintf (str_command, sizeof (str_command),
+                  "/%s unload nested_outer", languages[i][0]);
+        run_cmd_quiet (str_command);
+        snprintf (str_command, sizeof (str_command),
+                  "/%s unload nested_good", languages[i][0]);
+        run_cmd_quiet (str_command);
+
+        /* the outer script can still call the API after each load */
+        RECORD_CHECK_MSG("core.weechat", "", "nested: after bad", NULL);
+        RECORD_CHECK_MSG("core.weechat", "", "nested: after good", NULL);
+
+        /* the outer script and the valid script are both registered */
+        CHECK(outer_loaded);
+        CHECK(good_loaded);
+    }
+
+    dir_rmtree (path_dir);
+    free (path_dir);
+}

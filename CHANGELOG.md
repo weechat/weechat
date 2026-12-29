@@ -115,6 +115,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - lua: fix crash when a value which is not a table is used as hashtable
 - lua: fix crash when a script fails to load after creating a buffer with a close callback
 - lua: fix crash when a table with keys which are not strings is converted to a hashtable
+- perl: fix crash when a script loads another script during its initialization ([#923](https://github.com/weechat/weechat/issues/923))
 - perl: fix memory leak in functions info_get_hashtable, hdata_hashtable and in callbacks receiving hashtables ([#878](https://github.com/weechat/weechat/issues/878))
 - php: fix function upgrade_new with an empty callback (write mode)
 - php: fix arguments of function hook_info_hashtable
