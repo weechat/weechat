@@ -3311,8 +3311,11 @@ config_file_write_internal (struct t_config_file *config_file,
                 (default_options) ? " " : "",
                 (default_options) ? _("(default options)") : "");
 
-    /* Open temp file in write mode. */
-    config_file->file = fopen (filename2, "wb");
+    /*
+     * Create temp file, readable only by the user (it can contain sensitive
+     * data): the permissions set by the user are applied after write.
+     */
+    config_file->file = dir_create_private_file (filename2);
     if (!config_file->file)
     {
         gui_chat_printf (NULL,
@@ -3428,14 +3431,10 @@ config_file_write_internal (struct t_config_file *config_file,
             goto error;
     }
 
-    /* Close temp file. */
-    fclose (config_file->file);
-    config_file->file = NULL;
-
     /* Update file mode. */
     if (!util_parse_long (CONFIG_STRING(config_look_config_permissions), 8, &file_perms))
         file_perms = 0600;
-    if (chmod (filename2, file_perms) < 0)
+    if (fchmod (fileno (config_file->file), file_perms) < 0)
     {
         gui_chat_printf (
             NULL,
@@ -3445,6 +3444,10 @@ config_file_write_internal (struct t_config_file *config_file,
             filename2,
             strerror (errno));
     }
+
+    /* Close temp file. */
+    fclose (config_file->file);
+    config_file->file = NULL;
 
     /* Rename temp file to target file. */
     rc = rename (filename2, filename);

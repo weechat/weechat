@@ -1181,6 +1181,69 @@ TEST(CoreDir, SearchFullLibName)
 
 /*
  * Test functions:
+ *   dir_create_private_file
+ */
+
+TEST(CoreDir, CreatePrivateFile)
+{
+    char *path, *path_target, *str;
+    int rc_symlink;
+    mode_t old_umask;
+    struct stat st;
+    FILE *f;
+
+    /* Invalid filename */
+    POINTERS_EQUAL(NULL, dir_create_private_file (NULL));
+    POINTERS_EQUAL(NULL, dir_create_private_file (""));
+    POINTERS_EQUAL(NULL, dir_create_private_file ("/tmp/does/not/exist.xyz"));
+
+    path = string_eval_path_home ("${weechat_data_dir}/test_private_file.txt",
+                                  NULL, NULL, NULL);
+    path_target = string_eval_path_home (
+        "${weechat_data_dir}/test_private_target.txt", NULL, NULL, NULL);
+    unlink (path);
+    unlink (path_target);
+
+    /* New file (umask 0 forced, so that default permissions would be 0666) */
+    old_umask = umask (0);
+    f = dir_create_private_file (path);
+    umask (old_umask);
+    CHECK(f);
+    LONGS_EQUAL(0, fstat (fileno (f), &st));
+    LONGS_EQUAL(0600, st.st_mode & 0777);
+    LONGS_EQUAL(4, fwrite ("test", 1, 4, f));
+    LONGS_EQUAL(0, fclose (f));
+    WEE_TEST_STR("test", dir_file_get_content (path));
+
+    /* Existing file with other permissions: replaced by a new file */
+    LONGS_EQUAL(0, chmod (path, 0644));
+    f = dir_create_private_file (path);
+    CHECK(f);
+    LONGS_EQUAL(0, fclose (f));
+    LONGS_EQUAL(0, stat (path, &st));
+    LONGS_EQUAL(0600, st.st_mode & 0777);
+    LONGS_EQUAL(0, st.st_size);
+    unlink (path);
+
+    /* Symbolic link: replaced by a new file, the target is unchanged */
+    test_dir_write_file (path_target, "target", 6);
+    rc_symlink = symlink (path_target, path);
+    f = dir_create_private_file (path);
+    CHECK(f);
+    LONGS_EQUAL(0, fclose (f));
+    LONGS_EQUAL(0, rc_symlink);
+    LONGS_EQUAL(0, lstat (path, &st));
+    CHECK(S_ISREG(st.st_mode));
+    WEE_TEST_STR("target", dir_file_get_content (path_target));
+
+    unlink (path);
+    unlink (path_target);
+    free (path);
+    free (path_target);
+}
+
+/*
+ * Test functions:
  *   dir_file_get_content
  *   dir_open_regular_file
  *   dir_file_copy

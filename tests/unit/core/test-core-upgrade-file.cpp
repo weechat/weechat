@@ -14,6 +14,7 @@ extern "C"
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include "src/core/weechat.h"
 #include "src/core/core-infolist.h"
 #include "src/core/core-string.h"
@@ -275,6 +276,7 @@ TEST(CoreUpgradeFile, WriteRead)
     struct t_infolist *infolist;
     struct t_infolist_item *ptr_item;
     struct t_upgrade_file *upgrade_file;
+    struct stat st;
 
     infolist = infolist_new (NULL);
     CHECK(infolist);
@@ -283,9 +285,11 @@ TEST(CoreUpgradeFile, WriteRead)
     CHECK(infolist_new_var_integer (ptr_item, "integer", 123));
     CHECK(infolist_new_var_string (ptr_item, "string", "test string"));
 
-    /* Write the upgrade file. */
+    /* Write the upgrade file (readable only by the user). */
     upgrade_file = upgrade_file_new (TEST_UPGRADE_FILE, NULL, NULL, NULL);
     CHECK(upgrade_file);
+    LONGS_EQUAL(0, stat (upgrade_file->filename, &st));
+    LONGS_EQUAL(0600, st.st_mode & 0777);
     LONGS_EQUAL(1, upgrade_file_write_object (upgrade_file, 42, infolist));
     upgrade_file_close (upgrade_file);
 

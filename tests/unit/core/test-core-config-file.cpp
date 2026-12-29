@@ -92,6 +92,7 @@ struct t_config_file *config_test = NULL;
 struct t_config_section *section_test = NULL;
 
 int test_reload_cb_count = 0;
+int test_section_write_perms = 0;
 int test_section_read_cb_count = 0;
 char *test_section_read_cb_option = NULL;
 char *test_section_read_cb_value = NULL;
@@ -334,6 +335,31 @@ test_section_write_cb (const void *pointer, void *data,
     if (!config_file_write_line (config_file, section_name, NULL))
         return WEECHAT_CONFIG_WRITE_ERROR;
     if (!config_file_write_line (config_file, "custom", "\"%s\"", "value"))
+        return WEECHAT_CONFIG_WRITE_ERROR;
+
+    return WEECHAT_CONFIG_WRITE_OK;
+}
+
+/*
+ * Callback for writing a test section: store the permissions of the file being
+ * written in variable test_section_write_perms.
+ */
+
+int
+test_section_write_perms_cb (const void *pointer, void *data,
+                             struct t_config_file *config_file,
+                             const char *section_name)
+{
+    struct stat st;
+
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+
+    if (fstat (fileno (config_file->file), &st) == 0)
+        test_section_write_perms = st.st_mode & 0777;
+
+    if (!config_file_write_line (config_file, section_name, NULL))
         return WEECHAT_CONFIG_WRITE_ERROR;
 
     return WEECHAT_CONFIG_WRITE_OK;
@@ -4000,7 +4026,7 @@ TEST(CoreConfigFileWithTestConfig, OptionCanSkipWrite)
 
 TEST(CoreConfigFileWithTestConfig, WriteInternal)
 {
-    struct t_config_section *section_custom, *section_error;
+    struct t_config_section *section_custom, *section_error, *section_perms;
     struct t_config_option *opt_bool, *opt_int;
     char *path, *path_tmp, *path_target, *content;
     struct stat st;
@@ -4114,6 +4140,28 @@ TEST(CoreConfigFileWithTestConfig, WriteInternal)
     CHECK(content);
     CHECK(strstr (content, "\nint = 60\n"));
     free (content);
+
+    /*
+     * The temporary file is readable only by the user during the write, even
+     * if other permissions are set on the file after the write
+     */
+    test_section_write_perms = 0;
+    section_perms = config_file_new_section (
+        config_test, "perms", 0, 0,
+        NULL, NULL, NULL,
+        &test_section_write_perms_cb, NULL, NULL,
+        NULL, NULL, NULL,
+        NULL, NULL, NULL,
+        NULL, NULL, NULL);
+    CHECK(section_perms);
+    config_file_option_set (config_look_config_permissions, "644", 1);
+    LONGS_EQUAL(WEECHAT_CONFIG_WRITE_OK,
+                config_file_write_internal (config_test, 0));
+    config_file_option_reset (config_look_config_permissions, 1);
+    config_file_section_free (section_perms);
+    LONGS_EQUAL(0600, test_section_write_perms);
+    LONGS_EQUAL(0, stat (path, &st));
+    LONGS_EQUAL(0644, st.st_mode & 0777);
 
     /* Config file is a symbolic link: the target is written */
     path_target = test_config_get_path (TEST_CONFIG_NAME "_target.conf");

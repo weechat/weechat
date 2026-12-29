@@ -20,6 +20,7 @@
 
 #include "weechat.h"
 #include "core-upgrade-file.h"
+#include "core-dir.h"
 #include "core-infolist.h"
 #include "core-string.h"
 #include "core-utf8.h"
@@ -234,11 +235,11 @@ upgrade_file_new (const char *filename,
         new_upgrade_file->callback_read_pointer = callback_read_pointer;
         new_upgrade_file->callback_read_data = callback_read_data;
 
-        /* Open file in read or write mode. */
+        /* Open file in read or write mode (readable only by the user). */
         if (callback_read)
             new_upgrade_file->file = fopen (new_upgrade_file->filename, "rb");
         else
-            new_upgrade_file->file = fopen (new_upgrade_file->filename, "wb");
+            new_upgrade_file->file = dir_create_private_file (new_upgrade_file->filename);
 
         if (!new_upgrade_file->file)
         {
@@ -256,14 +257,9 @@ upgrade_file_new (const char *filename,
          */
         setvbuf (new_upgrade_file->file, NULL, _IOFBF, UPGRADE_FILE_BUFFER_SIZE);
 
-        /* Change permissions if write mode. */
+        /* Write signature if write mode. */
         if (!callback_read)
-        {
-            chmod (new_upgrade_file->filename, 0600);
-
-            /* Write signature. */
             upgrade_file_write_string (new_upgrade_file, UPGRADE_SIGNATURE);
-        }
 
         /* Init positions. */
         new_upgrade_file->read_offset = 0;

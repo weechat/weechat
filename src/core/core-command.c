@@ -27,6 +27,7 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <errno.h>
+#include <fcntl.h>
 #ifdef HAVE_MALLOC_H
 #include <malloc.h>
 #endif
@@ -5094,17 +5095,24 @@ command_pipe_open_file (const char *filename)
 {
     char *filename2;
     FILE *file;
+    int fd;
 
     filename2 = string_expand_home (filename);
     if (!filename2)
         return NULL;
 
-    file = fopen (filename2, "w");
+    /* Create the file with permissions 0600 (readable only by the user). */
+    fd = open (filename2, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     free (filename2);
-    if (!file)
+    if (fd < 0)
         return NULL;
 
-    fchmod (fileno (file), 0600);
+    /* Change permissions if the file already existed. */
+    (void) fchmod (fd, 0600);
+
+    file = fdopen (fd, "w");
+    if (!file)
+        close (fd);
 
     return file;
 }
