@@ -137,8 +137,8 @@ otr_message_html_escape (const char *string)
 }
 
 /*
- * Add a Unicode code point encoded in UTF-8 to a dynamic string (code point 0
- * and invalid code points are ignored).
+ * Add a Unicode code point encoded in UTF-8 to a dynamic string (code point 0,
+ * surrogates (U+D800 to U+DFFF) and code points above U+10FFFF are ignored).
  *
  * Return the number of bytes added to the string (0 if the code point is
  * ignored or in case of error).
@@ -149,8 +149,11 @@ otr_message_utf8_append (char **string, unsigned long code_point)
 {
     char utf_char[5];
 
-    if (code_point == 0)
+    if ((code_point == 0)
+        || ((code_point >= 0xD800) && (code_point <= 0xDFFF)))
+    {
         return 0;
+    }
 
     if (code_point < 0x80)
     {

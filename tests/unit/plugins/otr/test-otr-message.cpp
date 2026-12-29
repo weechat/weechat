@@ -148,6 +148,10 @@ TEST(OtrMessage, Utf8Append)
     STRCMP_EQUAL("Aé€😀", *string);
     LONGS_EQUAL(0, otr_message_utf8_append (string, 0x110000));
     STRCMP_EQUAL("Aé€😀", *string);
+    LONGS_EQUAL(0, otr_message_utf8_append (string, 0xD800));
+    STRCMP_EQUAL("Aé€😀", *string);
+    LONGS_EQUAL(0, otr_message_utf8_append (string, 0xDFFF));
+    STRCMP_EQUAL("Aé€😀", *string);
 
     string_dyn_free (string, 1);
 }
@@ -177,6 +181,7 @@ TEST(OtrMessage, HtmlFilter)
     WEE_TEST_STR("&<>\"' ",
                  otr_message_html_filter ("&amp;&lt;&gt;&quot;&apos;&nbsp;"));
     WEE_TEST_STR("éé", otr_message_html_filter ("&#233;&#xE9;"));
+    WEE_TEST_STR("ab", otr_message_html_filter ("a&#xD800;b"));
     WEE_TEST_STR("&unknown;", otr_message_html_filter ("&unknown;"));
     WEE_TEST_STR("&;", otr_message_html_filter ("&;"));
     WEE_TEST_STR("&#0;", otr_message_html_filter ("&#0;"));
