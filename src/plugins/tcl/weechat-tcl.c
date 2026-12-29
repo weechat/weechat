@@ -145,6 +145,8 @@ weechat_tcl_hashtable_to_dict (Tcl_Interp *interp,
 /*
  * Convert a tcl dict to a WeeChat hashtable.
  *
+ * If the value is not a dict, an empty hashtable is returned.
+ *
  * Note: hashtable must be freed after use.
  */
 
@@ -183,9 +185,8 @@ weechat_tcl_dict_to_hashtable (Tcl_Interp *interp, Tcl_Obj *dict,
                                            Tcl_GetString (value)));
             }
         }
+        Tcl_DictObjDone (&search);
     }
-
-    Tcl_DictObjDone (&search);
 
     return hashtable;
 }
