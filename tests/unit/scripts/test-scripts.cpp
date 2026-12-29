@@ -729,6 +729,16 @@ TEST(Scripts, LoadErrorCloseBuffer)
           "weechat.buffer_new('load_error', '', '', 'close_cb', '')\n"
           "raise Exception('error')\n" },
 #endif
+#ifdef HAVE_LUA
+        { "lua", "lua",
+          "function close_cb(data, buffer)\n"
+          "  weechat.print('', 'load_error: close')\n"
+          "  return weechat.WEECHAT_RC_OK\n"
+          "end\n"
+          "weechat.register('load_error', 'me', '0.1', 'GPL3', '', '', '')\n"
+          "weechat.buffer_new('load_error', '', '', 'close_cb', '')\n"
+          "error('error')\n" },
+#endif
 #ifdef HAVE_TCL
         { "tcl", "tcl",
           "proc close_cb {data buffer} {\n"

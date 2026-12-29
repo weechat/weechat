@@ -650,11 +650,14 @@ weechat_lua_load (const char *filename, const char *code)
                         weechat_gettext ("%s%s: error: %s"),
                         weechat_prefix ("error"), LUA_PLUGIN_NAME,
                         lua_tostring (lua_current_interpreter, -1));
-        lua_close (lua_current_interpreter);
         if (fp)
             fclose (fp);
 
-        /* If script was registered, remove it from list. */
+        /*
+         * If script was registered, remove it from list; this must be done
+         * before the interpreter is deleted, because callbacks of the script
+         * can be called (for example the close callback of its buffers).
+         */
         if (lua_current_script)
         {
             plugin_script_remove (weechat_lua_plugin,
@@ -663,6 +666,7 @@ weechat_lua_load (const char *filename, const char *code)
             lua_current_script = NULL;
         }
 
+        lua_close (lua_current_interpreter);
         goto end;
     }
 
