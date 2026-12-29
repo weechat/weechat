@@ -207,6 +207,30 @@ test_scripts_info_hashtable_null_value_cb (const void *pointer, void *data,
     return result;
 }
 
+/*
+ * Write code of a script in a file, load it (messages displayed are recorded)
+ * and remove the file.
+ */
+
+void
+test_scripts_load_code (const char *language, const char *filename,
+                        const char *code)
+{
+    char *path, str_command[PATH_MAX + 128];
+
+    path = string_eval_path_home ("${weechat_data_dir}", NULL, NULL, NULL);
+    CHECK(path);
+    snprintf (str_command, sizeof (str_command),
+              "/%s load %s/%s", language, path, filename);
+    free (path);
+    path = strstr (str_command, " load ") + 6;
+    LONGS_EQUAL(1, test_scripts_write_file (path, code));
+    record_start ();
+    run_cmd_quiet (str_command);
+    record_stop ();
+    unlink (path);
+}
+
 TEST_GROUP(Scripts)
 {
     /*
@@ -1749,3 +1773,64 @@ TEST(Scripts, HashtableWrongType)
     dir_rmtree (path_dir);
     free (path_dir);
 }
+
+/*
+ * Tests function upgrade_new in php with an empty callback: the file is opened
+ * in write mode.
+ */
+
+#ifdef HAVE_PHP
+TEST(Scripts, PhpUpgradeNewWrite)
+{
+    char *path;
+
+    test_scripts_load_code (
+        "php", "test_php_upgrade.php",
+        "<?php\n"
+        "weechat_register('php_upgrade', 'me', '0.1', 'GPL3', '', '', '');\n"
+        "$upgrade = weechat_upgrade_new('test_php_upgrade', '', '');\n"
+        "weechat_print('', 'upgrade_new: ' . ($upgrade ? 'ok' : 'error'));\n"
+        "if ($upgrade) weechat_upgrade_close($upgrade);\n");
+    run_cmd_quiet ("/php unload php_upgrade");
+    RECORD_CHECK_MSG("core.weechat", "", "upgrade_new: ok", NULL);
+
+    /* Check that the file has been written. */
+    path = string_eval_path_home (
+        "${weechat_data_dir}/test_php_upgrade.upgrade", NULL, NULL, NULL);
+    CHECK(path);
+    LONGS_EQUAL(0, unlink (path));
+    free (path);
+}
+#endif /* HAVE_PHP */
+
+/*
+ * Tests that hashes created from hashtables are freed in perl: argument of a
+ * callback and value returned by an API function.
+ */
+
+#ifdef HAVE_PERL
+TEST(Scripts, PerlHashtableFree)
+{
+    test_scripts_load_code (
+        "perl", "test_perl_free.pl",
+        "weechat::register('perl_free', 'me', '0.1', 'GPL3', '', '', '');\n"
+        "sub TestFree::DESTROY {\n"
+        "    weechat::print('', 'hash freed: ' . $_[0]->{'id'});\n"
+        "}\n"
+        "sub info_cb {\n"
+        "    my ($data, $info_name, $hashtable) = @_;\n"
+        "    bless $hashtable, 'TestFree';\n"
+        "    return { 'id' => 'returned' };\n"
+        "}\n"
+        "weechat::hook_info_hashtable('perl_free', '', '', '', "
+        "'info_cb', '');\n"
+        "{\n"
+        "    my $hash = weechat::info_get_hashtable('perl_free', "
+        "{ 'id' => 'argument' });\n"
+        "    bless $hash, 'TestFree';\n"
+        "}\n");
+    run_cmd_quiet ("/perl unload perl_free");
+    RECORD_CHECK_MSG("core.weechat", "", "hash freed: argument", NULL);
+    RECORD_CHECK_MSG("core.weechat", "", "hash freed: returned", NULL);
+}
+#endif /* HAVE_PERL */
