@@ -115,6 +115,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - lua: fix crash when a value which is not a table is used as hashtable
 - lua: fix crash when a script fails to load after creating a buffer with a close callback
 - lua: fix crash when a table with keys which are not strings is converted to a hashtable
+- php: fix function upgrade_new with an empty callback (write mode)
 - php: fix arguments of function hook_info_hashtable
 - php: fix crash when a value which is not an array is used as hashtable
 - python: do not call sys.excepthook and do not exit WeeChat on SystemExit when an error is displayed (for example when a script calls sys.exit)
