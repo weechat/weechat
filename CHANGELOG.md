@@ -170,6 +170,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - scripts: fix crash when several scripts are installed or removed at once
 - scripts: fix out-of-bounds read with option "-" in install and autoload of scripts
 - scripts: fix memory leak when a script file can not be removed
+- tcl: initialize Tcl library when the plugin is loaded (required by Tcl ≥ 9.1), fix system encoding with Tcl 8.6
 - tcl: fix errors when a script loads another script during its initialization
 - tcl: fix crash when a value which is not a dict is used as hashtable
 - xfer: fix file corrupted or overwritten when two files with the same name are received
