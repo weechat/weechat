@@ -604,6 +604,8 @@ TEST(XferNetworkWithXfer, RecvFileFork)
 
     /* Resume of an existing file. */
     create_file (temp_filename, "abc");
+    free (xfer->temp_local_filename);
+    xfer->temp_local_filename = strdup (temp_filename);
     xfer->status = XFER_STATUS_CONNECTING;
     xfer_network_recv_file_fork (xfer);
     LONGS_EQUAL(XFER_STATUS_CONNECTING, xfer->status);
@@ -620,8 +622,29 @@ TEST(XferNetworkWithXfer, RecvFileFork)
     unhook (xfer->hook_fd);
     xfer->hook_fd = NULL;
 
-    /* New file (truncated). */
+    /* New file but it already exists: xfer failed, file unchanged. */
     xfer->start_resume = 0;
+    xfer_network_recv_file_fork (xfer);
+    LONGS_EQUAL(XFER_STATUS_FAILED, xfer->status);
+    LONGS_EQUAL(0, xfer->child_pid);
+    LONGS_EQUAL(0, stat (temp_filename, &st));
+    LONGS_EQUAL(3, st.st_size);
+
+    /* Same with an empty file: it is not removed. */
+    create_file (temp_filename, "");
+    free (xfer->temp_local_filename);
+    xfer->temp_local_filename = strdup (temp_filename);
+    xfer->status = XFER_STATUS_CONNECTING;
+    xfer_network_recv_file_fork (xfer);
+    LONGS_EQUAL(XFER_STATUS_FAILED, xfer->status);
+    LONGS_EQUAL(0, xfer->child_pid);
+    LONGS_EQUAL(0, stat (temp_filename, &st));
+
+    /* New file. */
+    unlink (temp_filename);
+    free (xfer->temp_local_filename);
+    xfer->temp_local_filename = strdup (temp_filename);
+    xfer->status = XFER_STATUS_CONNECTING;
     xfer_network_recv_file_fork (xfer);
     LONGS_EQUAL(XFER_STATUS_CONNECTING, xfer->status);
     CHECK(xfer->child_pid > 0);

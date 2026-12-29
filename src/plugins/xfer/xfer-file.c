@@ -112,8 +112,46 @@ xfer_file_resume (struct t_xfer *xfer, const char *filename)
 }
 
 /*
+ * Check if a filename is used by another file being received (waiting for the
+ * user, connecting or active), as local filename or temporary local filename.
+ *
+ * Return:
+ *   1: filename is used by another xfer
+ *   0: filename is not used
+ */
+
+int
+xfer_file_is_used (struct t_xfer *xfer, const char *filename)
+{
+    struct t_xfer *ptr_xfer;
+
+    for (ptr_xfer = xfer_list; ptr_xfer; ptr_xfer = ptr_xfer->next_xfer)
+    {
+        if ((ptr_xfer == xfer)
+            || !XFER_IS_FILE(ptr_xfer->type)
+            || !XFER_IS_RECV(ptr_xfer->type)
+            || XFER_HAS_ENDED(ptr_xfer->status))
+        {
+            continue;
+        }
+        if ((ptr_xfer->local_filename
+             && (strcmp (ptr_xfer->local_filename, filename) == 0))
+            || (ptr_xfer->temp_local_filename
+                && (strcmp (ptr_xfer->temp_local_filename, filename) == 0)))
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+/*
  * Check if file can be downloaded with a given suffix index (if 0 the
  * filename is unchanged, otherwise .1, .2, etc. are added to the filename).
+ *
+ * A filename used by another file being received is skipped (the file may not
+ * exist yet, and if it exists it must not be resumed).
  *
  * Return 1 if the file can be downloaded with this suffix, 0 if it cannot.
  */
@@ -149,6 +187,13 @@ xfer_file_check_suffix (struct t_xfer *xfer, int suffix)
                           (ptr_suffix) ? ptr_suffix : "") < 0)
     {
         goto error;
+    }
+
+    /* If a filename is used by another xfer, we skip this suffix index. */
+    if (xfer_file_is_used (xfer, new_filename)
+        || xfer_file_is_used (xfer, new_temp_filename))
+    {
+        goto end;
     }
 
     filename_exists = (access (new_filename, F_OK) == 0);

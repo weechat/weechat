@@ -496,6 +496,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - typing: fix use after free when a typing status is updated
 - typing: fix typing status not sent when only option typing.look.enabled_self is enabled
 - typing: fix issue with year ≥ 2038 in typing status of nicks
+- xfer: fix file corrupted or overwritten when two files with the same name are received
 - xfer: display an error if the download or upload directory can not be created
 - xfer: fix comparison of nicks with casemapping of IRC server in option xfer.file.auto_accept_nicks
 - xfer: fix possible removal of an unrelated hook when a transfer lasts longer than the timeout (option xfer.network.timeout)

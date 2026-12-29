@@ -533,6 +533,10 @@ xfer_network_send_file_fork (struct t_xfer *xfer)
 
 /*
  * Fork process for receiving file.
+ *
+ * If the download is not resumed, the file must not exist (it is never
+ * overwritten): the xfer fails if it has been created since the filename was
+ * chosen.
  */
 
 void
@@ -552,7 +556,7 @@ xfer_network_recv_file_fork (struct t_xfer *xfer)
     else
     {
         xfer->file = open (xfer->temp_local_filename,
-                           O_CREAT | O_TRUNC | O_WRONLY | O_NONBLOCK,
+                           O_CREAT | O_EXCL | O_WRONLY | O_NONBLOCK,
                            0644);
     }
 
@@ -564,6 +568,9 @@ xfer_network_recv_file_fork (struct t_xfer *xfer)
                         XFER_PLUGIN_NAME,
                         xfer->temp_local_filename,
                         strerror (errno));
+        /* The file is not ours: it must not be removed when closing xfer. */
+        free (xfer->temp_local_filename);
+        xfer->temp_local_filename = NULL;
         xfer_close (xfer, XFER_STATUS_FAILED);
         xfer_buffer_refresh (WEECHAT_HOTLIST_MESSAGE);
         return;
