@@ -480,6 +480,8 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - spell: skip IRC hex color codes and strikethrough attribute before checking words
 - spell: do not skip the comma in IRC color code `^C,NN` without foreground, skip the two digits of background in color code `^CNN,NN`
 - spell: apply changes on options spell.option.* immediately, without reloading the plugin ([#1241](https://github.com/weechat/weechat/issues/1241))
+- tcl: finalize Tcl when the plugin is unloaded, so Tcl extensions loaded by scripts are unloaded too
+- tcl: initialize the Tcl library when the plugin is loaded (required by Tcl ≥ 9.1)
 - tcl: fix errors when a script loads another script during its initialization
 - tcl: return 0 instead of raising an error in functions mkdir_home, mkdir and mkdir_parents when the directory cannot be created
 - tcl: add missing function completion_free
