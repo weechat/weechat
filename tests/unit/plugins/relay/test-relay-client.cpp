@@ -15,11 +15,16 @@ extern "C"
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/socket.h>
+#include <gnutls/gnutls.h>
 #include "src/core/core-config-file.h"
 #include "src/plugins/relay/relay.h"
 #include "src/plugins/relay/relay-client.h"
 #include "src/plugins/relay/relay-config.h"
 #include "src/plugins/relay/relay-http.h"
+#include "src/plugins/relay/relay-network.h"
 #include "src/plugins/relay/relay-server.h"
 #include "src/plugins/relay/relay-websocket.h"
 #include "src/plugins/weechat-plugin.h"
@@ -33,11 +38,33 @@ extern int relay_client_outqueue_add (struct t_relay_client *client,
                                      const char *raw_message[2],
                                      int raw_size[2]);
 extern void relay_client_outqueue_free_all (struct t_relay_client *client);
+extern int relay_client_handshake_timer_cb (const void *pointer, void *data,
+                                            int remaining_calls);
 extern void relay_client_read_websocket_frames (
     struct t_relay_client *client,
     struct t_relay_websocket_frame *frames,
     int num_frames);
 }
+
+/* certificate (self-signed) and key of the relay in TLS tests */
+#define TEST_RELAY_TLS_CERT_PEM                                         \
+    "-----BEGIN CERTIFICATE-----\n"                                     \
+    "MIIBijCCATGgAwIBAgIUZhoAkeSskcr49B+Xx/wyewKUc3cwCgYIKoZIzj0EAwIw\n" \
+    "GjEYMBYGA1UEAwwPV2VlQ2hhdCB0ZXN0IENBMCAXDTI2MTIwNTExNTkyMFoYDzIx\n" \
+    "MjYxMTExMTE1OTIwWjAaMRgwFgYDVQQDDA9XZWVDaGF0IHRlc3QgQ0EwWTATBgcq\n" \
+    "hkjOPQIBBggqhkjOPQMBBwNCAATeyBk2GzkC7hIrDOBKYT9Vd8Rg+6+bqk0I3ODE\n" \
+    "+6Ug8rD4qRALQnyrjQ3PGuFWSwy/MykRESbKbfwnQGQsOMAJo1MwUTAdBgNVHQ4E\n" \
+    "FgQUVL89vuBNYUeSWyrZE0s7hztIjgEwHwYDVR0jBBgwFoAUVL89vuBNYUeSWyrZ\n" \
+    "E0s7hztIjgEwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNHADBEAiAIfZNI\n" \
+    "mMWyfMlbbO6Sqmjau7S+TIVA+Ns75FSCkPk6vgIgPpt1C3UPHszRDru8cPbpOMDT\n" \
+    "AWxUxbsjxVEVvsQuoeg=\n"                                             \
+    "-----END CERTIFICATE-----\n"
+#define TEST_RELAY_TLS_KEY_PEM                                          \
+    "-----BEGIN PRIVATE KEY-----\n"                                     \
+    "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgPSwgHHbciMM2Gbhr\n" \
+    "w+idMryIinb30cSBaPsZlxrOVhqhRANCAATeyBk2GzkC7hIrDOBKYT9Vd8Rg+6+b\n" \
+    "qk0I3ODE+6Ug8rD4qRALQnyrjQ3PGuFWSwy/MykRESbKbfwnQGQsOMAJ\n"         \
+    "-----END PRIVATE KEY-----\n"
 
 #define WEE_NEW_CHUNK(__size)                                           \
     free (chunk);                                                       \
@@ -511,4 +538,101 @@ TEST(RelayClient, OutqueueAddLimitSingleMessage)
                                               NULL, NULL, NULL, NULL));
     LONGS_EQUAL(RELAY_STATUS_DISCONNECTED, client->status);
     LONGS_EQUAL(0, client->outqueue_size);
+}
+
+/*
+ * Test functions:
+ *   relay_network_free_x509_cred
+ *   relay_network_set_tls_cert_key (during TLS handshake)
+ */
+
+TEST(RelayClient, TlsCertKeySetDuringHandshake)
+{
+    gnutls_certificate_credentials_t old_x509_cred, peer_cred;
+    gnutls_session_t peer_session;
+    gnutls_datum_t cert, key;
+    int i, rc, sv[2], dh_params_set;
+
+    /* load certificate and key in memory */
+    cert.data = (unsigned char *)TEST_RELAY_TLS_CERT_PEM;
+    cert.size = strlen (TEST_RELAY_TLS_CERT_PEM);
+    key.data = (unsigned char *)TEST_RELAY_TLS_KEY_PEM;
+    key.size = strlen (TEST_RELAY_TLS_KEY_PEM);
+    LONGS_EQUAL(0, gnutls_certificate_set_x509_key_mem (
+                    relay_gnutls_x509_cred, &cert, &key,
+                    GNUTLS_X509_FMT_PEM));
+
+    /*
+     * set empty Diffie-Hellman parameters, so that they are not generated on
+     * first TLS client (which is slow)
+     */
+    dh_params_set = 0;
+    if (!relay_gnutls_dh_params)
+    {
+        relay_gnutls_dh_params = (gnutls_dh_params_t *)malloc (
+            sizeof (*relay_gnutls_dh_params));
+        CHECK(relay_gnutls_dh_params);
+        gnutls_dh_params_init (relay_gnutls_dh_params);
+        dh_params_set = 1;
+    }
+
+    /* replace the client by a TLS client, connected with a socket pair */
+    LONGS_EQUAL(0, socketpair (AF_UNIX, SOCK_STREAM, 0, sv));
+    fcntl (sv[0], F_SETFL, fcntl (sv[0], F_GETFL) | O_NONBLOCK);
+    fcntl (sv[1], F_SETFL, fcntl (sv[1], F_GETFL) | O_NONBLOCK);
+    relay_client_free (client);
+    server->tls = 1;
+    client = relay_client_new (sv[0], "test", server);
+    server->tls = 0;
+    CHECK(client);
+    old_x509_cred = relay_gnutls_x509_cred;
+    POINTERS_EQUAL(old_x509_cred, client->gnutls_x509_cred);
+
+    /* create the TLS session of the remote client */
+    LONGS_EQUAL(0, gnutls_certificate_allocate_credentials (&peer_cred));
+    LONGS_EQUAL(0, gnutls_init (&peer_session,
+                                GNUTLS_CLIENT | GNUTLS_NONBLOCK));
+    LONGS_EQUAL(0, gnutls_set_default_priority (peer_session));
+    LONGS_EQUAL(0, gnutls_credentials_set (peer_session,
+                                           GNUTLS_CRD_CERTIFICATE,
+                                           peer_cred));
+    gnutls_transport_set_int (peer_session, sv[1]);
+
+    /* handshake in progress: nothing received yet from the remote client */
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_client_handshake_timer_cb (client, NULL, 10));
+    LONGS_EQUAL(0, client->gnutls_handshake_ok);
+
+    /* certificate/key set two times during the handshake */
+    relay_network_set_tls_cert_key (0);
+    relay_network_set_tls_cert_key (0);
+    CHECK(relay_gnutls_x509_cred != old_x509_cred);
+    POINTERS_EQUAL(old_x509_cred, client->gnutls_x509_cred);
+
+    /* the handshake uses the credentials set when the client was created */
+    rc = GNUTLS_E_AGAIN;
+    for (i = 0; (i < 20) && ((rc != 0) || !client->gnutls_handshake_ok); i++)
+    {
+        if (rc != 0)
+            rc = gnutls_handshake (peer_session);
+        if (!client->gnutls_handshake_ok)
+            relay_client_handshake_timer_cb (client, NULL, 10);
+    }
+    LONGS_EQUAL(0, rc);
+    LONGS_EQUAL(1, client->gnutls_handshake_ok);
+    LONGS_EQUAL(RELAY_STATUS_AUTHENTICATING, client->status);
+
+    /* client disconnected: the old credentials are freed */
+    relay_client_set_status (client, RELAY_STATUS_DISCONNECTED);
+    POINTERS_EQUAL(NULL, client->gnutls_x509_cred);
+
+    gnutls_deinit (peer_session);
+    gnutls_certificate_free_credentials (peer_cred);
+    close (sv[1]);
+    if (dh_params_set)
+    {
+        gnutls_dh_params_deinit (*relay_gnutls_dh_params);
+        free (relay_gnutls_dh_params);
+        relay_gnutls_dh_params = NULL;
+    }
 }

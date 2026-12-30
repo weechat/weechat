@@ -28,6 +28,7 @@
 
 #include "../weechat-plugin.h"
 #include "relay.h"
+#include "relay-client.h"
 #include "relay-network.h"
 #include "relay-config.h"
 
@@ -39,6 +40,29 @@ gnutls_certificate_credentials_t relay_gnutls_x509_cred;
 gnutls_priority_t *relay_gnutls_priority_cache = NULL;
 gnutls_dh_params_t *relay_gnutls_dh_params = NULL;
 
+
+/*
+ * Free TLS credentials, except if they are the current ones or if they are
+ * still used by the TLS session of a client.
+ */
+
+void
+relay_network_free_x509_cred (gnutls_certificate_credentials_t x509_cred)
+{
+    struct t_relay_client *ptr_client;
+
+    if (!x509_cred || (x509_cred == relay_gnutls_x509_cred))
+        return;
+
+    for (ptr_client = relay_clients; ptr_client;
+         ptr_client = ptr_client->next_client)
+    {
+        if (ptr_client->gnutls_x509_cred == x509_cred)
+            return;
+    }
+
+    gnutls_certificate_free_credentials (x509_cred);
+}
 
 /*
  * Set TLS certificate/key file.
@@ -54,9 +78,15 @@ relay_network_set_tls_cert_key (int verbose)
     char *certkey_path;
     int ret;
     struct t_hashtable *options;
+    gnutls_certificate_credentials_t old_x509_cred;
 
-    gnutls_certificate_free_credentials (relay_gnutls_x509_cred);
+    /*
+     * the old credentials are kept as long as they are used by TLS sessions
+     * of clients
+     */
+    old_x509_cred = relay_gnutls_x509_cred;
     gnutls_certificate_allocate_credentials (&relay_gnutls_x509_cred);
+    relay_network_free_x509_cred (old_x509_cred);
 
     relay_network_init_tls_cert_key_ok = 0;
 

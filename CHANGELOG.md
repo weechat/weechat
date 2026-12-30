@@ -129,6 +129,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - python: fix crash when a script loads another script during its initialization
 - python: do not call sys.excepthook and do not exit WeeChat on SystemExit when an error is displayed (for example when a script calls sys.exit)
 - python: fix error when a dict with keys or values which are not strings is converted to a hashtable
+- relay: fix use after free when the TLS certificate/key is set during the TLS handshake with a client
 - relay: fix memory leak when reading remotes in configuration file
 - relay: fix memory leak when the URL of a remote relay is invalid in configuration file
 - relay: fix command `/remote connect` when a connection is in progress
