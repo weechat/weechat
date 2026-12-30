@@ -151,6 +151,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix type of variable "tags_array" in hdata "hook_line" and "hook_print"
 - core: fix crash when reading an array variable of hdata with an index out of bounds or an array not allocated
 - core: fix buffer overflow when the creation time of a hotlist entry read in upgrade file has an unexpected size
 - core: fix highlight missed when it overlaps itself in the text

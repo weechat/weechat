@@ -230,7 +230,7 @@ hook_print_hdata_hook_print_cb (const void *pointer, void *data,
         HDATA_VAR(struct t_hook_print, callback, POINTER, 0, NULL, NULL);
         HDATA_VAR(struct t_hook_print, buffer, POINTER, 0, NULL, "buffer");
         HDATA_VAR(struct t_hook_print, tags_count, INTEGER, 0, NULL, NULL);
-        HDATA_VAR(struct t_hook_print, tags_array, STRING, 0, "*,tags_count", NULL);
+        HDATA_VAR(struct t_hook_print, tags_array, POINTER, 0, "*,tags_count", NULL);
         HDATA_VAR(struct t_hook_print, message, STRING, 0, NULL, NULL);
         HDATA_VAR(struct t_hook_print, strip_colors, INTEGER, 0, NULL, NULL);
     }

@@ -15,6 +15,7 @@ extern "C"
 #include <stdio.h>
 #include <time.h>
 #include "src/core/weechat.h"
+#include "src/core/core-hdata.h"
 #include "src/core/core-hook.h"
 #include "src/gui/gui-buffer.h"
 #include "src/gui/gui-chat.h"
@@ -231,6 +232,41 @@ TEST(HookPrint, Exec)
 TEST(HookPrint, FreeData)
 {
     /* TODO: write tests */
+}
+
+/*
+ * Test functions:
+ *   hook_print_hdata_hook_print_cb
+ */
+
+TEST(HookPrint, HdataHookPrintCb)
+{
+    struct t_hook *hook;
+    struct t_hdata *hdata;
+    char ***tags_array;
+
+    hdata = hook_hdata_get (NULL, "hook_print");
+    CHECK(hdata);
+
+    hook = hook_print (NULL, NULL, "tag1,tag2+tag3", NULL, 0,
+                       &test_hook_print_cb, NULL, NULL);
+    CHECK(hook);
+    tags_array = HOOK_PRINT(hook, tags_array);
+    CHECK(tags_array);
+
+    /* Each item in the array is an array of strings: this is a pointer. */
+    LONGS_EQUAL(WEECHAT_HDATA_POINTER,
+                hdata_get_var_type (hdata, "tags_array"));
+    LONGS_EQUAL(2, hdata_get_var_array_size (hdata, hook->hook_data,
+                                             "tags_array"));
+    POINTERS_EQUAL(tags_array[0],
+                   hdata_pointer (hdata, hook->hook_data, "0|tags_array"));
+    POINTERS_EQUAL(tags_array[1],
+                   hdata_pointer (hdata, hook->hook_data, "1|tags_array"));
+    POINTERS_EQUAL(NULL,
+                   hdata_pointer (hdata, hook->hook_data, "2|tags_array"));
+
+    unhook (hook);
 }
 
 /*
