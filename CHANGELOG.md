@@ -205,6 +205,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - relay: refuse a pointer not found in the lists of hdata in command "hdata" of "weechat" protocol, to prevent read of invalid memory
 - relay: fix high CPU usage when a client or a remote sends a big websocket frame in many small chunks
 - relay: fix high CPU usage when a client sends a long partial message in many small chunks or an HTTP request with many lines
+- relay/irc: fix execution of commands by a client with a crafted channel name in message PRIVMSG ([GHSA-2qhq-2h4f-9h8f](https://github.com/weechat/weechat/security/advisories/GHSA-2qhq-2h4f-9h8f))
 - relay/irc: close the connection on a wrong password in command "PASS"
 - relay/irc: refuse a server mask instead of a server name in command "PASS" received from a client
 - script: reject script names containing a comma, a space or a control char, or starting with "-" in the scripts repository file
