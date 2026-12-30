@@ -188,6 +188,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - core: fix double evaluation of the value of a sub-expression between parentheses followed by text in conditions
 - core: hash string keys in hashtables with SipHash-2-4 using a random key, instead of a variant of djb2
 - core: fix high CPU usage when many hooks are created and removed in a callback
+- exec: execute text sent to an exec buffer with command `/exec`, so that a relay client can not execute it if the command is not allowed by option relay.network.commands
 - guile: fix crash when the conversion of a string fails in a callback
 - irc: stop TLS handshake when the certificate does not match server option tls_fingerprint, even if tls_verify is off
 - irc: limit the number of open batches to 1000 per server

@@ -28,12 +28,12 @@
 #include "../weechat-plugin.h"
 #include "exec.h"
 #include "exec-buffer.h"
-#include "exec-command.h"
 #include "exec-config.h"
 
 
 /*
- * Callback for user data in an exec buffer.
+ * Callback for user data in an exec buffer: the text received is executed with
+ * command "/exec".
  */
 
 int
@@ -41,8 +41,8 @@ exec_buffer_input_cb (const void *pointer, void *data,
                       struct t_gui_buffer *buffer,
                       const char *input_data)
 {
-    char **argv, **argv_eol;
-    int argc;
+    const char *ptr_command;
+    char *command;
 
     /* make C compiler happy */
     (void) pointer;
@@ -55,23 +55,24 @@ exec_buffer_input_cb (const void *pointer, void *data,
         return WEECHAT_RC_OK;
     }
 
-    argv = weechat_string_split (input_data, " ", NULL,
-                                 WEECHAT_STRING_SPLIT_STRIP_LEFT
-                                 | WEECHAT_STRING_SPLIT_STRIP_RIGHT
-                                 | WEECHAT_STRING_SPLIT_COLLAPSE_SEPS,
-                                 0, &argc);
-    argv_eol = weechat_string_split (input_data, " ", NULL,
-                                     WEECHAT_STRING_SPLIT_STRIP_LEFT
-                                     | WEECHAT_STRING_SPLIT_STRIP_RIGHT
-                                     | WEECHAT_STRING_SPLIT_COLLAPSE_SEPS
-                                     | WEECHAT_STRING_SPLIT_KEEP_EOL,
-                                     0, NULL);
+    /* ignore empty command */
+    ptr_command = input_data;
+    while (ptr_command[0] == ' ')
+    {
+        ptr_command++;
+    }
+    if (!ptr_command[0])
+        return WEECHAT_RC_OK;
 
-    if (argv && argv_eol)
-        exec_command_run (buffer, argc, argv, argv_eol, 0);
-
-    weechat_string_free_split (argv);
-    weechat_string_free_split (argv_eol);
+    /*
+     * use command "/exec", so that nothing is executed if this command is not
+     * allowed (for example text received from a relay client)
+     */
+    if (weechat_asprintf (&command, "/exec %s", ptr_command) >= 0)
+    {
+        weechat_command (buffer, command);
+        free (command);
+    }
 
     return WEECHAT_RC_OK;
 }
