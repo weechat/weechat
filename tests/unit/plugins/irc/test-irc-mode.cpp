@@ -52,6 +52,7 @@ TEST(IrcMode, GetArguments)
     WEE_CHECK_GET_ARGS("", NULL);
     WEE_CHECK_GET_ARGS("", "");
     WEE_CHECK_GET_ARGS("", " ");
+    WEE_CHECK_GET_ARGS("", "   ");
 
     /* simple arguments */
     snprintf (string, sizeof (string), "abc%c02_blue", IRC_COLOR_COLOR_CHAR);
