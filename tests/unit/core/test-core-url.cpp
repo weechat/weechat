@@ -13,6 +13,7 @@ extern "C"
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <curl/curl.h>
 #include "src/core/core-hashtable.h"
 #include "src/core/core-string.h"
 #include "src/core/core-url.h"
@@ -23,6 +24,11 @@ extern struct t_url_constant url_protocols[];
 extern int weeurl_search_constant (struct t_url_constant *constants,
                                    const char *name);
 extern int weeurl_search_option (const char *name);
+extern size_t weeurl_write_string (void *buffer, size_t size, size_t nmemb,
+                                   void *string);
+extern void weeurl_option_map_cb (void *data,
+                                  struct t_hashtable *hashtable,
+                                  const void *key, const void *value);
 }
 
 TEST_GROUP(CoreUrl)
@@ -113,13 +119,97 @@ TEST(CoreUrl, Write)
 }
 
 /*
+ * Set an option in a Curl handle with function weeurl_option_map_cb, then
+ * download a URL; the download starts at offset 7, unless the option changes
+ * this offset.
+ *
+ * Return the output, NULL if error.
+ *
+ * Note: result must be freed after use.
+ */
+
+char *
+test_url_download_with_option (const char *url, const char *option,
+                               const char *value)
+{
+    CURL *curl;
+    char **output;
+    int rc;
+
+    curl = curl_easy_init ();
+    if (!curl)
+        return NULL;
+
+    output = string_dyn_alloc (64);
+    curl_easy_setopt (curl, CURLOPT_URL, url);
+    curl_easy_setopt (curl, CURLOPT_WRITEFUNCTION, &weeurl_write_string);
+    curl_easy_setopt (curl, CURLOPT_WRITEDATA, output);
+    curl_easy_setopt (curl, CURLOPT_RESUME_FROM_LARGE, (curl_off_t)7);
+
+    weeurl_option_map_cb (curl, NULL, option, value);
+
+    rc = curl_easy_perform (curl);
+    curl_easy_cleanup (curl);
+
+    return string_dyn_free (output, (rc == CURLE_OK) ? 0 : 1);
+}
+
+/*
  * Test functions:
  *   weeurl_option_map_cb
  */
 
 TEST(CoreUrl, OptionMapCb)
 {
-    /* TODO: write tests */
+    /* Option, value, expected output. */
+    const char *options[][3] = {
+        { "resume_from", "3", "3456789" },
+        { "resume_from", "0", "0123456789" },
+        { "resume_from_large", "5", "56789" },
+        { "resume_from_large", "0", "0123456789" },
+        /* Missing value or not a number: option ignored. */
+        { "resume_from", NULL, "789" },
+        { "resume_from", "", "789" },
+        { "resume_from", "abc", "789" },
+        { "resume_from_large", NULL, "789" },
+        { "resume_from_large", "", "789" },
+        { "resume_from_large", "abc", "789" },
+        /* Unknown option: ignored. */
+        { "unknown", "1", "789" },
+        { NULL, NULL, NULL },
+    };
+    char *path, *real_path, *url, *output;
+    FILE *file;
+    int i;
+
+    /* No Curl handle: ignored. */
+    weeurl_option_map_cb (NULL, NULL, "resume_from", "1");
+
+    path = string_eval_path_home ("${weechat_data_dir}/test_url_option.txt",
+                                  NULL, NULL, NULL);
+    CHECK(path);
+    file = fopen (path, "w");
+    CHECK(file);
+    fputs ("0123456789", file);
+    fclose (file);
+    /* A "file://" URL needs an absolute path. */
+    real_path = realpath (path, NULL);
+    CHECK(real_path);
+    string_asprintf (&url, "file://%s", real_path);
+    CHECK(url);
+
+    for (i = 0; options[i][0]; i++)
+    {
+        output = test_url_download_with_option (url, options[i][0],
+                                                options[i][1]);
+        STRCMP_EQUAL(options[i][2], output);
+        free (output);
+    }
+
+    unlink (path);
+    free (url);
+    free (real_path);
+    free (path);
 }
 
 /*

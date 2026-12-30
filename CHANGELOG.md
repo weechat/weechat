@@ -291,6 +291,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - core: reject theme names that cannot be used as file names in command `/theme`
 - core: fix active buffer in group of merged buffers when the merged buffer is not displayed in a window
 - core: fix buffer selected when searching by partial name and another buffer has a similar name ([#700](https://github.com/weechat/weechat/issues/700))
+- api: ignore URL options with a value which is not a number in function hook_url (when a number is expected)
 - api: create destination file with the permissions of the source file in function file_copy
 - api: remove destination file in function file_copy when the copy fails
 - api: fix data race in function hook_url when the hook is removed during a transfer
