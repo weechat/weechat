@@ -269,7 +269,7 @@ hook_line_hdata_hook_line_cb (const void *pointer, void *data,
         HDATA_VAR(struct t_hook_line, buffers, STRING, 0, "*,num_buffers", NULL);
         HDATA_VAR(struct t_hook_line, num_buffers, INTEGER, 0, NULL, NULL);
         HDATA_VAR(struct t_hook_line, tags_count, INTEGER, 0, NULL, NULL);
-        HDATA_VAR(struct t_hook_line, tags_array, STRING, 0, "*,tags_count", NULL);
+        HDATA_VAR(struct t_hook_line, tags_array, POINTER, 0, "*,tags_count", NULL);
     }
     return hdata;
 }
