@@ -1223,6 +1223,33 @@ string_match_search_word (const char *string, const char *word,
 }
 
 /*
+ * Check if a string ends with a word.
+ *
+ * Return:
+ *   1: string ends with the word
+ *   0: string does not end with the word
+ */
+
+int
+string_match_end (const char *string, const char *word, int case_sensitive)
+{
+    int offset;
+
+    if (case_sensitive)
+    {
+        offset = strlen (string) - strlen (word);
+        return ((offset >= 0) && (strcmp (string + offset, word) == 0)) ? 1 : 0;
+    }
+
+    /* Use a number of chars: size in bytes can depend on the case. */
+    offset = utf8_strlen (string) - utf8_strlen (word);
+    if (offset < 0)
+        return 0;
+    return (string_strcasecmp (string + utf8_real_pos (string, offset),
+                               word) == 0) ? 1 : 0;
+}
+
+/*
  * Check if a string matches a mask.
  *
  * The mask can contain wildcards ("*"), each wildcard matches 0 or more chars
@@ -1276,6 +1303,9 @@ string_match (const char *string, const char *mask, int case_sensitive)
         }
         else
         {
+            /* Last word after a wildcard: it must be at the end of string. */
+            if (wildcard)
+                return string_match_end (ptr_string, ptr_mask, case_sensitive);
             length_word = strlen (ptr_mask);
             pos_end = ptr_mask + length_word;
         }
@@ -1284,24 +1314,16 @@ string_match (const char *string, const char *mask, int case_sensitive)
         if (wildcard)
         {
             /*
-             * Search the word anywhere in the string (from current position),
-             * multiple times if needed.
+             * Search the word anywhere in the string (from current position);
+             * the first occurrence is enough: the word is followed by a
+             * wildcard, which matches any chars, including the next
+             * occurrences.
              */
             pos_word = string_match_search_word (ptr_string, ptr_mask,
                                                  length_word, case_sensitive);
-            while (pos_word)
-            {
-                if ((!pos_word[length_word] && !pos_end[0])
-                    || string_match (pos_word + length_word, pos_end,
-                                     case_sensitive))
-                {
-                    return 1;
-                }
-                pos_word = string_match_search_word (pos_word + length_word,
-                                                     ptr_mask, length_word,
-                                                     case_sensitive);
-            }
-            return 0;
+            if (!pos_word)
+                return 0;
+            ptr_string = pos_word + length_word;
         }
         else
         {

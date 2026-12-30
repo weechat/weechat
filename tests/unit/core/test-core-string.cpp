@@ -38,6 +38,8 @@ extern int string_is_word_char (
     int word_chars_count);
 extern int string_match_word (const char *string, const char *word,
                               int length_word, int case_sensitive);
+extern int string_match_end (const char *string, const char *word,
+                             int case_sensitive);
 extern const char *string_match_search_word (const char *string,
                                              const char *word,
                                              int length_word,
@@ -978,11 +980,48 @@ TEST(CoreString, MatchSearchWord)
 
 /*
  * Test functions:
+ *   string_match_end
+ */
+
+TEST(CoreString, MatchEnd)
+{
+    /* Case-sensitive. */
+    LONGS_EQUAL(1, string_match_end ("abc", "abc", 1));
+    LONGS_EQUAL(1, string_match_end ("abc", "bc", 1));
+    LONGS_EQUAL(1, string_match_end ("aaa", "aa", 1));
+    LONGS_EQUAL(1, string_match_end ("\u00e9t\u00e9", "t\u00e9", 1));
+    LONGS_EQUAL(0, string_match_end ("abc", "ab", 1));
+    LONGS_EQUAL(0, string_match_end ("abc", "BC", 1));
+    LONGS_EQUAL(0, string_match_end ("abc", "xabc", 1));
+    LONGS_EQUAL(0, string_match_end ("", "a", 1));
+
+    /* Case-insensitive. */
+    LONGS_EQUAL(1, string_match_end ("abc", "ABC", 0));
+    LONGS_EQUAL(1, string_match_end ("abc", "BC", 0));
+    LONGS_EQUAL(1, string_match_end ("aaa", "AA", 0));
+    LONGS_EQUAL(1, string_match_end ("\u00e9t\u00e9", "T\u00c9", 0));
+    LONGS_EQUAL(0, string_match_end ("abc", "AB", 0));
+    LONGS_EQUAL(0, string_match_end ("abc", "xabc", 0));
+    LONGS_EQUAL(0, string_match_end ("", "a", 0));
+
+    /* Upper and lower case chars with a different size in bytes. */
+    LONGS_EQUAL(1, string_match_end ("\u00df", "\u1e9e", 0));
+    LONGS_EQUAL(1, string_match_end ("\u1e9e", "\u00df", 0));
+    LONGS_EQUAL(1, string_match_end ("x\u00df", "\u1e9e", 0));
+    LONGS_EQUAL(1, string_match_end ("x\u1e9e", "\u00df", 0));
+    LONGS_EQUAL(1, string_match_end ("\u00dfe", "\u1e9eE", 0));
+    LONGS_EQUAL(0, string_match_end ("\u00dfe", "\u1e9e", 0));
+}
+
+/*
+ * Test functions:
  *   string_match
  */
 
 TEST(CoreString, Match)
 {
+    char string[513];
+
     LONGS_EQUAL(0, string_match (NULL, NULL, 0));
     LONGS_EQUAL(0, string_match (NULL, "test", 0));
     LONGS_EQUAL(0, string_match ("test", NULL, 0));
@@ -1020,6 +1059,15 @@ TEST(CoreString, Match)
     LONGS_EQUAL(1, string_match ("aabaa", "*aa", 1));
     LONGS_EQUAL(1, string_match ("aabaabaabaa", "*aa", 0));
     LONGS_EQUAL(1, string_match ("aabaabaabaa", "*aa", 1));
+    LONGS_EQUAL(1, string_match ("aaa", "*aa", 0));
+    LONGS_EQUAL(1, string_match ("aaa", "*aa", 1));
+    LONGS_EQUAL(1, string_match ("\u00e9\u00e9\u00e9", "*\u00c9\u00c9", 0));
+    LONGS_EQUAL(0, string_match ("\u00e9\u00e9\u00e9", "*\u00c9\u00c9", 1));
+    LONGS_EQUAL(1, string_match ("\u00e9\u00e9\u00e9", "*\u00e9\u00e9", 1));
+    LONGS_EQUAL(0, string_match ("aaab", "*aa", 0));
+    LONGS_EQUAL(0, string_match ("aaab", "*aa", 1));
+    LONGS_EQUAL(1, string_match ("bbaabbaaaa", "*aa*a*aa", 0));
+    LONGS_EQUAL(1, string_match ("bbaabbaaaa", "*aa*a*aa", 1));
     LONGS_EQUAL(0, string_match ("abaa", "aa*", 0));
     LONGS_EQUAL(0, string_match ("abaa", "aa*", 1));
     LONGS_EQUAL(1, string_match ("aaba", "aa*", 0));
@@ -1040,6 +1088,17 @@ TEST(CoreString, Match)
     LONGS_EQUAL(1, string_match ("script.script.script", "SCR*SCR*SCR*", 0));
     LONGS_EQUAL(0, string_match ("script.script.script", "SCR*SCR*SCR*", 1));
     LONGS_EQUAL(0, string_match ("script.script.script", "scr*scr*scr*scr*", 0));
+    LONGS_EQUAL(1, string_match ("abcabcab", "*abc*b*ab", 1));
+    LONGS_EQUAL(0, string_match ("abcabcab", "*abc*b*abc", 1));
+    LONGS_EQUAL(0, string_match ("abcab", "*abc*bc*", 1));
+
+    /* Many wildcards and many occurrences of words: must be fast. */
+    memset (string, 'a', sizeof (string) - 1);
+    string[sizeof (string) - 1] = '\0';
+    LONGS_EQUAL(0, string_match (string, "*a*a*a*a*a*a*a*a*a*a*b", 0));
+    LONGS_EQUAL(0, string_match (string, "*a*a*a*a*a*a*a*a*a*a*b", 1));
+    LONGS_EQUAL(1, string_match (string, "*a*a*a*a*a*a*a*a*a*a*a", 0));
+    LONGS_EQUAL(1, string_match (string, "*a*a*a*a*a*a*a*a*a*a*a", 1));
 }
 
 /*

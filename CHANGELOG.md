@@ -150,6 +150,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix slow match of strings with many wildcards in mask, fix match when the last word of mask overlaps itself in the string
 - core, irc: ignore ANSI RGB colors with a component greater than 255
 - core: fix use after free when certificate authorities are reloaded during a TLS handshake
 - core: ignore invalid Unicode code points in escaped chars `\uhhhh` and `\Uhhhhhhhh`
