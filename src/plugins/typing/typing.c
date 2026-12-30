@@ -60,6 +60,39 @@ typing_send_signal (struct t_gui_buffer *buffer, const char *signal_name)
 }
 
 /*
+ * Return the time of the last input change while typing in a buffer.
+ */
+
+char *
+typing_info_self_last_typed_cb (const void *pointer, void *data,
+                                const char *info_name, const char *arguments)
+{
+    struct t_gui_buffer *ptr_buffer;
+    struct t_typing_status *ptr_typing_status;
+    char timestamp[32];
+
+    /* Make C compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) info_name;
+
+    if (!arguments || !arguments[0])
+        return NULL;
+
+    ptr_buffer = weechat_buffer_search ("==", arguments);
+    if (!ptr_buffer)
+        return NULL;
+
+    ptr_typing_status = typing_status_self_search (ptr_buffer);
+    if (!ptr_typing_status || (ptr_typing_status->state != TYPING_STATUS_STATE_TYPING))
+        return NULL;
+
+    snprintf (timestamp, sizeof (timestamp),
+              "%lld", (long long)ptr_typing_status->last_typed);
+    return strdup (timestamp);
+}
+
+/*
  * Callback for signal "buffer_closing".
  */
 
@@ -628,6 +661,11 @@ weechat_plugin_init (struct t_weechat_plugin *plugin, int argc, char *argv[])
     typing_config_read ();
 
     typing_setup_hooks ();
+
+    weechat_hook_info ("typing_self_last_typed",
+                       N_("Unix timestamp of the last input change while typing in the buffer"),
+                       N_("buffer full name"),
+                       &typing_info_self_last_typed_cb, NULL, NULL);
 
     typing_bar_item_init ();
 
