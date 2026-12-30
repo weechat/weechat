@@ -872,8 +872,10 @@ weeurl_option_map_cb (void *data,
                 }
                 else
                 {
-                    rc = sscanf ((const char *)value, "%ld", &long_value);
-                    if (rc != EOF)
+                    /* option is ignored if the value is not a number */
+                    rc = (value) ?
+                        sscanf ((const char *)value, "%ld", &long_value) : 0;
+                    if (rc == 1)
                     {
                         curl_easy_setopt (curl, url_options[index].option,
                                           long_value);
@@ -893,8 +895,10 @@ weeurl_option_map_cb (void *data,
                 }
                 else
                 {
-                    rc = sscanf ((const char *)value, "%lld", &long_long_value);
-                    if (rc != EOF)
+                    /* option is ignored if the value is not a number */
+                    rc = (value) ?
+                        sscanf ((const char *)value, "%lld", &long_long_value) : 0;
+                    if (rc == 1)
                     {
                         curl_easy_setopt (curl, url_options[index].option,
                                           (curl_off_t)long_long_value);
