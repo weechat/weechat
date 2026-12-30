@@ -989,6 +989,18 @@ TEST(CoreString, Match)
     LONGS_EQUAL(0, string_match ("abcabcab", "*abc*b*abc", 1));
     LONGS_EQUAL(0, string_match ("abcab", "*abc*bc*", 1));
 
+    /* upper and lower case chars with a different size in bytes */
+    LONGS_EQUAL(1, string_match ("\u1e9e", "\u00df", 0));
+    LONGS_EQUAL(1, string_match ("\u00df", "\u1e9e", 0));
+    LONGS_EQUAL(0, string_match ("\u00df", "\u1e9e", 1));
+    LONGS_EQUAL(1, string_match ("x\u1e9e", "*\u00df", 0));
+    LONGS_EQUAL(1, string_match ("x\u00df", "*\u1e9e", 0));
+    LONGS_EQUAL(0, string_match ("x\u00dfy", "*\u1e9e", 0));
+    LONGS_EQUAL(1, string_match ("x\u1e9ey", "x\u00dfy", 0));
+    LONGS_EQUAL(1, string_match ("x\u00dfy", "x\u1e9ey", 0));
+    LONGS_EQUAL(1, string_match ("x\u1e9eyz", "*\u00df*z", 0));
+    LONGS_EQUAL(1, string_match ("x\u00dfyz", "*\u1e9e*yz", 0));
+
     /* many wildcards and many occurrences of words: must be fast */
     memset (string, 'a', sizeof (string) - 1);
     string[sizeof (string) - 1] = '\0';

@@ -1115,7 +1115,11 @@ string_match (const char *string, const char *mask, int case_sensitive)
                 free (word);
                 return 0;
             }
-            ptr_string = pos_word + length_word;
+            /* chars can have a different size in upper and lower case */
+            ptr_string = pos_word + ((case_sensitive) ?
+                                     length_word :
+                                     utf8_real_pos (pos_word,
+                                                    utf8_strlen (word)));
         }
         else
         {
@@ -1129,7 +1133,9 @@ string_match (const char *string, const char *mask, int case_sensitive)
                 free (word);
                 return 0;
             }
-            ptr_string += length_word;
+            /* chars can have a different size in upper and lower case */
+            ptr_string += (case_sensitive) ?
+                length_word : utf8_real_pos (ptr_string, utf8_strlen (word));
         }
 
         free (word);
