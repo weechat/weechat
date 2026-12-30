@@ -37,10 +37,6 @@ irc_mode_get_arguments_colors (const char *arguments)
     if (!arguments || !arguments[0])
         return strdup ("");
 
-    new_arguments = weechat_string_dyn_alloc (1024);
-    if (!new_arguments)
-        return NULL;
-
     argv = weechat_string_split (arguments, " ", NULL,
                                  WEECHAT_STRING_SPLIT_STRIP_LEFT
                                  | WEECHAT_STRING_SPLIT_STRIP_RIGHT
@@ -48,6 +44,13 @@ irc_mode_get_arguments_colors (const char *arguments)
                                  0, &argc);
     if (!argv)
         return strdup ("");
+
+    new_arguments = weechat_string_dyn_alloc (1024);
+    if (!new_arguments)
+    {
+        weechat_string_free_split (argv);
+        return NULL;
+    }
 
     for (i = 0; i < argc; i++)
     {
