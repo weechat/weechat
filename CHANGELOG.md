@@ -16,6 +16,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix use after free when certificate authorities are reloaded during a TLS handshake
 - core: ignore invalid Unicode code points in escaped chars `\uhhhh` and `\Uhhhhhhhh`
 - core: consider code points above U+10FFFF as invalid UTF-8 chars
 - core: create configuration files, upgrade files and file written by command `/pipe` directly with permissions 0600

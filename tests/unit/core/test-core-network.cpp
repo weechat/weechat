@@ -30,6 +30,10 @@ extern "C"
 #include <string.h>
 #include <unistd.h>
 #include <sys/socket.h>
+#include <gnutls/gnutls.h>
+#include <gnutls/x509.h>
+#include "src/core/core-config.h"
+#include "src/core/core-config-file.h"
 #include "src/core/core-network.h"
 #include "src/core/core-proxy.h"
 #include "src/core/core-string.h"
@@ -43,7 +47,33 @@ extern int network_pass_socks4proxy (struct t_proxy *proxy, int sock,
                                      const char *address, int port);
 extern int network_pass_socks5proxy (struct t_proxy *proxy, int sock,
                                      const char *address, int port);
+
+extern gnutls_certificate_credentials_t gnutls_xcred;
+
+extern void network_allocate_credentials (void);
 }
+
+/* certificate authority (self-signed) loaded in tests */
+#define TEST_NETWORK_CA_PEM                                             \
+    "-----BEGIN CERTIFICATE-----\n"                                     \
+    "MIIBijCCATGgAwIBAgIUZhoAkeSskcr49B+Xx/wyewKUc3cwCgYIKoZIzj0EAwIw\n" \
+    "GjEYMBYGA1UEAwwPV2VlQ2hhdCB0ZXN0IENBMCAXDTI2MTIwNTExNTkyMFoYDzIx\n" \
+    "MjYxMTExMTE1OTIwWjAaMRgwFgYDVQQDDA9XZWVDaGF0IHRlc3QgQ0EwWTATBgcq\n" \
+    "hkjOPQIBBggqhkjOPQMBBwNCAATeyBk2GzkC7hIrDOBKYT9Vd8Rg+6+bqk0I3ODE\n" \
+    "+6Ug8rD4qRALQnyrjQ3PGuFWSwy/MykRESbKbfwnQGQsOMAJo1MwUTAdBgNVHQ4E\n" \
+    "FgQUVL89vuBNYUeSWyrZE0s7hztIjgEwHwYDVR0jBBgwFoAUVL89vuBNYUeSWyrZ\n" \
+    "E0s7hztIjgEwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNHADBEAiAIfZNI\n" \
+    "mMWyfMlbbO6Sqmjau7S+TIVA+Ns75FSCkPk6vgIgPpt1C3UPHszRDru8cPbpOMDT\n" \
+    "AWxUxbsjxVEVvsQuoeg=\n"                                             \
+    "-----END CERTIFICATE-----\n"
+
+/* key of the certificate authority */
+#define TEST_NETWORK_KEY_PEM                                            \
+    "-----BEGIN PRIVATE KEY-----\n"                                     \
+    "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgPSwgHHbciMM2Gbhr\n" \
+    "w+idMryIinb30cSBaPsZlxrOVhqhRANCAATeyBk2GzkC7hIrDOBKYT9Vd8Rg+6+b\n" \
+    "qk0I3ODE+6Ug8rD4qRALQnyrjQ3PGuFWSwy/MykRESbKbfwnQGQsOMAJ\n"         \
+    "-----END PRIVATE KEY-----\n"
 
 TEST_GROUP(CoreNetwork)
 {
@@ -96,7 +126,74 @@ TEST(CoreNetwork, LoadCaFiles)
 
 TEST(CoreNetwork, ReloadCaFiles)
 {
-    /* TODO: write tests */
+    gnutls_certificate_credentials_t old_xcred;
+    gnutls_x509_trust_list_t trust_list;
+    gnutls_x509_trust_list_iter_t iter;
+    gnutls_x509_crt_t crt;
+    gnutls_datum_t cert, key;
+    char *path;
+    FILE *file;
+    int i, count, old_num_certs, old_num_certs_system, old_num_certs_user;
+
+    old_num_certs = network_num_certs;
+    old_num_certs_system = network_num_certs_system;
+    old_num_certs_user = network_num_certs_user;
+
+    path = string_eval_path_home ("${weechat_config_dir}/test_ca_reload.pem",
+                                  NULL, NULL, NULL);
+    CHECK(path);
+    file = fopen (path, "w");
+    CHECK(file);
+    fputs (TEST_NETWORK_CA_PEM, file);
+    fclose (file);
+
+    /* options are changed without their callback */
+    config_file_option_set (config_network_gnutls_ca_system, "off", 0);
+    config_file_option_set (config_network_gnutls_ca_user, path, 0);
+
+    /* use other credentials for this test, with a certificate and a key */
+    old_xcred = gnutls_xcred;
+    network_allocate_credentials ();
+    cert.data = (unsigned char *)TEST_NETWORK_CA_PEM;
+    cert.size = strlen (TEST_NETWORK_CA_PEM);
+    key.data = (unsigned char *)TEST_NETWORK_KEY_PEM;
+    key.size = strlen (TEST_NETWORK_KEY_PEM);
+    LONGS_EQUAL(0, gnutls_certificate_set_x509_key_mem (
+                    gnutls_xcred, &cert, &key, GNUTLS_X509_FMT_PEM));
+
+    for (i = 0; i < 2; i++)
+    {
+        network_reload_ca_files (0);
+        LONGS_EQUAL(1, network_num_certs);
+
+        /* same credentials: the certificate and key are still there */
+        LONGS_EQUAL(0, gnutls_certificate_get_crt_raw (gnutls_xcred, 0, 0,
+                                                       &cert));
+
+        /* the list of trusted certificates has been replaced */
+        gnutls_certificate_get_trust_list (gnutls_xcred, &trust_list);
+        count = 0;
+        iter = NULL;
+        while (gnutls_x509_trust_list_iter_get_ca (trust_list, &iter,
+                                                   &crt) == 0)
+        {
+            gnutls_x509_crt_deinit (crt);
+            count++;
+        }
+        LONGS_EQUAL(1, count);
+    }
+
+    /* restore credentials, options and counters */
+    gnutls_certificate_free_credentials (gnutls_xcred);
+    gnutls_xcred = old_xcred;
+    config_file_option_reset (config_network_gnutls_ca_user, 0);
+    config_file_option_reset (config_network_gnutls_ca_system, 0);
+    network_num_certs = old_num_certs;
+    network_num_certs_system = old_num_certs_system;
+    network_num_certs_user = old_num_certs_user;
+
+    unlink (path);
+    free (path);
 }
 
 /*

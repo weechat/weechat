@@ -48,6 +48,7 @@
 #endif
 
 #include <gnutls/gnutls.h>
+#include <gnutls/x509.h>
 
 #include "weechat.h"
 #include "core-network.h"
@@ -249,15 +250,25 @@ network_load_ca_files (int force_display)
 
 /*
  * Reload system's default and user's trusted certificate authorities.
+ *
+ * Only the list of trusted certificates is replaced in the credentials: the
+ * credentials are not allocated again because they can be used by TLS sessions
+ * (for example during a TLS handshake).
  */
 
 void
 network_reload_ca_files (int force_display)
 {
+    gnutls_x509_trust_list_t trust_list;
+
     if (weechat_no_gnutls)
         return;
 
-    gnutls_certificate_free_credentials (gnutls_xcred);
+    if (gnutls_x509_trust_list_init (&trust_list, 0) < 0)
+        return;
+
+    /* the old list is freed by this function */
+    gnutls_certificate_set_trust_list (gnutls_xcred, trust_list, 0);
     if (force_display || (weechat_debug_core >= 1))
     {
         gui_chat_printf_date_tags (
@@ -267,7 +278,6 @@ network_reload_ca_files (int force_display)
                 network_num_certs),
             network_num_certs);
     }
-    network_allocate_credentials ();
     network_load_ca_files (force_display);
 }
 
