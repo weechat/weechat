@@ -1147,7 +1147,7 @@ TEST(GuiColor, EncodeAnsi)
 
 TEST(GuiColor, Emphasize)
 {
-    char string1[256], string2[256], *emphasized;
+    char string1[256], string2[256], string3[256], *emphasized;
     regex_t regex;
 
     /* NULL/empty string, search or regex */
@@ -1175,6 +1175,28 @@ TEST(GuiColor, Emphasize)
 
     /* search string (not found) */
     WEE_CHECK_EMPHASIZE(string1, string1, "this IS A TesT", 1, NULL);
+
+    /* upper and lower case chars with a different size in bytes */
+    snprintf (string3, sizeof (string3),
+              "%s" "\u00df" "%s",
+              gui_color_get_custom ("emphasis"),
+              gui_color_get_custom ("emphasis"));
+    WEE_CHECK_EMPHASIZE(string3, "\u00df", "\u1e9e", 0, NULL);
+    snprintf (string3, sizeof (string3),
+              "%s" "\u1e9e" "%s",
+              gui_color_get_custom ("emphasis"),
+              gui_color_get_custom ("emphasis"));
+    WEE_CHECK_EMPHASIZE(string3, "\u1e9e", "\u00df", 0, NULL);
+    snprintf (string3, sizeof (string3),
+              "a " "%s" "\u00df" "%s" " bc",
+              gui_color_get_custom ("emphasis"),
+              gui_color_get_custom ("emphasis"));
+    WEE_CHECK_EMPHASIZE(string3, "a \u00df bc", "\u1e9e", 0, NULL);
+    snprintf (string3, sizeof (string3),
+              "a " "%s" "\u1e9e" "%s" " bc",
+              gui_color_get_custom ("emphasis"),
+              gui_color_get_custom ("emphasis"));
+    WEE_CHECK_EMPHASIZE(string3, "a \u1e9e bc", "\u00df", 0, NULL);
 
     /* search regex (found) */
     string_regcomp (&regex, "this.*test", 0);

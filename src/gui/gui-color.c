@@ -1687,7 +1687,10 @@ gui_color_emphasize (const char *string,
                 break;
             }
             pos1 = pos - ptr_no_color;
-            pos2 = pos1 + length_search;
+            /* chars can have a different size in upper and lower case */
+            pos2 = pos1 + ((case_sensitive) ?
+                           length_search :
+                           utf8_real_pos (pos, utf8_strlen (search)));
             if (pos2 <= 0)
             {
                 strcat (result, ptr_string);
