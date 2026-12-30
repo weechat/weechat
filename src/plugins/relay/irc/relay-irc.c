@@ -1593,6 +1593,30 @@ relay_irc_parse_ctcp (const char *message, char **ctcp_type, char **ctcp_params)
 }
 
 /*
+ * Check if a string received from the client would be used as an option by an
+ * IRC command (for example "-server"): first char is "-", after optional
+ * spaces.
+ *
+ * Return:
+ *   1: string starts with an option
+ *   0: string does not start with an option
+ */
+
+int
+relay_irc_is_command_option (const char *string)
+{
+    if (!string)
+        return 0;
+
+    while (string[0] == ' ')
+    {
+        string++;
+    }
+
+    return (string[0] == '-') ? 1 : 0;
+}
+
+/*
  * Read one message from client.
  */
 
@@ -1957,10 +1981,21 @@ relay_irc_recv (struct t_relay_client *client, const char *data)
         {
             str_args = weechat_string_rebuild_split_string (
                 (const char **)params, " ", 0, -1);
-            relay_irc_input_send (client, NULL,
-                                  "priority_high",
-                                  "/join %s",
-                                  (str_args) ? str_args : "");
+            if (relay_irc_is_command_option (str_args))
+            {
+                relay_irc_sendf (client,
+                                 ":%s 403 %s %s :No such channel",
+                                 RELAY_IRC_DATA(client, address),
+                                 RELAY_IRC_DATA(client, nick),
+                                 params[0]);
+            }
+            else
+            {
+                relay_irc_input_send (client, NULL,
+                                      "priority_high",
+                                      "/join %s",
+                                      (str_args) ? str_args : "");
+            }
             free (str_args);
         }
         else if (irc_command && weechat_strcasecmp (irc_command, "part") == 0)
@@ -1986,7 +2021,8 @@ relay_irc_recv (struct t_relay_client *client, const char *data)
         }
         else if (irc_command && (weechat_strcasecmp (irc_command, "notice") == 0))
         {
-            if (num_params > 1)
+            /* no error is sent in reply to a NOTICE */
+            if ((num_params > 1) && !relay_irc_is_command_option (params[0]))
             {
                 str_args = weechat_string_rebuild_split_string (
                     (const char **)params, " ", 1, -1);
@@ -2000,7 +2036,15 @@ relay_irc_recv (struct t_relay_client *client, const char *data)
         }
         else if (irc_command && (weechat_strcasecmp (irc_command, "privmsg") == 0))
         {
-            if (num_params > 1)
+            if ((num_params > 1) && relay_irc_is_command_option (params[0]))
+            {
+                relay_irc_sendf (client,
+                                 ":%s 401 %s %s :No such nick/channel",
+                                 RELAY_IRC_DATA(client, address),
+                                 RELAY_IRC_DATA(client, nick),
+                                 params[0]);
+            }
+            else if (num_params > 1)
             {
                 str_args = weechat_string_rebuild_split_string (
                     (const char **)params, " ", 1, -1);
@@ -2064,6 +2108,14 @@ relay_irc_recv (struct t_relay_client *client, const char *data)
                 free (ctcp_type);
                 free (ctcp_params);
             }
+        }
+        else if (relay_irc_is_command_option (ptr_data))
+        {
+            relay_irc_sendf (client,
+                             ":%s 421 %s %s :Unknown command",
+                             RELAY_IRC_DATA(client, address),
+                             RELAY_IRC_DATA(client, nick),
+                             (irc_command) ? irc_command : "*");
         }
         else if (!relay_irc_command_ignored (irc_command))
         {

@@ -60,6 +60,7 @@ extern void relay_irc_parse_cap_message (struct t_relay_client *client,
 extern void relay_irc_parse_ctcp (const char *message,
                                   char **ctcp_type, char **ctcp_params);
 extern int relay_irc_tag_relay_client_id (const char *tags);
+extern int relay_irc_is_command_option (const char *string);
 extern void relay_irc_input_send (struct t_relay_client *client,
                                   const char *irc_channel,
                                   const char *options,
@@ -1309,6 +1310,62 @@ TEST(RelayIrcWithClient, RecvPrivmsgSemicolon)
     CLIENT_RECV("PRIVMSG #test :/print a;b;c;d");
     CHECK_SENT_IRC("test;#test;priority_high,user_message;relay_client_1;"
                    "/print a;b;c;d");
+}
+
+/*
+ * Test functions:
+ *   relay_irc_is_command_option
+ */
+
+TEST(RelayIrc, IsCommandOption)
+{
+    LONGS_EQUAL(0, relay_irc_is_command_option (NULL));
+    LONGS_EQUAL(0, relay_irc_is_command_option (""));
+    LONGS_EQUAL(0, relay_irc_is_command_option ("  "));
+    LONGS_EQUAL(0, relay_irc_is_command_option ("#test"));
+    LONGS_EQUAL(0, relay_irc_is_command_option ("#test -server"));
+    LONGS_EQUAL(1, relay_irc_is_command_option ("-server"));
+    LONGS_EQUAL(1, relay_irc_is_command_option ("  -server other"));
+}
+
+/*
+ * Test functions:
+ *   relay_irc_recv (options of IRC commands sent by the client)
+ */
+
+TEST(RelayIrcWithClient, RecvCommandOption)
+{
+    relay_client_set_status (ptr_relay_client, RELAY_STATUS_CONNECTING);
+    CLIENT_RECV("NICK alice");
+    CLIENT_RECV("PASS secret");
+    CLIENT_RECV("USER alice 0 * :alice");
+    LONGS_EQUAL(1, RELAY_IRC_DATA(ptr_relay_client, connected));
+
+    CLIENT_RECV("JOIN -server other #test");
+    CHECK_SENT_IRC(NULL);
+    CHECK_SENT_CLIENT(":weechat.relay.irc 403 alice -server :No such channel");
+    CLIENT_RECV("JOIN : -server other #test");
+    CHECK_SENT_IRC(NULL);
+
+    CLIENT_RECV("NOTICE -server :other bob test");
+    CHECK_SENT_IRC(NULL);
+    CHECK_SENT_CLIENT(NULL);
+
+    CLIENT_RECV("PRIVMSG -server :other bob test");
+    CHECK_SENT_IRC(NULL);
+    CHECK_SENT_CLIENT(":weechat.relay.irc 401 alice -server "
+                      ":No such nick/channel");
+    CLIENT_RECV("PRIVMSG -server :\001other bob VERSION\001");
+    CHECK_SENT_IRC(NULL);
+
+    CLIENT_RECV("-server other PRIVMSG bob :test");
+    CHECK_SENT_IRC(NULL);
+    CHECK_SENT_CLIENT(":weechat.relay.irc 421 alice -server :Unknown command");
+
+    /* option in the text is allowed */
+    CLIENT_RECV("PRIVMSG bob :-server other");
+    CHECK_SENT_IRC("test;;priority_high;relay_client_1;"
+                   "/query bob -server other");
 }
 
 /*
