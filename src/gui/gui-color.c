@@ -817,6 +817,29 @@ gui_color_decode (const char *string, const char *replacement)
 }
 
 /*
+ * Convert the components of an ANSI RGB color (strings with a decimal number
+ * between 0 and 255) to an RGB color (between 0x000000 and 0xFFFFFF).
+ *
+ * Return -1 if a component is invalid.
+ */
+
+int
+gui_color_convert_ansi_rgb (const char *red, const char *green,
+                            const char *blue)
+{
+    int r, g, b;
+
+    if (!util_parse_int (red, 10, &r) || (r < 0) || (r > 255)
+        || !util_parse_int (green, 10, &g) || (g < 0) || (g > 255)
+        || !util_parse_int (blue, 10, &b) || (b < 0) || (b > 255))
+    {
+        return -1;
+    }
+
+    return (r << 16) | (g << 8) | b;
+}
+
+/*
  * Convert ANSI color codes to WeeChat colors (or removes them).
  *
  * This callback is called by gui_color_decode_ansi, it must not be called
@@ -827,7 +850,7 @@ char *
 gui_color_decode_ansi_cb (void *data, const char *text)
 {
     char *text2, **items, *output, str_color[128];
-    int i, keep_colors, length, num_items, value;
+    int i, keep_colors, length, num_items, value, rgb;
 
     keep_colors = (data) ? 1 : 0;;
 
@@ -931,14 +954,18 @@ gui_color_decode_ansi_cb (void *data, const char *text)
                         case 2: /* RGB color */
                             if (i + 4 < num_items)
                             {
-                                snprintf (str_color, sizeof (str_color),
-                                          "|%d",
-                                          gui_color_convert_rgb_to_term (
-                                              (atoi (items[i + 2]) << 16) |
-                                              (atoi (items[i + 3]) << 8) |
-                                              atoi (items[i + 4]),
-                                              256));
-                                strcat (output, gui_color_get_custom (str_color));
+                                rgb = gui_color_convert_ansi_rgb (
+                                    items[i + 2], items[i + 3], items[i + 4]);
+                                if (rgb >= 0)
+                                {
+                                    snprintf (
+                                        str_color, sizeof (str_color),
+                                        "|%d",
+                                        gui_color_convert_rgb_to_term (rgb,
+                                                                       256));
+                                    strcat (output,
+                                            gui_color_get_custom (str_color));
+                                }
                                 i += 4;
                             }
                             break;
@@ -978,14 +1005,18 @@ gui_color_decode_ansi_cb (void *data, const char *text)
                         case 2: /* RGB color */
                             if (i + 4 < num_items)
                             {
-                                snprintf (str_color, sizeof (str_color),
-                                          "|,%d",
-                                          gui_color_convert_rgb_to_term (
-                                              (atoi (items[i + 2]) << 16) |
-                                              (atoi (items[i + 3]) << 8) |
-                                              atoi (items[i + 4]),
-                                              256));
-                                strcat (output, gui_color_get_custom (str_color));
+                                rgb = gui_color_convert_ansi_rgb (
+                                    items[i + 2], items[i + 3], items[i + 4]);
+                                if (rgb >= 0)
+                                {
+                                    snprintf (
+                                        str_color, sizeof (str_color),
+                                        "|,%d",
+                                        gui_color_convert_rgb_to_term (rgb,
+                                                                       256));
+                                    strcat (output,
+                                            gui_color_get_custom (str_color));
+                                }
                                 i += 4;
                             }
                             break;
