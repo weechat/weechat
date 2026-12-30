@@ -12,6 +12,7 @@ extern "C"
 {
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 #include <curl/curl.h>
 #include "src/core/core-hashtable.h"
@@ -116,6 +117,50 @@ TEST(CoreUrl, Read)
 TEST(CoreUrl, Write)
 {
     /* TODO: write tests */
+}
+
+/*
+ * Test functions:
+ *   weeurl_write_string
+ */
+
+TEST(CoreUrl, WriteString)
+{
+    char **string, buffer[8];
+
+    string = string_dyn_alloc (64);
+    CHECK(string);
+
+    strcpy (buffer, "abc");
+
+    /* No string */
+    LONGS_EQUAL(0, weeurl_write_string (buffer, 1, 3, NULL));
+
+    LONGS_EQUAL(0, weeurl_write_string (buffer, 1, 0, string));
+    STRCMP_EQUAL("", *string);
+    LONGS_EQUAL(3, weeurl_write_string (buffer, 1, 3, string));
+    STRCMP_EQUAL("abc", *string);
+    LONGS_EQUAL(2, weeurl_write_string (buffer, 1, 2, string));
+    STRCMP_EQUAL("abcab", *string);
+
+    /*
+     * String would be too long: nothing is added (the size given is greater
+     * than the size of buffer, but the buffer is not read).
+     */
+    LONGS_EQUAL(0, weeurl_write_string (buffer, 1,
+                                        URL_MAX_SIZE_STRING - 5 + 1, string));
+    STRCMP_EQUAL("abcab", *string);
+    LONGS_EQUAL(0, weeurl_write_string (buffer, 1,
+                                        URL_MAX_SIZE_STRING + 1, string));
+    STRCMP_EQUAL("abcab", *string);
+
+    /* Max size is allowed (only 3 bytes are added, because of the final NUL). */
+    LONGS_EQUAL(URL_MAX_SIZE_STRING - 5,
+                weeurl_write_string (buffer, 1,
+                                     URL_MAX_SIZE_STRING - 5, string));
+    STRCMP_EQUAL("abcababc", *string);
+
+    string_dyn_free (string, 1);
 }
 
 /*

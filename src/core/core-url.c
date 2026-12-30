@@ -766,17 +766,30 @@ weeurl_write_stream (void *buffer, size_t size, size_t nmemb, void *stream)
 
 /*
  * Add data to a dynamic string (callback called to catch stdout).
+ *
+ * Return the number of bytes handled, 0 if the data cannot be added (not
+ * enough memory or string longer than URL_MAX_SIZE_STRING): in this case the
+ * transfer is stopped by Curl.
  */
 
 size_t
 weeurl_write_string (void *buffer, size_t size, size_t nmemb, void *string)
 {
+    size_t length, length_string;
+
     if (!string)
         return 0;
 
-    string_dyn_concat ((char **)string, buffer, size * nmemb);
+    length = size * nmemb;
+    length_string = ((struct t_string_dyn *)string)->size - 1;
 
-    return size * nmemb;
+    if (length > URL_MAX_SIZE_STRING - length_string)
+        return 0;
+
+    if (!string_dyn_concat ((char **)string, buffer, length))
+        return 0;
+
+    return length;
 }
 
 /*

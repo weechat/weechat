@@ -11815,9 +11815,14 @@ Paramètres :
 ** _struct t_hashtable *output_ : résultat (les clés et valeurs sont des chaînes),
    qui peut contenir les clés suivantes :
 *** _response_code_ : code réponse HTTP
-*** _headers_ : en-têtes HTTP dans la réponse
+*** _headers_ : en-têtes HTTP dans la réponse ; limités à 100 Mo : si les
+    en-têtes sont plus gros, le transfert est stoppé avec le code d'erreur `2`
+    et seul le début des en-têtes est retourné _(WeeChat ≥ 5.0.0)_
 *** _output_ : sortie standard (défini seulement si _file_out_ n'était pas défini
-    dans les options)
+    dans les options) ; limitée à 100 Mo : si la sortie est plus grosse, le
+    transfert est stoppé avec le code d'erreur `2` et seul le début de la sortie
+    est retourné (utiliser l'option _file_out_ pour un téléchargement plus gros)
+    _(WeeChat ≥ 5.0.0)_
 *** _error_ : message d'erreur (défini seulement en cas d'erreur)
 *** _error_code_ : code d'erreur (entier, défini seulement en cas d'erreur) :
 **** `1` : URL invalide

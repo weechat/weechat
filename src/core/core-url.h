@@ -11,6 +11,9 @@
 
 #define URL_ERROR_TIMEOUT "transfer timeout reached"
 
+/* Max size of headers and output received in memory (100 MB each) */
+#define URL_MAX_SIZE_STRING (100 * 1024 * 1024)
+
 struct t_hashtable;
 struct t_infolist;
 

@@ -11262,8 +11262,15 @@ struct t_hook *weechat_hook_url (const char *url,
 ** _struct t_hashtable *output_: резултат (кључеви и вредности су стрингови), који може
    да садржи следеће кључеве:
 *** _response_code_: HTTP кôд одзива
-*** _headers_: HTTP заглавља у одзиву
-*** _output_: стандардни излаз (поставља се само ако у опцијама није постављено _file_out_)
+// TRANSLATION MISSING
+*** _headers_: HTTP заглавља у одзиву; limited to 100 MB: if the headers are
+    bigger, the transfer is stopped with error code `2` and only the beginning
+    of the headers is returned _(WeeChat ≥ 5.0.0)_
+// TRANSLATION MISSING
+*** _output_: стандардни излаз (поставља се само ако у опцијама није постављено _file_out_);
+    limited to 100 MB: if the output is bigger, the transfer is stopped with
+    error code `2` and only the beginning of the output is returned (use option
+    _file_out_ for a bigger download) _(WeeChat ≥ 5.0.0)_
 *** _error_: порука о грешки (поставља се само у случају грешке)
 *** _error_code_: error code (integer, set only in case of error):
 **** `1`: invalid URL
