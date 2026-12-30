@@ -31,6 +31,9 @@ extern struct t_exec_cmd *exec_command_search_running_id (const char *id);
 extern int exec_command_parse_options (struct t_exec_cmd_options *cmd_options,
                                        int argc, char **argv, int start_arg,
                                        int set_command_index);
+extern int exec_command_run (struct t_gui_buffer *buffer,
+                             int argc, char **argv, char **argv_eol,
+                             int start_arg);
 }
 
 #define WEE_PARSE(__rc, __args, __set_command_index)                    \

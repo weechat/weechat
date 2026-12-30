@@ -561,6 +561,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - core: fix decoding of incomplete WeeChat color codes in functions string_remove_color and string_color_code_size, which could remove the sender of an IRC message received with a crafted message tag ([#2382](https://github.com/weechat/weechat/pull/2382))
 - core: fix integer overflow in dynamic strings when their size exceeds 4 GiB ([GHSA-h394-85x4-68c7](https://github.com/weechat/weechat/security/advisories/GHSA-h394-85x4-68c7))
 - core: fix heap buffer overflow in charset conversion when the converted string is more than 4 times longer than the input and contains invalid chars, for example with charset TSCII ([GHSA-q32h-5qvq-3936](https://github.com/weechat/weechat/security/advisories/GHSA-q32h-5qvq-3936))
+- exec: execute text sent to an exec buffer with command `/exec`, so that a relay client can not execute it if the command is not allowed by option relay.network.commands
 - guile: fix crash when the conversion of a string fails in a callback
 - irc: stop TLS handshake when the certificate does not match server option tls_fingerprint, even if tls_verify is off
 - irc: limit the number of open batches to 1000 per server

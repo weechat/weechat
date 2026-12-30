@@ -17,6 +17,7 @@ extern "C"
 #include "src/core/core-config-file.h"
 #include "src/core/core-hashtable.h"
 #include "src/core/core-hook.h"
+#include "src/core/core-input.h"
 #include "src/gui/gui-buffer.h"
 #include "src/gui/gui-chat.h"
 #include "src/gui/gui-line.h"
@@ -145,6 +146,19 @@ TEST(ExecBuffer, InputCb)
     /* Command executed: error (no command). */
     LONGS_EQUAL(WEECHAT_RC_OK,
                 exec_buffer_input_cb (NULL, NULL, ptr_buffer, " -bg  "));
+    LONGS_EQUAL(0, exec_cmds_count);
+
+    /* Command not allowed: not executed. */
+    input_data (ptr_buffer, "/exec -bg true", "*,!exec", 0, 0);
+    LONGS_EQUAL(0, exec_cmds_count);
+    input_data (ptr_buffer, "-bg true", "*,!exec", 0, 0);
+    LONGS_EQUAL(0, exec_cmds_count);
+
+    /* Command allowed: executed. */
+    input_data (ptr_buffer, "-bg true", "exec", 0, 0);
+    LONGS_EQUAL(1, exec_cmds_count);
+    STRCMP_EQUAL("true", exec_cmds->command);
+    exec_free_all ();
     LONGS_EQUAL(0, exec_cmds_count);
 
     /* Close buffer. */
