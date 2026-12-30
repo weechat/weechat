@@ -725,7 +725,31 @@ hdata_get_index_and_name (const char *name, int *index, const char **ptr_name)
 }
 
 /*
+ * Check if an index can be used to read a value in an array variable of hdata.
+ *
+ * Return:
+ *   1: index is valid
+ *   0: index is not valid (out of bounds, or the array is not allocated)
+ */
+
+int
+hdata_is_valid_index (struct t_hdata *hdata, void *pointer,
+                      struct t_hdata_var *var, const char *name, int index)
+{
+    if (index < 0)
+        return 0;
+
+    if (var->array_pointer && !(*((void **)(pointer + var->offset))))
+        return 0;
+
+    return (index < hdata_get_var_array_size (hdata, pointer, name)) ? 1 : 0;
+}
+
+/*
  * Get char value of a variable in hdata.
+ *
+ * If the variable is an array, "name" can be "N|name" to get the value at index
+ * N (starting at 0): '\0' is returned if the index is out of bounds.
  */
 
 char
@@ -744,6 +768,8 @@ hdata_char (struct t_hdata *hdata, void *pointer, const char *name)
     {
         if (var->array_size && (index >= 0))
         {
+            if (!hdata_is_valid_index (hdata, pointer, var, ptr_name, index))
+                return '\0';
             if (var->array_pointer)
                 return (*((char **)(pointer + var->offset)))[index];
             else
@@ -760,6 +786,9 @@ hdata_char (struct t_hdata *hdata, void *pointer, const char *name)
 
 /*
  * Get integer value of a variable in hdata.
+ *
+ * If the variable is an array, "name" can be "N|name" to get the value at index
+ * N (starting at 0): 0 is returned if the index is out of bounds.
  */
 
 int
@@ -778,6 +807,8 @@ hdata_integer (struct t_hdata *hdata, void *pointer, const char *name)
     {
         if (var->array_size && (index >= 0))
         {
+            if (!hdata_is_valid_index (hdata, pointer, var, ptr_name, index))
+                return 0;
             if (var->array_pointer)
                 return (*((int **)(pointer + var->offset)))[index];
             else
@@ -794,6 +825,9 @@ hdata_integer (struct t_hdata *hdata, void *pointer, const char *name)
 
 /*
  * Get long value of a variable in hdata.
+ *
+ * If the variable is an array, "name" can be "N|name" to get the value at index
+ * N (starting at 0): 0 is returned if the index is out of bounds.
  */
 
 long
@@ -812,6 +846,8 @@ hdata_long (struct t_hdata *hdata, void *pointer, const char *name)
     {
         if (var->array_size && (index >= 0))
         {
+            if (!hdata_is_valid_index (hdata, pointer, var, ptr_name, index))
+                return 0;
             if (var->array_pointer)
                 return (*((long **)(pointer + var->offset)))[index];
             else
@@ -830,6 +866,9 @@ hdata_long (struct t_hdata *hdata, void *pointer, const char *name)
 
 /*
  * Get "long long" value of a variable in hdata.
+ *
+ * If the variable is an array, "name" can be "N|name" to get the value at index
+ * N (starting at 0): 0 is returned if the index is out of bounds.
  */
 
 long long
@@ -848,6 +887,8 @@ hdata_longlong (struct t_hdata *hdata, void *pointer, const char *name)
     {
         if (var->array_size && (index >= 0))
         {
+            if (!hdata_is_valid_index (hdata, pointer, var, ptr_name, index))
+                return 0LL;
             if (var->array_pointer)
                 return (*((long long **)(pointer + var->offset)))[index];
             else
@@ -864,6 +905,10 @@ hdata_longlong (struct t_hdata *hdata, void *pointer, const char *name)
 
 /*
  * Get string value of a variable in hdata.
+ *
+ * If the variable is an array, "name" can be "N|name" to get the value at index
+ * N (starting at 0): NULL is returned if the index is out of bounds.
+ * Without index, NULL is returned for an array of strings.
  */
 
 const char *
@@ -882,6 +927,8 @@ hdata_string (struct t_hdata *hdata, void *pointer, const char *name)
     {
         if (var->array_size && (index >= 0))
         {
+            if (!hdata_is_valid_index (hdata, pointer, var, ptr_name, index))
+                return NULL;
             if (var->array_pointer)
                 return (*((char ***)(pointer + var->offset)))[index];
             else
@@ -892,6 +939,9 @@ hdata_string (struct t_hdata *hdata, void *pointer, const char *name)
         }
         else
         {
+            /* An array of strings is not a string: index is required. */
+            if (var->array_pointer)
+                return NULL;
             return *((char **)(pointer + var->offset));
         }
     }
@@ -901,6 +951,9 @@ hdata_string (struct t_hdata *hdata, void *pointer, const char *name)
 
 /*
  * Get pointer value of a variable in hdata.
+ *
+ * If the variable is an array, "name" can be "N|name" to get the value at index
+ * N (starting at 0): NULL is returned if the index is out of bounds.
  */
 
 void *
@@ -919,6 +972,8 @@ hdata_pointer (struct t_hdata *hdata, void *pointer, const char *name)
     {
         if (var->array_size && (index >= 0))
         {
+            if (!hdata_is_valid_index (hdata, pointer, var, ptr_name, index))
+                return NULL;
             if (var->array_pointer)
                 return (*((void ***)(pointer + var->offset)))[index];
             else
@@ -935,6 +990,9 @@ hdata_pointer (struct t_hdata *hdata, void *pointer, const char *name)
 
 /*
  * Get time value of a variable in hdata.
+ *
+ * If the variable is an array, "name" can be "N|name" to get the value at index
+ * N (starting at 0): 0 is returned if the index is out of bounds.
  */
 
 time_t
@@ -953,6 +1011,8 @@ hdata_time (struct t_hdata *hdata, void *pointer, const char *name)
     {
         if (var->array_size && (index >= 0))
         {
+            if (!hdata_is_valid_index (hdata, pointer, var, ptr_name, index))
+                return (time_t)0;
             if (var->array_pointer)
                 return (*((time_t **)(pointer + var->offset)))[index];
             else
@@ -969,6 +1029,9 @@ hdata_time (struct t_hdata *hdata, void *pointer, const char *name)
 
 /*
  * Get hashtable value of a variable in hdata.
+ *
+ * If the variable is an array, "name" can be "N|name" to get the value at index
+ * N (starting at 0): NULL is returned if the index is out of bounds.
  */
 
 struct t_hashtable *
@@ -987,6 +1050,8 @@ hdata_hashtable (struct t_hdata *hdata, void *pointer, const char *name)
     {
         if (var->array_size && (index >= 0))
         {
+            if (!hdata_is_valid_index (hdata, pointer, var, ptr_name, index))
+                return NULL;
             if (var->array_pointer)
                 return (*((struct t_hashtable ***)(pointer + var->offset)))[index];
             else

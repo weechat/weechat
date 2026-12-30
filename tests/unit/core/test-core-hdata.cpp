@@ -1845,6 +1845,8 @@ TEST(CoreHdataWithList, GetIndexAndName)
 
 TEST(CoreHdataWithList, Char)
 {
+    void *ptr_array;
+
     LONGS_EQUAL('\0', hdata_char (NULL, NULL, NULL));
     LONGS_EQUAL('\0', hdata_char (ptr_hdata, NULL, NULL));
     LONGS_EQUAL('\0', hdata_char (NULL, ptr_item1, NULL));
@@ -1870,6 +1872,28 @@ TEST(CoreHdataWithList, Char)
     LONGS_EQUAL('a', hdata_char (ptr_hdata, ptr_item2, "test_char"));
     LONGS_EQUAL('b', hdata_char (ptr_hdata, ptr_item2, "0|test_ptr_2_char"));
     LONGS_EQUAL('c', hdata_char (ptr_hdata, ptr_item2, "1|test_ptr_2_char"));
+
+    /* Index out of bounds. */
+    LONGS_EQUAL('\0',
+                hdata_char (ptr_hdata, ptr_item1,
+                            "2|test_array_2_char_fixed_size"));
+    LONGS_EQUAL('\0',
+                hdata_char (ptr_hdata, ptr_item1,
+                            "100000|test_array_2_char_fixed_size"));
+    LONGS_EQUAL('\0',
+                hdata_char (ptr_hdata, ptr_item1,
+                            "2|test_ptr_2_char"));
+    LONGS_EQUAL('\0',
+                hdata_char (ptr_hdata, ptr_item1,
+                            "100000|test_ptr_2_char"));
+
+    /* Array not allocated. */
+    ptr_array = (void *)ptr_item1->test_ptr_2_char;
+    ptr_item1->test_ptr_2_char = NULL;
+    LONGS_EQUAL('\0',
+                hdata_char (ptr_hdata, ptr_item1,
+                            "0|test_ptr_2_char"));
+    ptr_item1->test_ptr_2_char = (char *)ptr_array;
 }
 
 /*
@@ -1879,6 +1903,8 @@ TEST(CoreHdataWithList, Char)
 
 TEST(CoreHdataWithList, Integer)
 {
+    void *ptr_array;
+
     LONGS_EQUAL(0, hdata_integer (NULL, NULL, NULL));
     LONGS_EQUAL(0, hdata_integer (ptr_hdata, NULL, NULL));
     LONGS_EQUAL(0, hdata_integer (NULL, ptr_item1, NULL));
@@ -1914,6 +1940,28 @@ TEST(CoreHdataWithList, Integer)
     LONGS_EQUAL(6, hdata_integer (ptr_hdata, ptr_item2, "2|test_ptr_3_int"));
     LONGS_EQUAL(222, hdata_integer (ptr_hdata, ptr_item2,
                                     "0|test_ptr_1_int_fixed_size"));
+
+    /* Index out of bounds. */
+    LONGS_EQUAL(0,
+                hdata_integer (ptr_hdata, ptr_item1,
+                               "2|test_array_2_int_fixed_size"));
+    LONGS_EQUAL(0,
+                hdata_integer (ptr_hdata, ptr_item1,
+                               "100000|test_array_2_int_fixed_size"));
+    LONGS_EQUAL(0,
+                hdata_integer (ptr_hdata, ptr_item1,
+                               "3|test_ptr_3_int"));
+    LONGS_EQUAL(0,
+                hdata_integer (ptr_hdata, ptr_item1,
+                               "100000|test_ptr_3_int"));
+
+    /* Array not allocated. */
+    ptr_array = (void *)ptr_item1->test_ptr_3_int;
+    ptr_item1->test_ptr_3_int = NULL;
+    LONGS_EQUAL(0,
+                hdata_integer (ptr_hdata, ptr_item1,
+                               "0|test_ptr_3_int"));
+    ptr_item1->test_ptr_3_int = (int *)ptr_array;
 }
 
 /*
@@ -1923,6 +1971,8 @@ TEST(CoreHdataWithList, Integer)
 
 TEST(CoreHdataWithList, Long)
 {
+    void *ptr_array;
+
     LONGS_EQUAL(0, hdata_long (NULL, NULL, NULL));
     LONGS_EQUAL(0, hdata_long (ptr_hdata, NULL, NULL));
     LONGS_EQUAL(0, hdata_long (NULL, ptr_item1, NULL));
@@ -1956,6 +2006,28 @@ TEST(CoreHdataWithList, Long)
                                      "0|test_ptr_2_long"));
     LONGS_EQUAL(891234L, hdata_long (ptr_hdata, ptr_item2,
                                      "1|test_ptr_2_long"));
+
+    /* Index out of bounds. */
+    LONGS_EQUAL(0,
+                hdata_long (ptr_hdata, ptr_item1,
+                            "2|test_array_2_long_fixed_size"));
+    LONGS_EQUAL(0,
+                hdata_long (ptr_hdata, ptr_item1,
+                            "100000|test_array_2_long_fixed_size"));
+    LONGS_EQUAL(0,
+                hdata_long (ptr_hdata, ptr_item1,
+                            "2|test_ptr_2_long"));
+    LONGS_EQUAL(0,
+                hdata_long (ptr_hdata, ptr_item1,
+                            "100000|test_ptr_2_long"));
+
+    /* Array not allocated. */
+    ptr_array = (void *)ptr_item1->test_ptr_2_long;
+    ptr_item1->test_ptr_2_long = NULL;
+    LONGS_EQUAL(0,
+                hdata_long (ptr_hdata, ptr_item1,
+                            "0|test_ptr_2_long"));
+    ptr_item1->test_ptr_2_long = (long *)ptr_array;
 }
 
 /*
@@ -1965,6 +2037,8 @@ TEST(CoreHdataWithList, Long)
 
 TEST(CoreHdataWithList, LongLong)
 {
+    void *ptr_array;
+
     LONGS_EQUAL(0, hdata_longlong (NULL, NULL, NULL));
     LONGS_EQUAL(0, hdata_longlong (ptr_hdata, NULL, NULL));
     LONGS_EQUAL(0, hdata_longlong (NULL, ptr_item1, NULL));
@@ -1998,6 +2072,28 @@ TEST(CoreHdataWithList, LongLong)
                                          "0|test_ptr_2_longlong"));
     LONGS_EQUAL(891234L, hdata_longlong (ptr_hdata, ptr_item2,
                                          "1|test_ptr_2_longlong"));
+
+    /* Index out of bounds. */
+    LONGS_EQUAL(0,
+                hdata_longlong (ptr_hdata, ptr_item1,
+                                "2|test_array_2_longlong_fixed_size"));
+    LONGS_EQUAL(0,
+                hdata_longlong (ptr_hdata, ptr_item1,
+                                "100000|test_array_2_longlong_fixed_size"));
+    LONGS_EQUAL(0,
+                hdata_longlong (ptr_hdata, ptr_item1,
+                                "2|test_ptr_2_longlong"));
+    LONGS_EQUAL(0,
+                hdata_longlong (ptr_hdata, ptr_item1,
+                                "100000|test_ptr_2_longlong"));
+
+    /* Array not allocated. */
+    ptr_array = (void *)ptr_item1->test_ptr_2_longlong;
+    ptr_item1->test_ptr_2_longlong = NULL;
+    LONGS_EQUAL(0,
+                hdata_longlong (ptr_hdata, ptr_item1,
+                                "0|test_ptr_2_longlong"));
+    ptr_item1->test_ptr_2_longlong = (long long *)ptr_array;
 }
 
 /*
@@ -2007,6 +2103,8 @@ TEST(CoreHdataWithList, LongLong)
 
 TEST(CoreHdataWithList, String)
 {
+    void *ptr_array;
+
     STRCMP_EQUAL(NULL, hdata_string (NULL, NULL, NULL));
     STRCMP_EQUAL(NULL, hdata_string (ptr_hdata, NULL, NULL));
     STRCMP_EQUAL(NULL, hdata_string (NULL, ptr_item1, NULL));
@@ -2121,6 +2219,36 @@ TEST(CoreHdataWithList, String)
     POINTERS_EQUAL(
         NULL,
         hdata_string (ptr_hdata, ptr_item2, "4|test_ptr_words_dyn_shared"));
+
+    /* Index out of bounds. */
+    STRCMP_EQUAL(NULL,
+                 hdata_string (ptr_hdata, ptr_item1,
+                               "3|test_ptr_words"));
+    STRCMP_EQUAL(NULL,
+                 hdata_string (ptr_hdata, ptr_item1,
+                               "100000|test_ptr_words"));
+    STRCMP_EQUAL(NULL,
+                 hdata_string (ptr_hdata, ptr_item1,
+                               "100000|test_ptr_words_dyn"));
+
+    /* Array of strings without index. */
+    STRCMP_EQUAL(NULL,
+                 hdata_string (ptr_hdata, ptr_item1,
+                               "test_ptr_words"));
+    STRCMP_EQUAL(NULL,
+                 hdata_string (ptr_hdata, ptr_item1,
+                               "test_ptr_words_dyn"));
+    STRCMP_EQUAL(NULL,
+                 hdata_string (ptr_hdata, ptr_item1,
+                               "-1|test_ptr_words"));
+
+    /* Array not allocated. */
+    ptr_array = (void *)ptr_item1->test_ptr_words;
+    ptr_item1->test_ptr_words = NULL;
+    STRCMP_EQUAL(NULL,
+                 hdata_string (ptr_hdata, ptr_item1,
+                               "0|test_ptr_words"));
+    ptr_item1->test_ptr_words = (char **)ptr_array;
 }
 
 /*
@@ -2130,6 +2258,8 @@ TEST(CoreHdataWithList, String)
 
 TEST(CoreHdataWithList, Pointer)
 {
+    void *ptr_array;
+
     POINTERS_EQUAL(NULL, hdata_pointer (NULL, NULL, NULL));
     POINTERS_EQUAL(NULL, hdata_pointer (ptr_hdata, NULL, NULL));
     POINTERS_EQUAL(NULL, hdata_pointer (NULL, ptr_item1, NULL));
@@ -2177,6 +2307,39 @@ TEST(CoreHdataWithList, Pointer)
     LONGS_EQUAL(
         0x789abc,
         hdata_pointer (ptr_hdata, ptr_item2, "2|test_ptr_3_pointer"));
+
+    /* Index out of bounds. */
+    POINTERS_EQUAL(NULL,
+                   hdata_pointer (ptr_hdata, ptr_item1,
+                                  "2|test_array_2_pointer_fixed_size"));
+    POINTERS_EQUAL(NULL,
+                   hdata_pointer (ptr_hdata, ptr_item1,
+                                  "100000|test_array_2_pointer_fixed_size"));
+    POINTERS_EQUAL(NULL,
+                   hdata_pointer (ptr_hdata, ptr_item1,
+                                  "3|test_ptr_3_pointer"));
+    POINTERS_EQUAL(NULL,
+                   hdata_pointer (ptr_hdata, ptr_item1,
+                                  "100000|test_ptr_3_pointer"));
+    POINTERS_EQUAL(NULL,
+                   hdata_pointer (ptr_hdata, ptr_item1,
+                                  "0|test_ptr_0_pointer_dyn"));
+
+    /* Array without index: pointer to the array. */
+    POINTERS_EQUAL(ptr_item1->test_ptr_3_pointer,
+                   hdata_pointer (ptr_hdata, ptr_item1,
+                                  "test_ptr_3_pointer"));
+
+    /* Index is ignored if the variable is not an array. */
+    LONGS_EQUAL(0x123, hdata_pointer (ptr_hdata, ptr_item1, "5|test_pointer"));
+
+    /* Array not allocated. */
+    ptr_array = (void *)ptr_item1->test_ptr_3_pointer;
+    ptr_item1->test_ptr_3_pointer = NULL;
+    POINTERS_EQUAL(NULL,
+                   hdata_pointer (ptr_hdata, ptr_item1,
+                                  "0|test_ptr_3_pointer"));
+    ptr_item1->test_ptr_3_pointer = (void **)ptr_array;
 }
 
 /*
@@ -2186,6 +2349,8 @@ TEST(CoreHdataWithList, Pointer)
 
 TEST(CoreHdataWithList, Time)
 {
+    void *ptr_array;
+
     LONGS_EQUAL(0, hdata_time (NULL, NULL, NULL));
     LONGS_EQUAL(0, hdata_time (ptr_hdata, NULL, NULL));
     LONGS_EQUAL(0, hdata_time (NULL, ptr_item1, NULL));
@@ -2226,6 +2391,28 @@ TEST(CoreHdataWithList, Time)
                 hdata_time (ptr_hdata, ptr_item2, "0|test_ptr_2_time"));
     LONGS_EQUAL(789123,
                 hdata_time (ptr_hdata, ptr_item2, "1|test_ptr_2_time"));
+
+    /* Index out of bounds. */
+    LONGS_EQUAL(0,
+                hdata_time (ptr_hdata, ptr_item1,
+                            "2|test_array_2_time_fixed_size"));
+    LONGS_EQUAL(0,
+                hdata_time (ptr_hdata, ptr_item1,
+                            "100000|test_array_2_time_fixed_size"));
+    LONGS_EQUAL(0,
+                hdata_time (ptr_hdata, ptr_item1,
+                            "2|test_ptr_2_time"));
+    LONGS_EQUAL(0,
+                hdata_time (ptr_hdata, ptr_item1,
+                            "100000|test_ptr_2_time"));
+
+    /* Array not allocated. */
+    ptr_array = (void *)ptr_item1->test_ptr_2_time;
+    ptr_item1->test_ptr_2_time = NULL;
+    LONGS_EQUAL(0,
+                hdata_time (ptr_hdata, ptr_item1,
+                            "0|test_ptr_2_time"));
+    ptr_item1->test_ptr_2_time = (time_t *)ptr_array;
 }
 
 /*
@@ -2235,6 +2422,8 @@ TEST(CoreHdataWithList, Time)
 
 TEST(CoreHdataWithList, Hashtable)
 {
+    void *ptr_array;
+
     struct t_hashtable *ptr_hashtable;
 
     POINTERS_EQUAL(NULL, hdata_hashtable (NULL, NULL, NULL));
@@ -2298,6 +2487,28 @@ TEST(CoreHdataWithList, Hashtable)
     CHECK(ptr_hashtable);
     STRCMP_EQUAL("value2.2",
                  (const char *)hashtable_get (ptr_hashtable, "key2.2"));
+
+    /* Index out of bounds. */
+    POINTERS_EQUAL(NULL,
+                   hdata_hashtable (ptr_hdata, ptr_item1,
+                                    "2|test_array_2_hashtable_fixed_size"));
+    POINTERS_EQUAL(NULL,
+                   hdata_hashtable (ptr_hdata, ptr_item1,
+                                    "100000|test_array_2_hashtable_fixed_size"));
+    POINTERS_EQUAL(NULL,
+                   hdata_hashtable (ptr_hdata, ptr_item1,
+                                    "2|test_ptr_2_hashtable"));
+    POINTERS_EQUAL(NULL,
+                   hdata_hashtable (ptr_hdata, ptr_item1,
+                                    "100000|test_ptr_2_hashtable"));
+
+    /* Array not allocated. */
+    ptr_array = (void *)ptr_item1->test_ptr_2_hashtable;
+    ptr_item1->test_ptr_2_hashtable = NULL;
+    POINTERS_EQUAL(NULL,
+                   hdata_hashtable (ptr_hdata, ptr_item1,
+                                    "0|test_ptr_2_hashtable"));
+    ptr_item1->test_ptr_2_hashtable = (struct t_hashtable **)ptr_array;
 }
 
 /*
