@@ -2155,7 +2155,10 @@ string_has_highlight (const char *string, const char *highlight_words)
                 match_pre = utf8_prev_char (msg, match);
                 if (!match_pre)
                     match_pre = match - 1;
-                match_post = match + length;
+                /* Chars can have a different size in upper and lower case. */
+                match_post = match + ((flags & REG_ICASE) ?
+                                      utf8_real_pos (match, utf8_strlen (pos)) :
+                                      length);
                 startswith = ((match == msg) || (!string_is_word_char_highlight (match_pre)));
                 endswith = ((!match_post[0]) || (!string_is_word_char_highlight (match_post)));
                 if ((wildcard_start && wildcard_end) ||

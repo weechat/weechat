@@ -1716,6 +1716,14 @@ TEST(CoreString, Highlight)
     WEE_HAS_HL_STR(1, "this is a test here", "test");
     WEE_HAS_HL_STR(1, "this is a test here", "abc,test");
 
+    /* Upper and lower case chars with a different size in bytes. */
+    WEE_HAS_HL_STR(1, "\u00df", "\u1e9e");
+    WEE_HAS_HL_STR(1, "\u1e9e", "\u00df");
+    WEE_HAS_HL_STR(1, "stra\u00dfe here", "STRA\u1e9eE");
+    WEE_HAS_HL_STR(1, "STRA\u1e9eE here", "stra\u00dfe");
+    WEE_HAS_HL_STR(0, "stra\u00dfes", "STRA\u1e9eE");
+    WEE_HAS_HL_STR(0, "stra\u00dfe here", "(?-i)STRA\u1e9eE");
+
     /*
      * Check highlight with a regex, each call of macro
      * checks with a regex as string, and then a compiled regex.
