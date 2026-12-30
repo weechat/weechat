@@ -1704,6 +1704,40 @@ TEST(RelayClientWithSocket, TlsHandshakeErrors)
 
 /*
  * Test functions:
+ *   relay_network_free_x509_cred
+ *   relay_network_set_tls_cert_key (during TLS handshake)
+ */
+
+TEST(RelayClientWithSocket, TlsCertKeySetDuringHandshake)
+{
+    gnutls_certificate_credentials_t old_x509_cred;
+
+    tls_new_client ();
+    old_x509_cred = relay_gnutls_x509_cred;
+    POINTERS_EQUAL(old_x509_cred, client->gnutls_x509_cred);
+
+    /* Handshake in progress: nothing received yet from the remote client. */
+    LONGS_EQUAL(WEECHAT_RC_OK,
+                relay_client_handshake_timer_cb (client, NULL, 10));
+    LONGS_EQUAL(0, client->gnutls_handshake_ok);
+
+    /* Certificate/key set two times during the handshake. */
+    relay_network_set_tls_cert_key (0);
+    relay_network_set_tls_cert_key (0);
+    CHECK(relay_gnutls_x509_cred != old_x509_cred);
+    POINTERS_EQUAL(old_x509_cred, client->gnutls_x509_cred);
+
+    /* The handshake uses the credentials set when the client was created. */
+    tls_handshake ();
+    LONGS_EQUAL(RELAY_STATUS_AUTHENTICATING, client->status);
+
+    /* Client disconnected: the old credentials are freed. */
+    relay_client_set_status (client, RELAY_STATUS_DISCONNECTED);
+    POINTERS_EQUAL(NULL, client->gnutls_x509_cred);
+}
+
+/*
+ * Test functions:
  *   relay_client_send (TLS, error)
  */
 

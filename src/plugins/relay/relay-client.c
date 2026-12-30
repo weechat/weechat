@@ -1326,6 +1326,7 @@ relay_client_new (int sock, const char *address, struct t_relay_server *server)
         new_client->server_port = server->port;
         new_client->tls = server->tls;
         new_client->gnutls_sess = NULL;
+        new_client->gnutls_x509_cred = NULL;
         new_client->fake_send_func = NULL;
         new_client->hook_timer_handshake = NULL;
         new_client->gnutls_handshake_ok = 0;
@@ -1413,7 +1414,10 @@ relay_client_new (int sock, const char *address, struct t_relay_server *server)
             gnutls_init (&(new_client->gnutls_sess), GNUTLS_SERVER);
             if (relay_gnutls_priority_cache)
                 gnutls_priority_set (new_client->gnutls_sess, *relay_gnutls_priority_cache);
-            gnutls_credentials_set (new_client->gnutls_sess, GNUTLS_CRD_CERTIFICATE, relay_gnutls_x509_cred);
+            new_client->gnutls_x509_cred = relay_gnutls_x509_cred;
+            gnutls_credentials_set (new_client->gnutls_sess,
+                                    GNUTLS_CRD_CERTIFICATE,
+                                    new_client->gnutls_x509_cred);
             gnutls_certificate_server_set_request (new_client->gnutls_sess, GNUTLS_CERT_IGNORE);
             gnutls_transport_set_ptr (new_client->gnutls_sess,
                                       (gnutls_transport_ptr_t) ((ptrdiff_t) new_client->sock));
@@ -1554,6 +1558,7 @@ relay_client_new_with_infolist (struct t_infolist *infolist)
         else
             new_client->tls = weechat_infolist_integer (infolist, "ssl");
         new_client->gnutls_sess = NULL;
+        new_client->gnutls_x509_cred = NULL;
         new_client->fake_send_func = NULL;
         new_client->hook_timer_handshake = NULL;
         new_client->gnutls_handshake_ok = 0;
@@ -1712,6 +1717,7 @@ relay_client_set_status (struct t_relay_client *client,
                          enum t_relay_status status)
 {
     struct t_relay_server *ptr_server;
+    gnutls_certificate_credentials_t ptr_x509_cred;
     int old_status;
 
     /*
@@ -1824,7 +1830,12 @@ relay_client_set_status (struct t_relay_client *client,
             close (client->sock);
             client->sock = -1;
             if (client->tls)
+            {
                 gnutls_deinit (client->gnutls_sess);
+                ptr_x509_cred = client->gnutls_x509_cred;
+                client->gnutls_x509_cred = NULL;
+                relay_network_free_x509_cred (ptr_x509_cred);
+            }
         }
     }
 
@@ -2143,6 +2154,7 @@ relay_client_print_log (void)
         weechat_log_printf ("  server_port . . . . . . . : %d", ptr_client->server_port);
         weechat_log_printf ("  tls . . . . . . . . . . . : %d", ptr_client->tls);
         weechat_log_printf ("  gnutls_sess . . . . . . . : %p", ptr_client->gnutls_sess);
+        weechat_log_printf ("  gnutls_x509_cred. . . . . : %p", ptr_client->gnutls_x509_cred);
         weechat_log_printf ("  fake_send_func. . . . . . : %p", ptr_client->fake_send_func);
         weechat_log_printf ("  hook_timer_handshake. . . : %p", ptr_client->hook_timer_handshake);
         weechat_log_printf ("  gnutls_handshake_ok . . . : %p", ptr_client->gnutls_handshake_ok);

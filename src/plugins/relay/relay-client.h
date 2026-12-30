@@ -83,6 +83,8 @@ struct t_relay_client
     int server_port;                   /* port used for connection          */
     int tls;                           /* 1 if TLS is enabled               */
     gnutls_session_t gnutls_sess;      /* gnutls session (only if TLS used) */
+    gnutls_certificate_credentials_t gnutls_x509_cred; /* credentials used */
+                                       /* by the gnutls session             */
     t_relay_fake_send_func *fake_send_func; /* function called for fake send*/
                                        /* (used in tests only)              */
     struct t_hook *hook_timer_handshake; /* timer for doing gnutls handshake*/
