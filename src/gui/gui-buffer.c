@@ -3223,6 +3223,7 @@ gui_buffer_search_by_partial_name (const char *plugin, const char *name)
 {
     struct t_gui_buffer *ptr_start_buffer, *ptr_buffer, *buffer_partial_match[3];
     int plugin_case_sensitive, name_case_sensitive, plugin_match, length_name;
+    int length_match;
     const char *pos;
 
     if (!name || !name[0])
@@ -3280,9 +3281,12 @@ gui_buffer_search_by_partial_name (const char *plugin, const char *name)
                     pos = string_strcasestr (ptr_buffer->name, name);
                 if (pos)
                 {
+                    /* chars can have a different size in upper/lower case */
+                    length_match = (name_case_sensitive) ?
+                        length_name : utf8_real_pos (pos, utf8_strlen (name));
                     if (pos == ptr_buffer->name)
                     {
-                        if (!pos[length_name])
+                        if (!pos[length_match])
                         {
                             /* matches full name, return it immediately */
                             return ptr_buffer;
@@ -3293,7 +3297,7 @@ gui_buffer_search_by_partial_name (const char *plugin, const char *name)
                     }
                     else
                     {
-                        if (pos[length_name])
+                        if (pos[length_match])
                         {
                             /* matches middle of buffer name */
                             if (!buffer_partial_match[1])

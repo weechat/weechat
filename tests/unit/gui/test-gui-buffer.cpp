@@ -2208,7 +2208,7 @@ TEST(GuiBuffer, Search)
 
 TEST(GuiBuffer, SearchByPartialName)
 {
-    struct t_gui_buffer *buffer;
+    struct t_gui_buffer *buffer, *buffer1, *buffer2;
 
     buffer = gui_buffer_new (NULL, TEST_BUFFER_NAME,
                              NULL, NULL, NULL,
@@ -2235,6 +2235,26 @@ TEST(GuiBuffer, SearchByPartialName)
 
     POINTERS_EQUAL(NULL, gui_buffer_search_by_partial_name ("CORE", TEST_BUFFER_NAME));
     POINTERS_EQUAL(buffer, gui_buffer_search_by_partial_name ("(?i)CORE", TEST_BUFFER_NAME));
+
+    /*
+     * upper and lower case chars with a different size in bytes: the match
+     * at the end of name has priority over the match at the beginning
+     */
+    buffer1 = gui_buffer_new (NULL, "\u1e9ez",
+                              NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(buffer1);
+    buffer2 = gui_buffer_new (NULL, "x\u1e9e",
+                              NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(buffer2);
+    POINTERS_EQUAL(buffer2, gui_buffer_search_by_partial_name (NULL, "(?i)\u00df"));
+    POINTERS_EQUAL(buffer2, gui_buffer_search_by_partial_name (NULL, "(?i)\u1e9e"));
+    gui_buffer_close (buffer1);
+    gui_buffer_close (buffer2);
+    buffer1 = gui_buffer_new (NULL, "\u00df",
+                              NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(buffer1);
+    POINTERS_EQUAL(buffer1, gui_buffer_search_by_partial_name (NULL, "(?i)\u1e9e"));
+    gui_buffer_close (buffer1);
 
     gui_buffer_close (buffer);
 
