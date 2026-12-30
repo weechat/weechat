@@ -1008,6 +1008,33 @@ string_strcasestr (const char *string, const char *search)
 }
 
 /*
+ * Check if a string ends with a word.
+ *
+ * Return:
+ *   1: string ends with the word
+ *   0: string does not end with the word
+ */
+
+int
+string_match_end (const char *string, const char *word, int case_sensitive)
+{
+    int offset;
+
+    if (case_sensitive)
+    {
+        offset = strlen (string) - strlen (word);
+        return ((offset >= 0) && (strcmp (string + offset, word) == 0)) ? 1 : 0;
+    }
+
+    /* use a number of chars: size in bytes can depend on the case */
+    offset = utf8_strlen (string) - utf8_strlen (word);
+    if (offset < 0)
+        return 0;
+    return (string_strcasecmp (string + utf8_real_pos (string, offset),
+                               word) == 0) ? 1 : 0;
+}
+
+/*
  * Check if a string matches a mask.
  *
  * The mask can contain wildcards ("*"), each wildcard matches 0 or more chars
@@ -1021,7 +1048,7 @@ string_strcasestr (const char *string, const char *search)
 int
 string_match (const char *string, const char *mask, int case_sensitive)
 {
-    const char *ptr_string, *ptr_mask, *pos_word, *pos_word2, *pos_end;
+    const char *ptr_string, *ptr_mask, *pos_word, *pos_end;
     char *word;
     int wildcard, length_word;
 
@@ -1062,6 +1089,9 @@ string_match (const char *string, const char *mask, int case_sensitive)
         }
         else
         {
+            /* last word after a wildcard: it must be at the end of string */
+            if (wildcard)
+                return string_match_end (ptr_string, ptr_mask, case_sensitive);
             length_word = strlen (ptr_mask);
             pos_end = ptr_mask + length_word;
         }
@@ -1073,8 +1103,10 @@ string_match (const char *string, const char *mask, int case_sensitive)
         if (wildcard)
         {
             /*
-             * search the word anywhere in the string (from current position),
-             * multiple times if needed
+             * search the word anywhere in the string (from current position);
+             * the first occurrence is enough: the word is followed by a
+             * wildcard, which matches any chars, including the next
+             * occurrences
              */
             pos_word = (case_sensitive) ?
                 strstr (ptr_string, word) : string_strcasestr (ptr_string, word);
@@ -1083,31 +1115,7 @@ string_match (const char *string, const char *mask, int case_sensitive)
                 free (word);
                 return 0;
             }
-            if ((!pos_word[length_word] && !pos_end[0])
-                || string_match (pos_word + length_word, pos_end,
-                                 case_sensitive))
-            {
-                free (word);
-                return 1;
-            }
-            while (1)
-            {
-                pos_word2 = (case_sensitive) ?
-                    strstr (pos_word + length_word, word) :
-                    string_strcasestr (pos_word + length_word, word);
-                if (!pos_word2)
-                    break;
-                pos_word = pos_word2;
-                if ((!pos_word[length_word] && !pos_end[0])
-                    || string_match (pos_word + length_word, pos_end,
-                                     case_sensitive))
-                {
-                    free (word);
-                    return 1;
-                }
-            }
-            free (word);
-            return 0;
+            ptr_string = pos_word + length_word;
         }
         else
         {
