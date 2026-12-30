@@ -4512,8 +4512,6 @@ irc_server_timer_cb (const void *pointer, void *data, int remaining_calls)
             {
                 weechat_hashtable_map (ptr_server->join_manual,
                                        &irc_server_check_channel_cb, NULL);
-                weechat_hashtable_map (ptr_server->join_channel_key,
-                                       &irc_server_check_channel_cb, NULL);
                 weechat_hashtable_map (ptr_server->join_noswitch,
                                        &irc_server_check_channel_cb, NULL);
                 for (ptr_channel = ptr_server->channels; ptr_channel;

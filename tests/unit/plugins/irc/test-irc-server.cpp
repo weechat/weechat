@@ -3397,7 +3397,32 @@ TEST(IrcServer, CheckJoinSmartFilteredCb)
 
 TEST(IrcServer, TimerCb)
 {
-    /* TODO: write tests */
+    struct t_irc_server *server;
+    time_t old_time;
+
+    server = irc_server_alloc ("server1");
+    CHECK(server);
+    server->is_connected = 1;
+    server->lag_next_check = time (NULL) + 3600;
+
+    /* purge of old data */
+    old_time = time (NULL) - (60 * 60);
+    hashtable_set (server->join_manual, "#old", &old_time);
+    hashtable_set (server->join_channel_key, "#short", "k");
+    hashtable_set (server->join_channel_key, "#long", "1234567é");
+    server->last_data_purge = 0;
+    irc_server_timer_cb (NULL, NULL, 0);
+    LONGS_EQUAL(0, hashtable_has_key (server->join_manual, "#old"));
+    /* keys of pending joins are not dates: they are kept */
+    STRCMP_EQUAL("k", (const char *)hashtable_get (server->join_channel_key,
+                                                   "#short"));
+    STRCMP_EQUAL("1234567é",
+                 (const char *)hashtable_get (server->join_channel_key,
+                                              "#long"));
+    CHECK(server->last_data_purge > 0);
+
+    server->is_connected = 0;
+    irc_server_free (server);
 }
 
 /*
