@@ -541,6 +541,10 @@ hda:
 * _име_: име информације која се захтева
 * _аргументи_: аргументи (није обавезно)
 
+// TRANSLATION MISSING
+The infos executing source code (name ending with `_eval`, for example
+`python_eval`) are refused: the value returned is NULL, like an unknown info.
+
 Примери:
 
 * Захтев за верзију програма WeeChat:

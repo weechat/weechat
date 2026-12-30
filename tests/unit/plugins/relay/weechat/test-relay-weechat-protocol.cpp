@@ -50,6 +50,7 @@ extern void relay_weechat_protocol_nicklist_map_cb (void *data,
 extern int relay_weechat_protocol_is_sync (struct t_relay_client *ptr_client,
                                            struct t_gui_buffer *buffer,
                                            int flags);
+extern int relay_weechat_protocol_info_allowed (const char *info_name);
 }
 
 #define TEST_MAX_MSGS 16
@@ -1045,12 +1046,51 @@ TEST(RelayWeechatProtocolWithClient, CbHdata)
 
 /*
  * Test functions:
+ *   relay_weechat_protocol_info_allowed
+ */
+
+TEST(RelayWeechatProtocol, InfoAllowed)
+{
+    LONGS_EQUAL(0, relay_weechat_protocol_info_allowed (NULL));
+    LONGS_EQUAL(0, relay_weechat_protocol_info_allowed ("_eval"));
+    LONGS_EQUAL(0, relay_weechat_protocol_info_allowed ("python_eval"));
+    LONGS_EQUAL(0, relay_weechat_protocol_info_allowed ("perl_eval"));
+
+    LONGS_EQUAL(1, relay_weechat_protocol_info_allowed (""));
+    LONGS_EQUAL(1, relay_weechat_protocol_info_allowed ("eval"));
+    LONGS_EQUAL(1, relay_weechat_protocol_info_allowed ("version"));
+    LONGS_EQUAL(1, relay_weechat_protocol_info_allowed ("python_eval2"));
+}
+
+int test_info_eval_count = 0;
+
+/*
+ * Callback for an info "xxx_eval".
+ */
+
+char *
+test_info_eval_cb (const void *pointer, void *data, const char *info_name,
+                   const char *arguments)
+{
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) info_name;
+    (void) arguments;
+
+    test_info_eval_count++;
+    return strdup ("executed");
+}
+
+/*
+ * Test functions:
  *   relay_weechat_protocol_cb_info
  */
 
 TEST(RelayWeechatProtocolWithClient, CbInfo)
 {
     char *version, expected[256];
+    struct t_hook *ptr_hook;
 
     /* Too few arguments: nothing sent. */
     recv (client, "info");
@@ -1073,6 +1113,17 @@ TEST(RelayWeechatProtocolWithClient, CbInfo)
     recv (client, "(i) info nick_color_name alice");
     LONGS_EQUAL(1, test_msgs_count);
     CHECK_PREFIX("(i) inf:nick_color_name=\"", msg (0, 0));
+
+    /* Info executing source code: refused (callback not called). */
+    test_info_eval_count = 0;
+    ptr_hook = hook_info (NULL, "test_eval", "", "",
+                          &test_info_eval_cb, NULL, NULL);
+    CHECK(ptr_hook);
+    recv (client, "(i) info test_eval code");
+    LONGS_EQUAL(1, test_msgs_count);
+    STRCMP_EQUAL("(i) inf:test_eval=null", msg (0, 0).c_str ());
+    LONGS_EQUAL(0, test_info_eval_count);
+    unhook (ptr_hook);
 }
 
 /*

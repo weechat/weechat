@@ -484,6 +484,32 @@ RELAY_WEECHAT_PROTOCOL_CALLBACK(hdata)
 }
 
 /*
+ * Check if an info can be requested by a client.
+ *
+ * Infos "xxx_eval" (like "python_eval"), added by scripting plugins, execute
+ * source code: they are refused because they would bypass the commands
+ * allowed by option relay.network.commands.
+ *
+ * Return:
+ *   1: info is allowed
+ *   0: info is not allowed
+ */
+
+int
+relay_weechat_protocol_info_allowed (const char *info_name)
+{
+    int length;
+
+    if (!info_name)
+        return 0;
+
+    length = strlen (info_name);
+
+    return ((length >= 5)
+            && (strcmp (info_name + length - 5, "_eval") == 0)) ? 0 : 1;
+}
+
+/*
  * Callback for command "info" (from client).
  *
  * Message looks like:
@@ -500,8 +526,8 @@ RELAY_WEECHAT_PROTOCOL_CALLBACK(info)
     msg = relay_weechat_msg_new (id);
     if (msg)
     {
-        info = weechat_info_get (argv[0],
-                                 (argc > 1) ? argv_eol[1] : NULL);
+        info = (relay_weechat_protocol_info_allowed (argv[0])) ?
+            weechat_info_get (argv[0], (argc > 1) ? argv_eol[1] : NULL) : NULL;
         relay_weechat_msg_add_type (msg, RELAY_WEECHAT_MSG_OBJ_INFO);
         relay_weechat_msg_add_string (msg, argv[0]);
         relay_weechat_msg_add_string (msg, info);

@@ -604,6 +604,10 @@ Paramètres :
 * _nom_ : nom de l'info à obtenir
 * _paramètres_ : paramètres pour l'info (facultatif)
 
+Les infos exécutant du code source (nom se terminant par `_eval`, par exemple
+`python_eval`) sont refusées : la valeur retournée est NULL, comme pour une info
+inconnue.
+
 Exemples :
 
 * Demander la version de WeeChat :
