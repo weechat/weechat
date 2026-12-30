@@ -49,6 +49,7 @@ extern void relay_remote_event_set_empty_lines (struct t_relay_remote *remote,
                                                 int empty_lines);
 extern void relay_remote_event_line_add (struct t_relay_remote_event *event);
 extern void relay_remote_event_clear_buffers (struct t_relay_remote *remote);
+extern int relay_remote_event_check_local_var (const char *name);
 }
 
 TEST_GROUP(RelayRemoteEvent)
@@ -192,7 +193,16 @@ TEST(RelayRemoteEvent, BufferInputCb)
 
 TEST(RelayRemoteEvent, CheckLocalVar)
 {
-    /* TODO: write tests */
+    LONGS_EQUAL(0, relay_remote_event_check_local_var (NULL));
+    LONGS_EQUAL(0, relay_remote_event_check_local_var ("plugin"));
+    LONGS_EQUAL(0, relay_remote_event_check_local_var ("name"));
+    LONGS_EQUAL(0, relay_remote_event_check_local_var ("relay_remote"));
+    LONGS_EQUAL(0, relay_remote_event_check_local_var ("relay_remote_id"));
+    LONGS_EQUAL(0, relay_remote_event_check_local_var ("completion_default_template"));
+
+    LONGS_EQUAL(1, relay_remote_event_check_local_var ("channel"));
+    LONGS_EQUAL(1, relay_remote_event_check_local_var ("nick"));
+    LONGS_EQUAL(1, relay_remote_event_check_local_var ("type"));
 }
 
 /*
