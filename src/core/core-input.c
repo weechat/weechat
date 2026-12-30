@@ -32,21 +32,22 @@ char **input_commands_allowed = NULL;
 /*
  * Send data to buffer input callback.
  *
+ * If commands_allowed is not NULL (and not the special value "-"), only these
+ * commands can be executed by the callback; otherwise the commands currently
+ * allowed (if any) are kept.
+ *
  * Return the return code of buffer callback, or WEECHAT_RC_ERROR if the
  * buffer has no input callback.
  */
 
 int
-input_exec_data (struct t_gui_buffer *buffer, const char *data)
+input_exec_data (struct t_gui_buffer *buffer, const char *data,
+                 const char *commands_allowed)
 {
-    if (buffer->input_callback)
-    {
-        return (buffer->input_callback) (buffer->input_callback_pointer,
-                                         buffer->input_callback_data,
-                                         buffer,
-                                         data);
-    }
-    else
+    char **old_commands_allowed, **new_commands_allowed;
+    int rc;
+
+    if (!buffer->input_callback)
     {
         gui_chat_printf (buffer,
                          _("%sYou cannot write text in this "
@@ -54,6 +55,33 @@ input_exec_data (struct t_gui_buffer *buffer, const char *data)
                          gui_chat_prefix[GUI_CHAT_PREFIX_ERROR]);
         return WEECHAT_RC_ERROR;
     }
+
+    old_commands_allowed = input_commands_allowed;
+    new_commands_allowed = NULL;
+
+    if (commands_allowed && (strcmp (commands_allowed, "-") != 0))
+    {
+        new_commands_allowed = string_split (
+            commands_allowed,
+            ",",
+            NULL,
+            WEECHAT_STRING_SPLIT_STRIP_LEFT
+            | WEECHAT_STRING_SPLIT_STRIP_RIGHT
+            | WEECHAT_STRING_SPLIT_COLLAPSE_SEPS,
+            0,
+            NULL);
+        input_commands_allowed = new_commands_allowed;
+    }
+
+    rc = (buffer->input_callback) (buffer->input_callback_pointer,
+                                   buffer->input_callback_data,
+                                   buffer,
+                                   data);
+
+    string_free_split (new_commands_allowed);
+    input_commands_allowed = old_commands_allowed;
+
+    return rc;
 }
 
 /*
@@ -186,7 +214,7 @@ input_exec_command (struct t_gui_buffer *buffer,
              */
             if (buffer->input_get_unknown_commands)
             {
-                rc = input_exec_data (buffer, string);
+                rc = input_exec_data (buffer, string, NULL);
             }
             else
             {
@@ -246,6 +274,9 @@ end:
  *
  * If split_newline = 1 and if buffer input_multiline = 0, the string
  * is split on "\n" and multiple commands can then be executed.
+ *
+ * If commands_allowed is not NULL, only these commands can be executed, either
+ * directly or by the input callback of the buffer when text is sent to it.
  *
  * Return:
  *   WEECHAT_RC_OK: data properly sent (or command executed successfully)
@@ -324,7 +355,7 @@ input_data (struct t_gui_buffer *buffer, const char *data,
              * Input string is NOT a command, send it as-is to the buffer
              * input callback.
              */
-            rc = input_exec_data (buffer, ptr_data);
+            rc = input_exec_data (buffer, ptr_data, commands_allowed);
         }
         else
         {
@@ -335,7 +366,7 @@ input_data (struct t_gui_buffer *buffer, const char *data,
                  * If data is sent from user and buffer catches any user data:
                  * send it to callback.
                  */
-                rc = input_exec_data (buffer, ptr_data);
+                rc = input_exec_data (buffer, ptr_data, commands_allowed);
             }
             else
             {
@@ -346,7 +377,7 @@ input_data (struct t_gui_buffer *buffer, const char *data,
                  */
                 if (commands_allowed && (strcmp (commands_allowed, "-") == 0))
                 {
-                    rc = input_exec_data (buffer, ptr_data);
+                    rc = input_exec_data (buffer, ptr_data, commands_allowed);
                 }
                 else
                 {

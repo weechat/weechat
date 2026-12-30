@@ -21,6 +21,7 @@
 
 extern "C"
 {
+#include <stdio.h>
 #include <string.h>
 #include "src/core/core-config.h"
 #include "src/core/core-config-file.h"
@@ -36,13 +37,60 @@ TEST_GROUP(CoreInput)
 };
 
 /*
+ * Test callback for buffer input: execute the data received as a command.
+ */
+
+int
+test_core_input_buffer_input_command_cb (const void *pointer, void *data,
+                                         struct t_gui_buffer *buffer,
+                                         const char *input_data_received)
+{
+    char command[256];
+
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+
+    snprintf (command, sizeof (command), "/%s", input_data_received);
+    return input_data (buffer, command, NULL, 0, 0);
+}
+
+/*
  * Test functions:
  *   input_exec_data
  */
 
 TEST(CoreInput, ExecData)
 {
-    /* TODO: write tests */
+    struct t_gui_buffer *buffer;
+
+    buffer = gui_buffer_new (NULL, "test",
+                             &test_core_input_buffer_input_command_cb,
+                             NULL, NULL,
+                             NULL, NULL, NULL);
+    CHECK(buffer);
+
+    /* No restriction on commands. */
+    TEST_INPUT_DATA(WEECHAT_RC_OK, buffer, "print test", NULL, 0, 0);
+    RECORD_CHECK_MSG("core.test", "", "test", NULL);
+    POINTERS_EQUAL(NULL, input_commands_allowed);
+
+    /* Command executed by the callback is allowed. */
+    TEST_INPUT_DATA(WEECHAT_RC_OK, buffer, "print test", "print", 0, 0);
+    RECORD_CHECK_MSG("core.test", "", "test", NULL);
+    POINTERS_EQUAL(NULL, input_commands_allowed);
+
+    /* Command executed by the callback is not allowed. */
+    TEST_INPUT_DATA(WEECHAT_RC_ERROR, buffer, "print test", "*,!print", 0, 0);
+    RECORD_CHECK_NO_MSG();
+    POINTERS_EQUAL(NULL, input_commands_allowed);
+
+    /* Data sent as-is to the callback: no restriction on commands. */
+    TEST_INPUT_DATA(WEECHAT_RC_OK, buffer, "print test", "-", 0, 0);
+    RECORD_CHECK_MSG("core.test", "", "test", NULL);
+    POINTERS_EQUAL(NULL, input_commands_allowed);
+
+    gui_buffer_close (buffer);
 }
 
 /*
