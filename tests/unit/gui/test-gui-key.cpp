@@ -95,6 +95,26 @@ test_gui_key_signal_cb (const void *pointer, void *data,
     return test_gui_key_signal_rc;
 }
 
+char test_gui_key_input[256];
+
+/*
+ * Input callback of a buffer: save the data received.
+ */
+
+int
+test_gui_key_input_cb (const void *pointer, void *data,
+                       struct t_gui_buffer *buffer, const char *input_data)
+{
+    /* Make C++ compiler happy. */
+    (void) pointer;
+    (void) data;
+    (void) buffer;
+
+    snprintf (test_gui_key_input, sizeof (test_gui_key_input),
+              "%s", input_data);
+    return WEECHAT_RC_OK;
+}
+
 TEST_GROUP(GuiKey)
 {
     void buffer_add_string (const char *string)
@@ -2074,6 +2094,53 @@ TEST(GuiKey, Pressed)
                   &gui_keys_count[GUI_KEY_CONTEXT_DEFAULT],
                   ptr_key2,
                   1);
+}
+
+/*
+ * Test functions:
+ *   gui_key_pressed (key in a buffer of a relay remote)
+ */
+
+TEST(GuiKey, PressedRemoteBuffer)
+{
+    struct t_gui_buffer *buffer;
+
+    buffer = gui_buffer_new (NULL, "test_remote",
+                             &test_gui_key_input_cb, NULL, NULL,
+                             NULL, NULL, NULL);
+    CHECK(buffer);
+    gui_buffer_set (buffer, "key_bind_meta-y",
+                    "/buffer set localvar_set_test_key y");
+    gui_window_switch_to_buffer (gui_current_window, buffer, 1);
+    POINTERS_EQUAL(buffer, gui_current_window->buffer);
+    gui_key_combo[0] = '\0';
+
+    /* Local buffer: command executed. */
+    test_gui_key_input[0] = '\0';
+    LONGS_EQUAL(0, gui_key_pressed ("\x01["));
+    LONGS_EQUAL(0, gui_key_pressed ("y"));
+    STRCMP_EQUAL("", test_gui_key_input);
+    STRCMP_EQUAL("y", (const char *)hashtable_get (buffer->local_variables,
+                                                   "test_key"));
+    gui_buffer_set (buffer, "localvar_del_test_key", "");
+
+    /* Remote buffer with local commands: command sent to the callback. */
+    gui_buffer_set (buffer, "localvar_set_relay_remote", "test");
+    LONGS_EQUAL(0, buffer->input_get_any_user_data);
+    LONGS_EQUAL(0, gui_key_pressed ("\x01["));
+    LONGS_EQUAL(0, gui_key_pressed ("y"));
+    STRCMP_EQUAL("/buffer set localvar_set_test_key y", test_gui_key_input);
+    POINTERS_EQUAL(NULL, hashtable_get (buffer->local_variables, "test_key"));
+
+    /* Remote buffer with remote commands: command sent to the callback. */
+    test_gui_key_input[0] = '\0';
+    gui_buffer_set (buffer, "input_get_any_user_data", "1");
+    LONGS_EQUAL(0, gui_key_pressed ("\x01["));
+    LONGS_EQUAL(0, gui_key_pressed ("y"));
+    STRCMP_EQUAL("/buffer set localvar_set_test_key y", test_gui_key_input);
+    POINTERS_EQUAL(NULL, hashtable_get (buffer->local_variables, "test_key"));
+
+    gui_buffer_close (buffer);
 }
 
 /*
