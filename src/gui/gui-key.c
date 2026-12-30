@@ -2333,6 +2333,9 @@ gui_key_debug_print_key (const char *combo, const char *key_name,
 /*
  * Process a new key pressed.
  *
+ * Commands of keys defined in a buffer of a relay remote are always sent to
+ * the buffer input callback (so to the remote), never executed locally.
+ *
  * Return:
  *   1: key must be added to input buffer
  *   0: key must not be added to input buffer
@@ -2347,6 +2350,7 @@ gui_key_pressed (const char *key_str)
     struct t_gui_key *ptr_key;
     char saved_char, signal_name[128], **commands, **ptr_command;
     char *key_name, *key_name_alias, **chunks1, **chunks2;
+    const char *commands_allowed;
 
     signal_sent = 0;
 
@@ -2527,10 +2531,19 @@ gui_key_pressed (const char *key_str)
                     {
                         for (ptr_command = commands; *ptr_command; ptr_command++)
                         {
+                            /*
+                             * keys of a remote buffer are received from the
+                             * remote: never execute their commands locally
+                             */
+                            commands_allowed = (
+                                buffer_key
+                                && hashtable_has_key (
+                                    gui_current_window->buffer->local_variables,
+                                    "relay_remote")) ? "-" : NULL;
                             (void) input_data (
                                 gui_current_window->buffer,
                                 *ptr_command,
-                                NULL,
+                                commands_allowed,
                                 0,
                                 (buffer_key) ? 1 : 0);
                         }

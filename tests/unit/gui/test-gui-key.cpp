@@ -27,11 +27,16 @@
 
 extern "C"
 {
+#include <stdio.h>
+#include <string.h>
 #include "src/core/core-config.h"
+#include "src/core/core-hashtable.h"
 #include "src/core/core-input.h"
 #include "src/core/core-string.h"
 #include "src/gui/gui-buffer.h"
 #include "src/gui/gui-key.h"
+#include "src/gui/gui-window.h"
+#include "src/plugins/weechat-plugin.h"
 
 extern int gui_key_get_current_context ();
 extern char *gui_key_legacy_internal_code (const char *key);
@@ -58,6 +63,26 @@ extern struct t_gui_key *gui_key_search_part (struct t_gui_buffer *buffer, int c
     STRCMP_EQUAL(__key_name_alias, key_name_alias);                     \
     free (key_name);                                                    \
     free (key_name_alias);
+
+char test_gui_key_input[256];
+
+/*
+ * Input callback of a buffer: save the data received.
+ */
+
+int
+test_gui_key_input_cb (const void *pointer, void *data,
+                       struct t_gui_buffer *buffer, const char *input_data)
+{
+    /* make C++ compiler happy */
+    (void) pointer;
+    (void) data;
+    (void) buffer;
+
+    snprintf (test_gui_key_input, sizeof (test_gui_key_input),
+              "%s", input_data);
+    return WEECHAT_RC_OK;
+}
 
 TEST_GROUP(GuiKey)
 {
@@ -1550,6 +1575,53 @@ TEST(GuiKey, DebugPrintKey)
 TEST(GuiKey, Pressed)
 {
     /* TODO: write tests */
+}
+
+/*
+ * Test functions:
+ *   gui_key_pressed (key in a buffer of a relay remote)
+ */
+
+TEST(GuiKey, PressedRemoteBuffer)
+{
+    struct t_gui_buffer *buffer;
+
+    buffer = gui_buffer_new (NULL, "test_remote",
+                             &test_gui_key_input_cb, NULL, NULL,
+                             NULL, NULL, NULL);
+    CHECK(buffer);
+    gui_buffer_set (buffer, "key_bind_meta-y",
+                    "/buffer set localvar_set_test_key y");
+    gui_window_switch_to_buffer (gui_current_window, buffer, 1);
+    POINTERS_EQUAL(buffer, gui_current_window->buffer);
+    gui_key_combo[0] = '\0';
+
+    /* local buffer: command executed */
+    test_gui_key_input[0] = '\0';
+    LONGS_EQUAL(0, gui_key_pressed ("\x01["));
+    LONGS_EQUAL(0, gui_key_pressed ("y"));
+    STRCMP_EQUAL("", test_gui_key_input);
+    STRCMP_EQUAL("y", (const char *)hashtable_get (buffer->local_variables,
+                                                   "test_key"));
+    gui_buffer_set (buffer, "localvar_del_test_key", "");
+
+    /* remote buffer with local commands: command sent to the callback */
+    gui_buffer_set (buffer, "localvar_set_relay_remote", "test");
+    LONGS_EQUAL(0, buffer->input_get_any_user_data);
+    LONGS_EQUAL(0, gui_key_pressed ("\x01["));
+    LONGS_EQUAL(0, gui_key_pressed ("y"));
+    STRCMP_EQUAL("/buffer set localvar_set_test_key y", test_gui_key_input);
+    POINTERS_EQUAL(NULL, hashtable_get (buffer->local_variables, "test_key"));
+
+    /* remote buffer with remote commands: command sent to the callback */
+    test_gui_key_input[0] = '\0';
+    gui_buffer_set (buffer, "input_get_any_user_data", "1");
+    LONGS_EQUAL(0, gui_key_pressed ("\x01["));
+    LONGS_EQUAL(0, gui_key_pressed ("y"));
+    STRCMP_EQUAL("/buffer set localvar_set_test_key y", test_gui_key_input);
+    POINTERS_EQUAL(NULL, hashtable_get (buffer->local_variables, "test_key"));
+
+    gui_buffer_close (buffer);
 }
 
 /*
