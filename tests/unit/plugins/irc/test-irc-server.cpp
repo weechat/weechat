@@ -6849,10 +6849,18 @@ TEST(IrcServerCallbacks, TimerCb)
     old_time = time (NULL) - (60 * 60);
     hashtable_set (server->join_manual, "#old", &old_time);
     hashtable_set (server->echo_msg_recv, "old message", &old_time);
+    hashtable_set (server->join_channel_key, "#short", "k");
+    hashtable_set (server->join_channel_key, "#long", "1234567é");
     server->last_data_purge = 0;
     irc_server_timer_cb (NULL, NULL, 0);
     LONGS_EQUAL(0, hashtable_has_key (server->join_manual, "#old"));
     LONGS_EQUAL(0, hashtable_has_key (server->echo_msg_recv, "old message"));
+    /* Keys of pending joins are not dates: they are kept. */
+    STRCMP_EQUAL("k", (const char *)hashtable_get (server->join_channel_key,
+                                                   "#short"));
+    STRCMP_EQUAL("1234567é",
+                 (const char *)hashtable_get (server->join_channel_key,
+                                              "#long"));
     CHECK(server->last_data_purge > 0);
 
     /* High lag: disconnection. */
