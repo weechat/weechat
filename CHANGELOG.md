@@ -150,6 +150,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 
 ### Fixed
 
+- core: fix out-of-bounds read in emphasis of text with chars having a different size in upper and lower case
 - core: fix out-of-bounds read in highlight of text with chars having a different size in upper and lower case
 - core: fix out-of-bounds read in case-insensitive match of strings with chars having a different size in upper and lower case
 - core: fix slow match of strings with many wildcards in mask, fix match when the last word of mask overlaps itself in the string
