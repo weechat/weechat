@@ -1754,6 +1754,7 @@ TEST(RelayRemoteEventWithRemote, CheckLocalVar)
     LONGS_EQUAL(0, relay_remote_event_check_local_var ("relay_remote"));
     LONGS_EQUAL(0, relay_remote_event_check_local_var ("relay_remote_id"));
     LONGS_EQUAL(0, relay_remote_event_check_local_var ("relay_remote_xxx"));
+    LONGS_EQUAL(0, relay_remote_event_check_local_var ("completion_default_template"));
 
     LONGS_EQUAL(1, relay_remote_event_check_local_var (""));
     LONGS_EQUAL(1, relay_remote_event_check_local_var ("channel"));

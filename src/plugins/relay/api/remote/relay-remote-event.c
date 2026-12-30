@@ -1038,6 +1038,8 @@ relay_remote_event_buffer_typing (struct t_gui_buffer *buffer,
  *   - "name": contains the buffer name
  *   - "relay_remote*": variables reserved for relay remote (in case of nested
  *     remotes, the variables are not propagated)
+ *   - "completion_default_template": evaluated by core when a completion is
+ *     made, so the remote could execute code locally
  *
  * Return:
  *   1: variable can be used
@@ -1052,7 +1054,8 @@ relay_remote_event_check_local_var (const char *name)
 
     return ((strcmp (name, "plugin") != 0)
             && (strcmp (name, "name") != 0)
-            && (strncmp (name, "relay_remote", 12) != 0)) ?
+            && (strncmp (name, "relay_remote", 12) != 0)
+            && (strcmp (name, "completion_default_template") != 0)) ?
         1 : 0;
 }
 

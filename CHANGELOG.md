@@ -578,6 +578,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - logger: replace directory separators in buffer local variables by "_" when option logger.file.replacement_char contains a directory separator
 - logger: fix path traversal in log file name when a directory level of the mask is ".", ".." or empty after expansion of buffer local variables
 - php: fix crash when a hashtable with a NULL value is converted to a PHP array
+- relay/api: fix execution of code by a remote with buffer local variable "completion_default_template" ([GHSA-6wcr-q9w8-2gf4](https://github.com/weechat/weechat/security/advisories/GHSA-6wcr-q9w8-2gf4))
 - relay/api: ignore lines received from a remote after a gap in a buffer with free content
 - relay/api: limit the number of requests in a JSON array to 100
 - relay/api: refuse number of hash iterations lower than 1 or greater than 1000000 received from the remote relay, to prevent blocking WeeChat for a long time
