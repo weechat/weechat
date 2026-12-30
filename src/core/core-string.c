@@ -2172,7 +2172,8 @@ string_has_highlight (const char *string, const char *highlight_words)
                     free (highlight);
                     return 1;
                 }
-                msg_pos = match_post;
+                /* Search again from the next char (occurrences can overlap). */
+                msg_pos = utf8_next_char (match);
             }
         }
 
