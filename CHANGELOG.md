@@ -596,6 +596,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - relay: limit size of data queued for sending to a client to prevent memory exhaustion ([#2357](https://github.com/weechat/weechat/issues/2357))
 - relay: reject fragmented, compressed or oversized websocket control frames received from a client ([#2356](https://github.com/weechat/weechat/issues/2356))
 - relay: limit size of partial message received from a client to prevent memory exhaustion ([#2347](https://github.com/weechat/weechat/issues/2347))
+- relay/irc: fix execution of commands by a client with a crafted channel name in message PRIVMSG ([GHSA-2qhq-2h4f-9h8f](https://github.com/weechat/weechat/security/advisories/GHSA-2qhq-2h4f-9h8f))
 - relay/irc: close the connection on a wrong password in command "PASS"
 - relay/irc: refuse a server mask instead of a server name in command "PASS" received from a client
 - script: reject script names containing a comma, a space or a control char, or starting with "-" in the scripts repository file

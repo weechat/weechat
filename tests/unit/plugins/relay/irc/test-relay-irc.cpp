@@ -6,6 +6,7 @@
 
 /* Test relay IRC protocol */
 
+#include <string>
 #include "CppUTest/TestHarness.h"
 
 #include "tests.h"
@@ -1252,10 +1253,27 @@ TEST(RelayIrcWithClient, SendJoinChannels)
 
 TEST(RelayIrcWithClient, InputSend)
 {
+    std::string channel, expected;
+
     arraylist_clear (sent_messages_irc);
     relay_irc_input_send (ptr_relay_client, "#test", "priority_high",
                           "this is a test");
     CHECK_SENT_IRC("test;#test;priority_high;relay_client_1;this is a test");
+
+    /* Long channel: the options are not truncated. */
+    channel = "#" + std::string (2000, 'a');
+    expected = "test;" + channel
+        + ";priority_high,user_message;relay_client_1;/print test";
+    arraylist_clear (sent_messages_irc);
+    relay_irc_input_send (ptr_relay_client, channel.c_str (),
+                          "priority_high,user_message", "%s", "/print test");
+    CHECK_SENT_IRC(expected.c_str ());
+
+    /* Semicolon in channel: nothing is sent. */
+    arraylist_clear (sent_messages_irc);
+    relay_irc_input_send (ptr_relay_client, "#test;;;",
+                          "priority_high,user_message", "%s", "/print test");
+    CHECK_SENT_IRC(NULL);
 }
 
 /*
@@ -2095,6 +2113,37 @@ TEST(RelayIrcWithClient, RecvCommands)
     /* Other command sent as-is to the server. */
     CLIENT_RECV("AWAY :gone");
     CHECK_SENT_IRC("test;;priority_high;relay_client_1;/quote AWAY :gone");
+}
+
+/*
+ * Test functions:
+ *   relay_irc_recv (semicolon in channel of a message)
+ */
+
+TEST(RelayIrcWithClient, RecvPrivmsgSemicolon)
+{
+    std::string channel, message, expected;
+
+    WEE_CONNECT_CLIENT;
+
+    CLIENT_RECV("PRIVMSG #test;;; :/print test");
+    CHECK_SENT_IRC(NULL);
+    CHECK_SENT_CLIENT(":weechat.relay.irc 401 alice #test;;; "
+                      ":No such nick/channel");
+
+    /* Channel with the size that truncated the options after the semicolons. */
+    channel = "#" + std::string (1023 - strlen ("test;#;;;"), 'a') + ";;;";
+    message = "PRIVMSG " + channel + " :/print test";
+    expected = ":weechat.relay.irc 401 alice " + channel
+        + " :No such nick/channel";
+    CLIENT_RECV(message.c_str ());
+    CHECK_SENT_IRC(NULL);
+    CHECK_SENT_CLIENT(expected.c_str ());
+
+    /* Semicolon in the text is allowed. */
+    CLIENT_RECV("PRIVMSG #test :/print a;b;c;d");
+    CHECK_SENT_IRC("test;#test;priority_high,user_message;relay_client_1;"
+                   "/print a;b;c;d");
 }
 
 /*

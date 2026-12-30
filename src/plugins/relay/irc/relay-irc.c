@@ -1342,34 +1342,36 @@ relay_irc_send_join_channels (struct t_relay_client *client)
 
 /*
  * Send text or command on an IRC buffer.
+ *
+ * Nothing is sent if the channel contains a semicolon, which is the delimiter
+ * of fields in the signal "irc_input_send".
  */
 
 void
 relay_irc_input_send (struct t_relay_client *client, const char *irc_channel,
                       const char *options, const char *format, ...)
 {
-    char buf_beginning[1024], *buf;
-    int length_beginning, length_vbuffer;
+    char *buf;
+
+    /*
+     * A semicolon in the channel would add fields in the signal, and then the
+     * text could be executed as a command.
+     */
+    if (irc_channel && strchr (irc_channel, ';'))
+        return;
 
     weechat_va_format (format);
     if (!vbuffer)
         return;
 
-    snprintf (buf_beginning, sizeof (buf_beginning),
-              "%s;%s;%s;relay_client_%d;",
-              client->protocol_args,
-              (irc_channel) ? irc_channel : "",
-              options,
-              client->id);
-
-    length_beginning = strlen (buf_beginning);
-    length_vbuffer = strlen (vbuffer);
-    buf = malloc (length_beginning + length_vbuffer + 1);
-    if (buf)
+    if (weechat_asprintf (&buf,
+                          "%s;%s;%s;relay_client_%d;%s",
+                          client->protocol_args,
+                          (irc_channel) ? irc_channel : "",
+                          options,
+                          client->id,
+                          vbuffer) >= 0)
     {
-        memcpy (buf, buf_beginning, length_beginning);
-        memcpy (buf + length_beginning, vbuffer, length_vbuffer);
-        buf[length_beginning + length_vbuffer] = '\0';
         if (weechat_relay_plugin->debug >= 2)
         {
             weechat_printf (NULL,
@@ -2151,6 +2153,14 @@ relay_irc_recv (struct t_relay_client *client, const char *data)
                                               ctcp_type,
                                               (ctcp_params) ? " " : "",
                                               (ctcp_params) ? ctcp_params : "");
+                    }
+                    else if (strchr (params[0], ';'))
+                    {
+                        relay_irc_sendf (client,
+                                         ":%s 401 %s %s :No such nick/channel",
+                                         RELAY_IRC_DATA(client, address),
+                                         RELAY_IRC_DATA(client, nick),
+                                         params[0]);
                     }
                     else
                     {
