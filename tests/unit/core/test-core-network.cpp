@@ -26,6 +26,7 @@ extern "C"
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <gnutls/gnutls.h>
+#include <gnutls/x509.h>
 #include "src/core/weechat.h"
 #include "src/core/core-config.h"
 #include "src/core/core-config-file.h"
@@ -36,6 +37,9 @@ extern "C"
 #include "src/gui/gui-chat.h"
 #include "src/plugins/weechat-plugin.h"
 
+extern gnutls_certificate_credentials_t gnutls_xcred;
+
+extern void network_allocate_credentials (void);
 extern int network_is_ip_address (const char *address);
 extern int network_addrinfo_has_family (struct addrinfo *addrinfo,
                                         int family);
@@ -79,6 +83,14 @@ extern int network_connect_child_read_cb (const void *pointer, void *data,
     "mMWyfMlbbO6Sqmjau7S+TIVA+Ns75FSCkPk6vgIgPpt1C3UPHszRDru8cPbpOMDT\n" \
     "AWxUxbsjxVEVvsQuoeg=\n"                                             \
     "-----END CERTIFICATE-----\n"
+
+/* Key of the certificate authority. */
+#define TEST_NETWORK_KEY_PEM                                            \
+    "-----BEGIN PRIVATE KEY-----\n"                                     \
+    "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgPSwgHHbciMM2Gbhr\n" \
+    "w+idMryIinb30cSBaPsZlxrOVhqhRANCAATeyBk2GzkC7hIrDOBKYT9Vd8Rg+6+b\n" \
+    "qk0I3ODE+6Ug8rD4qRALQnyrjQ3PGuFWSwy/MykRESbKbfwnQGQsOMAJ\n"         \
+    "-----END PRIVATE KEY-----\n"
 
 /* Pre-shared key used for TLS connections in tests (no certificate). */
 #define TEST_NETWORK_TLS_PSK "0123456789abcdef0123456789abcdef"
@@ -298,6 +310,83 @@ TEST(CoreNetwork, LoadCaFiles)
     free (path);
     free (path_missing);
     free (path_invalid);
+}
+
+/*
+ * Test functions:
+ *   network_reload_ca_files
+ */
+
+TEST(CoreNetwork, ReloadCaFiles)
+{
+    gnutls_certificate_credentials_t old_xcred;
+    gnutls_x509_trust_list_t trust_list;
+    gnutls_x509_trust_list_iter_t iter;
+    gnutls_x509_crt_t crt;
+    gnutls_datum_t cert, key;
+    char *path;
+    FILE *file;
+    int i, count, old_num_certs, old_num_certs_system, old_num_certs_user;
+
+    old_num_certs = network_num_certs;
+    old_num_certs_system = network_num_certs_system;
+    old_num_certs_user = network_num_certs_user;
+
+    path = string_eval_path_home ("${weechat_config_dir}/test_ca_reload.pem",
+                                  NULL, NULL, NULL);
+    CHECK(path);
+    file = fopen (path, "w");
+    CHECK(file);
+    fputs (TEST_NETWORK_CA_PEM, file);
+    fclose (file);
+
+    /* Options are changed without their callback. */
+    config_file_option_set (config_network_gnutls_ca_system, "off", 0);
+    config_file_option_set (config_network_gnutls_ca_user, path, 0);
+
+    /* Use other credentials for this test, with a certificate and a key. */
+    old_xcred = gnutls_xcred;
+    network_allocate_credentials ();
+    cert.data = (unsigned char *)TEST_NETWORK_CA_PEM;
+    cert.size = strlen (TEST_NETWORK_CA_PEM);
+    key.data = (unsigned char *)TEST_NETWORK_KEY_PEM;
+    key.size = strlen (TEST_NETWORK_KEY_PEM);
+    LONGS_EQUAL(0, gnutls_certificate_set_x509_key_mem (
+                    gnutls_xcred, &cert, &key, GNUTLS_X509_FMT_PEM));
+
+    for (i = 0; i < 2; i++)
+    {
+        network_reload_ca_files (0);
+        LONGS_EQUAL(1, network_num_certs);
+
+        /* Same credentials: the certificate and key are still there. */
+        LONGS_EQUAL(0, gnutls_certificate_get_crt_raw (gnutls_xcred, 0, 0,
+                                                       &cert));
+
+        /* The list of trusted certificates has been replaced. */
+        gnutls_certificate_get_trust_list (gnutls_xcred, &trust_list);
+        count = 0;
+        iter = NULL;
+        while (gnutls_x509_trust_list_iter_get_ca (trust_list, &iter,
+                                                   &crt) == 0)
+        {
+            gnutls_x509_crt_deinit (crt);
+            count++;
+        }
+        LONGS_EQUAL(1, count);
+    }
+
+    /* Restore credentials, options and counters. */
+    gnutls_certificate_free_credentials (gnutls_xcred);
+    gnutls_xcred = old_xcred;
+    config_file_option_reset (config_network_gnutls_ca_user, 0);
+    config_file_option_reset (config_network_gnutls_ca_system, 0);
+    network_num_certs = old_num_certs;
+    network_num_certs_system = old_num_certs_system;
+    network_num_certs_user = old_num_certs_user;
+
+    unlink (path);
+    free (path);
 }
 
 /*
