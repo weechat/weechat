@@ -1539,6 +1539,16 @@ TEST(CoreString, Highlight)
     WEE_HAS_HL_STR(1, "test\u00A0:here", "test");  /* unbreakable space */
     WEE_HAS_HL_STR(1, "this is a test here", "test");
     WEE_HAS_HL_STR(1, "this is a test here", "abc,test");
+    WEE_HAS_HL_STR(0, "xtest here", "test");
+    WEE_HAS_HL_STR(1, "testtest test", "test");
+
+    /* overlapping occurrences of the highlight */
+    WEE_HAS_HL_STR(1, "xab ab ab", "ab ab");
+    WEE_HAS_HL_STR(1, "xab ab ab", "AB AB");
+    WEE_HAS_HL_STR(1, "xab ab ab", "(?-i)ab ab");
+    WEE_HAS_HL_STR(1, "\u00e9 \u00e9 \u00e9x \u00e9 \u00e9", "\u00c9 \u00c9");
+    WEE_HAS_HL_STR(0, "xab ab abx", "ab ab");
+    WEE_HAS_HL_STR(0, "aaa", "aa");
 
     /* upper and lower case chars with a different size in bytes */
     WEE_HAS_HL_STR(1, "\u00df", "\u1e9e");
