@@ -1143,31 +1143,36 @@ string_strcasestr (const char *string, const char *search)
  * Check if a string starts with a word, the word is the first "length_word"
  * bytes of "word" (it is not NUL-terminated, so it can be a part of a mask).
  *
- * Return:
- *   1: string starts with the word
- *   0: string does not start with the word
+ * Return the number of bytes in string matching the word, 0 if the string does
+ * not start with the word.
+ *
+ * Note: if the comparison is case-insensitive, the number of bytes returned
+ * can be different from "length_word", because some chars do not have the same
+ * size in upper and lower case.
  */
 
 int
 string_match_word (const char *string, const char *word, int length_word,
                    int case_sensitive)
 {
-    const char *end_word;
+    const char *ptr_string, *end_word;
     int char1, char2;
 
     if (case_sensitive)
-        return (strncmp (string, word, length_word) == 0) ? 1 : 0;
+        return (strncmp (string, word, length_word) == 0) ?
+            length_word : 0;
 
+    ptr_string = string;
     end_word = word + length_word;
     while (word < end_word)
     {
-        if (!string[0])
+        if (!ptr_string[0])
             return 0;
         /*
          * Optimization for single-byte chars: compare them here, this is
          * faster than calling string_charcasecmp and utf8_next_char.
          */
-        char1 = (unsigned char)string[0];
+        char1 = (unsigned char)ptr_string[0];
         char2 = (unsigned char)word[0];
         if (!((char1 | char2) & 0x80))
         {
@@ -1177,17 +1182,17 @@ string_match_word (const char *string, const char *word, int length_word,
                 char2 += ('a' - 'A');
             if (char1 != char2)
                 return 0;
-            string++;
+            ptr_string++;
             word++;
             continue;
         }
-        if (string_charcasecmp (string, word) != 0)
+        if (string_charcasecmp (ptr_string, word) != 0)
             return 0;
-        string = utf8_next_char (string);
+        ptr_string = utf8_next_char (ptr_string);
         word = utf8_next_char (word);
     }
 
-    return 1;
+    return ptr_string - string;
 }
 
 /*
@@ -1264,7 +1269,7 @@ int
 string_match (const char *string, const char *mask, int case_sensitive)
 {
     const char *ptr_string, *ptr_mask, *pos_word, *pos_end;
-    int wildcard, length_word;
+    int wildcard, length_word, length_match;
 
     if (!string || !mask || !mask[0])
         return 0;
@@ -1323,17 +1328,17 @@ string_match (const char *string, const char *mask, int case_sensitive)
                                                  length_word, case_sensitive);
             if (!pos_word)
                 return 0;
-            ptr_string = pos_word + length_word;
+            ptr_string = pos_word + string_match_word (
+                pos_word, ptr_mask, length_word, case_sensitive);
         }
         else
         {
             /* Check if word is at beginning of string. */
-            if (!string_match_word (ptr_string, ptr_mask, length_word,
-                                    case_sensitive))
-            {
+            length_match = string_match_word (ptr_string, ptr_mask,
+                                              length_word, case_sensitive);
+            if (length_match == 0)
                 return 0;
-            }
-            ptr_string += length_word;
+            ptr_string += length_match;
         }
 
         ptr_mask = pos_end;

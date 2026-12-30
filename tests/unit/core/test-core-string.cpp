@@ -934,19 +934,24 @@ TEST(CoreString, Search)
 TEST(CoreString, MatchWord)
 {
     /* Case-sensitive: word is the first bytes of a mask. */
-    LONGS_EQUAL(1, string_match_word ("abc", "abc*", 3, 1));
-    LONGS_EQUAL(1, string_match_word ("abcdef", "abc*", 3, 1));
+    LONGS_EQUAL(3, string_match_word ("abc", "abc*", 3, 1));
+    LONGS_EQUAL(3, string_match_word ("abcdef", "abc*", 3, 1));
     LONGS_EQUAL(0, string_match_word ("ab", "abc*", 3, 1));
     LONGS_EQUAL(0, string_match_word ("ABC", "abc*", 3, 1));
     LONGS_EQUAL(0, string_match_word ("", "abc*", 3, 1));
 
     /* Case-insensitive. */
-    LONGS_EQUAL(1, string_match_word ("abc", "ABC*", 3, 0));
-    LONGS_EQUAL(1, string_match_word ("AbCdef", "aBc*", 3, 0));
-    LONGS_EQUAL(1, string_match_word ("\u00e9t\u00e9", "\u00c9T*", 3, 0));
+    LONGS_EQUAL(3, string_match_word ("abc", "ABC*", 3, 0));
+    LONGS_EQUAL(3, string_match_word ("AbCdef", "aBc*", 3, 0));
+    LONGS_EQUAL(3, string_match_word ("\u00e9t\u00e9", "\u00c9T*", 3, 0));
     LONGS_EQUAL(0, string_match_word ("ab", "abc*", 3, 0));
     LONGS_EQUAL(0, string_match_word ("abd", "ABC*", 3, 0));
     LONGS_EQUAL(0, string_match_word ("", "abc*", 3, 0));
+
+    /* Upper and lower case chars with a different size in bytes. */
+    LONGS_EQUAL(3, string_match_word ("\u1e9e", "\u00df*", 2, 0));
+    LONGS_EQUAL(2, string_match_word ("\u00df", "\u1e9e*", 3, 0));
+    LONGS_EQUAL(4, string_match_word ("\u1e9eab", "\u00dfA*", 3, 0));
 }
 
 /*
@@ -1091,6 +1096,18 @@ TEST(CoreString, Match)
     LONGS_EQUAL(1, string_match ("abcabcab", "*abc*b*ab", 1));
     LONGS_EQUAL(0, string_match ("abcabcab", "*abc*b*abc", 1));
     LONGS_EQUAL(0, string_match ("abcab", "*abc*bc*", 1));
+
+    /* Upper and lower case chars with a different size in bytes. */
+    LONGS_EQUAL(1, string_match ("\u1e9e", "\u00df", 0));
+    LONGS_EQUAL(1, string_match ("\u00df", "\u1e9e", 0));
+    LONGS_EQUAL(0, string_match ("\u00df", "\u1e9e", 1));
+    LONGS_EQUAL(1, string_match ("x\u1e9e", "*\u00df", 0));
+    LONGS_EQUAL(1, string_match ("x\u00df", "*\u1e9e", 0));
+    LONGS_EQUAL(0, string_match ("x\u00dfy", "*\u1e9e", 0));
+    LONGS_EQUAL(1, string_match ("x\u1e9ey", "x\u00dfy", 0));
+    LONGS_EQUAL(1, string_match ("x\u00dfy", "x\u1e9ey", 0));
+    LONGS_EQUAL(1, string_match ("x\u1e9eyz", "*\u00df*z", 0));
+    LONGS_EQUAL(1, string_match ("x\u00dfyz", "*\u1e9e*yz", 0));
 
     /* Many wildcards and many occurrences of words: must be fast. */
     memset (string, 'a', sizeof (string) - 1);
