@@ -3297,6 +3297,7 @@ gui_buffer_search_by_partial_name (const char *plugin, const char *name)
     struct t_gui_buffer *ptr_start_buffer, *ptr_buffer;
     struct t_gui_buffer *buffer_match[GUI_BUFFER_NUM_MATCH_TYPE];
     int plugin_case_sensitive, name_case_sensitive, plugin_match, length_name, i;
+    int length_match;
     const char *pos;
 
     if (!name || !name[0])
@@ -3354,9 +3355,12 @@ gui_buffer_search_by_partial_name (const char *plugin, const char *name)
                     pos = string_strcasestr (ptr_buffer->name, name);
                 if (pos)
                 {
+                    /* Size of chars can depend on the case. */
+                    length_match = (name_case_sensitive) ?
+                        length_name : utf8_real_pos (pos, utf8_strlen (name));
                     if (pos == ptr_buffer->name)
                     {
-                        if (!pos[length_name])
+                        if (!pos[length_match])
                         {
                             /* Check if it matches full name. */
                             if (!buffer_match[GUI_BUFFER_MATCH_NAME_EXACT])
@@ -3371,7 +3375,7 @@ gui_buffer_search_by_partial_name (const char *plugin, const char *name)
                     }
                     else
                     {
-                        if (pos[length_name])
+                        if (pos[length_match])
                         {
                             /* Check if it matches middle of buffer name. */
                             if (!buffer_match[GUI_BUFFER_MATCH_NAME_MIDDLE])
@@ -3394,9 +3398,13 @@ gui_buffer_search_by_partial_name (const char *plugin, const char *name)
                         pos = string_strcasestr (ptr_buffer->short_name, name);
                     if (pos)
                     {
+                        /* Size of chars can depend on the case. */
+                        length_match = (name_case_sensitive) ?
+                            length_name :
+                            utf8_real_pos (pos, utf8_strlen (name));
                         if (pos == ptr_buffer->short_name)
                         {
-                            if (!pos[length_name])
+                            if (!pos[length_match])
                             {
                                 /* Check if it matches full short name. */
                                 if (!buffer_match[GUI_BUFFER_MATCH_SHORT_EXACT])
@@ -3411,7 +3419,7 @@ gui_buffer_search_by_partial_name (const char *plugin, const char *name)
                         }
                         else
                         {
-                            if (pos[length_name])
+                            if (pos[length_match])
                             {
                                 /* Check if it matches middle of buffer short name. */
                                 if (!buffer_match[GUI_BUFFER_MATCH_SHORT_MIDDLE])

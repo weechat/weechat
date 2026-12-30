@@ -2622,6 +2622,37 @@ TEST(GuiBuffer, SearchByPartialName)
     gui_buffer_close (buffer1);
     gui_buffer_close (buffer2);
 
+    /*
+     * Upper and lower case chars with a different size in bytes: the match
+     * at the end of name has priority over the match at the beginning.
+     */
+    buffer1 = gui_buffer_new (NULL, "\u1e9ez",
+                              NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(buffer1);
+    buffer2 = gui_buffer_new (NULL, "x\u1e9e",
+                              NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(buffer2);
+    POINTERS_EQUAL(buffer2, gui_buffer_search_by_partial_name (NULL, "(?i)\u00df"));
+    POINTERS_EQUAL(buffer2, gui_buffer_search_by_partial_name (NULL, "(?i)\u1e9e"));
+    gui_buffer_close (buffer1);
+    gui_buffer_close (buffer2);
+    buffer1 = gui_buffer_new (NULL, "\u00df",
+                              NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(buffer1);
+    POINTERS_EQUAL(buffer1, gui_buffer_search_by_partial_name (NULL, "(?i)\u1e9e"));
+    gui_buffer_close (buffer1);
+    buffer1 = gui_buffer_new (NULL, "buffer1",
+                              NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(buffer1);
+    gui_buffer_set (buffer1, "short_name", "\u1e9ez");
+    buffer2 = gui_buffer_new (NULL, "buffer2",
+                              NULL, NULL, NULL, NULL, NULL, NULL);
+    CHECK(buffer2);
+    gui_buffer_set (buffer2, "short_name", "x\u1e9e");
+    POINTERS_EQUAL(buffer2, gui_buffer_search_by_partial_name (NULL, "(?i)\u00df"));
+    gui_buffer_close (buffer1);
+    gui_buffer_close (buffer2);
+
     gui_buffer_close (buffer);
 
     POINTERS_EQUAL(gui_buffers, gui_buffer_search_by_partial_name ("core", "weechat"));
