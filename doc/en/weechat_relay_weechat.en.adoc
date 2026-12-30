@@ -593,6 +593,9 @@ Arguments:
 * _name_: name of info to retrieve
 * _arguments_: arguments (optional)
 
+The infos executing source code (name ending with `_eval`, for example
+`python_eval`) are refused: the value returned is NULL, like an unknown info.
+
 Examples:
 
 * Request WeeChat version:

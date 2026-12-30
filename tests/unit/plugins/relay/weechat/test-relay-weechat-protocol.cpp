@@ -25,6 +25,8 @@ extern "C"
 #include "src/plugins/relay/relay-config.h"
 #include "src/plugins/relay/relay-server.h"
 #include "src/plugins/relay/weechat/relay-weechat-protocol.h"
+
+extern int relay_weechat_protocol_info_allowed (const char *info_name);
 }
 
 TEST_GROUP(RelayWeechatProtocol)
@@ -232,4 +234,22 @@ TEST(RelayWeechatProtocol, CbInitTotp)
 
     free (totp);
     free (totp2);
+}
+
+/*
+ * Test functions:
+ *   relay_weechat_protocol_info_allowed
+ */
+
+TEST(RelayWeechatProtocol, InfoAllowed)
+{
+    LONGS_EQUAL(0, relay_weechat_protocol_info_allowed (NULL));
+    LONGS_EQUAL(0, relay_weechat_protocol_info_allowed ("_eval"));
+    LONGS_EQUAL(0, relay_weechat_protocol_info_allowed ("python_eval"));
+    LONGS_EQUAL(0, relay_weechat_protocol_info_allowed ("perl_eval"));
+
+    LONGS_EQUAL(1, relay_weechat_protocol_info_allowed (""));
+    LONGS_EQUAL(1, relay_weechat_protocol_info_allowed ("eval"));
+    LONGS_EQUAL(1, relay_weechat_protocol_info_allowed ("version"));
+    LONGS_EQUAL(1, relay_weechat_protocol_info_allowed ("python_eval2"));
 }

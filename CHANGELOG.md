@@ -196,6 +196,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - logger: replace directory separators in buffer local variables by "_" when option logger.file.replacement_char contains a directory separator
 - logger: fix path traversal in log file name when a directory level of the mask is ".", ".." or empty after expansion of buffer local variables
 - php: fix crash when a hashtable with a NULL value is converted to a PHP array
+- relay/weechat: refuse infos executing source code like "python_eval" received from a client, which were not restricted by option relay.network.commands ([GHSA-qf4g-vq89-7wp3](https://github.com/weechat/weechat/security/advisories/GHSA-qf4g-vq89-7wp3))
 - relay/api: always send commands of keys received from a remote to the remote, even when commands are executed locally with `/remote togglecmd`
 - relay/api: fix execution of code by a remote with buffer local variable "completion_default_template" ([GHSA-6wcr-q9w8-2gf4](https://github.com/weechat/weechat/security/advisories/GHSA-6wcr-q9w8-2gf4))
 - relay/api: ignore lines received from a remote after a gap in a buffer with free content

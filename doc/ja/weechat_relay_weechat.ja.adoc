@@ -613,6 +613,10 @@ _インフォ_ を要求。
 * _arguments_: 引数 (任意)
 
 // TRANSLATION MISSING
+The infos executing source code (name ending with `_eval`, for example
+`python_eval`) are refused: the value returned is NULL, like an unknown info.
+
+// TRANSLATION MISSING
 Examples:
 
 * Request WeeChat version:
