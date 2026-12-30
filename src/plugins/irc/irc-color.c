@@ -692,6 +692,29 @@ irc_color_encode (const char *string, int keep_colors)
 }
 
 /*
+ * Convert the components of an ANSI RGB color (strings with a decimal number
+ * between 0 and 255) to an RGB color (between 0x000000 and 0xFFFFFF).
+ *
+ * Return -1 if a component is invalid.
+ */
+
+int
+irc_color_convert_ansi_rgb (const char *red, const char *green,
+                            const char *blue)
+{
+    int r, g, b;
+
+    if (!weechat_util_parse_int (red, 10, &r) || (r < 0) || (r > 255)
+        || !weechat_util_parse_int (green, 10, &g) || (g < 0) || (g > 255)
+        || !weechat_util_parse_int (blue, 10, &b) || (b < 0) || (b > 255))
+    {
+        return -1;
+    }
+
+    return (r << 16) | (g << 8) | b;
+}
+
+/*
  * Replace ANSI colors by IRC colors (or removes them).
  *
  * This callback is called by irc_color_decode_ansi, it must not be called
@@ -836,9 +859,9 @@ irc_color_decode_ansi_cb (void *data, const char *text)
                         if (i + 4 < num_items)
                         {
                             color = irc_color_convert_rgb2irc (
-                                (atoi (items[i + 2]) << 16) |
-                                (atoi (items[i + 3]) << 8) |
-                                atoi (items[i + 4]));
+                                irc_color_convert_ansi_rgb (items[i + 2],
+                                                            items[i + 3],
+                                                            items[i + 4]));
                             if (color >= 0)
                             {
                                 snprintf (str_color, sizeof (str_color),
@@ -899,9 +922,9 @@ irc_color_decode_ansi_cb (void *data, const char *text)
                         if (i + 4 < num_items)
                         {
                             color = irc_color_convert_rgb2irc (
-                                (atoi (items[i + 2]) << 16) |
-                                (atoi (items[i + 3]) << 8) |
-                                atoi (items[i + 4]));
+                                irc_color_convert_ansi_rgb (items[i + 2],
+                                                            items[i + 3],
+                                                            items[i + 4]));
                             if (color >= 0)
                             {
                                 snprintf (str_color, sizeof (str_color),

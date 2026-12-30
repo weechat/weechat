@@ -18,6 +18,8 @@ extern "C"
 #include "src/gui/gui-color.h"
 #include "src/plugins/plugin.h"
 
+extern int gui_color_convert_ansi_rgb (const char *red, const char *green,
+                                       const char *blue);
 extern void gui_color_ansi_state_update (struct t_gui_color_ansi_state *state,
                                          const char *string);
 extern void gui_color_ansi_state_restore (char **output,
@@ -888,6 +890,37 @@ TEST(GuiColor, Decode)
 
 /*
  * Test functions:
+ *   gui_color_convert_ansi_rgb
+ */
+
+TEST(GuiColor, ConvertAnsiRgb)
+{
+    /* Invalid components */
+    LONGS_EQUAL(-1, gui_color_convert_ansi_rgb (NULL, "0", "0"));
+    LONGS_EQUAL(-1, gui_color_convert_ansi_rgb ("0", NULL, "0"));
+    LONGS_EQUAL(-1, gui_color_convert_ansi_rgb ("0", "0", NULL));
+    LONGS_EQUAL(-1, gui_color_convert_ansi_rgb ("", "0", "0"));
+    LONGS_EQUAL(-1, gui_color_convert_ansi_rgb ("abc", "0", "0"));
+    LONGS_EQUAL(-1, gui_color_convert_ansi_rgb ("-1", "0", "0"));
+    LONGS_EQUAL(-1, gui_color_convert_ansi_rgb ("0", "-1", "0"));
+    LONGS_EQUAL(-1, gui_color_convert_ansi_rgb ("0", "0", "-1"));
+    LONGS_EQUAL(-1, gui_color_convert_ansi_rgb ("256", "0", "0"));
+    LONGS_EQUAL(-1, gui_color_convert_ansi_rgb ("0", "256", "0"));
+    LONGS_EQUAL(-1, gui_color_convert_ansi_rgb ("0", "0", "256"));
+    LONGS_EQUAL(-1, gui_color_convert_ansi_rgb ("99999", "0", "0"));
+    LONGS_EQUAL(-1, gui_color_convert_ansi_rgb ("4294967295", "0", "0"));
+
+    /* Valid components */
+    LONGS_EQUAL(0x000000, gui_color_convert_ansi_rgb ("0", "0", "0"));
+    LONGS_EQUAL(0x010203, gui_color_convert_ansi_rgb ("1", "2", "3"));
+    LONGS_EQUAL(0xFF0000, gui_color_convert_ansi_rgb ("255", "0", "0"));
+    LONGS_EQUAL(0x00FF00, gui_color_convert_ansi_rgb ("0", "255", "0"));
+    LONGS_EQUAL(0x0000FF, gui_color_convert_ansi_rgb ("0", "0", "255"));
+    LONGS_EQUAL(0xFFFFFF, gui_color_convert_ansi_rgb ("255", "255", "255"));
+}
+
+/*
+ * Test functions:
  *   gui_color_decode_ansi
  */
 
@@ -1056,6 +1089,24 @@ TEST(GuiColor, DecodeAnsi)
         string,
         "test_\x1B[38;2;255;0;255m" "\x1B[48;2;0;0;128m" "fg_13_bg_04",
         1);
+
+    /* Invalid RGB color: ignored */
+    WEE_CHECK_DECODE_ANSI("test_rgb", "test_" "\x1B[38;2;256;0;0m" "rgb", 1);
+    WEE_CHECK_DECODE_ANSI("test_rgb", "test_" "\x1B[38;2;0;256;0m" "rgb", 1);
+    WEE_CHECK_DECODE_ANSI("test_rgb", "test_" "\x1B[38;2;0;0;256m" "rgb", 1);
+    WEE_CHECK_DECODE_ANSI("test_rgb", "test_" "\x1B[38;2;99999;0;0m" "rgb", 1);
+    WEE_CHECK_DECODE_ANSI("test_rgb",
+                          "test_" "\x1B[38;2;4294967295;0;0m" "rgb", 1);
+    WEE_CHECK_DECODE_ANSI("test_rgb", "test_" "\x1B[48;2;256;0;0m" "rgb", 1);
+    WEE_CHECK_DECODE_ANSI("test_rgb", "test_" "\x1B[48;2;99999;0;0m" "rgb", 1);
+
+    /* Invalid RGB color: next attributes are kept */
+    snprintf (string, sizeof (string),
+              "test_%sbold", gui_color_get_custom ("bold"));
+    WEE_CHECK_DECODE_ANSI(string,
+                          "test_" "\x1B[38;2;99999;0;0;1m" "bold", 1);
+    WEE_CHECK_DECODE_ANSI(string,
+                          "test_" "\x1B[48;2;99999;0;0;1m" "bold", 1);
 }
 
 /*
