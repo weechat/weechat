@@ -5,9 +5,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 if(BUILD_NCURSES)
-  subdirs(normal)
+  add_subdirectory(normal)
 endif()
 
 if(BUILD_HEADLESS)
-  subdirs(headless)
+  add_subdirectory(headless)
 endif()
