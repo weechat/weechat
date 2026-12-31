@@ -13,6 +13,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 ### Fixed
 
 - core: remove colors and control chars from title sent to the terminal
+- irc: ignore received CTCP with a dot in name, fix list of CTCPs in reply to CTCP CLIENTINFO
 
 ## [4.10.7] - 2026-12-31
 

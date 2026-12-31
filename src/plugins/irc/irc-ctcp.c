@@ -126,6 +126,8 @@ irc_ctcp_get_default_reply (const char *ctcp)
 
 /*
  * Get reply for a CTCP query.
+ *
+ * Return NULL if the CTCP is unknown or if its name contains a dot.
  */
 
 const char *
@@ -133,6 +135,13 @@ irc_ctcp_get_reply (struct t_irc_server *server, const char *ctcp)
 {
     struct t_config_option *ptr_option;
     char option_name[512], *ctcp_lower;
+
+    /*
+     * an option name with a dot is "server.ctcp": a CTCP name with a dot must
+     * not match the option of another server
+     */
+    if (!ctcp || strchr (ctcp, '.'))
+        return NULL;
 
     ctcp_lower = weechat_string_tolower (ctcp);
     if (!ctcp_lower)
@@ -542,7 +551,8 @@ irc_ctcp_list_ctcp_free_cb (void *data, struct t_arraylist *arraylist,
  * lists:
  *
  *   - list of default CTCP replies (if not blocked)
- *   - list of CTCP replies defined in options irc.ctcp.* (if not blocked)
+ *   - list of CTCP replies defined in options irc.ctcp.* for all servers or
+ *     for this server (if not blocked)
  *   - other CTCP: ACTION, DCC, PING.
  *
  * The list returned is a string with multiple CTCP (upper case) separated by
@@ -559,7 +569,7 @@ irc_ctcp_get_supported_ctcp (struct t_irc_server *server)
     struct t_config_option *ptr_option;
     const char *reply, *ptr_name;
     char *ctcp_upper, **result;
-    int i, list_size;
+    int i, list_size, length;
 
     list_ctcp = weechat_arraylist_new (16, 1, 0,
                                        &irc_ctcp_list_ctcp_cmp_cb, NULL,
@@ -581,13 +591,22 @@ irc_ctcp_get_supported_ctcp (struct t_irc_server *server)
     /* add customized CTCPs */
     hdata_config_section = weechat_hdata_get ("config_section");
     hdata_config_option = weechat_hdata_get ("config_option");
+    length = strlen (server->name);
     ptr_option = weechat_hdata_pointer (hdata_config_section,
                                         irc_config_section_ctcp,
                                         "options");
     while (ptr_option)
     {
         ptr_name = weechat_hdata_string (hdata_config_option, ptr_option, "name");
-        if (ptr_name)
+        /* skip the server name in option "server.ctcp" */
+        if (ptr_name
+            && (strncmp (ptr_name, server->name, length) == 0)
+            && (ptr_name[length] == '.'))
+        {
+            ptr_name += length + 1;
+        }
+        /* ignore options of other servers */
+        if (ptr_name && !strchr (ptr_name, '.'))
         {
             reply = irc_ctcp_get_reply (server, ptr_name);
             if (reply && reply[0])

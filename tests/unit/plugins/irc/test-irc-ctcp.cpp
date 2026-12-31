@@ -81,7 +81,58 @@ TEST(IrcCtcp, GetDefaultReply)
 
 TEST(IrcCtcp, GetReply)
 {
-    /* TODO: write tests */
+    struct t_irc_server *server;
+    struct t_config_option *ptr_option;
+
+    server = irc_server_alloc ("server");
+    CHECK(server);
+
+    /* default replies */
+    STRCMP_EQUAL("WeeChat ${version}", irc_ctcp_get_reply (server, "version"));
+    STRCMP_EQUAL("WeeChat ${version}", irc_ctcp_get_reply (server, "VERSION"));
+    STRCMP_EQUAL("${time}", irc_ctcp_get_reply (server, "time"));
+    POINTERS_EQUAL(NULL, irc_ctcp_get_reply (server, "xxx"));
+    POINTERS_EQUAL(NULL, irc_ctcp_get_reply (server, NULL));
+
+    /* reply defined for all servers */
+    config_file_option_set_with_string ("irc.ctcp.version", "global");
+    config_file_option_set_with_string ("irc.ctcp.xxx", "custom");
+    STRCMP_EQUAL("global", irc_ctcp_get_reply (server, "VERSION"));
+    STRCMP_EQUAL("custom", irc_ctcp_get_reply (server, "XXX"));
+
+    /* reply defined for the server (it has priority) */
+    config_file_option_set_with_string ("irc.ctcp.server.version", "");
+    STRCMP_EQUAL("", irc_ctcp_get_reply (server, "VERSION"));
+
+    /* CTCP with a dot: options of servers are not used */
+    config_file_option_set_with_string ("irc.ctcp.other.version", "other");
+    config_file_option_set_with_string ("irc.ctcp.server.b.version", "b");
+    POINTERS_EQUAL(NULL, irc_ctcp_get_reply (server, "other.version"));
+    POINTERS_EQUAL(NULL, irc_ctcp_get_reply (server, "OTHER.VERSION"));
+    POINTERS_EQUAL(NULL, irc_ctcp_get_reply (server, "server.version"));
+    POINTERS_EQUAL(NULL, irc_ctcp_get_reply (server, "b.version"));
+    STRCMP_EQUAL("", irc_ctcp_get_reply (server, "VERSION"));
+    config_file_search_with_string ("irc.ctcp.other.version", NULL, NULL,
+                                    &ptr_option, NULL);
+    config_file_option_unset (ptr_option);
+    config_file_search_with_string ("irc.ctcp.server.b.version", NULL, NULL,
+                                    &ptr_option, NULL);
+    config_file_option_unset (ptr_option);
+
+    config_file_search_with_string ("irc.ctcp.server.version", NULL, NULL,
+                                    &ptr_option, NULL);
+    config_file_option_unset (ptr_option);
+    config_file_search_with_string ("irc.ctcp.version", NULL, NULL,
+                                    &ptr_option, NULL);
+    config_file_option_unset (ptr_option);
+    config_file_search_with_string ("irc.ctcp.xxx", NULL, NULL,
+                                    &ptr_option, NULL);
+    config_file_option_unset (ptr_option);
+
+    STRCMP_EQUAL("WeeChat ${version}", irc_ctcp_get_reply (server, "version"));
+    POINTERS_EQUAL(NULL, irc_ctcp_get_reply (server, "xxx"));
+
+    irc_server_free (server);
 }
 
 /*
@@ -142,6 +193,39 @@ TEST(IrcCtcp, GetSupportedCtcp)
     config_file_option_set_with_string ("irc.ctcp.version", "test");
     WEE_TEST_STR("ACTION CLIENTINFO DCC PING SOURCE VERSION",
                  irc_ctcp_get_supported_ctcp (server));
+
+    /* CTCPs of other servers are ignored */
+    config_file_option_set_with_string ("irc.ctcp.server2.yyy", "test");
+    config_file_option_set_with_string ("irc.ctcp.other.zzz", "test");
+    config_file_option_set_with_string ("irc.ctcp.server.b.zzz", "test");
+    WEE_TEST_STR("ACTION CLIENTINFO DCC PING SOURCE VERSION",
+                 irc_ctcp_get_supported_ctcp (server));
+
+    /* CTCPs of the server are displayed without the server name */
+    config_file_option_set_with_string ("irc.ctcp.server.xxx", "test");
+    WEE_TEST_STR("ACTION CLIENTINFO DCC PING SOURCE VERSION XXX",
+                 irc_ctcp_get_supported_ctcp (server));
+
+    /* CTCP defined for all servers and blocked on the server */
+    config_file_option_set_with_string ("irc.ctcp.server.version", "");
+    WEE_TEST_STR("ACTION CLIENTINFO DCC PING SOURCE XXX",
+                 irc_ctcp_get_supported_ctcp (server));
+
+    config_file_search_with_string ("irc.ctcp.server2.yyy", NULL, NULL,
+                                    &ptr_option, NULL);
+    config_file_option_unset (ptr_option);
+    config_file_search_with_string ("irc.ctcp.other.zzz", NULL, NULL,
+                                    &ptr_option, NULL);
+    config_file_option_unset (ptr_option);
+    config_file_search_with_string ("irc.ctcp.server.b.zzz", NULL, NULL,
+                                    &ptr_option, NULL);
+    config_file_option_unset (ptr_option);
+    config_file_search_with_string ("irc.ctcp.server.xxx", NULL, NULL,
+                                    &ptr_option, NULL);
+    config_file_option_unset (ptr_option);
+    config_file_search_with_string ("irc.ctcp.server.version", NULL, NULL,
+                                    &ptr_option, NULL);
+    config_file_option_unset (ptr_option);
 
     config_file_search_with_string ("irc.ctcp.version", NULL, NULL, &ptr_option, NULL);
     config_file_option_unset (ptr_option);
