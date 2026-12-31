@@ -100,6 +100,33 @@ TEST(CoreHashtable, HashSiphash)
 
 /*
  * Test functions:
+ *   hashtable_hash_key_data
+ */
+
+TEST(CoreHashtable, HashData)
+{
+    unsigned long long hash;
+    int value1, value2;
+
+    value1 = 0x000abc;
+    value2 = 0x100abc;
+    hash = hashtable_hash_key_data (&value1, sizeof (value1));
+
+    /* The random key has been initialized. */
+    CHECK((hashtable_hash_key_string_key[0] != 0)
+          || (hashtable_hash_key_string_key[1] != 0));
+
+    CHECK(hash == hashtable_siphash (hashtable_hash_key_string_key,
+                                     &value1, sizeof (value1)));
+    CHECK(hash == hashtable_hash_key_data (&value1, sizeof (value1)));
+    CHECK(hash != hashtable_hash_key_data (&value2, sizeof (value2)));
+    CHECK(hashtable_hash_key_data (HASHTABLE_TEST_KEY,
+                                   strlen (HASHTABLE_TEST_KEY))
+          == hashtable_hash_key_string (HASHTABLE_TEST_KEY));
+}
+
+/*
+ * Test functions:
  *   hashtable_hash_key_string
  */
 

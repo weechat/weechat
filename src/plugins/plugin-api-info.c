@@ -33,6 +33,7 @@
 #include "../gui/gui-bar-window.h"
 #include "../gui/gui-buffer.h"
 #include "../gui/gui-color.h"
+#include "../gui/gui-color-ansi.h"
 #include "../gui/gui-cursor.h"
 #include "../gui/gui-filter.h"
 #include "../gui/gui-focus.h"
