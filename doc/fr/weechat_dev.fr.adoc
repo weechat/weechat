@@ -107,6 +107,8 @@ Les répertoires principaux de WeeChat sont :
 |          otr/      | Tests unitaires pour l'extension OTR.
 |          relay/    | Tests unitaires pour l'extension relay.
 |          script/   | Tests unitaires pour l'extension script.
+// TRANSLATION MISSING
+|          tcl/      | Unit tests for Tcl plugin.
 |          trigger/  | Tests unitaires pour l'extension trigger.
 |          typing/   | Tests unitaires pour l'extension typing.
 |          xfer/     | Tests unitaires pour l'extension xfer.
@@ -672,6 +674,10 @@ Le cœur de WeeChat est situé dans les répertoires suivants :
 |          spell/                                 | Racine des tests unitaires pour l'extension spell.
 |             test-spell.cpp                      | Tests : fonctions spell.
 |             test-spell-config.cpp               | Tests : configuration spell.
+// TRANSLATION MISSING
+|          tcl/                                   | Root of unit tests for Tcl plugin.
+// TRANSLATION MISSING
+|             test-tcl.cpp                        | Tests: Tcl plugin functions.
 |          trigger/                               | Racine des tests unitaires pour l'extension trigger.
 |             test-trigger.cpp                    | Tests : triggers.
 |             test-trigger-callback.cpp           | Tests : callbacks des triggers.

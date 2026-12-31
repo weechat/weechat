@@ -32,6 +32,11 @@ WEECHAT_PLUGIN_VERSION(WEECHAT_VERSION);
 WEECHAT_PLUGIN_LICENSE(WEECHAT_LICENSE);
 WEECHAT_PLUGIN_PRIORITY(TCL_PLUGIN_PRIORITY);
 
+/* Functions of Tcl < 8.6.11 have other names. */
+#if (TCL_MAJOR_VERSION < 9) && !defined(Tcl_CreateChild)
+#define Tcl_CreateChild Tcl_CreateSlave
+#endif
+
 struct t_weechat_plugin *weechat_tcl_plugin = NULL;
 
 struct t_plugin_script_data tcl_data;
@@ -57,6 +62,11 @@ struct t_gui_buffer *tcl_eval_buffer = NULL;
 
 /* Name of the original tcl command "puts" (replaced by WeeChat). */
 #define TCL_PUTS_ORIG "::weechat::__puts"
+
+/* Root interpreter: interpreters of scripts are its children. */
+Tcl_Interp *tcl_root_interp = NULL;
+/* Number of interpreters created for scripts (used for their names). */
+unsigned long tcl_interp_count = 0;
 
 struct t_plugin_script *tcl_scripts = NULL;
 struct t_plugin_script *last_tcl_script = NULL;
@@ -472,6 +482,28 @@ weechat_tcl_exec (struct t_plugin_script *script,
 }
 
 /*
+ * Create an interpreter for a script, as a child of the root interpreter.
+ *
+ * The name of the child is generated: "script1", "script2", ...
+ *
+ * Returns pointer to new interpreter, NULL if error.
+ */
+
+Tcl_Interp *
+weechat_tcl_interp_new (void)
+{
+    char name[64];
+
+    if (!tcl_root_interp)
+        return NULL;
+
+    tcl_interp_count++;
+    snprintf (name, sizeof (name), "script%lu", tcl_interp_count);
+
+    return Tcl_CreateChild (tcl_root_interp, name, 0);
+}
+
+/*
  * Load a tcl script.
  *
  * If code is NULL, read and execute the file content.
@@ -519,7 +551,7 @@ weechat_tcl_load (const char *filename, const char *code)
     tcl_current_script = NULL;
     tcl_registered_script = NULL;
 
-    if (!(interp = Tcl_CreateInterp ())) {
+    if (!(interp = weechat_tcl_interp_new ())) {
         weechat_printf (NULL,
                         weechat_gettext ("%s%s: unable to create new "
                                          "interpreter"),
@@ -1218,14 +1250,17 @@ weechat_tcl_std_channels_end (void)
 }
 
 /*
- * Keep the Tcl library in memory when the plugin is unloaded.
+ * Keep the plugin and the Tcl library in memory when the plugin is unloaded.
  *
  * Threads created by a script (extension "Thread") can still run code of the
  * library after the plugin is unloaded, and Tcl ≥ 9.0 does not close the file
  * descriptors used by its event loop: without this, WeeChat can crash and file
  * descriptors are leaked each time the plugin is reloaded.
  *
- * Only the Tcl library is kept, not the plugin itself.
+ * The plugin is kept so that the root interpreter is kept too: extension
+ * "Thread" runs the Tcl code sent to the WeeChat thread by other threads in
+ * the root interpreter, and keeps a pointer to it after the plugin is
+ * unloaded.  The Tcl library, used by the plugin, is kept with it.
  *
  * Do nothing if the system does not support flag RTLD_NODELETE.
  */
@@ -1237,7 +1272,11 @@ weechat_tcl_keep_library (void)
     const char *ptr_filename;
     Dl_info dl_info;
 
-    if (!dladdr ((void *)Tcl_CreateInterp, &dl_info))
+    /*
+     * The address of a function specific to this plugin is used: other
+     * plugins have a function "weechat_plugin_init".
+     */
+    if (!dladdr ((void *)weechat_tcl_keep_library, &dl_info))
         return;
 
     /*
@@ -1248,6 +1287,24 @@ weechat_tcl_keep_library (void)
     if (ptr_filename && ptr_filename[0])
         dlopen (ptr_filename, RTLD_NOW | RTLD_NODELETE);
 #endif /* RTLD_NODELETE */
+}
+
+/*
+ * Create the root interpreter, parent of interpreters of scripts, or use the
+ * one created before the plugin was unloaded (it is never deleted).
+ *
+ * Returns:
+ *   1: OK
+ *   0: error
+ */
+
+int
+weechat_tcl_root_interp_init (void)
+{
+    if (!tcl_root_interp)
+        tcl_root_interp = Tcl_CreateInterp ();
+
+    return (tcl_root_interp) ? 1 : 0;
 }
 
 /*
@@ -1311,6 +1368,13 @@ weechat_plugin_init (struct t_weechat_plugin *plugin, int argc, char *argv[])
     tcl_data.callback_load_file = &weechat_tcl_load_cb;
     tcl_data.init_before_autoload = NULL;
     tcl_data.unload_all = &weechat_tcl_unload_all;
+
+    if (!weechat_tcl_root_interp_init ())
+    {
+        weechat_string_dyn_free (tcl_buffer_output, 1);
+        tcl_buffer_output = NULL;
+        return WEECHAT_RC_ERROR;
+    }
 
     old_tcl_quiet = tcl_quiet;
     tcl_quiet = 1;

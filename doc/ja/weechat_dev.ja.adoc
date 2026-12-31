@@ -119,6 +119,8 @@ qweechat::
 // TRANSLATION MISSING
 |          script/   | Unit tests for script plugin.
 // TRANSLATION MISSING
+|          tcl/      | Unit tests for Tcl plugin.
+// TRANSLATION MISSING
 |          trigger/  | Unit tests for trigger plugin.
 // TRANSLATION MISSING
 |          typing/   | Unit tests for typing plugin.
@@ -944,6 +946,10 @@ WeeChat "core" は以下のディレクトリに配置されています:
 |             test-spell.cpp                      | Tests: spell functions.
 // TRANSLATION MISSING
 |             test-spell-config.cpp               | Tests: spell configuration.
+// TRANSLATION MISSING
+|          tcl/                                   | Root of unit tests for Tcl plugin.
+// TRANSLATION MISSING
+|             test-tcl.cpp                        | Tests: Tcl plugin functions.
 // TRANSLATION MISSING
 |          trigger/                               | Root of unit tests for trigger plugin.
 // TRANSLATION MISSING

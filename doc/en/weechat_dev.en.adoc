@@ -106,6 +106,7 @@ The main WeeChat directories are:
 |          otr/      | Unit tests for OTR plugin.
 |          relay/    | Unit tests for relay plugin.
 |          script/   | Unit tests for script plugin.
+|          tcl/      | Unit tests for Tcl plugin.
 |          trigger/  | Unit tests for trigger plugin.
 |          typing/   | Unit tests for typing plugin.
 |          xfer/     | Unit tests for xfer plugin.
@@ -671,6 +672,8 @@ WeeChat "core" is located in following directories:
 |          spell/                                 | Root of unit tests for spell plugin.
 |             test-spell.cpp                      | Tests: spell functions.
 |             test-spell-config.cpp               | Tests: spell configuration.
+|          tcl/                                   | Root of unit tests for Tcl plugin.
+|             test-tcl.cpp                        | Tests: Tcl plugin functions.
 |          trigger/                               | Root of unit tests for trigger plugin.
 |             test-trigger.cpp                    | Tests: triggers.
 |             test-trigger-callback.cpp           | Tests: trigger callbacks.

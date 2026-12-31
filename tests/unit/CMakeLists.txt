@@ -313,6 +313,14 @@ if(BUILD_PLUGIN_SPELL)
   )
 endif()
 
+if(BUILD_SCRIPTING_PLUGINS AND BUILD_PLUGIN_TCL)
+  find_package(TCL)
+  include_directories(${TCL_INCLUDE_PATH})
+  list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
+    plugins/tcl/test-tcl.cpp
+  )
+endif()
+
 if(BUILD_PLUGIN_TRIGGER)
   list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
     plugins/trigger/test-trigger.cpp
