@@ -14,7 +14,7 @@ if(TCL_FOUND)
 
   include_directories(${TCL_INCLUDE_PATH})
   set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} ${TCL_LFLAGS}")
-  target_link_libraries(tcl ${TCL_LIBRARY} weechat_plugins_scripts coverage_config)
+  target_link_libraries(tcl ${TCL_LIBRARY} ${CMAKE_DL_LIBS} weechat_plugins_scripts coverage_config)
 
   install(TARGETS tcl LIBRARY DESTINATION "${WEECHAT_LIBDIR}/plugins")
 else()

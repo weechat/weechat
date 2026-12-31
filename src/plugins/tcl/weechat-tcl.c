@@ -7,8 +7,11 @@
 
 /* Tcl plugin for WeeChat */
 
+#define _GNU_SOURCE
+
 #undef _
 
+#include <dlfcn.h>
 #include <tcl.h>
 #include <unistd.h>
 #include <sys/stat.h>
@@ -1215,6 +1218,39 @@ weechat_tcl_std_channels_end (void)
 }
 
 /*
+ * Keep the Tcl library in memory when the plugin is unloaded.
+ *
+ * Threads created by a script (extension "Thread") can still run code of the
+ * library after the plugin is unloaded, and Tcl ≥ 9.0 does not close the file
+ * descriptors used by its event loop: without this, WeeChat can crash and file
+ * descriptors are leaked each time the plugin is reloaded.
+ *
+ * Only the Tcl library is kept, not the plugin itself.
+ *
+ * Do nothing if the system does not support flag RTLD_NODELETE.
+ */
+
+void
+weechat_tcl_keep_library (void)
+{
+#ifdef RTLD_NODELETE
+    const char *ptr_filename;
+    Dl_info dl_info;
+
+    if (!dladdr ((void *)Tcl_CreateInterp, &dl_info))
+        return;
+
+    /*
+     * The file name is read through a pointer: dli_fname is a pointer on
+     * most systems (may be NULL), but an array on Cygwin.
+     */
+    ptr_filename = dl_info.dli_fname;
+    if (ptr_filename && ptr_filename[0])
+        dlopen (ptr_filename, RTLD_NOW | RTLD_NODELETE);
+#endif /* RTLD_NODELETE */
+}
+
+/*
  * Initialize tcl plugin.
  */
 
@@ -1233,6 +1269,8 @@ weechat_plugin_init (struct t_weechat_plugin *plugin, int argc, char *argv[])
     tcl_eval_mode = 0;
     tcl_eval_send_input = 0;
     tcl_eval_exec_commands = 0;
+
+    weechat_tcl_keep_library ();
 
     /*
      * Initialize the Tcl library (required by Tcl ≥ 9.1), before any Tcl
