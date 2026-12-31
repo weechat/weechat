@@ -28,6 +28,8 @@ extern "C"
 #include "src/plugins/irc/irc-server.h"
 #include "src/plugins/logger/logger-config.h"
 
+extern int irc_ctcp_get_ping_lag (const char *arguments,
+                                  struct timeval *tv_now, long long *lag);
 extern char *irc_ctcp_get_supported_ctcp (struct t_irc_server *server);
 extern char *irc_ctcp_dcc_filename_without_quotes (const char *filename);
 }
@@ -58,6 +60,12 @@ extern char *irc_ctcp_dcc_filename_without_quotes (const char *filename);
 #define CHECK_NO_MSG(__buffer, __prefix, __message)                     \
     POINTERS_EQUAL(NULL, record_search (__buffer, __prefix, __message, \
                                         NULL));
+
+#define WEE_CHECK_PING_LAG(__result, __lag, __arguments)                \
+    lag = -99;                                                          \
+    LONGS_EQUAL(__result,                                               \
+                irc_ctcp_get_ping_lag (__arguments, &tv_now, &lag));    \
+    CHECK(lag == __lag);
 
 TEST_GROUP(IrcCtcp)
 {
@@ -351,6 +359,51 @@ TEST(IrcCtcp, ParseTypeArguments)
     STRCMP_EQUAL("123", args);
     free (type);
     free (args);
+}
+
+/*
+ * Test functions:
+ *   irc_ctcp_get_ping_lag
+ */
+
+TEST(IrcCtcp, GetPingLag)
+{
+    struct timeval tv_now;
+    long long lag;
+
+    tv_now.tv_sec = 1703496549;
+    tv_now.tv_usec = 905284;
+
+    /* Invalid pointers. */
+    LONGS_EQUAL(0, irc_ctcp_get_ping_lag (NULL, &tv_now, &lag));
+    LONGS_EQUAL(0, irc_ctcp_get_ping_lag ("1 2", NULL, &lag));
+    LONGS_EQUAL(0, irc_ctcp_get_ping_lag ("1 2", &tv_now, NULL));
+
+    /* Invalid format. */
+    WEE_CHECK_PING_LAG(0, -99, "");
+    WEE_CHECK_PING_LAG(0, -99, "1703496547");
+    WEE_CHECK_PING_LAG(0, -99, "1703496547 ");
+    WEE_CHECK_PING_LAG(0, -99, " 905284");
+    WEE_CHECK_PING_LAG(0, -99, "a b");
+    WEE_CHECK_PING_LAG(0, -99, "1703496547a 905284");
+    WEE_CHECK_PING_LAG(0, -99, "1703496547 905284a");
+    WEE_CHECK_PING_LAG(0, -99, "1703496547 905284 1");
+
+    /* Values out of range. */
+    WEE_CHECK_PING_LAG(0, -99, "-1 905284");
+    WEE_CHECK_PING_LAG(0, -99, "1703496547 -1");
+    WEE_CHECK_PING_LAG(0, -99, "1703496547 1000000");
+    WEE_CHECK_PING_LAG(0, -99, "1703496550 905284");
+    WEE_CHECK_PING_LAG(0, -99, "99999999999999999999 0");
+    WEE_CHECK_PING_LAG(0, -99, "9223372036854775807 9223372036854775807");
+    WEE_CHECK_PING_LAG(0, -99, "-9223372036854775808 -9223372036854775808");
+
+    /* Valid arguments. */
+    WEE_CHECK_PING_LAG(1, 0, "1703496549 905284");
+    WEE_CHECK_PING_LAG(1, 2000000, "1703496547 905284");
+    WEE_CHECK_PING_LAG(1, 905285, "1703496548 999999");
+    WEE_CHECK_PING_LAG(1, -1, "1703496549 905285");
+    WEE_CHECK_PING_LAG(1, 1703496549905284LL, "0 0");
 }
 
 /*
@@ -783,6 +836,15 @@ TEST(IrcCtcpWithServer, DisplayReplyFromNick)
     /* Reply to CTCP PING with a single argument: displayed as-is. */
     RECV(":bob!user_b@host_b NOTICE alice :\001PING 1234\001");
     CHECK_MSG(SRV_BUFFER, "--", "CTCP reply from bob: PING 1234");
+
+    /* Reply to CTCP PING with invalid arguments: displayed as-is. */
+    RECV(":bob!user_b@host_b NOTICE alice :\001PING a b\001");
+    CHECK_MSG(SRV_BUFFER, "--", "CTCP reply from bob: PING a b");
+    RECV(":bob!user_b@host_b NOTICE alice :"
+         "\001PING 9223372036854775807 9223372036854775807\001");
+    CHECK_MSG(SRV_BUFFER, "--",
+              "CTCP reply from bob: "
+              "PING 9223372036854775807 9223372036854775807");
 
     /* Reply to CTCP PING: the lag is displayed. */
     gettimeofday (&tv_now, NULL);
