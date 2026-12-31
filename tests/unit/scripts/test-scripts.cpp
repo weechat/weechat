@@ -1755,7 +1755,7 @@ TEST(Scripts, InstallRemoveSeveral)
     };
     const char *names[2] = { "action_a", "action_b" };
     char *data_dir, *path_install, path[2][PATH_MAX], path2[2][PATH_MAX];
-    char content[PATH_MAX + 128], str_signal[128], str_name[128];
+    char content[PATH_MAX + 128], str_signal[128], str_name[128], *command;
     int i, j, installed[2], loaded[2];
 
     data_dir = string_eval_path_home ("${weechat_data_dir}", NULL, NULL, NULL);
@@ -1776,9 +1776,10 @@ TEST(Scripts, InstallRemoveSeveral)
             snprintf (content, sizeof (content), languages[i][2],
                       names[j], "action: old");
             test_scripts_write_file (path[j], content);
-            snprintf (content, sizeof (content), "/%s load %s",
-                      languages[i][0], path[j]);
-            run_cmd_quiet (content);
+            string_asprintf (&command, "/%s load %s",
+                             languages[i][0], path[j]);
+            run_cmd_quiet (command);
+            free (command);
         }
 
         /* install a new version of the scripts: they are loaded again */
