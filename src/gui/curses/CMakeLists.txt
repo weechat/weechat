@@ -22,9 +22,9 @@
 #
 
 if(ENABLE_NCURSES)
-  subdirs(normal)
+  add_subdirectory(normal)
 endif()
 
 if(ENABLE_HEADLESS)
-  subdirs(headless)
+  add_subdirectory(headless)
 endif()
