@@ -1,6 +1,6 @@
 /*
  * SPDX-FileCopyrightText: 2008-2010 Dmitry Kobylin <fnfal@academ.tsc.ru>
- * SPDX-FileCopyrightText: 2008-2026 Sébastien Helleu <flashcode@flashtux.org>
+ * SPDX-FileCopyrightText: 2008-2027 Sébastien Helleu <flashcode@flashtux.org>
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
@@ -32,6 +32,11 @@ WEECHAT_PLUGIN_VERSION(WEECHAT_VERSION);
 WEECHAT_PLUGIN_LICENSE(WEECHAT_LICENSE);
 WEECHAT_PLUGIN_PRIORITY(TCL_PLUGIN_PRIORITY);
 
+/* Functions of Tcl < 8.6.11 have other names. */
+#if (TCL_MAJOR_VERSION < 9) && !defined(Tcl_CreateChild)
+#define Tcl_CreateChild Tcl_CreateSlave
+#endif
+
 struct t_weechat_plugin *weechat_tcl_plugin = NULL;
 
 struct t_plugin_script_data tcl_data;
@@ -57,6 +62,14 @@ struct t_gui_buffer *tcl_eval_buffer = NULL;
 
 /* Name of the original tcl command "puts" (replaced by WeeChat). */
 #define TCL_PUTS_ORIG "::weechat::__puts"
+
+/* Name of the original tcl command "unknown" in the root interpreter. */
+#define TCL_UNKNOWN_ORIG "::weechat::__unknown"
+
+/* Root interpreter: interpreters of scripts are its children. */
+Tcl_Interp *tcl_root_interp = NULL;
+/* Number of interpreters created for scripts (used for their names). */
+unsigned long tcl_interp_count = 0;
 
 struct t_plugin_script *tcl_scripts = NULL;
 struct t_plugin_script *last_tcl_script = NULL;
@@ -343,6 +356,20 @@ weechat_tcl_output (ClientData clientData, Tcl_Interp *interp,
 }
 
 /*
+ * Redirect stdout and stderr in an interpreter: replace command "puts".
+ */
+
+void
+weechat_tcl_redirect_output (Tcl_Interp *interp)
+{
+    Tcl_Eval (interp, "rename ::puts " TCL_PUTS_ORIG);
+    Tcl_CreateObjCommand (interp, "::puts",
+                          &weechat_tcl_output,
+                          (ClientData) NULL,
+                          (Tcl_CmdDeleteProc*)NULL);
+}
+
+/*
  * Execute a tcl function.
  */
 
@@ -472,6 +499,250 @@ weechat_tcl_exec (struct t_plugin_script *script,
 }
 
 /*
+ * Search the script in which a command sent to the root interpreter must be
+ * executed: the current script if it has this command, otherwise the first
+ * script that has it.
+ *
+ * Commands in namespace "::tcl" are internal commands of Tcl, used by the root
+ * interpreter itself: they are never searched in scripts.
+ *
+ * Return pointer to script found, NULL if not found.
+ */
+
+struct t_plugin_script *
+weechat_tcl_search_script_with_command (const char *command)
+{
+    struct t_plugin_script *ptr_script;
+
+    if ((strncmp (command, "::tcl::", 7) == 0)
+        || (strncmp (command, "tcl::", 5) == 0))
+    {
+        return NULL;
+    }
+
+    if (tcl_current_script
+        && tcl_current_script->interpreter
+        && Tcl_FindCommand ((Tcl_Interp *)tcl_current_script->interpreter,
+                            command, NULL, TCL_GLOBAL_ONLY))
+    {
+        return tcl_current_script;
+    }
+
+    for (ptr_script = tcl_scripts; ptr_script;
+         ptr_script = ptr_script->next_script)
+    {
+        if (ptr_script->interpreter
+            && Tcl_FindCommand ((Tcl_Interp *)ptr_script->interpreter,
+                                command, NULL, TCL_GLOBAL_ONLY))
+        {
+            return ptr_script;
+        }
+    }
+
+    return NULL;
+}
+
+/*
+ * Execute a command in the interpreter of a script, and copy the result to
+ * another interpreter (with the error info and error code, if any).
+ *
+ * Return the Tcl return code of the command.
+ */
+
+int
+weechat_tcl_eval_in_script (struct t_plugin_script *script, Tcl_Interp *interp,
+                            int objc, Tcl_Obj *const objv[])
+{
+    struct t_plugin_script *old_tcl_script;
+    Tcl_Interp *script_interp;
+    Tcl_InterpState state;
+    Tcl_Obj *options;
+    int rc;
+
+    old_tcl_script = tcl_current_script;
+    tcl_current_script = script;
+    script_interp = (Tcl_Interp *)script->interpreter;
+
+    /*
+     * The script may be running (for example in command "update"): its state
+     * is restored after the execution of the command.
+     */
+    state = Tcl_SaveInterpState (script_interp, TCL_OK);
+
+    script->running++;
+    rc = Tcl_EvalObjv (script_interp, objc, objv, TCL_EVAL_GLOBAL);
+    script->running--;
+
+    weechat_tcl_output_flush ();
+
+    Tcl_SetObjResult (interp, Tcl_GetObjResult (script_interp));
+    if (rc != TCL_OK)
+    {
+        options = Tcl_GetReturnOptions (script_interp, rc);
+        Tcl_IncrRefCount (options);
+        rc = Tcl_SetReturnOptions (interp, options);
+        Tcl_DecrRefCount (options);
+    }
+
+    (void) Tcl_RestoreInterpState (script_interp, state);
+
+    tcl_current_script = old_tcl_script;
+
+    return rc;
+}
+
+/*
+ * Check if a command is the one set with "thread::errorproc", called by the
+ * extension "Thread" when there is an error in a thread, with two arguments:
+ * the thread id (like "tid0x7f0123456789") and the error.
+ *
+ * Return:
+ *   1: command is the error procedure
+ *   0: command is not the error procedure
+ */
+
+int
+weechat_tcl_is_thread_errorproc (Tcl_Interp *interp,
+                                 int objc, Tcl_Obj *const objv[])
+{
+    struct t_plugin_script *ptr_script;
+    Tcl_Obj *command;
+    int rc;
+
+    if ((objc != 3) || (strncmp (Tcl_GetString (objv[1]), "tid", 3) != 0))
+        return 0;
+
+    /* The name is unknown if no script uses the extension any more. */
+    ptr_script = weechat_tcl_search_script_with_command ("thread::errorproc");
+    if (!ptr_script)
+        return 1;
+
+    command = Tcl_NewStringObj ("thread::errorproc", -1);
+    Tcl_IncrRefCount (command);
+    rc = weechat_tcl_eval_in_script (ptr_script, interp, 1, &command);
+    Tcl_DecrRefCount (command);
+
+    return ((rc == TCL_OK)
+            && (strcmp (Tcl_GetString (Tcl_GetObjResult (interp)),
+                        Tcl_GetString (objv[0])) == 0)) ? 1 : 0;
+}
+
+/*
+ * Execute a command which does not exist in the root interpreter
+ * (replacement of tcl command "unknown" in this interpreter).
+ *
+ * The extension "Thread" runs in the root interpreter the code sent by other
+ * threads to the WeeChat thread, and the command set with "thread::errorproc":
+ * the command is executed in the script that defines it, or with the original
+ * command "unknown", which loads the commands of the Tcl library.
+ *
+ * An error in the command set with "thread::errorproc" (or if it is not found,
+ * for example if the script has been unloaded) is displayed but not returned:
+ * the extension would execute this command again, in an infinite loop.
+ */
+
+int
+weechat_tcl_root_unknown (ClientData clientData, Tcl_Interp *interp,
+                          int objc, Tcl_Obj *const objv[])
+{
+    struct t_plugin_script *ptr_script;
+    const char *ptr_command;
+    Tcl_Obj **new_objv, *error;
+    int i, rc;
+
+    /* Make C compiler happy. */
+    (void) clientData;
+
+    if (objc < 2)
+        return TCL_OK;
+
+    ptr_command = Tcl_GetString (objv[1]);
+
+    ptr_script = weechat_tcl_search_script_with_command (ptr_command);
+    if (ptr_script)
+    {
+        rc = weechat_tcl_eval_in_script (ptr_script, interp,
+                                         objc - 1, objv + 1);
+    }
+    else if ((strcmp (ptr_command, "bgerror") == 0) && (objc == 3))
+    {
+        /* Background error, not handled by a script. */
+        weechat_printf (NULL,
+                        weechat_gettext ("%s%s: error: %s"),
+                        weechat_prefix ("error"), TCL_PLUGIN_NAME,
+                        Tcl_GetString (objv[2]));
+        return TCL_OK;
+    }
+    else if (Tcl_FindCommand (interp, TCL_UNKNOWN_ORIG, NULL, TCL_GLOBAL_ONLY))
+    {
+        new_objv = malloc (objc * sizeof (*new_objv));
+        if (!new_objv)
+            return TCL_ERROR;
+        new_objv[0] = Tcl_NewStringObj (TCL_UNKNOWN_ORIG, -1);
+        Tcl_IncrRefCount (new_objv[0]);
+        for (i = 1; i < objc; i++)
+        {
+            new_objv[i] = objv[i];
+        }
+        rc = Tcl_EvalObjv (interp, objc, new_objv, 0);
+        Tcl_DecrRefCount (new_objv[0]);
+        free (new_objv);
+    }
+    else
+    {
+        Tcl_ResetResult (interp);
+        Tcl_AppendResult (interp, "invalid command name \"", ptr_command, "\"",
+                          (char *)NULL);
+        rc = TCL_ERROR;
+    }
+
+    if (rc != TCL_ERROR)
+        return rc;
+
+    error = Tcl_GetObjResult (interp);
+    Tcl_IncrRefCount (error);
+    if (weechat_tcl_is_thread_errorproc (interp, objc - 1, objv + 1))
+    {
+        weechat_printf (NULL,
+                        weechat_gettext ("%s%s: unable to run function \"%s\": %s"),
+                        weechat_prefix ("error"), TCL_PLUGIN_NAME,
+                        ptr_command, Tcl_GetString (error));
+        weechat_printf (NULL,
+                        weechat_gettext ("%s%s: error: %s"),
+                        weechat_prefix ("error"), TCL_PLUGIN_NAME,
+                        Tcl_GetString (objv[3]));
+        Tcl_ResetResult (interp);
+        rc = TCL_OK;
+    }
+    Tcl_DecrRefCount (error);
+
+    return rc;
+}
+
+/*
+ * Create an interpreter for a script, as a child of the root interpreter.
+ *
+ * The name of the child, which is also a command in the root interpreter, is
+ * generated: "__weechat_script1", "__weechat_script2", ...
+ *
+ * Return pointer to new interpreter, NULL if error.
+ */
+
+Tcl_Interp *
+weechat_tcl_interp_new (void)
+{
+    char name[64];
+
+    if (!tcl_root_interp)
+        return NULL;
+
+    tcl_interp_count++;
+    snprintf (name, sizeof (name), "__weechat_script%lu", tcl_interp_count);
+
+    return Tcl_CreateChild (tcl_root_interp, name, 0);
+}
+
+/*
  * Load a tcl script.
  *
  * If code is NULL, read and execute the file content.
@@ -519,23 +790,25 @@ weechat_tcl_load (const char *filename, const char *code)
     tcl_current_script = NULL;
     tcl_registered_script = NULL;
 
-    if (!(interp = Tcl_CreateInterp ())) {
+    if (!(interp = weechat_tcl_interp_new ())) {
         weechat_printf (NULL,
                         weechat_gettext ("%s%s: unable to create new "
                                          "interpreter"),
                         weechat_prefix ("error"), TCL_PLUGIN_NAME);
+        if (tcl_root_interp)
+        {
+            weechat_printf (NULL,
+                            weechat_gettext ("%s%s: error: %s"),
+                            weechat_prefix ("error"), TCL_PLUGIN_NAME,
+                            Tcl_GetString (Tcl_GetObjResult (tcl_root_interp)));
+        }
         goto end;
     }
     tcl_current_script_filename = filename;
 
     weechat_tcl_api_init (interp);
 
-    /* Redirect stdout and stderr: replace command "puts". */
-    Tcl_Eval (interp, "rename ::puts " TCL_PUTS_ORIG);
-    Tcl_CreateObjCommand (interp, "::puts",
-                          &weechat_tcl_output,
-                          (ClientData) NULL,
-                          (Tcl_CmdDeleteProc*)NULL);
+    weechat_tcl_redirect_output (interp);
 
     if (code)
     {
@@ -1196,6 +1469,12 @@ weechat_tcl_std_channels_init (void)
             Tcl_SetStdChannel (channel, types[i]);
             /* Add a reference, removed when the plugin is unloaded. */
             Tcl_RegisterChannel (NULL, channel);
+            /* Root interpreter kept after unload of the plugin. */
+            if (tcl_root_interp
+                && !Tcl_IsChannelRegistered (tcl_root_interp, channel))
+            {
+                Tcl_RegisterChannel (tcl_root_interp, channel);
+            }
         }
     }
 }
@@ -1217,31 +1496,45 @@ weechat_tcl_std_channels_end (void)
         /* The channel is NULL if it has been closed by a script. */
         channel = Tcl_GetStdChannel (types[i]);
         if (channel)
+        {
+            if (tcl_root_interp
+                && Tcl_IsChannelRegistered (tcl_root_interp, channel))
+            {
+                Tcl_UnregisterChannel (tcl_root_interp, channel);
+            }
             Tcl_UnregisterChannel (NULL, channel);
+        }
     }
 }
 
 /*
- * Keep the Tcl library in memory when the plugin is unloaded.
+ * Keep the plugin and the Tcl library in memory when the plugin is unloaded.
  *
  * Threads created by a script (extension "Thread") can still run code of the
  * library after the plugin is unloaded, and Tcl ≥ 9.0 does not close the file
  * descriptors used by its event loop: without this, WeeChat can crash and file
  * descriptors are leaked each time the plugin is reloaded.
  *
- * Only the Tcl library is kept, not the plugin itself.
+ * The plugin is kept so that the root interpreter is kept too: extension
+ * "Thread" runs the Tcl code sent to the WeeChat thread by other threads in
+ * the root interpreter, and keeps a pointer to it after the plugin is
+ * unloaded. The Tcl library, used by the plugin, is kept with it.
  *
  * Do nothing if the system does not support flag RTLD_NODELETE.
  */
 
 void
-weechat_tcl_keep_library (void)
+weechat_tcl_keep_plugin (void)
 {
 #ifdef RTLD_NODELETE
     const char *ptr_filename;
     Dl_info dl_info;
 
-    if (!dladdr ((void *)Tcl_CreateInterp, &dl_info))
+    /*
+     * The address of a function specific to this plugin is used: other
+     * plugins have a function "weechat_plugin_init".
+     */
+    if (!dladdr ((void *)weechat_tcl_keep_plugin, &dl_info))
         return;
 
     /*
@@ -1252,6 +1545,40 @@ weechat_tcl_keep_library (void)
     if (ptr_filename && ptr_filename[0])
         dlopen (ptr_filename, RTLD_NOW | RTLD_NODELETE);
 #endif /* RTLD_NODELETE */
+}
+
+/*
+ * Create the root interpreter, parent of interpreters of scripts, or use the
+ * one created before the plugin was unloaded (it is never deleted).
+ *
+ * Return:
+ *   1: OK
+ *   0: error
+ */
+
+int
+weechat_tcl_root_interp_init (void)
+{
+    if (tcl_root_interp)
+        return 1;
+
+    tcl_root_interp = Tcl_CreateInterp ();
+    if (!tcl_root_interp)
+        return 0;
+
+    /* Load the Tcl library (required by some commands, for example "clock"). */
+    (void) Tcl_Init (tcl_root_interp);
+
+    weechat_tcl_redirect_output (tcl_root_interp);
+
+    /* Execute in scripts the commands which are not in this interpreter. */
+    Tcl_Eval (tcl_root_interp, "rename ::unknown " TCL_UNKNOWN_ORIG);
+    Tcl_CreateObjCommand (tcl_root_interp, "::unknown",
+                          &weechat_tcl_root_unknown,
+                          (ClientData) NULL,
+                          (Tcl_CmdDeleteProc*)NULL);
+
+    return 1;
 }
 
 /*
@@ -1274,7 +1601,7 @@ weechat_plugin_init (struct t_weechat_plugin *plugin, int argc, char *argv[])
     tcl_eval_send_input = 0;
     tcl_eval_exec_commands = 0;
 
-    weechat_tcl_keep_library ();
+    weechat_tcl_keep_plugin ();
 
     /*
      * Initialize the Tcl library (required by Tcl ≥ 9.1), before any Tcl
@@ -1315,6 +1642,13 @@ weechat_plugin_init (struct t_weechat_plugin *plugin, int argc, char *argv[])
     tcl_data.callback_load_file = &weechat_tcl_load_cb;
     tcl_data.init_before_autoload = NULL;
     tcl_data.unload_all = &weechat_tcl_unload_all;
+
+    if (!weechat_tcl_root_interp_init ())
+    {
+        weechat_string_dyn_free (tcl_buffer_output, 1);
+        tcl_buffer_output = NULL;
+        return WEECHAT_RC_ERROR;
+    }
 
     old_tcl_quiet = tcl_quiet;
     tcl_quiet = 1;

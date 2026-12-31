@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2003-2026 Sébastien Helleu <flashcode@flashtux.org>
+// SPDX-FileCopyrightText: 2003-2027 Sébastien Helleu <flashcode@flashtux.org>
 // SPDX-FileCopyrightText: 2014-2019 Ryuunosuke Ayanokouzi <i38w7i3@yahoo.co.jp>
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -118,6 +118,8 @@ qweechat::
 |          relay/    | Unit tests for relay plugin.
 // TRANSLATION MISSING
 |          script/   | Unit tests for script plugin.
+// TRANSLATION MISSING
+|          tcl/      | Unit tests for Tcl plugin.
 // TRANSLATION MISSING
 |          trigger/  | Unit tests for trigger plugin.
 // TRANSLATION MISSING
@@ -944,6 +946,10 @@ WeeChat "core" は以下のディレクトリに配置されています:
 |             test-spell.cpp                      | Tests: spell functions.
 // TRANSLATION MISSING
 |             test-spell-config.cpp               | Tests: spell configuration.
+// TRANSLATION MISSING
+|          tcl/                                   | Root of unit tests for Tcl plugin.
+// TRANSLATION MISSING
+|             test-tcl.cpp                        | Tests: Tcl plugin functions.
 // TRANSLATION MISSING
 |          trigger/                               | Root of unit tests for trigger plugin.
 // TRANSLATION MISSING

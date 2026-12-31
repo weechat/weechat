@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2014-2026 Sébastien Helleu <flashcode@flashtux.org>
+# SPDX-FileCopyrightText: 2014-2027 Sébastien Helleu <flashcode@flashtux.org>
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -310,6 +310,14 @@ if(BUILD_PLUGIN_SPELL)
   list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
     plugins/spell/test-spell.cpp
     plugins/spell/test-spell-config.cpp
+  )
+endif()
+
+if(BUILD_SCRIPTING_PLUGINS AND BUILD_PLUGIN_TCL)
+  find_package(TCL)
+  include_directories(${TCL_INCLUDE_PATH})
+  list(APPEND LIB_WEECHAT_UNIT_TESTS_PLUGINS_SRC
+    plugins/tcl/test-tcl.cpp
   )
 endif()
 

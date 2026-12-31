@@ -1,5 +1,5 @@
 <!--
-SPDX-FileCopyrightText: 2003-2026 Sébastien Helleu <flashcode@flashtux.org>
+SPDX-FileCopyrightText: 2003-2027 Sébastien Helleu <flashcode@flashtux.org>
 
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
@@ -329,6 +329,39 @@ weechat_hook_connect($proxy, $address, $port, $ipv6, $retry, "", "", 0, "", $loc
 
 // Now:
 weechat_hook_connect($proxy, $address, $port, $ipv6, $retry, $local_hostname, "connect_cb", "");
+```
+
+### Extension "Thread" in Tcl scripts
+
+The code sent by a thread to the WeeChat thread with the Tcl extension "Thread" is now executed in a
+separate interpreter, and not any more in the interpreter of the first script that used this extension.
+
+Commands which do not exist in this interpreter, like procedures of scripts and functions of the
+WeeChat API, are executed in the script that defines them, so scripts calling a procedure or using
+`thread::errorproc` do not need any change.\
+If several scripts define the same command, the script being executed is used first: the procedures
+called by threads should have a unique name, and the WeeChat API should be used in these procedures
+instead of being called directly by threads.
+
+The code sent can not use variables of the script any more: it must call a procedure of the script,
+which uses the variables.
+
+Example of code to run in the thread:
+
+```tcl
+# Before:
+thread::send -async $main [list set ::result $value]
+
+# Now:
+thread::send -async $main [list myscript_set_result $value]
+```
+
+With this procedure in the script:
+
+```tcl
+proc myscript_set_result {value} {
+    set ::result $value
+}
 ```
 
 ### IRC nick prefixes in nicklist

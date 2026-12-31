@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2003-2026 Sébastien Helleu <flashcode@flashtux.org>
+// SPDX-FileCopyrightText: 2003-2027 Sébastien Helleu <flashcode@flashtux.org>
 // SPDX-FileCopyrightText: 2021-2025 Иван Пешић <ivan.pesic@gmail.com>
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -108,6 +108,8 @@ qweechat::
 |          otr/      | Unit tests for OTR plugin.
 |          relay/    | Unit тестови за relay додатак.
 |          script/   | Unit тестови за script додатак.
+// TRANSLATION MISSING
+|          tcl/      | Unit tests for Tcl plugin.
 |          trigger/  | Unit тестови за trigger додатак.
 |          typing/   | Unit тестови за typing додатак.
 |          xfer/     | Unit тестови за xfer додатак.
@@ -769,6 +771,10 @@ WeeChat „језгро” се налази у следећим директо�
 |          spell/                                 | Корен unit тестова за spell додатак.
 |             test-spell.cpp                      | Тестови: spell функције.
 |             test-spell-config.cpp               | Тестови: spell конфигурација.
+// TRANSLATION MISSING
+|          tcl/                                   | Root of unit tests for Tcl plugin.
+// TRANSLATION MISSING
+|             test-tcl.cpp                        | Tests: Tcl plugin functions.
 |          trigger/                               | Корен unit тестова за окидач додатак.
 |             test-trigger.cpp                    | Тестови: окидачи.
 // TRANSLATION MISSING
