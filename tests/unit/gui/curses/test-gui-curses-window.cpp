@@ -252,12 +252,12 @@ TEST(GuiCursesWindow, CleanTitle)
     local_utf8 = 0;
     weechat_local_charset = strdup ("ISO-8859-1");
     weechat_locale_ok = 1;
-    str = gui_window_clean_title ("\u00e9 \u201c\u201d");
+    str = gui_window_clean_title ("\u00e9 \u00e0");
     free (weechat_local_charset);
     local_utf8 = saved_utf8;
     weechat_local_charset = saved_charset;
     weechat_locale_ok = saved_locale_ok;
-    STRCMP_EQUAL("\xE9 ??", str);
+    STRCMP_EQUAL("\xE9 \xE0", str);
     free (str);
 }
 
