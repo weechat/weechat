@@ -396,6 +396,7 @@ weechat_tcl_load (const char *filename, const char *code)
                                   tcl_current_script);
             tcl_current_script = NULL;
         }
+        Tcl_DeleteInterp (interp);
 
         goto end;
     }

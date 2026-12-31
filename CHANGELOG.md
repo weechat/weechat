@@ -15,6 +15,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - core: remove colors and control chars from title sent to the terminal
 - irc: fix integer overflow in lag displayed in reply to CTCP PING
 - irc: ignore received CTCP with a dot in name, fix list of CTCPs in reply to CTCP CLIENTINFO
+- tcl: fix memory leak when a script can not be loaded because of an error in its code
 
 ## [4.10.7] - 2026-12-31
 
