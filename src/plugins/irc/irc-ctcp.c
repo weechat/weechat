@@ -260,6 +260,52 @@ irc_ctcp_display_request (struct t_irc_protocol_ctxt *ctxt,
 }
 
 /*
+ * Compute the lag (in microseconds) with the arguments of a reply to CTCP PING:
+ * "seconds microseconds" (time when the CTCP PING was sent) and the current
+ * time "tv_now".
+ *
+ * Return:
+ *   1: OK, lag is set in "*lag"
+ *   0: error: arguments are not a valid time, or the time is in the future
+ *      ("*lag" is not set)
+ */
+
+int
+irc_ctcp_get_ping_lag (const char *arguments, struct timeval *tv_now,
+                       long long *lag)
+{
+    const char *ptr_usec;
+    char *error;
+    long long sec, usec;
+
+    if (!arguments || !tv_now || !lag)
+        return 0;
+
+    error = NULL;
+    sec = strtoll (arguments, &error, 10);
+    if (!error || (error == arguments) || (error[0] != ' '))
+        return 0;
+
+    ptr_usec = error + 1;
+    error = NULL;
+    usec = strtoll (ptr_usec, &error, 10);
+    if (!error || (error == ptr_usec) || error[0])
+        return 0;
+
+    /* check the values, so that the computation below cannot overflow */
+    if ((sec < 0) || (sec > (long long)tv_now->tv_sec)
+        || (usec < 0) || (usec > 999999))
+    {
+        return 0;
+    }
+
+    *lag = (((long long)tv_now->tv_sec - sec) * 1000000)
+        + ((long long)tv_now->tv_usec - usec);
+
+    return 1;
+}
+
+/*
  * Display reply from a nick to a CTCP query.
  *
  * Any text after the last "\001" is ignored.
@@ -269,9 +315,9 @@ void
 irc_ctcp_display_reply_from_nick (struct t_irc_protocol_ctxt *ctxt,
                                   const char *arguments)
 {
-    char *dup_arguments, *ptr_args, *pos_end, *pos_space, *pos_args, *pos_usec;
+    char *dup_arguments, *ptr_args, *pos_end, *pos_space, *pos_args;
     struct timeval tv;
-    long long sec1, usec1, sec2, usec2, difftime;
+    long long lag;
 
     dup_arguments = strdup (arguments);
     if (!dup_arguments)
@@ -295,23 +341,13 @@ irc_ctcp_display_reply_from_nick (struct t_irc_protocol_ctxt *ctxt,
                 pos_args++;
             }
             /*
-             * reply to CTCP PING with seconds and microseconds: display the
-             * lag, otherwise display the reply as-is
+             * reply to CTCP PING with a valid time: display the lag, otherwise
+             * display the reply as-is
              */
-            pos_usec = (weechat_strcasecmp (ptr_args + 1, "ping") == 0) ?
-                strchr (pos_args, ' ') : NULL;
-            if (pos_usec)
+            gettimeofday (&tv, NULL);
+            if ((weechat_strcasecmp (ptr_args + 1, "ping") == 0)
+                && irc_ctcp_get_ping_lag (pos_args, &tv, &lag))
             {
-                pos_usec[0] = '\0';
-
-                gettimeofday (&tv, NULL);
-                sec1 = atoll (pos_args);
-                usec1 = atoll (pos_usec + 1);
-                sec2 = tv.tv_sec;
-                usec2 = tv.tv_usec;
-
-                difftime = ((sec2 * 1000000) + usec2) -
-                    ((sec1 * 1000000) + usec1);
                 weechat_printf_datetime_tags (
                     irc_msgbuffer_get_target_buffer (
                         ctxt->server, ctxt->nick, NULL, "ctcp", NULL),
@@ -328,7 +364,7 @@ irc_ctcp_display_reply_from_nick (struct t_irc_protocol_ctxt *ctxt,
                     IRC_COLOR_CHAT_CHANNEL,
                     ptr_args + 1,
                     IRC_COLOR_RESET,
-                    (float)difftime / 1000000.0);
+                    (float)lag / 1000000.0);
             }
             else
             {

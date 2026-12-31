@@ -28,6 +28,7 @@
 extern "C"
 {
 #include <string.h>
+#include <sys/time.h>
 #include <sys/utsname.h>
 #include "src/core/core-config-file.h"
 #include "src/core/core-hook.h"
@@ -35,8 +36,16 @@ extern "C"
 #include "src/plugins/irc/irc-ctcp.h"
 #include "src/plugins/irc/irc-server.h"
 
+extern int irc_ctcp_get_ping_lag (const char *arguments,
+                                  struct timeval *tv_now, long long *lag);
 extern char *irc_ctcp_get_supported_ctcp (struct t_irc_server *server);
 }
+
+#define WEE_CHECK_PING_LAG(__result, __lag, __arguments)                \
+    lag = -99;                                                          \
+    LONGS_EQUAL(__result,                                               \
+                irc_ctcp_get_ping_lag (__arguments, &tv_now, &lag));    \
+    CHECK(lag == __lag);
 
 TEST_GROUP(IrcCtcp)
 {
@@ -163,6 +172,51 @@ TEST(IrcCtcp, DisplayReplyFromNick)
 TEST(IrcCtcp, ReplyToNick)
 {
     /* TODO: write tests */
+}
+
+/*
+ * Test functions:
+ *   irc_ctcp_get_ping_lag
+ */
+
+TEST(IrcCtcp, GetPingLag)
+{
+    struct timeval tv_now;
+    long long lag;
+
+    tv_now.tv_sec = 1703496549;
+    tv_now.tv_usec = 905284;
+
+    /* invalid pointers */
+    LONGS_EQUAL(0, irc_ctcp_get_ping_lag (NULL, &tv_now, &lag));
+    LONGS_EQUAL(0, irc_ctcp_get_ping_lag ("1 2", NULL, &lag));
+    LONGS_EQUAL(0, irc_ctcp_get_ping_lag ("1 2", &tv_now, NULL));
+
+    /* invalid format */
+    WEE_CHECK_PING_LAG(0, -99, "");
+    WEE_CHECK_PING_LAG(0, -99, "1703496547");
+    WEE_CHECK_PING_LAG(0, -99, "1703496547 ");
+    WEE_CHECK_PING_LAG(0, -99, " 905284");
+    WEE_CHECK_PING_LAG(0, -99, "a b");
+    WEE_CHECK_PING_LAG(0, -99, "1703496547a 905284");
+    WEE_CHECK_PING_LAG(0, -99, "1703496547 905284a");
+    WEE_CHECK_PING_LAG(0, -99, "1703496547 905284 1");
+
+    /* values out of range */
+    WEE_CHECK_PING_LAG(0, -99, "-1 905284");
+    WEE_CHECK_PING_LAG(0, -99, "1703496547 -1");
+    WEE_CHECK_PING_LAG(0, -99, "1703496547 1000000");
+    WEE_CHECK_PING_LAG(0, -99, "1703496550 905284");
+    WEE_CHECK_PING_LAG(0, -99, "99999999999999999999 0");
+    WEE_CHECK_PING_LAG(0, -99, "9223372036854775807 9223372036854775807");
+    WEE_CHECK_PING_LAG(0, -99, "-9223372036854775808 -9223372036854775808");
+
+    /* valid arguments */
+    WEE_CHECK_PING_LAG(1, 0, "1703496549 905284");
+    WEE_CHECK_PING_LAG(1, 2000000, "1703496547 905284");
+    WEE_CHECK_PING_LAG(1, 905285, "1703496548 999999");
+    WEE_CHECK_PING_LAG(1, -1, "1703496549 905285");
+    WEE_CHECK_PING_LAG(1, 1703496549905284LL, "0 0");
 }
 
 /*
