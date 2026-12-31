@@ -618,6 +618,217 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - xfer: limit size of partial message received in DCC chat to prevent memory exhaustion ([#2349](https://github.com/weechat/weechat/issues/2349))
 - xfer: remove path from filename received in DCC file transfer to prevent writing the file outside the download directory ([#2348](https://github.com/weechat/weechat/issues/2348))
 
+## [4.10.7] - 2026-12-31
+
+### Changed
+
+- core: use a hashtable to check buffer pointers faster
+
+### Fixed
+
+- core: fix type of variable "tags_array" in hdata "hook_line" and "hook_print"
+- core: fix crash when reading an array variable of hdata with an index out of bounds or an array not allocated
+- core: fix buffer overflow when the creation time of a hotlist entry read in upgrade file has an unexpected size
+- core: fix highlight missed when it overlaps itself in the text
+- core: fix out-of-bounds read in search of buffer by partial name with chars having a different size in upper and lower case
+- core: fix out-of-bounds read in emphasis of text with chars having a different size in upper and lower case
+- core: fix out-of-bounds read in highlight of text with chars having a different size in upper and lower case
+- core: fix out-of-bounds read in case-insensitive match of strings with chars having a different size in upper and lower case
+- core: fix slow match of strings with many wildcards in mask, fix match when the last word of mask overlaps itself in the string
+- core, irc: ignore ANSI RGB colors with a component greater than 255
+- core: fix use after free when certificate authorities are reloaded during a TLS handshake
+- core: ignore invalid Unicode code points in escaped chars `\uhhhh` and `\Uhhhhhhhh`
+- core: consider code points above U+10FFFF as invalid UTF-8 chars
+- core: create configuration files, upgrade files and file written by command `/pipe` directly with permissions 0600
+- core: fix freeze in function file_compare when one of the files is a FIFO
+- core: fix use after free and double free when a signal callback deletes a filter
+- core: fix use after free when a signal callback clears or closes the buffer while lines are filtered, or added in a buffer with free content
+- core: fix crash when a callback closes a buffer or window while a window is split, merged or closed or a buffer is cleared
+- core: fix crash when a callback closes a buffer or window while a buffer is closed or displayed in a window
+- core: fix use after free when a callback of bar item closes the buffer or window, or removes the bar
+- core: fix use after free in command `/print -switch` when a callback closes the buffer
+- core: fix use after free when a signal callback closes a buffer being renamed
+- core: fix use after free when a callback of signal "buffer_switch" closes a buffer during its creation
+- core: fix use after free when a signal callback closes a new buffer
+- core: fix use after free when the command of legacy key "return" is converted
+- core: fix crash in function hdata_compare when only one of the objects has a hashtable
+- core: fix use after free in function hdata_compare when both objects have the same hashtable
+- core: fix use after free when a line hook callback closes the buffer
+- core: fix buffer used with modifier "weechat_print" (buffer sent and property "input_multiline") when a line hook moves the line to another buffer
+- core: fix use after free when a signal callback clears or closes the buffer
+- core: fix use after free when a print callback clears or closes the buffer
+- core: fix use after free in history search after command `/history clear`
+- core: fix crash when the completion lists cannot be allocated
+- core: fix heap buffer over-read when the input is shortened by completion
+- core: fix crash in completion after a memory allocation error
+- core: fix crash when editing the input after a completion that added invalid UTF-8 chars
+- core: fix use after free when a buffer is closed by a signal callback while text search is stopped
+- core: fix use after free in command `/input split_return` when a line closes the buffer
+- core: fix use after free with key `Ctrl`+`o` (`/input history_use_get_next`)
+- core: fix display of a buffer unmerged from three or more merged buffers when the window was scrolled
+- core: fix use after free when a buffer is closed by a signal callback during its unmerge
+- core: fix color of bar and plugin color options in function color and in evaluation of `${color:name}`
+- core: fix crash when a color option with null value is used as color
+- core: fix focus on bar items when bar item content contains bar item markers
+- core: fix use after free in mouse focus on wrapped chat lines
+- core: fix read of long lines in theme files
+- core: create backup of configuration file with the permissions of the file
+- core: remove empty or partial backup of configuration file when the copy fails
+- core: check min and max of integer option set with `++N` or `--N`
+- core: fix crash when a connect hook is removed during TLS handshake
+- core: close socket when a connection is cancelled during TLS handshake
+- core: fix secured data written as plain text or lost in sec.conf when a secured data cannot be decrypted on startup
+- core: fix use after free when a callback removes a hook while all hooks are removed
+- core: fix memory leak with command `/debug callbacks`, and crash when a hook is removed in its callback
+- core: fix reverse video lost after a control char displayed when an attribute is removed
+- core: fix mouse focus on time, buffer name and prefix of the first line in chat area
+- core: fix crash in bar item "hotlist" when options weechat.look.hotlist_prefix or weechat.look.hotlist_buffer_separator are very long
+- core: fix conversion of value "number_desc" in option weechat.look.hotlist_sort when upgrading from WeeChat < 4.3.0
+- core: fix focus on the empty line after the last nick in bar item "buffer_nicklist"
+- api: fix error code not set in function hook_url (and exit code of hook_process with "url:") when the URL transfer fails
+- api: ignore URL options with a value which is not a number in function hook_url (when a number is expected)
+- api: fix crash in buffer, nicklist, line and completion functions when a closed buffer is used
+- api: create destination file with the permissions of the source file in function file_copy
+- api: remove destination file in function file_copy when the copy fails
+- api: fix data race in function hook_url when the hook is removed during a transfer
+- api: fix double free in function hook_connect when the hook is removed in the callback called with an error
+- api: fix pointer to a freed hook returned by function hook_url when the transfer thread can not be created
+- api: fix crash in function hook_url when the hook is removed in its callback
+- api: fix use after free when a command_run hook is removed in its callback
+- api: fix pointer to a freed hook returned by function hook_process when the process can not be started (pipe or fork error)
+- api: fix crash in function hook_process when the hook is removed in its callback
+- api: fix integer overflow with a big negative line number in functions printf_y*
+- api: fix crash in function hashtable_get_string with properties "keys_sorted" and "keys_values_sorted" when keys are not strings
+- api: fix value of variable "items_count" in infolist "bar_window"
+- fset: fix import of lines longer than 4 KB with command `/fset -import`
+- fset: fix integer overflow in `/fset -add -2147483648`
+- guile: fix crash when a script loads another script during its initialization
+- guile: fix error when a hashtable with a NULL value is converted to an alist
+- guile: fix script name displayed in error when another script with the same name is already registered
+- guile: fix memory leaks in API functions when the conversion of a string fails
+- guile: fix conversion of alist with pairs like `(("key" . "value"))` to hashtable in API functions and callbacks ([#1490](https://github.com/weechat/weechat/issues/1490))
+- irc: fix buffer overflow when the lag check time of a server read in upgrade file has an unexpected size
+- irc: fix out-of-bounds read of channel keys in purge of pending joins
+- irc: fix memory leak when a message MODE is received with only spaces in the arguments
+- irc: reject targets with a newline in commands `/action`, `/ctcp`, `/msg`, `/notice` and `/query`
+- irc: remove carriage return chars in messages sent to the server
+- irc: stop connection to server if a callback closes the server buffer or disconnects from server
+- irc: fix use after free when a callback closes a channel buffer on typing signals or when a smart filtered join is unmasked
+- irc: fix use after free when a callback closes the buffer of a channel forwarded to another one (message 470)
+- irc: fix use after free when a callback closes a channel buffer while our own modes are changed
+- irc: fix use after free when a callback closes a channel buffer while the server buffer is closed
+- irc: fix use after free when a callback closes a channel buffer while nicks are removed from the channel
+- irc: fix use after free when a callback closes a channel buffer while its properties are changed
+- irc: fix use after free when a callback closes a private buffer being renamed
+- irc: fix missing auto-join on next connection after a disconnection by the server command or a callback
+- irc: do not reconnect to the server after a callback disconnected from it
+- irc: fix use after free when a callback closes the buffer of a new channel or private
+- irc: fix memory leak when the away status of a notify is received
+- irc: fix use after free when a callback disconnects from the server during a command redirection
+- irc: do not send messages after a callback disconnected from the server
+- irc: fix use after free when a callback removes a notify
+- irc: fix use after free when a callback adds a message in raw buffer
+- irc: fix use after free when a callback closes a channel buffer while a message is sent to the server
+- irc: fix use after free when a callback sends messages to the server while another message is sent
+- irc: fix use after free when a callback closes a buffer where another IRC message (join, quit, topic, …) or a sent message is displayed
+- irc: fix use after free when a callback closes the buffer where a message or notice is displayed
+- irc: fix crash when the server is deleted during the check of the TLS certificate
+- irc: fix memory leak of TLS session when a connection is cancelled
+- irc: restore connection timeout of unregistered servers after `/upgrade`
+- irc: fix upgrade of servers connected but not yet registered
+- javascript: fix missing filename in error displayed when a script cannot be loaded
+- javascript: fix crash when a script fails to load after creating a buffer with a close callback
+- logger: fix use after free when a callback closes the buffer while the backlog is displayed
+- logger: fix out-of-bounds read when option logger.file.path is empty
+- logger: fix memory leak when displaying backlog
+- lua: fix crash when a script loads another script during its initialization
+- lua: fix crash when a value which is not a table is used as hashtable
+- lua: fix crash when a script fails to load after creating a buffer with a close callback
+- lua: fix crash when a table with keys which are not strings is converted to a hashtable
+- perl: fix crash when a script loads another script during its initialization ([#923](https://github.com/weechat/weechat/issues/923))
+- perl: fix memory leak in functions info_get_hashtable, hdata_hashtable and in callbacks receiving hashtables ([#878](https://github.com/weechat/weechat/issues/878))
+- php: fix memory leak of values returned by callbacks
+- php: fix errors when a script loads another script during its initialization
+- php: fix function upgrade_new with an empty callback (write mode)
+- php: fix arguments of function hook_info_hashtable
+- php: fix crash when a value which is not an array is used as hashtable
+- python: fix crash when a script loads another script during its initialization
+- python: do not call sys.excepthook and do not exit WeeChat on SystemExit when an error is displayed (for example when a script calls sys.exit)
+- python: fix error when a dict with keys or values which are not strings is converted to a hashtable
+- relay: fix use after free when the TLS certificate/key is set during the TLS handshake with a client
+- relay: fix memory leak when reading remotes in configuration file
+- relay: fix memory leak when the URL of a remote relay is invalid in configuration file
+- relay: fix command `/remote connect` when a connection is in progress
+- relay: fix crash when the remote is deleted during the check of the TLS certificate
+- relay: fix command `/remote disconnect` when a connection is in progress
+- relay: fix size of messages sent to remotes displayed in raw buffer
+- relay: fix memory leak of remotes when the relay plugin is unloaded
+- relay: fix memory leak of TLS session in remote relays
+- relay/api: do not return the previous request in the error sent for an invalid JSON request
+- relay: fix crash with a very long path or a very big message in command "hdata" of "weechat" protocol
+- relay: fix HTTP request and websocket handshake received with an end of line `\r\n` split in two parts
+- relay: fix address of WeeChat in messages sent to IRC clients restored after `/upgrade`
+- relay: fix relay name of clients restored after `/upgrade`
+- relay/irc: fix stack buffer overflow when the hsignal of an IRC redirection has a pattern longer than 127 chars
+- relay/api: fix websocket upgrade received after other requests on the same connection or split in multiple parts ([#2390](https://github.com/weechat/weechat/issues/2390))
+- ruby: fix errors when a script loads another script during its initialization
+- ruby: fix crash when an exception has no backtrace, display the class name of exception instead of its singleton class
+- ruby: clear exception after an error, so that it is not set as cause of the next exception and not displayed again when the plugin is unloaded
+- ruby: fix crash when a value which is not a hash is used as hashtable
+- ruby: fix crash when a hashtable with a NULL value is converted to a hash
+- script: fix infinite loop when reading a corrupted scripts repository file
+- script: fix crash in sort of scripts by author when author is missing
+- script: fix install of scripts left from a previous failed install
+- script: fix display of missing info in detail of script
+- script: fix crash on script buffer when option script.look.columns is long
+- scripts: fix crash when several scripts are installed or removed at once
+- scripts: fix out-of-bounds read with option "-" in install and autoload of scripts
+- scripts: fix memory leak when a script file can not be removed
+- tcl: initialize Tcl library when the plugin is loaded (required by Tcl ≥ 9.1), fix system encoding with Tcl 8.6
+- tcl: fix errors when a script loads another script during its initialization
+- tcl: fix crash when a value which is not a dict is used as hashtable
+- xfer: fix file corrupted or overwritten when two files with the same name are received
+
+### Security
+
+- core: check allowed commands in commands executed by the input callback of buffers when text is received from a relay client (option relay.network.commands)
+- core: fix use after free and memory leak when a group of merged buffers is merged into another buffer
+- core: fix out-of-bounds write when a merged buffer is changed to a buffer with free content
+- core: fix out-of-bounds read in bar item "buffer_nicklist" when the color of a nick or group is an option that is not a color
+- core: fix out-of-bounds read in bars when bar item content contains bar item markers
+- core: fix read of lines longer than 16 KB in configuration files
+- core: fix double evaluation of the value of a sub-expression between parentheses followed by text in conditions
+- core: hash string keys in hashtables with SipHash-2-4 using a random key, instead of a variant of djb2
+- core: fix high CPU usage when many hooks are created and removed in a callback
+- exec: execute text sent to an exec buffer with command `/exec`, so that a relay client can not execute it if the command is not allowed by option relay.network.commands
+- guile: fix crash when the conversion of a string fails in a callback
+- irc: stop TLS handshake when the certificate does not match server option tls_fingerprint, even if tls_verify is off
+- irc: limit the number of open batches to 1000 per server
+- irc: fix high CPU usage when many batches are pending
+- irc: fix high CPU usage when the server restarts a SCRAM SASL authentication many times
+- logger: check directory levels of log file after conversion to lower case (option logger.file.name_lower_case), which could turn invalid UTF-8 in buffer local variables into "." or "/"
+- logger: replace directory separators in buffer local variables by "_" when option logger.file.replacement_char contains a directory separator
+- logger: fix path traversal in log file name when a directory level of the mask is ".", ".." or empty after expansion of buffer local variables
+- php: fix crash when a hashtable with a NULL value is converted to a PHP array
+- relay/weechat: refuse infos executing source code like "python_eval" received from a client, which were not restricted by option relay.network.commands ([GHSA-qf4g-vq89-7wp3](https://github.com/weechat/weechat/security/advisories/GHSA-qf4g-vq89-7wp3))
+- relay/api: always send commands of keys received from a remote to the remote, even when commands are executed locally with `/remote togglecmd`
+- relay/api: fix execution of code by a remote with buffer local variable "completion_default_template" ([GHSA-6wcr-q9w8-2gf4](https://github.com/weechat/weechat/security/advisories/GHSA-6wcr-q9w8-2gf4))
+- relay/api: ignore lines received from a remote after a gap in a buffer with free content
+- relay/api: limit the number of requests in a JSON array to 100
+- relay: fix high CPU usage with headers "Accept-Encoding" or "Sec-WebSocket-Extensions" repeated in an HTTP request
+- relay: fix memory leak in websocket handshake with header "Sec-WebSocket-Protocol"
+- relay: fix memory leak when parsing parameters in path of HTTP requests
+- relay: ignore messages received from a client after its disconnection
+- relay: refuse a pointer not found in the lists of hdata in command "hdata" of "weechat" protocol, to prevent read of invalid memory
+- relay: fix high CPU usage when a client or a remote sends a big websocket frame in many small chunks
+- relay: fix high CPU usage when a client sends a long partial message in many small chunks or an HTTP request with many lines
+- relay/irc: refuse command options like `-server` received from a client, which could send messages to another server
+- relay/irc: fix execution of commands by a client with a crafted channel name in message PRIVMSG ([GHSA-2qhq-2h4f-9h8f](https://github.com/weechat/weechat/security/advisories/GHSA-2qhq-2h4f-9h8f))
+- relay/irc: close the connection on a wrong password in command "PASS"
+- relay/irc: refuse a server mask instead of a server name in command "PASS" received from a client
+- script: reject script names containing a comma, a space or a control char, or starting with "-" in the scripts repository file
+- xfer: fix use after free and high CPU usage when DCC ACCEPT is received twice for a resumed file
+
 ## [4.10.6] - 2026-12-13
 
 ### Changed
@@ -5283,6 +5494,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - nicklist can be moved on top, bottom, left or right of window
 
 [Unreleased]: https://github.com/weechat/weechat/compare/v4.10.0...HEAD
+[4.10.7]: https://github.com/weechat/weechat/compare/v4.10.6...v4.10.7
 [4.10.6]: https://github.com/weechat/weechat/compare/v4.10.5...v4.10.6
 [4.10.5]: https://github.com/weechat/weechat/compare/v4.10.4...v4.10.5
 [4.10.4]: https://github.com/weechat/weechat/compare/v4.10.3...v4.10.4
