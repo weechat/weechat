@@ -10,7 +10,7 @@ msgstr ""
 "Project-Id-Version: WeeChat\n"
 "Report-Msgid-Bugs-To: flashcode@flashtux.org\n"
 "POT-Creation-Date: 2026-12-29 23:25+0100\n"
-"PO-Revision-Date: 2026-12-27 14:56+0100\n"
+"PO-Revision-Date: 2026-12-31 13:11+0100\n"
 "Last-Translator: Nils Görs <weechatter@arcor.de>\n"
 "Language-Team: German <weechatter@arcor.de>\n"
 "Language: de\n"
@@ -10177,10 +10177,9 @@ msgstr ""
 "%s%s: der Befehl /%s kann nicht ausgeführt werden, da der Kanal-Modus \"%s\" "
 "nicht vom Server unterstützt wird"
 
-#, fuzzy, c-format
-#| msgid "%s%s: error: name is not allowed for protocol \"%s\""
+#, c-format
 msgid "%s%s: newline is not allowed in target of command \"%s\""
-msgstr "%s%s: Fehler: dieser Name ist für das Protokoll \"%s\" nicht erlaubt"
+msgstr "%s%s: Zeilenumbruch im Ziel eines Befehls nicht zulässig \"%s\""
 
 #, c-format
 msgid ""
