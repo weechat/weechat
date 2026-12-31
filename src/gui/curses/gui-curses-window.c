@@ -41,6 +41,7 @@
 #include "../../core/core-hook.h"
 #include "../../core/core-log.h"
 #include "../../core/core-string.h"
+#include "../../core/core-utf8.h"
 #include "../../core/core-util.h"
 #include "../../plugins/plugin.h"
 #include "../gui-window.h"
@@ -2679,26 +2680,82 @@ gui_window_bare_display_toggle (const char *delay)
 }
 
 /*
+ * Clean a title before sending it to the terminal: remove WeeChat colors and
+ * control chars (they could end the title and send other sequences to the
+ * terminal), replace invalid UTF-8 chars by "?" and convert the title to the
+ * terminal charset.
+ *
+ * Note: result must be freed after use.
+ */
+
+char *
+gui_window_clean_title (const char *title)
+{
+    char *title2, *ptr_result, *result;
+    const char *ptr_title, *next_char;
+    int char_int;
+
+    if (!title)
+        return NULL;
+
+    title2 = gui_color_decode (title, NULL);
+    if (!title2)
+        return NULL;
+
+    utf8_normalize (title2, '?');
+
+    /* remove control chars: U+0000 to U+001F and U+007F to U+009F */
+    ptr_title = title2;
+    ptr_result = title2;
+    while (ptr_title[0])
+    {
+        next_char = utf8_next_char (ptr_title);
+        char_int = utf8_char_int (ptr_title);
+        if ((char_int >= 0x20) && ((char_int < 0x7F) || (char_int > 0x9F)))
+        {
+            while (ptr_title < next_char)
+            {
+                *(ptr_result++) = *(ptr_title++);
+            }
+        }
+        ptr_title = next_char;
+    }
+    ptr_result[0] = '\0';
+
+    result = string_iconv_from_internal (NULL, title2);
+
+    free (title2);
+
+    return result;
+}
+
+/*
  * Set terminal title.
  *
  * Note: the content of "title" (if not NULL) is evaluated, so variables like
- * "${info:version}" can be used inside.
+ * "${info:version}" can be used inside; colors and control chars are removed
+ * from the evaluated title.
  */
 
 void
 gui_window_set_title (const char *title)
 {
-    char *new_title, *envterm, *envshell, *shell, *shellname;
+    char *eval_title, *new_title, *envterm, *envshell, *shell, *shellname;
 
     if (!title || !title[0])
         return;
 
-    new_title = eval_expression (title, NULL, NULL, NULL);
-    if (!new_title)
-        return;
-
     envterm = getenv ("TERM");
     if (!envterm)
+        return;
+
+    eval_title = eval_expression (title, NULL, NULL, NULL);
+    if (!eval_title)
+        return;
+
+    new_title = gui_window_clean_title (eval_title);
+    free (eval_title);
+    if (!new_title)
         return;
 
     if (strcmp (envterm, "sun-cmd") == 0)
