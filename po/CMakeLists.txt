@@ -20,6 +20,7 @@ set(PO_FILES
   pt_BR.po
   ru.po
   sr.po
+  sv.po
   tr.po
 )
 
