@@ -13,6 +13,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 ### Fixed
 
 - core: remove colors and control chars from title sent to the terminal
+- irc: fix warning about unknown server option with options `-nojoin` and `-switch` in command `/connect` ([#2398](https://github.com/weechat/weechat/issues/2398))
 - irc: fix integer overflow in lag displayed in reply to CTCP PING
 - irc: ignore received CTCP with a dot in name, fix list of CTCPs in reply to CTCP CLIENTINFO
 - scripts: fix crash when a script is unloaded or reloaded while it is being loaded

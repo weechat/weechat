@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2024-2026 Sébastien Helleu <flashcode@flashtux.org>
+ * SPDX-FileCopyrightText: 2024-2027 Sébastien Helleu <flashcode@flashtux.org>
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
@@ -30,6 +30,7 @@ extern "C"
 {
 #include <stdio.h>
 #include <string.h>
+#include "src/core/core-config-file.h"
 #include "src/core/core-hook.h"
 #include "src/core/core-string.h"
 #include "src/gui/gui-buffer.h"
@@ -449,21 +450,52 @@ TEST(IrcCommand, Cap)
 /*
  * Test functions:
  *   irc_command_connect_one_server
- */
-
-TEST(IrcCommand, ConnectOneServer)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
+ *   irc_command_connect_apply_options
  *   irc_command_connect
  */
 
 TEST(IrcCommand, Connect)
 {
-    /* TODO: write tests */
+    struct t_irc_server *server;
+
+    run_cmd_quiet ("/mute /server add " IRC_FAKE_SERVER " fake:127.0.0.1 "
+                   "-nicks=alice");
+    server = irc_server_search (IRC_FAKE_SERVER);
+    CHECK(server);
+
+    /* options of command are not server options: no warning */
+    record_start ();
+    run_cmd_quiet ("/connect " IRC_FAKE_SERVER " -nojoin -switch -nicks=bob");
+    record_stop ();
+    POINTERS_EQUAL(NULL, record_search_msg_regex ("core.weechat",
+                                                  "unknown option"));
+    LONGS_EQUAL(1, server->disable_autojoin);
+    STRCMP_EQUAL("bob",
+                 CONFIG_STRING(server->options[IRC_SERVER_OPTION_NICKS]));
+
+    /* unknown server option */
+    run_cmd_quiet ("/mute /disconnect " IRC_FAKE_SERVER);
+    record_start ();
+    run_cmd_quiet ("/connect " IRC_FAKE_SERVER " -nojoin -unknown");
+    record_stop ();
+    CHECK(record_search ("core.weechat", "=!=",
+                         "irc: warning: unknown option \"-unknown\" for "
+                         "server \"" IRC_FAKE_SERVER "\"",
+                         NULL));
+    POINTERS_EQUAL(NULL, record_search_msg_regex ("core.weechat",
+                                                  "unknown option \"-nojoin"));
+    run_cmd_quiet ("/mute /disconnect " IRC_FAKE_SERVER);
+    run_cmd_quiet ("/mute /server del " IRC_FAKE_SERVER);
+
+    /* option "-nojoin" is unknown in command /server */
+    record_start ();
+    run_cmd_quiet ("/server add test_srv1 fake:127.0.0.1 -nojoin");
+    record_stop ();
+    CHECK(record_search ("core.weechat", "=!=",
+                         "irc: warning: unknown option \"-nojoin\" for "
+                         "server \"test_srv1\"",
+                         NULL));
+    run_cmd_quiet ("/mute /server del test_srv1");
 }
 
 /*
