@@ -720,6 +720,9 @@ weechat_lua_load (const char *filename, const char *code)
 
     new_script = lua_current_script;
 
+    /* script is loaded: it can now be unloaded */
+    new_script->running--;
+
 end:
     lua_current_script = old_lua_current_script;
     lua_current_script_filename = old_lua_current_script_filename;

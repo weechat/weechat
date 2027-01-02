@@ -80,7 +80,8 @@ struct t_plugin_script
     char *shutdown_func;                 /* function when script is unloaded*/
     char *charset;                       /* script charset                  */
     int unloading;                       /* script is being unloaded        */
-    int running;                         /* > 0 if a function of script is  */
+    int running;                         /* > 0 if script is being loaded   */
+                                         /* or if a function of script is   */
                                          /* running (> 1 if nested calls)   */
     struct t_plugin_script *prev_script; /* link to previous script         */
     struct t_plugin_script *next_script; /* link to next script             */

@@ -975,6 +975,9 @@ weechat_python_load (const char *filename, const char *code)
 
     new_script = python_current_script;
 
+    /* script is loaded: it can now be unloaded */
+    new_script->running--;
+
 end:
     python_current_script = old_python_current_script;
     python_current_script_filename = old_python_current_script_filename;

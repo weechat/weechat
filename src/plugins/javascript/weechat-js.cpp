@@ -423,6 +423,9 @@ weechat_js_load (const char *filename, const char *code)
                               WEECHAT_HOOK_SIGNAL_STRING,
                               js_current_script->filename);
 
+    /* script is loaded: it can now be unloaded */
+    js_current_script->running--;
+
     return js_current_script;
 }
 

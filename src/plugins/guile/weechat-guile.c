@@ -687,6 +687,9 @@ weechat_guile_load (const char *filename, const char *code)
 
     new_script = guile_current_script;
 
+    /* script is loaded: it can now be unloaded */
+    new_script->running--;
+
 end:
     guile_current_script = old_guile_current_script;
     guile_current_script_filename = old_guile_current_script_filename;
