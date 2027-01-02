@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2003-2026 Sébastien Helleu <flashcode@flashtux.org>
+ * SPDX-FileCopyrightText: 2003-2027 Sébastien Helleu <flashcode@flashtux.org>
  * SPDX-FileCopyrightText: 2006 Emmanuel Bouthenot <kolter@openics.org>
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -1843,6 +1843,29 @@ irc_command_connect_one_server (struct t_irc_server *server,
 }
 
 /*
+ * Apply server options of command "/connect" to a server.
+ *
+ * Options of the command itself ("-nojoin" and "-switch") are skipped: they
+ * are not server options.
+ */
+
+void
+irc_command_connect_apply_options (struct t_irc_server *server,
+                                   int argc, char **argv)
+{
+    int i;
+
+    for (i = 1; i < argc; i++)
+    {
+        if ((weechat_strcmp (argv[i], "-nojoin") != 0)
+            && (weechat_strcmp (argv[i], "-switch") != 0))
+        {
+            irc_server_apply_command_line_options (server, 1, argv + i);
+        }
+    }
+}
+
+/*
  * Callback for command "/connect": connect to server(s).
  */
 
@@ -1941,8 +1964,7 @@ IRC_COMMAND_CALLBACK(connect)
                 ptr_server = irc_server_search (argv[i]);
                 if (ptr_server)
                 {
-                    irc_server_apply_command_line_options (ptr_server,
-                                                           argc, argv);
+                    irc_command_connect_apply_options (ptr_server, argc, argv);
                     if (!irc_command_connect_one_server (ptr_server,
                                                          switch_address,
                                                          no_join))
@@ -1960,8 +1982,8 @@ IRC_COMMAND_CALLBACK(connect)
                         ptr_server = irc_server_alloc_with_url (argv[i]);
                         if (ptr_server)
                         {
-                            irc_server_apply_command_line_options (ptr_server,
-                                                                   argc, argv);
+                            irc_command_connect_apply_options (ptr_server,
+                                                               argc, argv);
                             if (!irc_command_connect_one_server (ptr_server, 0, 0))
                                 connect_ok = 0;
                         }
@@ -1982,8 +2004,8 @@ IRC_COMMAND_CALLBACK(connect)
                                 IRC_PLUGIN_NAME,
                                 IRC_COLOR_CHAT_SERVER,
                                 ptr_server->name);
-                            irc_server_apply_command_line_options (ptr_server,
-                                                                   argc, argv);
+                            irc_command_connect_apply_options (ptr_server,
+                                                               argc, argv);
                             if (!irc_command_connect_one_server (ptr_server, 0, 0))
                                 connect_ok = 0;
                         }

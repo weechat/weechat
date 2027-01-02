@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2024-2026 Sébastien Helleu <flashcode@flashtux.org>
+ * SPDX-FileCopyrightText: 2024-2027 Sébastien Helleu <flashcode@flashtux.org>
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
@@ -1622,6 +1622,44 @@ TEST(IrcCommandWithServer, Dcc)
 
 /*
  * Test functions:
+ *   irc_command_connect_one_server
+ *   irc_command_connect_apply_options
+ *   irc_command_connect
+ */
+
+TEST(IrcCommandWithServer, Connect)
+{
+    /* Options of command are not server options: no warning. */
+    run_cmd_quiet ("/mute /disconnect " IRC_FAKE_SERVER);
+    LONGS_EQUAL(0, server->is_connected);
+    CMD_SRV("/connect " IRC_FAKE_SERVER " -nojoin -switch -nicks=bob");
+    POINTERS_EQUAL(NULL, record_search_msg_regex ("core.weechat",
+                                                  "unknown option"));
+    LONGS_EQUAL(1, server->disable_autojoin);
+    STRCMP_EQUAL("bob",
+                 CONFIG_STRING(server->options[IRC_SERVER_OPTION_NICKS]));
+
+    /* Unknown server option. */
+    run_cmd_quiet ("/mute /disconnect " IRC_FAKE_SERVER);
+    CMD_SRV("/connect " IRC_FAKE_SERVER " -nojoin -unknown");
+    CHECK(record_search ("core.weechat", "=!=",
+                         "irc: warning: unknown option \"-unknown\" for "
+                         "server \"" IRC_FAKE_SERVER "\"",
+                         NULL));
+    POINTERS_EQUAL(NULL, record_search_msg_regex ("core.weechat",
+                                                  "unknown option \"-nojoin"));
+
+    /* Option "-nojoin" is unknown in command /server. */
+    CMD_SRV("/server add test_srv1 fake:127.0.0.1 -nojoin");
+    CHECK(record_search ("core.weechat", "=!=",
+                         "irc: warning: unknown option \"-nojoin\" for "
+                         "server \"test_srv1\"",
+                         NULL));
+    CMD_SRV("/server del test_srv1");
+}
+
+/*
+ * Test functions:
  *   irc_command_reconnect_one_server
  *   irc_command_reconnect
  */
@@ -1737,26 +1775,6 @@ TEST(IrcCommand, MeAllChannels)
  */
 
 TEST(IrcCommand, Action)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_command_connect_one_server
- */
-
-TEST(IrcCommand, ConnectOneServer)
-{
-    /* TODO: write tests */
-}
-
-/*
- * Test functions:
- *   irc_command_connect
- */
-
-TEST(IrcCommand, Connect)
 {
     /* TODO: write tests */
 }
