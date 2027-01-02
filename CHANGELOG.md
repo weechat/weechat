@@ -1,5 +1,5 @@
 <!--
-SPDX-FileCopyrightText: 2003-2026 Sébastien Helleu <flashcode@flashtux.org>
+SPDX-FileCopyrightText: 2003-2027 Sébastien Helleu <flashcode@flashtux.org>
 
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
@@ -17,6 +17,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - irc: ignore received CTCP with a dot in name, fix list of CTCPs in reply to CTCP CLIENTINFO
 - scripts: fix crash when a script is unloaded or reloaded while it is being loaded
 - tcl: fix memory leak when a script can not be loaded because of an error in its code
+- build: fix detection of Tcl when several versions are installed (headers and library with different versions), fix slow detection on Cygwin
 
 ## [4.10.7] - 2026-12-31
 
