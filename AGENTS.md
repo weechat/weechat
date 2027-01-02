@@ -1,5 +1,5 @@
 <!--
-SPDX-FileCopyrightText: 2026 Sébastien Helleu <flashcode@flashtux.org>
+SPDX-FileCopyrightText: 2026-2027 Sébastien Helleu <flashcode@flashtux.org>
 
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
@@ -217,7 +217,7 @@ In short:
   Developer's guide (also for version bumps), about 70 chars max.
 - `(closes #123)` at the end of the title for the commit that fixes an issue,
   `(issue #123)` for other commits related to the issue.
-- Never list an AI tool as co-author (for example with a `Co-Authored-By`
+- Never list an AI tool as co-author (for example with a `Co-authored-by`
   trailer); this trailer is allowed only for human co-authors.
 - Never refer to other commits ("next commit", "previous commit"…).
 - Each commit of a series must build, pass tests and work on its own: split

@@ -1,5 +1,5 @@
 <!--
-SPDX-FileCopyrightText: 2014-2026 Sébastien Helleu <flashcode@flashtux.org>
+SPDX-FileCopyrightText: 2014-2027 Sébastien Helleu <flashcode@flashtux.org>
 
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
@@ -114,7 +114,7 @@ does not replace it.
 The following is **forbidden**:
 
 - Listing AI tools as co-authors in git commits (for example with a
-  `Co-Authored-By` trailer).
+  `Co-authored-by` trailer).
 - Using AI tools to answer comments made by reviewers (except to translate or
   fix the grammar of your own answers): the discussion is done between humans
   only.
