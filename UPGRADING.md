@@ -102,6 +102,19 @@ built, the option `-DBUILD_DOC_ALLOW_INCOMPLETE=ON` must be added as well:
 cmake .. -DBUILD_DOC=ON -DBUILD_PLUGIN_JAVASCRIPT=OFF -DBUILD_DOC_ALLOW_INCOMPLETE=ON
 ```
 
+### libargon2 required
+
+The library [libargon2](https://github.com/P-H-C/phc-winner-argon2) (package `libargon2-dev`
+or equivalent) is now required to build WeeChat: it is used to encrypt secured data
+(see [Secured data](#secured-data)).\
+It was previously needed only by the PHP plugin.
+
+### cJSON is not used any more
+
+The CMake option `ENABLE_CJSON` has been removed: WeeChat now has its own JSON parser
+and writer, so the relay "api" protocol and the remote relays are always available.\
+The library cJSON (package `libcjson-dev` or equivalent) is no longer needed to build WeeChat.
+
 ### Unknown command-line options
 
 WeeChat now exits with an error when an unknown command-line option is given (for example
@@ -227,18 +240,6 @@ Relay clients receiving WeeChat colors ("weechat" protocol, or "api" protocol wi
 must handle these codes, or at least skip them (two chars).
 In the "api" protocol, they are converted to ANSI codes with `colors=ansi` (default value), and
 removed with `colors=strip`.
-
-### libargon2 required
-
-The library [libargon2](https://github.com/P-H-C/phc-winner-argon2) (package `libargon2-dev`
-or equivalent) is now required to build WeeChat: it is used to encrypt secured data.\
-It was previously needed only by the PHP plugin.
-
-### cJSON is not used any more
-
-The CMake option `ENABLE_CJSON` has been removed: WeeChat now has its own JSON parser
-and writer, so the relay "api" protocol and the remote relays are always available.\
-The library cJSON (package `libcjson-dev` or equivalent) is no longer needed to build WeeChat.
 
 ### Types of variables in infolists
 
