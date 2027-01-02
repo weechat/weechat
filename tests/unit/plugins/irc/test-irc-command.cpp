@@ -496,6 +496,27 @@ TEST(IrcCommand, Connect)
                          "server \"test_srv1\"",
                          NULL));
     run_cmd_quiet ("/mute /server del test_srv1");
+
+    /* new server with URL */
+    run_cmd_quiet ("/mute /connect irc://test_url/test "
+                   "-addresses=fake:127.0.0.1 -nojoin");
+    server = irc_server_search ("test_url");
+    CHECK(server);
+    STRCMP_EQUAL("#test",
+                 CONFIG_STRING(server->options[IRC_SERVER_OPTION_AUTOJOIN]));
+    LONGS_EQUAL(1, server->disable_autojoin);
+    run_cmd_quiet ("/mute /disconnect test_url");
+    run_cmd_quiet ("/mute /server del test_url");
+
+    /* new server with addresses */
+    run_cmd_quiet ("/mute /connect fake:127.0.0.1,fake:127.0.0.2 "
+                   "-nojoin -switch");
+    server = irc_server_search ("fake:127.0.0.1,fake:127.0.0.2");
+    CHECK(server);
+    LONGS_EQUAL(1, server->disable_autojoin);
+    LONGS_EQUAL(1, server->index_current_address);
+    run_cmd_quiet ("/mute /disconnect fake:127.0.0.1,fake:127.0.0.2");
+    run_cmd_quiet ("/mute /server del fake:127.0.0.1,fake:127.0.0.2");
 }
 
 /*
