@@ -518,6 +518,8 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - spell: skip IRC hex color codes and strikethrough attribute before checking words
 - spell: do not skip the comma in IRC color code `^C,NN` without foreground, skip the two digits of background in color code `^CNN,NN`
 - spell: apply changes on options spell.option.* immediately, without reloading the plugin ([#1241](https://github.com/weechat/weechat/issues/1241))
+- tcl: fix output of command `puts` mixed between scripts when a line is not ended, display a line not ended when the script is unloaded
+- tcl: fix script used by API functions and command `puts` when Tcl code of a script runs in a function of another script (for example with command `update`)
 - tcl: fix use of a deleted interpreter by extension "Thread" after a script or the plugin is unloaded
 - tcl: fix memory leak when a script can not be loaded because of an error in its code
 - tcl: fix leak of file descriptors with Tcl ≥ 9.0 and crash with extension "Thread" when the plugin is reloaded ([#2395](https://github.com/weechat/weechat/issues/2395))
