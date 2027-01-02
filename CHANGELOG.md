@@ -551,6 +551,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - xfer: ignore data received beyond the file size in DCC file transfer
 - xfer: fix infinite loop in child process when resuming a file shorter than the resume position
 - xfer: do not start the transfer when the file to send cannot be opened
+- build: fix detection of Tcl when several versions are installed (headers and library with different versions), fix slow detection on Cygwin
 - build: use ncurses library and headers given with PKG_CONFIG_PATH or CMake options NCURSESW_LIBRARY and NCURSES_INCLUDE_PATH instead of the system ones ([#921](https://github.com/weechat/weechat/issues/921))
 - build: do not leak compiler flags of iconv checks to other checks, fix detection of gettext on macOS ([#2031](https://github.com/weechat/weechat/issues/2031))
 
