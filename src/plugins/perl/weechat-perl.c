@@ -692,6 +692,9 @@ weechat_perl_load (const char *filename, const char *code)
 
     new_script = perl_current_script;
 
+    /* Script is loaded: it can now be unloaded. */
+    new_script->running--;
+
 end:
     perl_current_script = old_perl_current_script;
     perl_current_script_filename = old_perl_current_script_filename;

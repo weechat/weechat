@@ -724,6 +724,9 @@ weechat_ruby_load (const char *filename, const char *code)
 
     new_script = ruby_current_script;
 
+    /* Script is loaded: it can now be unloaded. */
+    new_script->running--;
+
 end:
     ruby_current_script = old_ruby_current_script;
     ruby_current_script_filename = old_ruby_current_script_filename;

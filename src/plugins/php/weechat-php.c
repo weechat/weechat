@@ -827,6 +827,9 @@ weechat_php_load (const char *filename, const char *code)
 
     new_script = php_current_script;
 
+    /* Script is loaded: it can now be unloaded. */
+    new_script->running--;
+
 end:
     php_current_script = old_php_current_script;
     php_current_script_filename = old_php_current_script_filename;

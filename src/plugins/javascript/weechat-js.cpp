@@ -488,6 +488,9 @@ weechat_js_load (const char *filename, const char *code)
 
     new_script = js_current_script;
 
+    /* Script is loaded: it can now be unloaded. */
+    new_script->running--;
+
 end:
     js_current_script = old_js_current_script;
     js_current_script_filename = old_js_current_script_filename;

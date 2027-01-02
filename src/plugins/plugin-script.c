@@ -832,6 +832,14 @@ plugin_script_add (struct t_weechat_plugin *weechat_plugin,
         return NULL;
     }
 
+    /*
+     * The script is being loaded (the file name is empty if the function
+     * "register" is called later, in a callback): consider it is running, so
+     * that it is not unloaded before the end of load.
+     */
+    if (filename[0])
+        new_script->running = 1;
+
     /* Add script to the list (except the internal "eval" fake script). */
     if (strcmp (new_script->name, WEECHAT_SCRIPT_EVAL_NAME) != 0)
     {
@@ -1089,7 +1097,8 @@ plugin_script_free (struct t_plugin_script *script)
 }
 
 /*
- * Check if a script is running: one of its functions is being executed.
+ * Check if a script is running: it is being loaded or one of its functions is
+ * being executed.
  *
  * If script is NULL, check if any script in the list "scripts" is running.
  *
@@ -1121,8 +1130,8 @@ plugin_script_is_running (struct t_plugin_script *scripts,
  * Delay the command "/<language> reload|unload [-q] [<name>]" if the script
  * "name" is running, or if any script is running when there is no name: the
  * command is executed again from the main loop, after the script functions
- * have returned (unloading a script while one of its functions is running
- * would crash WeeChat).
+ * have returned (unloading a script while it is being loaded or while one of
+ * its functions is running would crash WeeChat).
  *
  * Arguments are the ones received by the command callback.
  *

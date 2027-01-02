@@ -613,6 +613,9 @@ weechat_tcl_load (const char *filename, const char *code)
 
     new_script = tcl_current_script;
 
+    /* Script is loaded: it can now be unloaded. */
+    new_script->running--;
+
 end:
     tcl_current_script = old_tcl_current_script;
     tcl_current_script_filename = old_tcl_current_script_filename;

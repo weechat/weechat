@@ -1023,6 +1023,127 @@ TEST(Scripts, UnloadRunning)
 }
 
 /*
+ * Tests unload of a script by itself, while it is being loaded: the unload is
+ * delayed until the script is loaded (unloading the script while its code is
+ * being executed would crash WeeChat).
+ */
+
+TEST(Scripts, UnloadLoading)
+{
+    /* Language, extension, code of script. */
+    const char *languages[][3] = {
+#ifdef HAVE_PYTHON
+        { "python", "py",
+          "import weechat\n"
+          "weechat.register('unload_loading', 'me', '0.1', 'GPL3', '', '', '')\n"
+          "weechat.command('', '/python unload unload_loading')\n"
+          "weechat.prnt('', 'unload_loading: after unload')\n" },
+#endif
+#ifdef HAVE_PERL
+        { "perl", "pl",
+          "weechat::register('unload_loading', 'me', '0.1', 'GPL3', '', '', '');\n"
+          "weechat::command('', '/perl unload unload_loading');\n"
+          "weechat::print('', 'unload_loading: after unload');\n" },
+#endif
+#ifdef HAVE_RUBY
+        { "ruby", "rb",
+          "def weechat_init\n"
+          "  Weechat.register('unload_loading', 'me', '0.1', 'GPL3', '', '', '')\n"
+          "  Weechat.command('', '/ruby unload unload_loading')\n"
+          "  Weechat.print('', 'unload_loading: after unload')\n"
+          "  return Weechat::WEECHAT_RC_OK\n"
+          "end\n" },
+#endif
+#ifdef HAVE_LUA
+        { "lua", "lua",
+          "weechat.register('unload_loading', 'me', '0.1', 'GPL3', '', '', '')\n"
+          "weechat.command('', '/lua unload unload_loading')\n"
+          "weechat.print('', 'unload_loading: after unload')\n" },
+#endif
+#ifdef HAVE_TCL
+        { "tcl", "tcl",
+          "weechat::register unload_loading me 0.1 GPL3 {} {} {}\n"
+          "weechat::command {} {/tcl unload unload_loading}\n"
+          "weechat::print {} {unload_loading: after unload}\n" },
+#endif
+#ifdef HAVE_GUILE
+        { "guile", "scm",
+          "(weechat:register \"unload_loading\" \"me\" \"0.1\" \"GPL3\" \"\" \"\" \"\")\n"
+          "(weechat:command \"\" \"/guile unload unload_loading\")\n"
+          "(weechat:print \"\" \"unload_loading: after unload\")\n" },
+#endif
+#ifdef HAVE_JAVASCRIPT
+        { "javascript", "js",
+          "weechat.register('unload_loading', 'me', '0.1', 'GPL3', '', '', '');\n"
+          "weechat.command('', '/javascript unload unload_loading');\n"
+          "weechat.print('', 'unload_loading: after unload');\n" },
+#endif
+#ifdef HAVE_PHP
+        { "php", "php",
+          "<?php\n"
+          "weechat_register('unload_loading', 'me', '0.1', 'GPL3', '', '', '');\n"
+          "weechat_command('', '/php unload unload_loading');\n"
+          "weechat_print('', 'unload_loading: after unload');\n" },
+#endif
+        { NULL, NULL, NULL }
+    };
+    char *path_dir, path[PATH_MAX], str_command[PATH_MAX + 128];
+    int i, turnoff_memleak, loaded_after_load, loaded_after_timers;
+
+    path_dir = string_eval_path_home ("${weechat_data_dir}/test_unload_loading",
+                                      NULL, NULL, NULL);
+    CHECK(path_dir);
+    dir_rmtree (path_dir);
+    LONGS_EQUAL(1, dir_mkdir_parents (path_dir, 0755));
+
+    for (i = 0; languages[i][0]; i++)
+    {
+        snprintf (path, sizeof (path), "%s/unload_loading.%s",
+                  path_dir, languages[i][1]);
+        LONGS_EQUAL(1, test_scripts_write_file (path, languages[i][2]));
+
+        /*
+         * TODO: fix memory leaks in javascript plugin
+         * and keep memory leak detection enabled.
+         */
+        turnoff_memleak = (strcmp (languages[i][0], "javascript") == 0);
+
+        if (turnoff_memleak)
+            MemoryLeakWarningPlugin::turnOffNewDeleteOverloads();
+
+        /*
+         * The script unloads itself during its load: the unload is delayed,
+         * then done by a timer.
+         */
+        snprintf (str_command, sizeof (str_command),
+                  "/%s load %s", languages[i][0], path);
+        record_start ();
+        run_cmd_quiet (str_command);
+        record_stop ();
+        loaded_after_load = test_scripts_is_loaded (languages[i][0],
+                                                    "unload_loading");
+        test_scripts_wait_unload (languages[i][0], "unload_loading", 1000);
+        loaded_after_timers = test_scripts_is_loaded (languages[i][0],
+                                                      "unload_loading");
+
+        /*
+         * Enable memory leak detection again before checks:
+         * a failed check exits the test immediately.
+         */
+        if (turnoff_memleak)
+            MemoryLeakWarningPlugin::turnOnThreadSafeNewDeleteOverloads();
+
+        RECORD_CHECK_MSG("core.weechat", "", "unload_loading: after unload",
+                         NULL);
+        LONGS_EQUAL(1, loaded_after_load);
+        LONGS_EQUAL(0, loaded_after_timers);
+    }
+
+    dir_rmtree (path_dir);
+    free (path_dir);
+}
+
+/*
  * Tests info "<language>_eval" (evaluation of source code).
  */
 
