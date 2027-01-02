@@ -1629,6 +1629,8 @@ TEST(IrcCommandWithServer, Dcc)
 
 TEST(IrcCommandWithServer, Connect)
 {
+    struct t_irc_server *ptr_server;
+
     /* Options of command are not server options: no warning. */
     run_cmd_quiet ("/mute /disconnect " IRC_FAKE_SERVER);
     LONGS_EQUAL(0, server->is_connected);
@@ -1656,6 +1658,26 @@ TEST(IrcCommandWithServer, Connect)
                          "server \"test_srv1\"",
                          NULL));
     CMD_SRV("/server del test_srv1");
+
+    /* New server with URL. */
+    CMD_SRV("/connect irc://test_url/test -addresses=fake:127.0.0.1 -nojoin");
+    ptr_server = irc_server_search ("test_url");
+    CHECK(ptr_server);
+    STRCMP_EQUAL("#test",
+                 CONFIG_STRING(
+                     ptr_server->options[IRC_SERVER_OPTION_AUTOJOIN]));
+    LONGS_EQUAL(1, ptr_server->disable_autojoin);
+    run_cmd_quiet ("/mute /disconnect test_url");
+    run_cmd_quiet ("/mute /server del test_url");
+
+    /* New server with addresses. */
+    CMD_SRV("/connect fake:127.0.0.1,fake:127.0.0.2 -nojoin -switch");
+    ptr_server = irc_server_search ("fake:127.0.0.1,fake:127.0.0.2");
+    CHECK(ptr_server);
+    LONGS_EQUAL(1, ptr_server->disable_autojoin);
+    LONGS_EQUAL(1, ptr_server->index_current_address);
+    run_cmd_quiet ("/mute /disconnect fake:127.0.0.1,fake:127.0.0.2");
+    run_cmd_quiet ("/mute /server del fake:127.0.0.1,fake:127.0.0.2");
 }
 
 /*

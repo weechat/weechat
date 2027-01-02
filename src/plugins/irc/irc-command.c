@@ -1984,8 +1984,12 @@ IRC_COMMAND_CALLBACK(connect)
                         {
                             irc_command_connect_apply_options (ptr_server,
                                                                argc, argv);
-                            if (!irc_command_connect_one_server (ptr_server, 0, 0))
+                            if (!irc_command_connect_one_server (ptr_server,
+                                                                 switch_address,
+                                                                 no_join))
+                            {
                                 connect_ok = 0;
+                            }
                         }
                     }
                     else
@@ -2006,8 +2010,12 @@ IRC_COMMAND_CALLBACK(connect)
                                 ptr_server->name);
                             irc_command_connect_apply_options (ptr_server,
                                                                argc, argv);
-                            if (!irc_command_connect_one_server (ptr_server, 0, 0))
+                            if (!irc_command_connect_one_server (ptr_server,
+                                                                 switch_address,
+                                                                 no_join))
+                            {
                                 connect_ok = 0;
+                            }
                         }
                     }
                     if (!ptr_server)

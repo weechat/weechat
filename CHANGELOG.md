@@ -350,6 +350,7 @@ _The file [UPGRADING.md](UPGRADING.md) contains important information about upgr
 - guile: fix crash when a script loads another script during its initialization
 - guile, php, python: display error in core buffer instead of returning it in info "xxx_eval" ([#1362](https://github.com/weechat/weechat/issues/1362))
 - guile: fix return value of functions mkdir_home, mkdir and mkdir_parents when the directory cannot be created
+- irc: fix options `-nojoin` and `-switch` ignored in command `/connect` with a new server (address or URL)
 - irc: fix warning about unknown server option with options `-nojoin` and `-switch` in command `/connect` ([#2398](https://github.com/weechat/weechat/issues/2398))
 - irc: fix integer overflow in lag displayed in reply to CTCP PING
 - irc: ignore received CTCP with a dot in name, fix list of CTCPs in reply to CTCP CLIENTINFO
