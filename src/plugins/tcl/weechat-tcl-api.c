@@ -42,8 +42,15 @@
                               Tcl_Interp *interp,                       \
                               int objc,                                 \
                               Tcl_Obj *const objv[])
+/*
+ * The script calling the API function is the script using the interpreter
+ * (Tcl code of a script can run in a callback of another script, for example
+ * with command "update").
+ */
 #define API_INIT_FUNC(__init, __name, __ret)                            \
     char *tcl_function_name = __name;                                   \
+    struct t_plugin_script *tcl_current_script =                        \
+        weechat_tcl_script_search_interp (interp);                      \
     (void) clientData;                                                  \
     if (__init                                                          \
         && (!tcl_current_script || !tcl_current_script->name))          \
@@ -134,20 +141,19 @@ API_FUNC(register)
 {
     char *name, *author, *version, *license, *description, *shutdown_func;
     char *charset;
+    const char *filename;
 
     API_INIT_FUNC(0, "register", API_RETURN_ERROR);
-    if (tcl_registered_script)
+    if (tcl_current_script)
     {
         /* Script is already registered. */
         weechat_printf (NULL,
                         weechat_gettext ("%s%s: script \"%s\" already "
                                          "registered (register ignored)"),
                         weechat_prefix ("error"), TCL_PLUGIN_NAME,
-                        tcl_registered_script->name);
+                        tcl_current_script->name);
         API_RETURN_ERROR;
     }
-    tcl_current_script = NULL;
-    tcl_registered_script = NULL;
 
     if (objc < 8)
         API_WRONG_ARGS(API_RETURN_ERROR);
@@ -171,16 +177,17 @@ API_FUNC(register)
         API_RETURN_ERROR;
     }
 
-    /* Register script. */
+    /* Register script (filename is set only while the script is loaded). */
+    filename = (const char *)Tcl_GetAssocData (interp, TCL_ASSOC_FILENAME,
+                                               NULL);
     tcl_current_script = plugin_script_add (weechat_tcl_plugin,
                                             &tcl_data,
-                                            (tcl_current_script_filename) ?
-                                            tcl_current_script_filename : "",
+                                            (filename) ? filename : "",
                                             name, author, version, license,
                                             description, shutdown_func, charset);
     if (tcl_current_script)
     {
-        tcl_registered_script = tcl_current_script;
+        Tcl_SetAssocData (interp, TCL_ASSOC_SCRIPT, NULL, tcl_current_script);
         if ((weechat_tcl_plugin->debug >= 2) || !tcl_quiet)
         {
             weechat_printf (NULL,

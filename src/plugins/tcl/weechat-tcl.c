@@ -73,10 +73,7 @@ unsigned long tcl_interp_count = 0;
 
 struct t_plugin_script *tcl_scripts = NULL;
 struct t_plugin_script *last_tcl_script = NULL;
-struct t_plugin_script *tcl_current_script = NULL;
-struct t_plugin_script *tcl_registered_script = NULL;
-const char *tcl_current_script_filename = NULL;
-char **tcl_buffer_output = NULL;
+char **tcl_buffer_output = NULL;      /* output of eval                 */
 
 /*
  * String used to execute action "install":
@@ -205,29 +202,93 @@ weechat_tcl_dict_to_hashtable (Tcl_Interp *interp, Tcl_Obj *dict,
 }
 
 /*
- * Flush output.
+ * Search the script using a tcl interpreter.
+ *
+ * Returns pointer to script found, NULL if the interpreter is not used by a
+ * registered script.
+ */
+
+struct t_plugin_script *
+weechat_tcl_script_search_interp (Tcl_Interp *interp)
+{
+    return (struct t_plugin_script *)Tcl_GetAssocData (interp,
+                                                       TCL_ASSOC_SCRIPT,
+                                                       NULL);
+}
+
+/*
+ * Free the output buffer of an interpreter (called when the interpreter is
+ * deleted).
  */
 
 void
-weechat_tcl_output_flush (void)
+weechat_tcl_output_free_cb (ClientData client_data, Tcl_Interp *interp)
 {
-    const char *ptr_command;
-    char *temp_buffer, *command;
+    /* Make C compiler happy. */
+    (void) interp;
 
-    if (!(*tcl_buffer_output)[0])
+    weechat_string_dyn_free ((char **)client_data, 1);
+}
+
+/*
+ * Get the output buffer of an interpreter: the eval interpreter uses the
+ * buffer "tcl_buffer_output", other interpreters have their own buffer,
+ * created if "create" is 1.
+ *
+ * Returns pointer to output buffer, NULL if not found or error.
+ */
+
+char **
+weechat_tcl_output_buffer (Tcl_Interp *interp, int create)
+{
+    char **buffer;
+
+    if (tcl_script_eval && (tcl_script_eval->interpreter == interp))
+        return tcl_buffer_output;
+
+    buffer = (char **)Tcl_GetAssocData (interp, TCL_ASSOC_OUTPUT, NULL);
+    if (!buffer && create)
+    {
+        buffer = weechat_string_dyn_alloc (256);
+        if (buffer)
+        {
+            Tcl_SetAssocData (interp, TCL_ASSOC_OUTPUT,
+                              &weechat_tcl_output_free_cb, buffer);
+        }
+    }
+
+    return buffer;
+}
+
+/*
+ * Flush output of an interpreter.
+ */
+
+void
+weechat_tcl_output_flush (Tcl_Interp *interp)
+{
+    struct t_plugin_script *ptr_script;
+    const char *ptr_command;
+    char **buffer, *temp_buffer, *command;
+    int eval;
+
+    buffer = weechat_tcl_output_buffer (interp, 0);
+    if (!buffer || !(*buffer)[0])
         return;
+
+    eval = (tcl_eval_mode && (buffer == tcl_buffer_output));
 
     /* If there's no buffer, we catch the output, so there's no flush. */
-    if (tcl_eval_mode && !tcl_eval_buffer)
+    if (eval && !tcl_eval_buffer)
         return;
 
-    temp_buffer = strdup (*tcl_buffer_output);
+    temp_buffer = strdup (*buffer);
     if (!temp_buffer)
         return;
 
-    weechat_string_dyn_copy (tcl_buffer_output, NULL);
+    weechat_string_dyn_copy (buffer, NULL);
 
-    if (tcl_eval_mode)
+    if (eval)
     {
         if (tcl_eval_send_input)
         {
@@ -260,11 +321,12 @@ weechat_tcl_output_flush (void)
     else
     {
         /* Script (no eval mode) */
+        ptr_script = weechat_tcl_script_search_interp (interp);
         weechat_printf (
             NULL,
             weechat_gettext ("%s: stdout/stderr (%s): %s"),
             TCL_PLUGIN_NAME,
-            (tcl_current_script) ? tcl_current_script->name : "?",
+            (ptr_script) ? ptr_script->name : "?",
             temp_buffer);
     }
 
@@ -284,7 +346,7 @@ weechat_tcl_output (ClientData clientData, Tcl_Interp *interp,
 {
     Tcl_Obj **new_objv;
     const char *ptr_channel;
-    char *ptr_msg, *ptr_newline;
+    char **buffer, *ptr_msg, *ptr_newline;
     int i, rc, index_msg, newline;
 
     /* Make C compiler happy. */
@@ -339,18 +401,20 @@ weechat_tcl_output (ClientData clientData, Tcl_Interp *interp,
         return rc;
     }
 
+    buffer = weechat_tcl_output_buffer (interp, 1);
+    if (!buffer)
+        return TCL_ERROR;
+
     ptr_msg = Tcl_GetString (objv[index_msg]);
     while ((ptr_newline = strchr (ptr_msg, '\n')) != NULL)
     {
-        weechat_string_dyn_concat (tcl_buffer_output,
-                                   ptr_msg,
-                                   ptr_newline - ptr_msg);
-        weechat_tcl_output_flush ();
+        weechat_string_dyn_concat (buffer, ptr_msg, ptr_newline - ptr_msg);
+        weechat_tcl_output_flush (interp);
         ptr_msg = ++ptr_newline;
     }
-    weechat_string_dyn_concat (tcl_buffer_output, ptr_msg, -1);
+    weechat_string_dyn_concat (buffer, ptr_msg, -1);
     if (newline)
-        weechat_tcl_output_flush ();
+        weechat_tcl_output_flush (interp);
 
     return TCL_OK;
 }
@@ -384,10 +448,7 @@ weechat_tcl_exec (struct t_plugin_script *script,
     void *ret_val;
     Tcl_Obj *cmdlist;
     Tcl_Interp *interp;
-    struct t_plugin_script *old_tcl_script;
 
-    old_tcl_script = tcl_current_script;
-    tcl_current_script = script;
     interp = (Tcl_Interp*)script->interpreter;
 
     if (function && function[0])
@@ -398,7 +459,6 @@ weechat_tcl_exec (struct t_plugin_script *script,
     }
     else
     {
-        tcl_current_script = old_tcl_script;
         return NULL;
     }
 
@@ -429,7 +489,7 @@ weechat_tcl_exec (struct t_plugin_script *script,
     rc = Tcl_EvalObjEx (interp, cmdlist, TCL_EVAL_DIRECT);
     script->running--;
 
-    weechat_tcl_output_flush ();
+    weechat_tcl_output_flush (interp);
 
     if (rc == TCL_OK)
     {
@@ -472,7 +532,6 @@ weechat_tcl_exec (struct t_plugin_script *script,
                                                      WEECHAT_HASHTABLE_STRING);
         }
 
-        tcl_current_script = old_tcl_script;
         if (ret_val)
             return ret_val;
 
@@ -493,15 +552,15 @@ weechat_tcl_exec (struct t_plugin_script *script,
                     weechat_gettext ("%s%s: unable to run function \"%s\": %s"),
                     weechat_prefix ("error"), TCL_PLUGIN_NAME, function,
                     Tcl_GetString (Tcl_GetObjResult (interp)));
-    tcl_current_script = old_tcl_script;
 
     return NULL;
 }
 
 /*
  * Search the script in which a command sent to the root interpreter must be
- * executed: the current script if it has this command, otherwise the first
- * script that has it.
+ * executed: the first script being executed that has this command (for
+ * example a script which called command "update"), otherwise the first script
+ * that has it.
  *
  * Commands in namespace "::tcl" are internal commands of Tcl, used by the root
  * interpreter itself: they are never searched in scripts.
@@ -513,6 +572,7 @@ struct t_plugin_script *
 weechat_tcl_search_script_with_command (const char *command)
 {
     struct t_plugin_script *ptr_script;
+    int running;
 
     if ((strncmp (command, "::tcl::", 7) == 0)
         || (strncmp (command, "tcl::", 5) == 0))
@@ -520,22 +580,19 @@ weechat_tcl_search_script_with_command (const char *command)
         return NULL;
     }
 
-    if (tcl_current_script
-        && tcl_current_script->interpreter
-        && Tcl_FindCommand ((Tcl_Interp *)tcl_current_script->interpreter,
-                            command, NULL, TCL_GLOBAL_ONLY))
+    /* Search first in scripts being executed, then in other scripts. */
+    for (running = 1; running >= 0; running--)
     {
-        return tcl_current_script;
-    }
-
-    for (ptr_script = tcl_scripts; ptr_script;
-         ptr_script = ptr_script->next_script)
-    {
-        if (ptr_script->interpreter
-            && Tcl_FindCommand ((Tcl_Interp *)ptr_script->interpreter,
-                                command, NULL, TCL_GLOBAL_ONLY))
+        for (ptr_script = tcl_scripts; ptr_script;
+             ptr_script = ptr_script->next_script)
         {
-            return ptr_script;
+            if ((((ptr_script->running > 0) ? 1 : 0) == running)
+                && ptr_script->interpreter
+                && Tcl_FindCommand ((Tcl_Interp *)ptr_script->interpreter,
+                                    command, NULL, TCL_GLOBAL_ONLY))
+            {
+                return ptr_script;
+            }
         }
     }
 
@@ -553,14 +610,11 @@ int
 weechat_tcl_eval_in_script (struct t_plugin_script *script, Tcl_Interp *interp,
                             int objc, Tcl_Obj *const objv[])
 {
-    struct t_plugin_script *old_tcl_script;
     Tcl_Interp *script_interp;
     Tcl_InterpState state;
     Tcl_Obj *options;
     int rc;
 
-    old_tcl_script = tcl_current_script;
-    tcl_current_script = script;
     script_interp = (Tcl_Interp *)script->interpreter;
 
     /*
@@ -573,7 +627,7 @@ weechat_tcl_eval_in_script (struct t_plugin_script *script, Tcl_Interp *interp,
     rc = Tcl_EvalObjv (script_interp, objc, objv, TCL_EVAL_GLOBAL);
     script->running--;
 
-    weechat_tcl_output_flush ();
+    weechat_tcl_output_flush (script_interp);
 
     Tcl_SetObjResult (interp, Tcl_GetObjResult (script_interp));
     if (rc != TCL_OK)
@@ -585,8 +639,6 @@ weechat_tcl_eval_in_script (struct t_plugin_script *script, Tcl_Interp *interp,
     }
 
     (void) Tcl_RestoreInterpState (script_interp, state);
-
-    tcl_current_script = old_tcl_script;
 
     return rc;
 }
@@ -754,9 +806,7 @@ weechat_tcl_interp_new (void)
 struct t_plugin_script *
 weechat_tcl_load (const char *filename, const char *code)
 {
-    struct t_plugin_script *new_script, *old_tcl_current_script;
-    struct t_plugin_script *old_tcl_registered_script;
-    const char *old_tcl_current_script_filename;
+    struct t_plugin_script *new_script, *ptr_script;
     Tcl_Interp *interp;
     struct stat buf;
     int rc;
@@ -776,19 +826,7 @@ weechat_tcl_load (const char *filename, const char *code)
                         TCL_PLUGIN_NAME, filename);
     }
 
-    /*
-     * Save the current state, restored at the end: the script may be
-     * loaded by another script (for example with "/tcl load"), which
-     * must still be the current script after this load.
-     */
-    old_tcl_current_script = tcl_current_script;
-    old_tcl_current_script_filename = tcl_current_script_filename;
-    old_tcl_registered_script = tcl_registered_script;
-
     new_script = NULL;
-
-    tcl_current_script = NULL;
-    tcl_registered_script = NULL;
 
     if (!(interp = weechat_tcl_interp_new ())) {
         weechat_printf (NULL,
@@ -804,7 +842,9 @@ weechat_tcl_load (const char *filename, const char *code)
         }
         goto end;
     }
-    tcl_current_script_filename = filename;
+
+    /* Filename used by function "register" while the code is executed. */
+    Tcl_SetAssocData (interp, TCL_ASSOC_FILENAME, NULL, (ClientData)filename);
 
     weechat_tcl_api_init (interp);
 
@@ -821,7 +861,12 @@ weechat_tcl_load (const char *filename, const char *code)
         rc = Tcl_EvalFile (interp, filename);
     }
 
-    weechat_tcl_output_flush ();
+    Tcl_DeleteAssocData (interp, TCL_ASSOC_FILENAME);
+
+    /* Script registered by the code executed (NULL if not registered). */
+    ptr_script = weechat_tcl_script_search_interp (interp);
+
+    weechat_tcl_output_flush (interp);
 
     if (rc != TCL_OK)
     {
@@ -847,19 +892,19 @@ weechat_tcl_load (const char *filename, const char *code)
         }
 
         /* If script was registered, remove it from list. */
-        if (tcl_current_script)
+        if (ptr_script)
         {
+            Tcl_DeleteAssocData (interp, TCL_ASSOC_SCRIPT);
             plugin_script_remove (weechat_tcl_plugin,
                                   &tcl_scripts, &last_tcl_script,
-                                  tcl_current_script);
-            tcl_current_script = NULL;
+                                  ptr_script);
         }
         Tcl_DeleteInterp (interp);
 
         goto end;
     }
 
-    if (!tcl_registered_script)
+    if (!ptr_script)
     {
         weechat_printf (NULL,
                         weechat_gettext ("%s%s: function \"register\" not "
@@ -868,7 +913,6 @@ weechat_tcl_load (const char *filename, const char *code)
         Tcl_DeleteInterp (interp);
         goto end;
     }
-    tcl_current_script = tcl_registered_script;
 
     /*
      * Set input/close callbacks for buffers created by this script
@@ -876,24 +920,20 @@ weechat_tcl_load (const char *filename, const char *code)
      */
     plugin_script_set_buffer_callbacks (weechat_tcl_plugin,
                                         tcl_scripts,
-                                        tcl_current_script,
+                                        ptr_script,
                                         &weechat_tcl_api_buffer_input_data_cb,
                                         &weechat_tcl_api_buffer_close_cb);
 
     (void) weechat_hook_signal_send ("tcl_script_loaded",
                                      WEECHAT_HOOK_SIGNAL_STRING,
-                                     tcl_current_script->filename);
+                                     ptr_script->filename);
 
-    new_script = tcl_current_script;
+    new_script = ptr_script;
 
     /* Script is loaded: it can now be unloaded. */
     new_script->running--;
 
 end:
-    tcl_current_script = old_tcl_current_script;
-    tcl_current_script_filename = old_tcl_current_script_filename;
-    tcl_registered_script = old_tcl_registered_script;
-
     return new_script;
 }
 
@@ -944,9 +984,15 @@ weechat_tcl_unload (struct t_plugin_script *script)
     filename = strdup (script->filename);
     interp = (Tcl_Interp*)script->interpreter;
 
-    if (tcl_current_script == script)
-        tcl_current_script = (tcl_current_script->prev_script) ?
-            tcl_current_script->prev_script : tcl_current_script->next_script;
+    /*
+     * Display the last line if it does not end with a newline (output of
+     * eval is kept: it is returned by info "tcl_eval").
+     */
+    if (script != tcl_script_eval)
+        weechat_tcl_output_flush (interp);
+
+    /* API functions called while the interpreter is deleted find no script. */
+    Tcl_DeleteAssocData (interp, TCL_ASSOC_SCRIPT);
 
     plugin_script_remove (weechat_tcl_plugin, &tcl_scripts, &last_tcl_script, script);
 
@@ -1059,7 +1105,7 @@ weechat_tcl_eval (struct t_gui_buffer *buffer, int send_to_buffer_as_input,
             return 0;
     }
 
-    weechat_tcl_output_flush ();
+    weechat_tcl_output_flush (tcl_script_eval->interpreter);
 
     tcl_eval_mode = 1;
     tcl_eval_send_input = send_to_buffer_as_input;
@@ -1074,7 +1120,7 @@ weechat_tcl_eval (struct t_gui_buffer *buffer, int send_to_buffer_as_input,
     /* Result is ignored. */
     free (result);
 
-    weechat_tcl_output_flush ();
+    weechat_tcl_output_flush (tcl_script_eval->interpreter);
 
     tcl_eval_mode = 0;
     tcl_eval_send_input = 0;
